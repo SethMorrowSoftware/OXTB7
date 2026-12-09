@@ -19,6 +19,12 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 
 #define WIN32_LEAN_AND_MEAN
 
+// The engine defines None as 0 (sysdefs.h). Windows SDK 10.0.22000 and later
+// name a struct field None in winnt.h, so the macro is set aside while the
+// Windows headers are read. The same is done wherever they are included.
+#pragma push_macro("None")
+#undef None
+
 #include <windows.h>
 
 // w32dcw32
@@ -52,6 +58,8 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #include <commdlg.h>
 #include <cderr.h>
 #include <winspool.h>
+
+#pragma pop_macro("None")
 
 //
 extern HINSTANCE MChInst;

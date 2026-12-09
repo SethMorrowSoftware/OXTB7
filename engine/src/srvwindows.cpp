@@ -32,11 +32,14 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 
 #include "globals.h"
 
+#pragma push_macro("None")
+#undef None
 #include <windows.h>
 #include <sys/timeb.h>
 #include <iphlpapi.h>
 #include <shellapi.h>
 #include <shlobj.h>
+#pragma pop_macro("None")
 #include <stdio.h>
 #include <sys/stat.h>
 #include <io.h>

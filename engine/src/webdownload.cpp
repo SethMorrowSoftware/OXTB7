@@ -46,9 +46,12 @@
 
 #if defined(_WINDOWS_DESKTOP) || defined(_WINDOWS_SERVER)
 #define WBD_WINDOWS 1
+#pragma push_macro("None")
+#undef None
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <windows.h>
+#pragma pop_macro("None")
 #undef GetObject
 #include <direct.h>
 #include <sys/stat.h>

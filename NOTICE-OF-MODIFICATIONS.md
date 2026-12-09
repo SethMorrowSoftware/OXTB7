@@ -15,5 +15,10 @@ to say that it was modified, and when. This file says so.
   includes the IDE's binary stacks (`.livecode`, `.rev`), which cannot
   carry a comment, and the IDE, which OXT Lite 7 moved to the installed
   `ide/Tools` layout.
+- **Files taken from OpenXTalk-Beyond.** The Python 3 version of gyp in
+  `gyp/` and `util/invoke-unix.bat` come from
+  [OpenXTalk-Beyond](https://github.com/SethMorrowSoftware/OpenXTalk-Beyond),
+  which modified them from LiveCode Community and says so at the top of
+  each file; its history shows those changes.
 - **Other projects' libraries** in `thirdparty/` keep their own licences.
   Changes to them are listed in the history in the same way.
