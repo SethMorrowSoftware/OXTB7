@@ -1,0 +1,201 @@
+#!/usr/bin/env python3
+"""Fetch the prebuilt third-party libraries the OXTB7 build links against.
+
+LiveCode's own download server no longer serves the prebuilt OpenSSL, Curl
+and ICU libraries that LiveCode 7 expects in prebuilt/. OXTB7 publishes them
+as assets of a GitHub release of this repository; prebuilt/versions/oxtb7
+names that release and the SHA-256 of every asset, and this script
+downloads, checks and unpacks the ones a platform needs:
+
+    python3 tools/prebuilts.py fetch win32-x64
+    python3 tools/prebuilts.py fetch linux-x86_64
+    python3 tools/prebuilts.py list
+
+Each asset is a .tar.xz holding lib/<platform>/<arch>/ (and the shared
+include/ in prebuilt-include.tar.xz), unpacked over prebuilt/. An asset
+already unpacked at the same checksum is not fetched again.
+
+    python3 tools/prebuilts.py pack <prebuilt-folder> <out-folder>
+
+makes the assets from a prebuilt/ folder that holds them, and prints the
+lines for prebuilt/versions/oxtb7.
+
+OXTB7_PREBUILTS_URL, when set, is a folder URL to download the assets from
+instead of the GitHub release (a mirror, or file:///path for an offline
+build); the checksums are checked all the same.
+"""
+
+import hashlib
+import os
+import sys
+import tarfile
+import urllib.request
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PREBUILT = os.path.join(ROOT, 'prebuilt')
+VERSIONS = os.path.join(PREBUILT, 'versions', 'oxtb7')
+REPO = 'SethMorrowSoftware/OXTB7'
+
+# platform name -> folder under prebuilt/lib
+PLATFORMS = {
+    'win32-x64': 'win32/x64',
+    'win32-x86': 'win32/x86',
+    'linux-x86_64': 'linux/x86_64',
+    'linux-x86': 'linux/x86',
+    'linux-arm64': 'linux/arm64',
+    'linux-arm': 'linux/arm',
+    'linux-riscv64': 'linux/riscv64',
+    'mac': 'mac',
+    'haiku-x86_64': 'haiku/x86_64',
+    'freebsd-x86_64': 'freebsd/x86_64',
+}
+
+
+def asset_name(platform):
+    return 'prebuilt-%s.tar.xz' % platform
+
+
+def read_versions(path=VERSIONS):
+    """Return (release tag, {asset name: sha256})."""
+    tag = None
+    sums = {}
+    with open(path, encoding='utf-8') as f:
+        for line in f:
+            line = line.strip()
+            if not line or line.startswith('#'):
+                continue
+            key, _, value = line.partition(' ')
+            value = value.strip()
+            if key == 'release':
+                tag = value
+            elif len(key) == 64 and all(c in '0123456789abcdef' for c in key) and value:
+                sums[value] = key
+            else:
+                raise SystemExit('%s: cannot read the line %r' % (path, line))
+    if tag is None:
+        raise SystemExit('%s names no release' % path)
+    return tag, sums
+
+
+def sha256(path):
+    h = hashlib.sha256()
+    with open(path, 'rb') as f:
+        for block in iter(lambda: f.read(1 << 20), b''):
+            h.update(block)
+    return h.hexdigest()
+
+
+def safe_extract(archive, dest):
+    """Unpack archive into dest, refusing links and paths that leave dest."""
+    with tarfile.open(archive, 'r:xz') as tar:
+        base = os.path.realpath(dest)
+        for member in tar.getmembers():
+            target = os.path.realpath(os.path.join(dest, member.name))
+            if not (target == base or target.startswith(base + os.sep)):
+                raise SystemExit('%s: unsafe path %s' % (archive, member.name))
+            if not (member.isfile() or member.isdir()):
+                raise SystemExit('%s: only files and folders are allowed (%s)' % (archive, member.name))
+        if hasattr(tarfile, 'data_filter'):
+            tar.extractall(dest, filter='data')
+        else:
+            tar.extractall(dest)
+
+
+def asset_url(tag, name):
+    base = os.environ.get('OXTB7_PREBUILTS_URL')
+    if base:
+        return base.rstrip('/') + '/' + name
+    return 'https://github.com/%s/releases/download/%s/%s' % (REPO, tag, name)
+
+
+def fetch_asset(tag, name, expected, prebuilt=PREBUILT):
+    cache = os.path.join(prebuilt, 'downloads')
+    os.makedirs(cache, exist_ok=True)
+    stamp = os.path.join(cache, name + '.unpacked')
+    if os.path.exists(stamp):
+        with open(stamp) as f:
+            if f.read().strip() == expected:
+                print('%s: already unpacked' % name)
+                return
+    path = os.path.join(cache, name)
+    if not (os.path.exists(path) and sha256(path) == expected):
+        url = asset_url(tag, name)
+        print('%s: downloading %s' % (name, url))
+        tmp = path + '.part'
+        with urllib.request.urlopen(url) as response, open(tmp, 'wb') as out:
+            while True:
+                block = response.read(1 << 20)
+                if not block:
+                    break
+                out.write(block)
+        os.replace(tmp, path)
+    actual = sha256(path)
+    if actual != expected:
+        os.remove(path)
+        raise SystemExit('%s: SHA-256 is %s, expected %s' % (name, actual, expected))
+    safe_extract(path, prebuilt)
+    with open(stamp, 'w') as f:
+        f.write(expected + '\n')
+    print('%s: unpacked into prebuilt/' % name)
+
+
+def fetch(platforms, versions=VERSIONS, prebuilt=PREBUILT):
+    tag, sums = read_versions(versions)
+    for name in ['prebuilt-include.tar.xz'] + [asset_name(p) for p in platforms]:
+        if name not in sums:
+            raise SystemExit('%s is not in %s' % (name, versions))
+        fetch_asset(tag, name, sums[name], prebuilt)
+
+
+def _pack_filter(info):
+    """Leave out backups and Finder files; store no owner or timestamp."""
+    leaf = info.name.rsplit('/', 1)[-1]
+    if leaf == '.DS_Store' or leaf.endswith('.bak') or '.bak-' in leaf:
+        return None
+    if not (info.isfile() or info.isdir()):
+        return None
+    info.uid = info.gid = 0
+    info.uname = info.gname = ''
+    info.mtime = 0
+    info.mode = 0o755 if info.isdir() else 0o644
+    return info
+
+
+def pack(src, out):
+    """Make the assets from src (a prebuilt/ folder); return {name: sha256}."""
+    os.makedirs(out, exist_ok=True)
+    jobs = [('prebuilt-include.tar.xz', ['include'])]
+    for platform, folder in sorted(PLATFORMS.items()):
+        if os.path.isdir(os.path.join(src, 'lib', folder)):
+            jobs.append((asset_name(platform), ['lib/' + folder]))
+    sums = {}
+    for name, members in jobs:
+        path = os.path.join(out, name)
+        with tarfile.open(path, 'w:xz', format=tarfile.PAX_FORMAT) as tar:
+            for member in members:
+                tar.add(os.path.join(src, member), arcname=member, filter=_pack_filter)
+        sums[name] = sha256(path)
+        print('%s %s' % (sums[name], name))
+    return sums
+
+
+def main(argv):
+    if len(argv) >= 2 and argv[1] == 'list':
+        for platform in sorted(PLATFORMS):
+            print(platform)
+        return
+    if len(argv) >= 3 and argv[1] == 'fetch':
+        unknown = [p for p in argv[2:] if p not in PLATFORMS]
+        if unknown:
+            raise SystemExit('unknown platform: %s (see "list")' % ', '.join(unknown))
+        fetch(argv[2:])
+        return
+    if len(argv) == 4 and argv[1] == 'pack':
+        pack(argv[2], argv[3])
+        return
+    print(__doc__)
+    raise SystemExit(2)
+
+
+if __name__ == '__main__':
+    main(sys.argv)
