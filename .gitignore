@@ -62,7 +62,9 @@ util/perfect/perfect.linux-*
 ._*
 .Spotlight-V100
 .Trashes
-Icon?
+# macOS folder icon files are named "Icon"; "Icon?" also hid every
+# "icons" folder on case-insensitive file systems.
+Icon
 ehthumbs.db
 Thumbs.db
 

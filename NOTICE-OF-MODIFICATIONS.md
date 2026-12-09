@@ -1,0 +1,19 @@
+# Notice of modifications
+
+OXTB7 is a modified version of **LiveCode Community 7.1.4**, the GPLv3
+edition of LiveCode by LiveCode Ltd and its contributors (2015), carried on
+through Tom Perry's **OXT Lite 7**. GPLv3 section 5(a) asks a modified work
+to say that it was modified, and when. This file says so.
+
+- **What changed, and when.** This repository's Git history starts with
+  LiveCode Community 7.1.4 unmodified (its first commit), followed by OXT
+  Lite 7 as one commit (Tom Perry's changes, made up to November 2026), and
+  then OXTB7's own changes (from December 2026). `git diff` between any of
+  them shows the modifications exactly.
+- **Files that came from LiveCode Community** and differ from it were
+  modified for OXT Lite 7 (up to 2026) or OXTB7 (2026 onwards). This
+  includes the IDE's binary stacks (`.livecode`, `.rev`), which cannot
+  carry a comment, and the IDE, which OXT Lite 7 moved to the installed
+  `ide/Tools` layout.
+- **Other projects' libraries** in `thirdparty/` keep their own licences.
+  Changes to them are listed in the history in the same way.

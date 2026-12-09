@@ -1,102 +1,72 @@
-# LiveCode Community Edition
+# OXTB7
 
-![LiveCode Community Logo](http://livecode.com/wp-content/uploads/2015/02/livecode-logo.png)
+OXTB7 is a free, open source xTalk development environment built on the
+LiveCode Community 7 engine. You build programs with an English-like
+scripting language in the HyperCard/HyperTalk tradition ("xTalk"): you lay
+out stacks of cards with buttons, fields and other controls, and write
+scripts that respond to what the user does.
 
-Copyright © 2003-2015 LiveCode Ltd., Edinburgh, UK
+```
+on mouseUp
+   put "Hello, world!" into field "Greeting"
+end mouseUp
+```
 
-## Introduction
+OXTB7 stays on the 7 engine on purpose. It has no widgets and no LiveCode
+Builder: the goal is a solid, fast, well-tested classic xTalk engine and
+IDE that keeps running the stacks people already have.
 
-The LiveCode Community open source platform provides a way to build applications for mobile, desktop and server platforms.
+## Status
 
-The visual workflow allows the user to develop apps "live", using a powerful and uniquely-accessible language syntax.
+OXTB7 is at the start of its work. This repository holds the source as it
+was handed over; there is no OXTB7 release yet. The work ahead:
 
-[LiveCode Ltd.](http://livecode.com/), based in Edinburgh, UK, coordinates development of LiveCode and has run the open source project since LiveCode Community was first released in April 2013.
+- Reproducible builds and continuous integration on Windows, macOS and
+  Linux.
+- A test suite, including a corpus of existing stacks that must keep
+  opening and running exactly as before.
+- Security and crash fixes, many of them carried over from
+  [OXT-Beyond](https://github.com/SethMorrowSoftware/OpenXTalk-Beyond),
+  and current versions of the third-party libraries (OpenSSL first).
+- Quality-of-life fixes in the IDE, and the OXTB7 branding.
+- Installers and portable packages for each platform.
 
-You can download pre-compiled versions of the LiveCode Community development environment from the [LiveCode download centre](http://downloads.livecode.com/livecode/).
+Compatibility comes first: a change that would alter what an existing
+script or stack does is kept out, or made opt-in.
 
-## Overview
+## Where OXTB7 comes from
 
-### Subproject directories
+- **LiveCode Community 7.1.4** (2015), the GPLv3 edition of LiveCode by
+  LiveCode Ltd and its contributors. The first commit in this repository is
+  that release, unmodified, from
+  [github.com/livecode/livecode](https://github.com/livecode/livecode/tree/7.1.4)
+  with its `ide` and `thirdparty` submodules in place.
+- **OXT Lite 7** by Tom Perry, which carries 7.1.4 forward as version
+  7.4.1: 64-bit and Apple Silicon macOS work, Linux on ARM and RISC-V,
+  Haiku and FreeBSD ports, a PowerPC Mac OS X 10.4 port, `webDownload` and
+  other engine additions. The second commit is his work.
 
-This repository contains a number of subprojects, each of which has its own subdirectory.  They can be divided into three main categories.
+See [CREDITS.md](CREDITS.md) and
+[NOTICE-OF-MODIFICATIONS.md](NOTICE-OF-MODIFICATIONS.md).
+LiveCode's own README for this source is kept at
+[docs/history/README-LiveCode-7.md](docs/history/README-LiveCode-7.md).
 
-1. Main system:
+## Building
 
-  * `engine/` — The main LiveCode engine.  This directory produces the IDE, "standalone", "installer" and "server" engines
+Build scripts from OXT Lite 7 are at the top of the tree
+(`build-win-x64.bat`, `build-linux-x64.sh`, `build-release.sh` for macOS,
+and others per platform). They expect prebuilt third-party libraries that
+are not in this repository; documented, one-step builds for each platform
+are the first piece of OXTB7 work.
 
-2. Non-third-party libraries:
+## Community
 
-  * `libcore/` — A static library that provides various basic functions and types, and is used by many of the other subprojects
+Questions and discussion: the [OpenXTalk forums](https://openxtalk.org/forum/).
+Bug reports and pull requests are welcome here.
 
-  * `libexternal/` and `libexternalv1` — Static libraries that support the LiveCode "external" interface, which allows the engine to load plugins
+## Licence
 
-3. Externals (libraries that can be dynamically loaded into the engine at runtime):
-
-  * `revdb/` — Database access external, and drivers for various backend database systems
-
-  * `revmobile/` — The iOS support external (which can only be built on Mac) and the Android support external (available on all desktop platforms)
-
-  * `revpdfprinter/` — Print-to-PDF functionality
-
-  * `revspeech/` — Text-to-speech support
-
-  * `revvideograbber/` — Video capture
-
-  * `revxml/` — XML parsing and generation
-
-  * `revzip/` - Zip archive management
-
-### Engine flavours
-
-The engine — which loads, saves, manages and runs LiveCode stack files — can be built in several different specialized modes, which are adapted for various specific purposes.  They are exposed as separate targets in the build system.
-
-1. **IDE engine** (`development` target)— Used to run the IDE.  It contains extra support for things like syntax handling and building LiveCode "standalone" programs.
-
-2. **Installer engine** (`installer` target) — Used to create the LiveCode installer.  It contains extra support for things like handling zip archives and comparing binary files.
-
-3. **Server engine** (`server` target) — This is the engine used in a server context, when no graphical user interface is needed.  It contains server-specific functions such as CGI support.  It also has a much fewer system library dependencies (and requires only non-desktop APIs where possible).
-
-4. **Standalone engine** (`standalone` target) — The engine that is embedded in "standalone apps" created with LiveCode.
-
-## Compiling LiveCode
-
-LiveCode uses the [gyp (Generate Your Projects)](https://chromium.googlesource.com/external/gyp.git) tool to generate platform-specific project files.  It can generate `xcodeproj` files for Xcode on Mac, `vcproj` files for Microsoft Visual Studio, and makefiles for compiling on Linux.
-
-### Quick start
-
-On Linux or Mac, you can quickly build LiveCode by installing basic development tools, and then running `make all`.
-
-### Detailed instructions
-
-Please see the following table, which shows which target platforms are supported by which host platforms.  The documentation for compiling for each target platform is linked.
-
-| Target platform               | Host platforms    |
-| ----------------------------- | ----------------- |
-| [mac, ios](INSTALL-mac.md)    | mac               |
-| [win](INSTALL-win.md)         | win, linux (Wine) |
-| [linux](INSTALL-linux.md)     | linux             |
-| [android](INSTALL-android.md) | mac, linux        |
-
-## Getting help
-
-There are several ways to get help with installing and using LiveCode:
-
-* If you have a LiveCode Commercial subscription, you may [contact LiveCode Support](mailto:support@livecode.com).
-
-* Ask a question on the ["use-livecode" mailing list](http://lists.runrev.com/mailman/listinfo/use-livecode), or search the the mailing list archives for previous answers to similar questions
-
-* Visit the [LiveCode open source forums](http://forums.livecode.com/viewforum.php?f=65).  In particular, you may wish to post your question in the [Engine Contributors](http://forums.livecode.com/viewforum.php?f=66) forum.
-
-* If you have discovered a bug, have a feature request, or have written a patch to improve LiveCode, please create an ticket in the [LiveCode issue tracking system](http://quality.livecode.com/).
-
-## Contributing to LiveCode
-
-For information on modifying LiveCode and submitting contributions to the LiveCode Community project, please see the [HACKING](HACKING.md) file.
-
-## License
-
-LiveCode Community is freely distributable under the GNU Public License (GPL), with some special exceptions.  For more information, please see the [LICENSE](LICENSE) file in this repository.
-
-The LiveCode Community engine, libraries, and associated files are, unless otherwise noted:
-
-Copyright © 2003-2015 LiveCode Ltd.
+OXTB7 is free software under the GNU General Public License version 3, with
+the exception for OpenSSL and ATL that LiveCode Ltd granted; see
+[LICENSE](LICENSE). Third-party libraries in `thirdparty/` keep their own
+licences.
