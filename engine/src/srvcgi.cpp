@@ -488,7 +488,7 @@ public:
 	
 	void* GetFilePointer()
 	{
-		return NULL;
+		return false;
 	}
 	
 	int64_t GetFileSize()

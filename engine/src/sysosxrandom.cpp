@@ -23,6 +23,10 @@
 #include "globals.h"
 
 #include <Carbon/Carbon.h>
+// [[ Tiger ]] read()/close() declarations.
+#include <unistd.h>
+#include <errno.h>
+#include <fcntl.h>
 
 typedef const struct __SecRandom * SecRandomRef;
 #define kSecRandomDefault (NULL)

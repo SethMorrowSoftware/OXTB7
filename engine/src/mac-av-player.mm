@@ -15,12 +15,6 @@
  along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 
 #include <Cocoa/Cocoa.h>
-
-// AVFoundation is only available on macOS 10.7 and later; when building
-// against an older SDK this file compiles to nothing and the engine uses
-// the QTKit player instead.
-#if MAC_OS_X_VERSION_MAX_ALLOWED > MAC_OS_X_VERSION_10_6
-
 #include <AVFoundation/AVFoundation.h>
 
 #include "globdefs.h"
@@ -1358,5 +1352,3 @@ MCAVFoundationPlayer *MCAVFoundationPlayerCreate(void)
 }
 
 ////////////////////////////////////////////////////////
-
-#endif /* MAC_OS_X_VERSION_MAX_ALLOWED > MAC_OS_X_VERSION_10_6 */

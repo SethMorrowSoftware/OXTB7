@@ -49,7 +49,7 @@ extern MCStringRef MCstackfiletype;
 
 extern Boolean MCuseXft ;
 extern Boolean MCuselibgnome ;
-extern Boolean MCusePulseAudio ;
+extern Boolean MCuseESD ;
 
 #ifdef TARGET_PLATFORM_LINUX
 class MCXImageCache;
@@ -59,7 +59,6 @@ extern Boolean MCutf8 ;
 extern Boolean MCXVideo ;
 
 extern Window MClastvideowindow ;
-extern pid_t MClastvideopid ;
 #endif
 
 extern MCStringRef *MCstacknames;

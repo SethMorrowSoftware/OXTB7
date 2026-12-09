@@ -40,16 +40,11 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #include "globals.h"
 
 #include "lnxdc.h"
-#include "player.h"
 #include "lnxgtkthemedrawing.h"
 #include "lnxtransfer.h"
 #include "lnxpasteboard.h"
 
 #include "resolution.h"
-
-#if defined(__HAIKU__)
-#include <InterfaceDefs.h>
-#endif
 
 #define XK_Window_L 0xFF6C
 #define XK_Window_R 0xFF6D
@@ -302,10 +297,10 @@ void MCScreenDC::setmods(guint state, KeySym sym,
 	{
 #if defined(__HAIKU__)
         // Haiku's Xlibe doesn't include modifier state in key events
-        // for regular character keys, and the tracked s_haiku_modstate can
-        // drift if a synthesized release is dropped.  Ask Haiku for the
-        // real physical modifier state instead (same path as querymods()).
-        MCmodifierstate = MCscreen->querymods();
+        // for regular character keys.  Use the tracked state maintained
+        // by the key event handler (s_haiku_modstate).
+        extern uint2 s_haiku_modstate;
+        MCmodifierstate = s_haiku_modstate;
         if (state & GDK_LOCK_MASK)
             MCmodifierstate |= MS_CAPS_LOCK;
 #else
@@ -497,8 +492,6 @@ Boolean MCScreenDC::handle(Boolean dispatch, Boolean anyevent, Boolean& abort, B
                             s_haiku_modstate |= MS_CONTROL;
                         else
                             s_haiku_modstate &= ~MS_CONTROL;
-                        fprintf(stderr, "[oxtdbg] mod CTRL %s -> %x (key %s)\n", t_press ? "down" : "up", s_haiku_modstate, t_event->key.window ? "win" : "null");
-                        fflush(stderr);
                         break;
                     case XK_Alt_L:
                     case XK_Alt_R:
@@ -596,12 +589,6 @@ Boolean MCScreenDC::handle(Boolean dispatch, Boolean anyevent, Boolean& abort, B
                     // The mouse is not within any of our stacks
                     MCmousestackptr = NULL;
                 }
-#if defined(__HAIKU__)
-                fprintf(stderr, "[oxtdbg] crossing %s window=%p stack=%p detail=%d\n",
-                    t_event->type == GDK_ENTER_NOTIFY ? "ENTER" : "LEAVE",
-                    t_event->crossing.window, MCmousestackptr, t_event->crossing.detail);
-                fflush(stderr);
-#endif
                 if (dispatch)
                 {
                     if (t_event->crossing.window != MCtracewindow)
@@ -653,17 +640,6 @@ Boolean MCScreenDC::handle(Boolean dispatch, Boolean anyevent, Boolean& abort, B
                 
                 MCStack *t_mousestack;
                 t_mousestack = MCdispatcher->findstackd(t_event->motion.window);
-#if defined(__HAIKU__)
-                {
-                    static void *s_last_motion_win = NULL;
-                    if (t_event->motion.window != s_last_motion_win)
-                    {
-                        s_last_motion_win = t_event->motion.window;
-                        fprintf(stderr, "[oxtdbg] MOTION window=%p stack=%p\n", s_last_motion_win, t_mousestack);
-                        fflush(stderr);
-                    }
-                }
-#endif
                 
                 // In certain types of modal loops (e.g. drag-and-drop) we may
                 // be receiving events from other windows - in that case, the
@@ -1158,75 +1134,8 @@ GdkAtom MCstrutpartialatom;
 GdkAtom MCclientlistatom;
 
 
-// GDK/GTK calls are not async-signal-safe. When a window destroy is
-// requested from within handle_signal() it is deferred to this queue and
-// processed by EnqueueGdkEvents() on the next event-loop pass.
-static GdkWindow *s_deferred_destroy[16];
-static volatile sig_atomic_t s_deferred_destroy_count = 0;
-volatile sig_atomic_t MC_in_signal_handler = 0;
-volatile sig_atomic_t MC_checkprocesses_pending = 0;
-
-void MCScreenDC::ProcessDeferredWindowDestroys(void)
-{
-    while (s_deferred_destroy_count > 0)
-    {
-        GdkWindow *t_window;
-        t_window = s_deferred_destroy[--s_deferred_destroy_count];
-        // NULL entries were cancelled by a direct DestroyWindowSafely() -
-        // without this check a queued pointer would dangle.
-        if (t_window != NULL)
-            DestroyWindowSafely(t_window);
-    }
-}
-
-// The SIGCHLD handler cannot safely run player teardown or stdio cleanup
-// (none of malloc/GDK/stdio are async-signal-safe), so it only reaps the
-// child pid and sets flags; this performs the real work on the main loop.
-void MCScreenDC::ProcessDeferredChildDeaths(void)
-{
-#ifdef _LINUX_DESKTOP
-    MCPlayer *t_player;
-    t_player = MCplayers;
-    while (t_player != NULL)
-    {
-        // playstop() can delete a disposable player - take next first.
-        MCPlayer *t_next;
-        t_next = t_player -> getnextplayer();
-        if (t_player -> x11_childexited())
-        {
-            t_player -> x11_clearchildexit();
-            if (t_player->isdisposable())
-                // playstop() deletes a disposable player; ~MCPlayer frees
-                // m_player which tears down the child and its window.
-                t_player->playstop();
-            else
-            {
-                delaymessage(t_player, MCM_play_stopped, NULL, NULL);
-                t_player->shutdown();
-                // If the child died almost immediately after launch it
-                // never actually played (bad file, unusable vo, etc.).
-                // Mark the prepare as failed, otherwise draw() respawns
-                // the child on every repaint - an mplayer respawn loop,
-                // which on Haiku also churns native windows and can wedge
-                // the whole desktop.
-                if (MCS_time() - t_player->x11_preparetime() < 3.0)
-                    t_player->x11_markpreparefailed();
-            }
-        }
-        t_player = t_next;
-    }
-#endif
-    if (MC_checkprocesses_pending)
-    {
-        MC_checkprocesses_pending = 0;
-        MCS_checkprocesses();
-    }
-}
-
 void MCScreenDC::EnqueueGdkEvents()
 {
-    ProcessDeferredChildDeaths();
-    ProcessDeferredWindowDestroys();
     while (true)
     {
         // Run the GLib main loop
@@ -1278,90 +1187,6 @@ void MCScreenDC::EnqueueEvent(GdkEvent* p_event)
 {
     MCEventnode *t_node = new MCEventnode(p_event);
     t_node->appendto(pendingevents);
-}
-
-void MCScreenDC::DropPendingEventsForWindow(GdkWindow *p_window)
-{
-    if (p_window == NULL)
-        return;
-
-    // Drain GDK's own event queue into our pending list so a single pass
-    // covers both. NB: do NOT pump the GLib main context here - event
-    // translation can process a pending DestroyNotify which would free the
-    // window out from under the caller.
-    while (true)
-    {
-        GdkEvent *t_event;
-        t_event = gdk_event_get();
-        if (t_event == NULL)
-            break;
-        MCEventnode *t_eventnode;
-        t_eventnode = new MCEventnode(t_event);
-        t_eventnode->appendto(pendingevents);
-    }
-
-    if (pendingevents == NULL)
-        return;
-
-    MCEventnode *t_node;
-    t_node = pendingevents;
-    do
-    {
-        MCEventnode *t_next;
-        t_next = t_node->next();
-        if (t_node->event != NULL && t_node->event->any.window == p_window)
-        {
-            t_node->remove(pendingevents);
-            delete t_node;
-        }
-        t_node = t_next;
-    }
-    while (pendingevents != NULL && t_node != pendingevents);
-}
-
-void MCScreenDC::DestroyWindowSafely(GdkWindow *&p_window)
-{
-    if (p_window == NULL)
-        return;
-
-    if (MC_in_signal_handler)
-    {
-        // Not safe to touch GDK here - queue the window for destruction at
-        // the next event-loop pass. Leak rather than crash if the queue is
-        // somehow full. Already queued? Nothing more to do.
-        GdkWindow *t_window;
-        t_window = p_window;
-        p_window = NULL;
-        for (uint32_t i = 0; i < (uint32_t)s_deferred_destroy_count; i++)
-            if (s_deferred_destroy[i] == t_window)
-                return;
-        if (s_deferred_destroy_count < 16)
-            s_deferred_destroy[s_deferred_destroy_count++] = t_window;
-        return;
-    }
-
-    // This window may already be queued for deferred destruction (a signal
-    // handler ran before we got here). Cancel those entries so the queue
-    // cannot hold a dangling pointer once we destroy it ourselves.
-    for (uint32_t i = 0; i < (uint32_t)s_deferred_destroy_count; i++)
-        if (s_deferred_destroy[i] == p_window)
-            s_deferred_destroy[i] = NULL;
-
-    // Hold an extra reference while draining the event queues: translating
-    // a pending DestroyNotify for this window can drop GDK's internal
-    // reference and free the object before we get to destroy it.
-    g_object_ref(p_window);
-    DropPendingEventsForWindow(p_window);
-    gdk_window_destroy(p_window);
-    g_object_unref(p_window);
-
-    // A signal handler may have re-queued this window while we were mid-
-    // destroy - sweep again (pointer comparison only, no dereference).
-    for (uint32_t i = 0; i < (uint32_t)s_deferred_destroy_count; i++)
-        if (s_deferred_destroy[i] == p_window)
-            s_deferred_destroy[i] = NULL;
-
-    p_window = NULL;
 }
 
 void MCScreenDC::IME_OnCommit(GtkIMContext*, gchar *p_utf8_string)

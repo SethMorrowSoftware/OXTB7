@@ -15,6 +15,7 @@
  along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 
 #include <Cocoa/Cocoa.h>
+
 #include <Carbon/Carbon.h>
 
 #include "foundation.h"
@@ -451,7 +452,11 @@ static bool hfs_code_to_string(unsigned long p_code, char *r_string)
 - (id)findPanelViewHack: (NSArray *)subviews
 {
     id t_table = nil;
-    for(id t_view in subviews)
+    // [[ Tiger ]] gcc 4.0 ObjC++ has no fast enumeration - use NSEnumerator.
+    NSEnumerator *t_enumerator;
+    t_enumerator = [subviews objectEnumerator];
+    id t_view;
+    while((t_view = [t_enumerator nextObject]) != nil)
     {
         if ([[t_view className] isEqualToString: @"FI_TListView"])
         {
@@ -706,6 +711,20 @@ static MCColorPanelDelegate* s_color_dialog_delegate;
 
 ////////////////////////////////////////////////////////////////////////////////
 
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_6
+// [[ Tiger ]] Carbon key handler backing the Esc-to-dismiss monitor.
+static pascal OSStatus MCColorPanelEscKeyHandler(EventHandlerCallRef p_caller, EventRef p_event, void *p_context)
+{
+	UInt32 t_keycode;
+	if (GetEventParameter(p_event, kEventParamKeyCode, typeUInt32, NULL, sizeof(t_keycode), NULL, &t_keycode) != noErr)
+		return eventNotHandledErr;
+	if (t_keycode != 53)
+		return eventNotHandledErr;
+	[(com_runrev_livecode_MCColorPanelDelegate *)p_context processEscKeyDown];
+	return noErr;
+}
+#endif
+
 @implementation com_runrev_livecode_MCColorPanelDelegate
 
 -(id) initWithColorPanel: (NSColorPanel*) p_panel
@@ -728,14 +747,14 @@ static MCColorPanelDelegate* s_color_dialog_delegate;
     mOkButton = [[NSButton alloc] init];
     mCancelButton = [[NSButton alloc] init];
     
-    mOkButton.bezelStyle = NSRoundedBezelStyle;
-    mOkButton.imagePosition = NSNoImage;
+    [mOkButton setBezelStyle: NSRoundedBezelStyle];
+    [mOkButton setImagePosition: NSNoImage];
     [mOkButton setTitle: @"OK"];
     [mOkButton setAction:@selector(pickerOkClicked)];
     [mOkButton setTarget:self];
     
-    mCancelButton.bezelStyle = NSRoundedBezelStyle;
-    mCancelButton.imagePosition = NSNoImage;
+    [mCancelButton setBezelStyle: NSRoundedBezelStyle];
+    [mCancelButton setImagePosition: NSNoImage];
     [mCancelButton setTitle: @"Cancel"];
     [mCancelButton setAction:@selector(pickerCancelClicked)];
     [mCancelButton setTarget:self];
@@ -761,7 +780,11 @@ static MCColorPanelDelegate* s_color_dialog_delegate;
 {
     if (eventMonitor != nil)
     {
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_6
+        RemoveEventHandler((EventHandlerRef)eventMonitor);
+#else
         [NSEvent removeMonitor:eventMonitor];
+#endif
         eventMonitor = nil;
     }
     
@@ -864,6 +887,17 @@ static MCColorPanelDelegate* s_color_dialog_delegate;
 	if (eventMonitor != nil)
 		return;
 	
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_6
+	// [[ Tiger ]] NSEvent local monitors are 10.6+ (and blocks don't exist on
+	//   this toolchain). A Carbon key handler on the panel's window gives the
+	//   same Esc-dismiss behaviour.
+	EventTypeSpec t_esc_spec;
+	t_esc_spec . eventClass = kEventClassKeyboard;
+	t_esc_spec . eventKind = kEventRawKeyDown;
+	InstallWindowEventHandler((WindowRef)[mColorPanel windowRef],
+							  NewEventHandlerUPP(MCColorPanelEscKeyHandler),
+							  1, &t_esc_spec, self, (EventHandlerRef *)&eventMonitor);
+#else
 	// The block must not retain 'self' (under MRR, __block object pointers are
 	//   not retained). A monitor -> block -> self retain cycle leaked the
 	//   delegate, so its wrapper view stayed installed as the panel's
@@ -871,21 +905,22 @@ static MCColorPanelDelegate* s_color_dialog_delegate;
 	//   buttons.
 	__block com_runrev_livecode_MCColorPanelDelegate *t_delegate;
 	t_delegate = self;
-	
+
 	NSEvent* (^handler)(NSEvent*) = ^(NSEvent *theEvent) {
-		
+
 		NSEvent *result = theEvent;
 		// Check if the esc key is pressed
-		if (theEvent.keyCode == 53)
+		if ([theEvent keyCode] == 53)
 		{
 			[t_delegate processEscKeyDown];
 			result = nil;
 		}
-		
+
 		return result;
 	};
-	
+
 	eventMonitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSKeyDownMask handler:handler];
+#endif
 }
 
 - (void)windowDidResize:(NSNotification *)notification
@@ -899,7 +934,11 @@ static MCColorPanelDelegate* s_color_dialog_delegate;
         mResult = kMCPlatformDialogResultCancel;
 		
 	// Detach the event monitor when window closes.
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_6
+	RemoveEventHandler((EventHandlerRef)eventMonitor);
+#else
 	[NSEvent removeMonitor:eventMonitor];
+#endif
 }
 
 //////////
@@ -963,7 +1002,13 @@ void MCPlatformBeginColorDialog(MCStringRef p_title, const MCColor& p_color)
                                                                                        contentView:s_picker_view];
     
     // Set the color picker attributes
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_6
+    // [[ Tiger ]] NSWindow setStyleMask: is 10.6+. Disabling the close button
+    //   achieves the same non-closable panel.
+    [[t_colorPicker standardWindowButton: NSWindowCloseButton] setEnabled: NO];
+#else
     [t_colorPicker setStyleMask:[t_colorPicker styleMask] & ~NSClosableWindowMask];
+#endif
     [t_colorPicker setDelegate: s_color_dialog_delegate];
     
     // Make the colour picker the first window.

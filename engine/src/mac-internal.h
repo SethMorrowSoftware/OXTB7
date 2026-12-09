@@ -6,6 +6,49 @@
 class MCMacPlatformWindow;
 class MCMacPlatformSurface;
 
+#include <AvailabilityMacros.h>
+
+// [[ Tiger ]] The 10.4u SDK predates CGFloat/NSInteger/NSUInteger (added in
+//   the 10.5 SDK for LP64) and the formal delegate protocols used below
+//   (formalised in 10.6). On 10.4 these were informal categories on NSObject;
+//   empty protocol declarations therefore give identical behaviour.
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+typedef float CGFloat;
+typedef int NSInteger;
+typedef unsigned int NSUInteger;
+#endif
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_6
+@protocol NSApplicationDelegate @end
+@protocol NSWindowDelegate @end
+@protocol NSMenuDelegate @end
+@protocol NSOpenSavePanelDelegate @end
+@protocol NSPasteboardItemDataProvider @end
+@protocol NSPortDelegate @end
+@protocol NSSoundDelegate @end
+@protocol NSTextInputClient @end
+#endif
+
+// [[ Tiger ]] The Porter-Duff CGBlendMode enumerators were only exported in
+//   the 10.5 SDK, but CGContextSetBlendMode dispatches on the numeric value
+//   and 10.4's Quartz supports the full PDF blend set. The values match the
+//   modern CGContext.h enum.
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+#ifndef kCGBlendModeClear
+#define kCGBlendModeClear ((CGBlendMode)16)
+#define kCGBlendModeCopy ((CGBlendMode)17)
+#define kCGBlendModeSourceIn ((CGBlendMode)18)
+#define kCGBlendModeSourceOut ((CGBlendMode)19)
+#define kCGBlendModeSourceAtop ((CGBlendMode)20)
+#define kCGBlendModeDestinationOver ((CGBlendMode)21)
+#define kCGBlendModeDestinationIn ((CGBlendMode)22)
+#define kCGBlendModeDestinationOut ((CGBlendMode)23)
+#define kCGBlendModeDestinationAtop ((CGBlendMode)24)
+#define kCGBlendModeXOR ((CGBlendMode)25)
+#define kCGBlendModePlusDarker ((CGBlendMode)26)
+#define kCGBlendModePlusLighter ((CGBlendMode)27)
+#endif
+#endif
+
 ////////////////////////////////////////////////////////////////////////////////
 
 @interface com_runrev_livecode_MCPendingAppleEvent: NSObject
@@ -237,8 +280,15 @@ class MCMacPlatformSurface;
 @interface com_runrev_livecode_MCWindowView: NSView<NSTextInputClient>
 {
     MCMacPlatformWindow *m_window;
-    
+
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+	// [[ Tiger ]] NSTrackingArea is 10.5+; on 10.4 we use the classic
+	//   tracking-rectangle API which provides the same entered/exited/moved
+	//   notifications (mouse-moved is enabled at the window level).
+	int m_tracking_tag;
+#else
 	NSTrackingArea *m_tracking_area;
+#endif
     
     // The last event that was passed to the IME.
 	NSEvent *m_input_method_event;
@@ -569,8 +619,8 @@ void MCMacPlatformBeginModalSession(MCMacPlatformWindow *window);
 void MCMacPlatformEndModalSession(MCMacPlatformWindow *window);
 
 void MCMacPlatformHandleMouseCursorChange(MCPlatformWindowRef window);
-void MCMacPlatformHandleMousePress(uint32_t p_button, bool p_is_down);
-void MCMacPlatformHandleMouseMove(MCPoint p_screen_location);
+void MCMacPlatformHandleMousePress(uint32_t p_button, bool p_is_down, MCPlatformWindowRef p_event_window);
+void MCMacPlatformHandleMouseMove(MCPoint p_screen_location, MCPlatformWindowRef p_hint_window);
 void MCMacPlatformHandleMouseScroll(CGFloat dx, CGFloat dy);
 void MCMacPlatformHandleMouseSync(void);
 void MCMacPlatformHandleMouseAfterWindowHidden(void);

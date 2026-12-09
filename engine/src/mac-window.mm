@@ -132,6 +132,27 @@ static bool s_lock_responder_change = false;
 //   allowing us to set the workWhenModal to true.
 //   All the popup-specific code has been moved from com_runrev_livecode_MCWindow to com_runrev_livecode_MCPanel
 
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_6
+// [[ Tiger ]] NSEvent local monitors are 10.6+ (and blocks don't exist on
+//   this toolchain). On 10.4 an application-level Carbon mouse handler gives
+//   the same click-outside-to-close behaviour. The set of live popup
+//   WindowRefs preserves the cascading-menu exception.
+static CFMutableSetRef s_popup_window_refs = nil;
+
+static pascal OSStatus MCPopupMouseDownEventHandler(EventHandlerCallRef p_caller, EventRef p_event, void *p_context)
+{
+	WindowRef t_target;
+	t_target = nil;
+	GetEventParameter(p_event, kEventParamWindowRef, typeWindowRef, NULL, sizeof(t_target), NULL, &t_target);
+
+	if (t_target == nil || s_popup_window_refs == nil ||
+		!CFSetContainsValue(s_popup_window_refs, t_target))
+		[(id)p_context popupWindowShouldClose: nil];
+
+	return eventNotHandledErr;
+}
+#endif
+
 // MW-2014-06-11: [[ Bug 12451 ]] When we 'popup' a window we install a monitor to catch
 //   other mouse events outside the host window. This allows us to close them and still
 //   continue to process the event as normal.
@@ -159,7 +180,15 @@ static bool s_lock_responder_change = false;
 - (void)dealloc
 {
     if (m_monitor != nil)
+    {
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_6
+        RemoveEventHandler((EventHandlerRef)m_monitor);
+        if (s_popup_window_refs != nil)
+            CFSetRemoveValue(s_popup_window_refs, [self windowRef]);
+#else
         [NSEvent removeMonitor: m_monitor];
+#endif
+    }
     [super dealloc];
 }
 
@@ -228,7 +257,13 @@ static bool s_lock_responder_change = false;
 {
     if (m_monitor != nil)
     {
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_6
+        RemoveEventHandler((EventHandlerRef)m_monitor);
+        if (s_popup_window_refs != nil)
+            CFSetRemoveValue(s_popup_window_refs, [self windowRef]);
+#else
         [NSEvent removeMonitor: m_monitor];
+#endif
         m_monitor = nil;
     }
     
@@ -261,21 +296,36 @@ static bool s_lock_responder_change = false;
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(popupWindowClosed:) name:NSWindowWillCloseNotification object:self];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(popupWindowShouldClose:) name:NSApplicationDidResignActiveNotification object:nil];
     
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_6
+    if (s_popup_window_refs == nil)
+        s_popup_window_refs = CFSetCreateMutable(NULL, 0, NULL);
+    WindowRef t_window_ref;
+    t_window_ref = (WindowRef)[t_window windowRef];
+    if (t_window_ref != nil)
+        CFSetAddValue(s_popup_window_refs, t_window_ref);
+
+    EventTypeSpec t_spec;
+    t_spec . eventClass = kEventClassMouse;
+    t_spec . eventKind = kEventMouseDown;
+    InstallApplicationEventHandler(NewEventHandlerUPP(MCPopupMouseDownEventHandler),
+                                   1, &t_spec, self, (EventHandlerRef *)&m_monitor);
+#else
     m_monitor = [NSEvent addLocalMonitorForEventsMatchingMask: NSLeftMouseDownMask | NSRightMouseDownMask | NSOtherMouseDownMask
                                                       handler:^(NSEvent *incomingEvent)
                  {
                      NSEvent *result = incomingEvent;
                      NSWindow *targetWindowForEvent = [incomingEvent window];
-                     
+
                      if (![targetWindowForEvent respondsToSelector: @selector(isPopupWindow)] ||
                          ![targetWindowForEvent isPopupWindow])
                      {
                          if (targetWindowForEvent != t_window)
                              [self popupWindowShouldClose: nil];
                      }
-                     
+
                      return result;
                  }];
+#endif
 }
 
 @end
@@ -291,34 +341,54 @@ static bool s_lock_responder_change = false;
     // the window server each time we get a mouseDragged event (sent on the main
     // thread to the NSWindow from the MCWindowTrackingThread event tap).
     
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+    // [[ Tiger ]] CGWindowListCreateDescriptionFromArray is 10.5+. The Window
+    //   Manager's GetWindowBounds also queries the window server, so it
+    //   reflects the live position while the window is being dragged.
+    Rect t_bounds;
+    if (GetWindowBounds((WindowRef)[self windowRef], kWindowGlobalPortRgn, &t_bounds) == noErr)
+    {
+        NSRect t_current_frame = [self frame];
+
+        t_current_frame . origin . x = t_bounds . left;
+        t_current_frame . origin . y = [[NSScreen mainScreen] frame] . size . height - t_bounds . bottom;
+        t_current_frame . size . width = t_bounds . right - t_bounds . left;
+        t_current_frame . size . height = t_bounds . bottom - t_bounds . top;
+        [self setFrame:t_current_frame display:NO];
+
+        ((MCMacPlatformWindow *)window) -> ProcessDidMove();
+    }
+#else
     uintptr_t t_window_ids[1];
     t_window_ids[0] = (uintptr_t)[self windowNumber];
-    
+
     CFArrayRef t_window_id_array;
     t_window_id_array = CFArrayCreate(kCFAllocatorDefault, (const void **)t_window_ids, 1, NULL);
-    
+
 	NSArray *t_info_array;
 	t_info_array = (NSArray *)CGWindowListCreateDescriptionFromArray(t_window_id_array);
-	
+
     if ([t_info_array count] > 0)
     {
         NSDictionary *t_rect_dict;
         t_rect_dict = [[t_info_array objectAtIndex: 0] objectForKey: (NSString *)kCGWindowBounds];
-        
+
         CGRect t_rect;
         CGRectMakeWithDictionaryRepresentation((CFDictionaryRef)t_rect_dict, &t_rect);
-        
+
         NSRect t_current_frame = [self frame];
-        
+
         t_current_frame . origin . x = t_rect . origin . x;
         t_current_frame . origin . y = [[NSScreen mainScreen] frame] . size . height - t_rect . origin . y - t_rect . size . height;
         [self setFrame:t_current_frame display:NO];
-        
+
         ((MCMacPlatformWindow *)window) -> ProcessDidMove();
     }
-    
+
     [t_info_array release];
+
     CFRelease(t_window_id_array);
+#endif
 }
 
 @end
@@ -507,7 +577,11 @@ static bool s_lock_responder_change = false;
 		return nil;
 	
     m_window = window;
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+	m_tracking_tag = 0;
+#else
 	m_tracking_area = nil;
+#endif
 	m_use_input_method = false;
 	m_input_method_event = nil;
 	
@@ -520,7 +594,12 @@ static bool s_lock_responder_change = false;
 
 - (void)dealloc
 {
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+	if (m_tracking_tag != 0 && [self window] != nil)
+		[self removeTrackingRect: m_tracking_tag];
+#else
 	[m_tracking_area release];
+#endif
 	[super dealloc];
 }
 
@@ -533,6 +612,41 @@ static bool s_lock_responder_change = false;
 
 /////////
 
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+// [[ Tiger ]] NSTrackingArea is 10.5+. The equivalent on 10.4 is a tracking
+//   rectangle covering the view's bounds; unlike InVisibleRect areas it does
+//   not auto-adjust, so it is re-synced when the view moves to a window or its
+//   frame/bounds change size. mouseMoved: delivery requires the window to
+//   accept mouse-moved events.
+- (void)syncTrackingRect
+{
+	if (m_tracking_tag != 0)
+	{
+		[self removeTrackingRect: m_tracking_tag];
+		m_tracking_tag = 0;
+	}
+	if ([self window] != nil)
+	{
+		m_tracking_tag = [self addTrackingRect: [self bounds]
+										 owner: self
+									  userData: nil
+								  assumeInside: NO];
+		[[self window] setAcceptsMouseMovedEvents: YES];
+	}
+}
+
+- (void)viewDidMoveToWindow
+{
+	[super viewDidMoveToWindow];
+	[self syncTrackingRect];
+}
+
+- (void)setBoundsSize: (NSSize)p_size
+{
+	[super setBoundsSize: p_size];
+	[self syncTrackingRect];
+}
+#else
 - (void)updateTrackingAreas
 {
 	[super updateTrackingAreas];
@@ -557,6 +671,7 @@ static bool s_lock_responder_change = false;
 												  userInfo: nil];
 	[self addTrackingArea: m_tracking_area];
 }
+#endif
 
 //////////
 
@@ -623,13 +738,14 @@ static bool s_lock_responder_change = false;
 
 - (void)mouseDown: (NSEvent *)event
 {
+	NSLog(@"MCWindowView mouseDown: event=%p window=%p winnum=%d", event, [event window], (int)[[event window] windowNumber]);
 	if ([NSApp pseudoModalFor] != nil)
         return;
-    
+
     if ([self useTextInput])
 		if ([[self inputContext] handleEvent: event])
 			return;
-	
+
 	[self handleMousePress: event isDown: YES];
 }
 
@@ -1467,6 +1583,7 @@ static void map_key_event(NSEvent *event, MCPlatformKeyCode& r_key_code, codepoi
 	else
 		t_button = [event buttonNumber];
 	
+	NSLog(@"handleMousePress: button=%u down=%d platformWindow=%p", (unsigned)t_button, pressed, t_window);
 	t_window -> ProcessMousePress(t_button, pressed == YES);
 }
 					 
@@ -1494,8 +1611,14 @@ static void map_key_event(NSEvent *event, MCPlatformKeyCode& r_key_code, codepoi
 - (void)setFrameSize: (NSSize)size
 {
 	CGFloat t_height_diff = size.height - [self frame].size.height;
-	
+
 	[super setFrameSize: size];
+
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+	// [[ Tiger ]] The tracking rect doesn't follow frame resizes
+	//   automatically (unlike NSTrackingInVisibleRect on 10.5+).
+	[self syncTrackingRect];
+#endif
 	
 	// IM-2014-03-28: [[ Bug 12046 ]] Adjust subviews upward to retain same height from top of view
 	NSArray *t_subviews;
@@ -1759,12 +1882,12 @@ void MCMacPlatformWindow::ProcessMouseMove(NSPoint p_location_cocoa)
 {
 	MCPoint t_location;
 	MCMacPlatformMapScreenNSPointToMCPoint(p_location_cocoa, t_location);
-	MCMacPlatformHandleMouseMove(t_location);
+	MCMacPlatformHandleMouseMove(t_location, this);
 }
 
 void MCMacPlatformWindow::ProcessMousePress(NSInteger p_button, bool p_is_down)
 {
-	MCMacPlatformHandleMousePress(p_button, p_is_down);
+	MCMacPlatformHandleMousePress(p_button, p_is_down, this);
 }
 
 void MCMacPlatformWindow::ProcessMouseScroll(CGFloat dx, CGFloat dy)
@@ -1870,7 +1993,14 @@ void MCMacPlatformWindow::DoRealize(void)
     // MW-2014-04-23: [[ Bug 12080 ]] If the window is a palette and the app is active
     //   then make sure its floating (if app is not active it gets made floating on resume).
     if (t_window_level == kCGFloatingWindowLevelKey)
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_6
+        // [[ Tiger ]] NSPanel setFloatingPanel: is unavailable on 10.4; the
+        //   window level provides the same behaviour (and matches the
+        //   become/resign-active handlers in mac-core.mm).
+        [m_panel_handle setLevel: [NSApp isActive] ? NSFloatingWindowLevel : NSNormalWindowLevel];
+#else
         [m_panel_handle setFloatingPanel: [NSApp isActive]];
+#endif
     else
         [m_window_handle setLevel: t_window_level];
 	[m_window_handle setOpaque: m_mask == nil];
@@ -2304,8 +2434,17 @@ static NSView *MCMacPlatformFindView(MCPlatformWindowRef p_window, uint32_t p_id
 
 void MCPlatformSwitchFocusToView(MCPlatformWindowRef p_window, uint32_t p_id)
 {
+	// [[ Tiger ]] p_window can be nil (stack with no realized window) when this
+	//   is reached via AppKit's key-view selection during orderWindow: in
+	//   applicationWillResignActive: - guard against it.
+	if (p_window == nil)
+		return;
+
 	NSView *t_view;
 	t_view = MCMacPlatformFindView(p_window, p_id);
+
+	if (t_view == nil)
+		return;
 	
 	MCMacPlatformWindow *t_window;
 	t_window = (MCMacPlatformWindow *)p_window;
@@ -2482,6 +2621,21 @@ void MCMacPlatformCreateWindow(MCPlatformWindowRef& r_window)
 {
 	r_window = new MCMacPlatformWindow;
 }
+
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_6
+// [[ Tiger ]] Used by the Carbon print sheet path in osxprinter.cpp - returns
+//   the Carbon WindowRef for a platform window's Cocoa handle.
+extern "C" void *MCMacPlatformWindowGetCarbonWindowRef(MCPlatformWindowRef p_window)
+{
+	if (p_window == nil)
+		return NULL;
+	id t_handle;
+	t_handle = ((MCMacPlatformWindow *)p_window) -> GetHandle();
+	if (t_handle == nil || ![t_handle respondsToSelector: @selector(windowRef)])
+		return NULL;
+	return [t_handle windowRef];
+}
+#endif
 
 ////////////////////////////////////////////////////////////////////////////////
 

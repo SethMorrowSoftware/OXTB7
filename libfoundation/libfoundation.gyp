@@ -7,7 +7,7 @@
 	'targets':
 	[
 		{
-			'target_name': 'libfoundation',
+			'target_name': 'libFoundation',
 			'type': 'static_library',
 			
 			'dependencies':

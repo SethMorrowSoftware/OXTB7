@@ -31,6 +31,28 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #ifndef _MACOSX
 #define _MACOSX
 #endif
+
+// [[ Tiger ]] The 10.4u SDK's AvailabilityMacros.h predates the named
+//   constants for later releases; code that tests e.g.
+//   MAC_OS_X_VERSION_MAX_ALLOWED > MAC_OS_X_VERSION_10_6 would otherwise
+//   compare against 0 and take the wrong branch. Define the constants
+//   so the comparisons evaluate against the true SDK value (1040).
+#include <AvailabilityMacros.h>
+#ifndef MAC_OS_X_VERSION_10_5
+#define MAC_OS_X_VERSION_10_5 1050
+#endif
+#ifndef MAC_OS_X_VERSION_10_6
+#define MAC_OS_X_VERSION_10_6 1060
+#endif
+#ifndef MAC_OS_X_VERSION_10_7
+#define MAC_OS_X_VERSION_10_7 1070
+#endif
+#ifndef MAC_OS_X_VERSION_10_8
+#define MAC_OS_X_VERSION_10_8 1080
+#endif
+#ifndef MAC_OS_X_VERSION_10_9
+#define MAC_OS_X_VERSION_10_9 1090
+#endif
 #elif defined(TARGET_PLATFORM_LINUX) || defined(TARGET_PLATFORM_BSD)
 #define _DESKTOP
 #if defined(__HAIKU__)

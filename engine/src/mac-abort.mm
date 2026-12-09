@@ -80,6 +80,12 @@ static volatile bool s_abort_key_checked = false;
 - (void)main;
 - (void)terminate;
 
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+// [[ Tiger ]] NSThread has no -init/-start design on 10.4 - the thread is
+//   launched with +detachNewThreadSelector: which requires a (id) arg.
+- (void)tigerThreadEntry: (id)ignored;
+#endif
+
 - (void)handlePortMessage: (NSPortMessage *)message;
 
 @end;
@@ -89,21 +95,54 @@ static volatile bool s_abort_key_checked = false;
 ////////////////////////////////////////////////////////////////////////////////
 
 #ifndef USE_EVENTTAP
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+// [[ Tiger ]] Text Input Sources is 10.5+; Keyboard Layout Services provides
+//   the same 'uchr' layout data (with a KCHR/KeyTranslate fallback for
+//   pre-'uchr' layouts).
+static KeyboardLayoutRef s_current_input_source = NULL;
+#else
 static TISInputSourceRef s_current_input_source = nil;
+#endif
 static CGKeyCode s_current_period_keycode = 0xffff;
 static bool s_current_period_needs_shift = false;
 
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+static unichar map_keycode_to_char(KeyboardLayoutRef p_input_source, CGKeyCode p_key_code, bool p_with_shift)
+{
+	const UCKeyboardLayout *t_layout;
+	t_layout = NULL;
+	if (KLGetKeyboardLayoutProperty(p_input_source, kKLuchrData, (const void **)&t_layout) != noErr)
+		t_layout = NULL;
+
+	// MW-2014-07-18: [[ Bug 12841 ]] If we don't have any layout data, then we can't map :(
+	if (t_layout == NULL)
+	{
+		// Fall back to a classic 'KCHR' resource layout via KeyTranslate.
+		Handle t_kchr;
+		t_kchr = NULL;
+		if (KLGetKeyboardLayoutProperty(p_input_source, kKLKCHRData, (const void **)&t_kchr) != noErr || t_kchr == NULL)
+			return 0;
+		UInt32 t_state;
+		t_state = 0;
+		UInt32 t_result;
+		t_result = KeyTranslate(t_kchr, p_key_code | (p_with_shift ? shiftKey : 0), &t_state);
+		if ((t_result & 0x7f000000) != 0)
+			t_result = t_result >> 16;
+		return (unichar)(t_result & 0xffff);
+	}
+#else
 static unichar map_keycode_to_char(TISInputSourceRef p_input_source, CGKeyCode p_key_code, bool p_with_shift)
 {
 	CFDataRef t_layout_data;
 	t_layout_data = (CFDataRef)TISGetInputSourceProperty(p_input_source, kTISPropertyUnicodeKeyLayoutData);
-	
+
     // MW-2014-07-18: [[ Bug 12841 ]] If we don't have any layout data, then we can't map :(
     if (t_layout_data == nil)
         return 0;
-    
+
 	const UCKeyboardLayout *t_layout;
 	t_layout = (const UCKeyboardLayout *)CFDataGetBytePtr(t_layout_data);
+#endif
 	
 	UInt32 t_keys_down;
 	UniChar t_chars[4];
@@ -149,19 +188,65 @@ static CGEventRef abort_key_callback(CGEventTapProxy p_proxy, CGEventType p_type
 }
 #endif
 
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+// [[ Tiger ]] Carbon Keyboard Layout Services are not thread-safe on 10.4 -
+//   the layout query and keycode mapping must happen on the main thread. The
+//   abort thread's timer only performs the (thread-safe) CGEventSource key
+//   state polling using the cached mapping; the mapping is refreshed on the
+//   main thread in MCPlatformGetAbortKeyPressed().
+static void update_input_source(void)
+{
+	KeyboardLayoutRef t_input_source;
+	t_input_source = NULL;
+	if (KLGetCurrentKeyboardLayout(&t_input_source) != noErr)
+		t_input_source = NULL;
+
+	if (t_input_source != s_current_input_source || s_current_input_source == nil)
+	{
+		s_current_input_source = t_input_source;
+		s_current_period_keycode = 0xffff;
+		s_current_period_needs_shift = false;
+
+		if (s_current_input_source != nil)
+		{
+			for(uindex_t i = 0; i < 127; i++)
+			{
+				unichar t_char;
+				t_char = map_keycode_to_char(t_input_source, i, false);
+				if (t_char == '.')
+				{
+					s_current_period_keycode = i;
+					s_current_period_needs_shift = false;
+					break;
+				}
+
+				t_char = map_keycode_to_char(t_input_source, i, true);
+				if (t_char == '.')
+				{
+					s_current_period_keycode = i;
+					s_current_period_needs_shift = true;
+					break;
+				}
+			}
+		}
+	}
+}
+#endif
+
 static void abort_key_timer_callback(CFRunLoopTimerRef p_timer, void *p_info)
 {
 	s_abort_key_checked = false;
 
 	// Update our period key mapping if the input source has changed / hasn't
 	// been initialized.
+#if MAC_OS_X_VERSION_MAX_ALLOWED >= MAC_OS_X_VERSION_10_5
 	TISInputSourceRef t_input_source;
 	t_input_source = TISCopyCurrentKeyboardInputSource();
 	if (t_input_source != s_current_input_source || s_current_input_source == nil)
 	{
 		if (s_current_input_source != nil)
 			CFRelease(s_current_input_source);
-		
+
 		s_current_input_source = t_input_source;
 		s_current_period_keycode = 0xffff;
 		s_current_period_needs_shift = false;
@@ -192,6 +277,7 @@ static void abort_key_timer_callback(CFRunLoopTimerRef p_timer, void *p_info)
 			}
 		}
 	}
+#endif
 	
 	// If we successfully found period - we must now check the state of the keys.
 	if (s_current_period_keycode != 0xffff)
@@ -226,8 +312,21 @@ static void abort_key_timer_callback(CFRunLoopTimerRef p_timer, void *p_info)
 
 @implementation com_runrev_livecode_MCAbortKeyThread
 
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+- (void)tigerThreadEntry: (id)ignored
+{
+	[self main];
+}
+#endif
+
 - (void)main
 {
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+	// [[ Tiger ]] Detached threads must create their own autorelease pool.
+	NSAutoreleasePool *t_pool;
+	t_pool = [[NSAutoreleasePool alloc] init];
+#endif
+
 	NSRunLoop *t_loop;
 	t_loop = [NSRunLoop currentRunLoop];
 	
@@ -270,6 +369,10 @@ static void abort_key_timer_callback(CFRunLoopTimerRef p_timer, void *p_info)
 	
 	[m_termination_port release];
 	m_termination_port = nil;
+
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+	[t_pool release];
+#endif
 }
 
 - (void)terminate
@@ -293,6 +396,11 @@ static void abort_key_timer_callback(CFRunLoopTimerRef p_timer, void *p_info)
 
 bool MCPlatformGetAbortKeyPressed(void)
 {
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+	// [[ Tiger ]] Refresh the keyboard-layout mapping here on the main thread
+	//   (KLS is not thread-safe); the abort thread only polls key states.
+	update_input_source();
+#endif
     // MW-2014-04-23: [[ Bug 12163 ]] If the abortKey hasn't been checked
     //   recently, then tickle the event queue so that we suppress the SPOD.
 	if (!s_abort_key_checked && MCMacPlatformIsEventCheckingEnabled())
@@ -326,7 +434,14 @@ bool MCPlatformInitializeAbortKey(void)
 #endif
 	
 	s_abort_key_thread = [[MCAbortKeyThread alloc] init];
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+	update_input_source();
+	[NSThread detachNewThreadSelector: @selector(tigerThreadEntry:)
+	                         toTarget: s_abort_key_thread
+	                       withObject: nil];
+#else
 	[s_abort_key_thread start];
+#endif
 	return true;
 }
 

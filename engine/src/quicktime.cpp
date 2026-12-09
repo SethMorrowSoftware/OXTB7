@@ -29,6 +29,8 @@
 #include "osspec.h"
 #include "variable.h"
 
+// [[ Tiger ]] gcc 4.0 predates __has_include; on non-Windows the QTML check
+//   is irrelevant anyway, so default it to false.
 #ifndef __has_include
 #define __has_include(x) 0
 #endif
@@ -1243,7 +1245,35 @@ bool MCQTEffectBegin(Visual_effects p_type, const char *p_name, Visual_effects p
 bool MCQTEffectStep(const MCRectangle& p_area, MCStackSurface *p_target, uint32_t p_step, uint32_t p_total) { return false; }
 void MCQTEffectEnd(void) {}
 void MCQTGetVersion(MCStringRef& r_version) { r_version = MCValueRetain(MCSTR("0.0")); }
+#if defined(_MACOSX) && MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+// [[ Tiger ]] QT/QTKit are the player/recorder backends on 10.4, so MCQTInit
+//   must really initialise them through the weak-link stubs (which resolve
+//   symbols from the installed QuickTime.framework at runtime).
+#include <QuickTime/QuickTime.h>
+extern "C" int initialise_weak_link_QuickTime(void);
+extern "C" int initialise_weak_link_QTKit(void);
+extern "C" int initialise_weak_link_QuickDraw(void);
+
+bool MCQTInit(void)
+{
+	static bool s_qt_initted = false;
+
+	if (MCdontuseQT)
+		return false;
+	if (s_qt_initted)
+		return true;
+
+	if (initialise_weak_link_QuickTime() == 0 ||
+		initialise_weak_link_QTKit() == 0 ||
+		initialise_weak_link_QuickDraw() == 0)
+		return false;
+
+	s_qt_initted = (EnterMovies() == noErr);
+	return s_qt_initted;
+}
+#else
 bool MCQTInit(void) { return false; }
+#endif
 
 #if defined(_WINDOWS_DESKTOP)
 #include <windows.h>
@@ -1252,3 +1282,9 @@ LRESULT CALLBACK MCQTPlayerWindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
 
 #endif // !defined(_WINDOWS_DESKTOP) || __has_include("QTML.h")
 
+#if defined(_MACOSX) && MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+// [[ Tiger ]] The QuickDraw stub module is omitted on this target - QD.framework
+//   ships inside ApplicationServices which the engine links directly, so the
+//   symbols resolve at link time and initialisation trivially succeeds.
+extern "C" __attribute__((visibility("default"))) int initialise_weak_link_QuickDraw(void) { return 1; }
+#endif

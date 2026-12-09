@@ -15,6 +15,16 @@
  along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 
 #include <Cocoa/Cocoa.h>
+#include <ApplicationServices/ApplicationServices.h>
+
+// [[ Tiger ]] -[NSWindow backingScaleFactor] is 10.7+; declare it so ObjC 1
+//   knows the return type. The call sites are runtime-gated by
+//   respondsToSelector: already.
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_7
+@interface NSWindow (MCBackingScaleFactor)
+- (float)backingScaleFactor;
+@end
+#endif
 
 #include "globdefs.h"
 #include "region.h"
@@ -339,7 +349,7 @@ void MCMacPlatformSurface::Unlock(void)
 MCGFloat MCMacPlatformSurface::GetBackingScaleFactor(void)
 {
 	if ([m_window -> GetHandle() respondsToSelector: @selector(backingScaleFactor)])
-		return ((CGFloat(*)(id, SEL))objc_msgSend)(m_window -> GetHandle(), @selector(backingScaleFactor));
+		return [m_window -> GetHandle() backingScaleFactor];
 	return 1.0f;
 }
 

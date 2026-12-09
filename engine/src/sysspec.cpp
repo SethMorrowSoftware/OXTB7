@@ -89,7 +89,7 @@ char *strndup(const char *s, size_t n)
 	return r;
 }
 
-#if defined(_LINUX_SERVER) && !defined(__HAIKU__)
+#ifdef _LINUX_SERVER
 #include <execinfo.h>
 #include <dlfcn.h>
 

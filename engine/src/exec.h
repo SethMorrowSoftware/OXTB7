@@ -4530,10 +4530,6 @@ extern MCExecMethodInfo *kMCLegacyExecLockColormapMethodInfo;
 extern MCExecMethodInfo *kMCLegacyExecUnlockColormapMethodInfo;
 extern MCExecMethodInfo *kMCLegacyExecImportEpsMethodInfo;
 extern MCExecMethodInfo *kMCLegacyExecImportHypercardStackMethodInfo;
-extern MCExecMethodInfo *kMCLegacyExecExportWebtalkStackMethodInfo;
-extern MCExecMethodInfo *kMCLegacyExecExportWebtalkStackToVarMethodInfo;
-extern MCExecMethodInfo *kMCLegacyExecExportOdtStackMethodInfo;
-extern MCExecMethodInfo *kMCLegacyExecExportOdtStackToVarMethodInfo;
 extern MCExecMethodInfo *kMCLegacyGetRevRuntimeBehaviourMethodInfo;
 extern MCExecMethodInfo *kMCLegacySetRevRuntimeBehaviourMethodInfo;
 extern MCExecMethodInfo *kMCLegacyGetHcImportStatMethodInfo;
@@ -4639,10 +4635,6 @@ void MCLegacyExecUnlockColormap(MCExecContext& ctxt);
 
 void MCLegacyExecImportEps(MCExecContext& ctxt, MCStringRef p_filename);
 void MCLegacyExecImportHypercardStack(MCExecContext& ctxt, MCStringRef p_filename);
-void MCLegacyExecExportWebtalkStack(MCExecContext& ctxt, MCStringRef p_filename);
-void MCLegacyExecExportWebtalkStackToVar(MCExecContext& ctxt, MCDataRef &r_data);
-void MCLegacyExecExportOdtStack(MCExecContext& ctxt, MCStringRef p_filename);
-void MCLegacyExecExportOdtStackToVar(MCExecContext& ctxt, MCDataRef &r_data);
 
 void MCLegacyGetRevRuntimeBehaviour(MCExecContext& ctxt, uinteger_t &r_value);
 void MCLegacySetRevRuntimeBehaviour(MCExecContext& ctxt, uint4 p_value);

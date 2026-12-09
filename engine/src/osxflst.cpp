@@ -36,7 +36,12 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 
 extern void *coretext_font_create_with_name_size_and_style(MCStringRef p_name, uint32_t p_size, bool p_bold, bool p_italic);
 extern bool coretext_font_destroy(void *p_font);
+// [[ Tiger ]] The FMFontFamily fid does not carry a size, so it is passed explicitly.
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+extern bool coretext_font_get_metrics(void *p_font, uint32_t p_size, float& r_ascent, float& r_descent);
+#else
 extern bool coretext_font_get_metrics(void *p_font, float& r_ascent, float& r_descent);
+#endif
 extern bool coretext_get_font_names(MCListRef &r_names);
 extern bool core_text_get_font_styles(MCStringRef p_name, uint32_t p_size, MCListRef &r_styles);
 
@@ -81,7 +86,19 @@ MCFontnode::MCFontnode(MCNameRef fname, uint2 &size, uint2 style)
 	
     // MM-2014-06-02: [[ CoreText ]] Updated to use core text fonts.
     font -> fid = (MCSysFontHandle)coretext_font_create_with_name_size_and_style(*t_reqname, reqsize, (reqstyle & FA_WEIGHT) > 0x05, (reqstyle & FA_ITALIC) != 0);
-	
+
+	// [[ Tiger ]] Compute the QuickDraw style byte for the ATSUI text path.
+	Style tstyle = 0;
+	if ((style & FA_ITALIC) || (style & FA_OBLIQUE))
+		tstyle |= italic;
+	if ((style & FA_WEIGHT) > 0x05)
+		tstyle |= bold;
+	if ((style & FA_EXPAND) > 0x50)
+		tstyle |= extend;
+	if ((style & FA_EXPAND) < 0x50)
+		tstyle |= condense;
+	font -> style = tstyle;
+
     // if font does not exist then find MAC equivalent of X font name
     if (font -> fid == NULL)
 	{
@@ -96,12 +113,20 @@ MCFontnode::MCFontnode(MCNameRef fname, uint2 &size, uint2 style)
     
 	font -> ascent = size - 1;
 	font -> descent = size * 2 / 14 + 1;
-	
+
     // MM-2014-06-02: [[ CoreText ]] Updated to use core text fonts.
-	float ascent, descent;
-	coretext_font_get_metrics(font -> fid,  ascent, descent);
-	if (ceilf(ascent) + ceilf(descent) > size)
-		font -> ascent++;
+    if (font -> fid != NULL)
+    {
+        float ascent, descent;
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+        // [[ Tiger ]] Pass the point size explicitly.
+        coretext_font_get_metrics(font -> fid, reqsize, ascent, descent);
+#else
+        coretext_font_get_metrics(font -> fid, ascent, descent);
+#endif
+        if (ceilf(ascent) + ceilf(descent) > size)
+            font -> ascent++;
+    }
 }
 
 MCFontnode::~MCFontnode()

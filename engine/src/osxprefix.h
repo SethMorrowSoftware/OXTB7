@@ -17,6 +17,49 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #include "globdefs.h"
 
 #include <Carbon/Carbon.h>
+
+// [[ Tiger ]] CGFloat was added to CoreGraphics in the 10.5 SDK for LP64;
+//   on 10.4 the 32-bit types map onto the plain scalars.
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+typedef float CGFloat;
+typedef int NSInteger;
+typedef unsigned int NSUInteger;
+#endif
+
+// [[ Tiger ]] The Porter-Duff CGBlendMode enumerators were only exported in
+//   the 10.5 SDK, but CGContextSetBlendMode dispatches on the numeric value
+//   and 10.4's Quartz supports the full PDF blend set. The values match the
+//   modern CGContext.h enum.
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+#ifndef kCGBlendModeClear
+#define kCGBlendModeClear ((CGBlendMode)16)
+#define kCGBlendModeCopy ((CGBlendMode)17)
+#define kCGBlendModeSourceIn ((CGBlendMode)18)
+#define kCGBlendModeSourceOut ((CGBlendMode)19)
+#define kCGBlendModeSourceAtop ((CGBlendMode)20)
+#define kCGBlendModeDestinationOver ((CGBlendMode)21)
+#define kCGBlendModeDestinationIn ((CGBlendMode)22)
+#define kCGBlendModeDestinationOut ((CGBlendMode)23)
+#define kCGBlendModeDestinationAtop ((CGBlendMode)24)
+#define kCGBlendModeXOR ((CGBlendMode)25)
+#define kCGBlendModePlusDarker ((CGBlendMode)26)
+#define kCGBlendModePlusLighter ((CGBlendMode)27)
+#endif
+#endif
+
+// [[ Tiger ]] Audio formats added to CoreAudioTypes.h after 10.4; the
+//   four-character-code values match the newer SDK definitions.
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+#ifndef kAudioFormatiLBC
+#define kAudioFormatiLBC 'ilbc'
+#define kAudioFormatMPEG4AAC_HE 'aach'
+#define kAudioFormatMPEG4AAC_HE_V2 'aacp'
+#define kAudioFormatMPEG4AAC_LD 'aacl'
+#define kAudioFormatMPEG4AAC_ELD 'aace'
+#define kAudioFormatMPEG4AAC_ELD_SBR 'aacf'
+#define kAudioFormatMPEG4AAC_ELD_V2 'aacg'
+#endif
+#endif
 #ifdef FEATURE_QUICKTIME
 #include <QuickTime/QuickTime.h>
 #endif

@@ -277,7 +277,7 @@ public:
 	void setvisible(Boolean newvis);
 	void icon(uint4 inid, char *inname, char *sptr);
 	void cursor(uint4 inid, char *inname, char *sptr);
-	IO_stat parse(char *sptr, uint4 p_blocksize);
+	IO_stat parse(char *sptr);
 	MCControl *build();
 	MCHcbmap *next()
 	{

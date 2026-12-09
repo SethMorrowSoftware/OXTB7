@@ -213,9 +213,17 @@ MCRectangle MCStack::view_getrect(void) const
 
 void MCStack::view_set_content_scale(MCGFloat p_scale)
 {
+	// [[ Tiger ]] A zero/negative/non-finite content scale produces a singular
+	//   view transform, collapsing the stack rect to -1,-1,-1,-1 and making the
+	//   window irrecoverably invisible. Never allow it below 1.
+	if (p_scale <= 0.0 || !(p_scale > 0.0))
+	{
+		fprintf(stderr, "view_set_content_scale: rejecting invalid scale %f for stack %p\n", (double)p_scale, this);
+		p_scale = 1.0;
+	}
 	if (m_view_content_scale == p_scale)
 		return;
-	
+
 	m_view_content_scale = p_scale;
 	
 #ifdef FEATURE_PLATFORM_PLAYER

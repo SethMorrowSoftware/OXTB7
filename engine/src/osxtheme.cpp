@@ -16,8 +16,15 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 
 #include "osxprefix.h"
 
+// [[ Tiger ]] objc/runtime.h and objc/message.h are 10.5+; the classic
+//   ObjC runtime headers provide the same declarations.
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+#include <objc/objc.h>
+#include <objc/objc-runtime.h>
+#else
 #include <objc/message.h>
 #include <objc/runtime.h>
+#endif
 
 #include "globdefs.h"
 #include "objdefs.h"

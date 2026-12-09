@@ -44,6 +44,9 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 
 #ifdef _MACOSX
 #include "osxprefix.h"
+// [[ Tiger ]] The Mac SSL paths below use Sec* APIs - the header must be
+//   included before first use on this platform.
+#include <Security/Security.h>
 #endif
 
 #if defined(_WINDOWS) || defined(_WINDOWS_SERVER)
@@ -59,10 +62,20 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 extern char *path2utf(char *path);
 #endif
 
+#if defined(_MACOSX) && MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+// [[ Tiger ]] This port links libcrypto/libssl statically, so the dynamic
+//   weak-link resolver is unnecessary - the libraries are always present and
+//   initialisation trivially succeeds.
+extern "C" __attribute__((visibility("default"))) int initialise_weak_link_crypto(void) { return 1; }
+extern "C" __attribute__((visibility("default"))) int initialise_weak_link_ssl(void) { return 1; }
+extern "C" __attribute__((visibility("default"))) void finalise_weak_link_crypto(void) { }
+extern "C" __attribute__((visibility("default"))) void finalise_weak_link_ssl(void) { }
+#else
 extern "C" int initialise_weak_link_crypto(void);
 extern "C" int initialise_weak_link_ssl(void);
 extern "C" void finalise_weak_link_crypto(void);
 extern "C" void finalise_weak_link_ssl(void);
+#endif
 
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -925,7 +938,9 @@ bool ssl_set_default_certificates(SSL_CTX *p_ssl_ctx)
 #ifdef TARGET_PLATFORM_MACOS_X
 bool export_system_root_cert_stack(STACK_OF(X509) *&r_x509_stack)
 {
-#if MAC_OS_X_VERSION_MAX_ALLOWED > MAC_OS_X_VERSION_10_6
+// [[ Tiger ]] SecTrustCopyAnchorCertificates/SecCertificateGetData are
+//   available on Mac OS X 10.4, so lower the minimum to 10.4.
+#if MAC_OS_X_VERSION_MAX_ALLOWED >= MAC_OS_X_VERSION_10_4
 	bool t_success = true;
 	
 	CFArrayRef t_anchors = NULL;
@@ -1082,7 +1097,7 @@ bool export_system_crl_stack(STACK_OF(X509_CRL) *&r_crls)
 
 ////////////////////////////////////////////////////////////////////////////////
 
-#if defined(TARGET_SUBPLATFORM_IPHONE)
+#if defined(TARGET_SUBPLATFORM_IPHONE) || defined(_MACOSX)
 
 #include <Security/Security.h>
 
@@ -1102,18 +1117,31 @@ static SecCertificateRef x509_to_SecCertificateRef(X509 *p_cert)
     
     CFDataRef t_cf_cert_data;
     t_cf_cert_data = NULL;
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+    // [[ Tiger ]] SecCertificateCreateWithData is 10.5+; on 10.4 the DER
+    //   data is imported directly at the CSSM level.
+    (void)t_cf_cert_data;
+#else
     if (t_success)
     {
         t_cf_cert_data = CFDataCreateWithBytesNoCopy(kCFAllocatorDefault, t_cert_data, t_cert_size, kCFAllocatorNull);
         t_success = t_cf_cert_data != NULL;
     }
-    
+#endif
+
     SecCertificateRef t_sec_cert;
     t_sec_cert = NULL;
     if (t_success)
     {
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+        CSSM_DATA t_cssm_data;
+        t_cssm_data . Length = t_cert_size;
+        t_cssm_data . Data = (uint8*)t_cert_data;
+        t_success = SecCertificateCreateFromData(&t_cssm_data, CSSM_CERT_X_509v3, CSSM_CERT_ENCODING_DER, &t_sec_cert) == noErr;
+#else
         t_sec_cert = SecCertificateCreateWithData(kCFAllocatorDefault, t_cf_cert_data);
         t_success = t_sec_cert != NULL;
+#endif
     }
     
     if (t_cert_data != NULL)
@@ -1189,15 +1217,49 @@ bool MCSSLVerifyCertificate(SSL *ssl, MCStringRef p_host_name, MCStringRef &r_er
     
     CFStringRef t_host_name;
     t_host_name = NULL;
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+    (void)t_host_name;
+#else
     if (t_success)
         t_success = MCStringConvertToCFStringRef(p_host_name, t_host_name);
-    
+#endif
+
     SecPolicyRef t_policies;
     t_policies = NULL;
     if (t_success)
     {
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+        // [[ Tiger ]] SecPolicyCreateSSL is 10.5+; on 10.4 the SSL policy is
+        //   fetched via a SecPolicySearch for CSSMOID_APPLE_TP_SSL, passing the
+        //   server name through a CSSM_APPLE_TP_SSL_OPTIONS search value.
+        MCAutoStringRefAsUTF8String t_host_utf8;
+        if (t_host_utf8 . Lock(p_host_name))
+        {
+            CSSM_APPLE_TP_SSL_OPTIONS t_ssl_options;
+            memset(&t_ssl_options, 0, sizeof(t_ssl_options));
+            t_ssl_options . Version = CSSM_APPLE_TP_SSL_OPTS_VERSION;
+            t_ssl_options . ServerNameLen = strlen(*t_host_utf8) + 1;
+            t_ssl_options . ServerName = *t_host_utf8;
+            t_ssl_options . Flags = 0;
+
+            CSSM_DATA t_option_data;
+            t_option_data . Length = sizeof(t_ssl_options);
+            t_option_data . Data = (uint8*)&t_ssl_options;
+
+            SecPolicySearchRef t_search;
+            t_search = NULL;
+            if (SecPolicySearchCreate(CSSM_CERT_X_509v3, &CSSMOID_APPLE_TP_SSL, &t_option_data, &t_search) == noErr)
+            {
+                if (SecPolicySearchCopyNext(t_search, &t_policies) != noErr)
+                    t_policies = NULL;
+                CFRelease(t_search);
+            }
+        }
+        t_success = t_policies != NULL;
+#else
         t_policies = SecPolicyCreateSSL(true, t_host_name);
         t_success = t_policies != NULL;
+#endif
     }
     
     SecTrustRef t_trust;

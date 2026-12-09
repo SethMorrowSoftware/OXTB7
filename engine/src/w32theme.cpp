@@ -37,16 +37,11 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #include "exec.h"
 #include "graphics_util.h"
 
-// The header contains nothing without these defines for the Win7 SDK
+// The header contains nothing without this define for the Win7 SDK
 #undef _WIN32_WINNT
 #define _WIN32_WINNT 0x600
-#undef NTDDI_VERSION
-#define NTDDI_VERSION NTDDI_VISTA
 
 #include <uxtheme.h>
-
-#undef NTDDI_VERSION
-#define NTDDI_VERSION 0x05000400
 
 ////////////////////////////////////////////////////////////////////////////////
 

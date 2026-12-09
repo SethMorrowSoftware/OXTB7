@@ -34,7 +34,13 @@ bool MCImageGetCGColorSpace(CGColorSpaceRef &r_colorspace)
 	
 #if defined(TARGET_PLATFORM_MACOS_X)
 	// on OSX request sRGB by name.
+	// [[ Tiger ]] kCGColorSpaceSRGB is 10.5+; the generic RGB space is the
+	//   closest named equivalent on 10.4 (both are device-independent RGB).
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+	t_colorspace = CGColorSpaceCreateWithName(kCGColorSpaceGenericRGB);
+#else
 	t_colorspace = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+#endif
 #elif defined(TARGET_SUBPLATFORM_IPHONE)
 	// on iOS this isn't supported so we use the deviceRGB colorspace (which is sRGB anyway).
 	t_colorspace = CGColorSpaceCreateDeviceRGB();

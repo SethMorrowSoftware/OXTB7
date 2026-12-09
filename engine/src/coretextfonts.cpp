@@ -32,6 +32,241 @@
 #import <ApplicationServices/ApplicationServices.h>
 #endif
 
+// [[ Tiger ]] Mac OS X 10.4 predates CoreText, so on that platform the font
+//   layer is implemented using the Font Manager and ATSU/ATSFont APIs instead.
+//   In this implementation 'fid' values are FMFontFamily identifiers cast to
+//   void* and the QuickDraw style byte is carried separately (the 'style'
+//   field of MCFontStruct / MCGFont), matching the 6.5.x behaviour.
+#if defined(_MACOSX) && MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+
+#define MC_CORETEXT_ON_TIGER 1
+
+static bool tiger_font_name_to_pascal(MCStringRef p_name, StringPtr r_pascal)
+{
+	bool t_success = false;
+
+	CFStringRef t_cf_name;
+	t_cf_name = NULL;
+
+	MCAutoStringRefAsCFString t_cf_name_holder;
+	if (t_cf_name_holder . Lock(p_name))
+	{
+		t_cf_name = *t_cf_name_holder;
+		t_success = t_cf_name != NULL;
+	}
+
+	if (t_success)
+		t_success = CFStringGetPascalString(t_cf_name, r_pascal, 255, kCFStringEncodingUTF8);
+
+	return t_success;
+}
+
+static FMFontFamily tiger_font_family_for_name(MCStringRef p_name)
+{
+	Str255 t_pname;
+	if (!tiger_font_name_to_pascal(p_name, t_pname))
+		return kInvalidFontFamily;
+
+	FMFontFamily t_family;
+	t_family = FMGetFontFamilyFromName(t_pname);
+	return t_family;
+}
+
+static void *coretext_font_create_with_name_and_size(MCStringRef p_name, uint32_t p_size)
+{
+	FMFontFamily t_family;
+	t_family = tiger_font_family_for_name(p_name);
+	if (t_family == kInvalidFontFamily)
+		return NULL;
+
+	return (void *)(intptr_t)t_family;
+}
+
+void *coretext_font_create_with_name_size_and_style(MCStringRef p_name, uint32_t p_size, bool p_bold, bool p_italic)
+{
+	// On Tiger, fid is the FMFontFamily; the style is applied through the
+	// QuickDraw style byte carried in MCFontStruct/MCGFont (ATSUFONDtoFontID
+	// resolves the styled instance).
+	return coretext_font_create_with_name_and_size(p_name, p_size);
+}
+
+bool coretext_font_destroy(void *p_font)
+{
+	// FMFontFamily ids are not reference counted - nothing to do.
+	return true;
+}
+
+// [[ Tiger ]] Signature takes the point size since the fid (an FMFontFamily)
+//   does not carry a size as a CTFontRef does.
+bool coretext_font_get_metrics(void *p_font, uint32_t p_size, float& r_ascent, float& r_descent)
+{
+	FMFont t_font;
+	if (FMGetFontFromFontFamilyInstance((FMFontFamily)(intptr_t)p_font, 0, &t_font, NULL) != noErr)
+		return false;
+
+	ATSFontRef t_font_ref;
+	t_font_ref = FMGetATSFontRefFromFont(t_font);
+	if (t_font_ref == 0)
+		return false;
+
+	ATSFontMetrics t_metrics;
+	if (ATSFontGetVerticalMetrics(t_font_ref, kATSOptionFlagsDefault, &t_metrics) != noErr)
+		return false;
+
+	// ATSFont metrics are fractions of the em-square; scale to the point size.
+	r_ascent = FixedToFloat(t_metrics . ascent) * p_size;
+	r_descent = fabsf(FixedToFloat(t_metrics . descent)) * p_size;
+
+	return true;
+}
+
+bool coretext_get_font_names(MCListRef &r_names)
+{
+	bool t_success = true;
+
+	MCAutoListRef t_names;
+	if (!MCListCreateMutable('\n', &t_names))
+		return false;
+
+	FMFontFamilyIterator t_iterator;
+	if (FMCreateFontFamilyIterator(NULL, NULL, kFMDefaultOptions, &t_iterator) == noErr)
+	{
+		FMFontFamily t_family;
+		while (t_success && FMGetNextFontFamily(&t_iterator, &t_family) == noErr)
+		{
+			Str255 t_name;
+			if (FMGetFontFamilyName(t_family, t_name) == noErr)
+			{
+				p2cstr(t_name);
+				// exclude printer fonts
+				if (t_name[0] != '%' && t_name[0] != '.')
+					t_success = MCListAppendCString(*t_names, (char *)t_name);
+			}
+		}
+		FMDisposeFontFamilyIterator(&t_iterator);
+	}
+
+	if (t_success)
+		t_success = MCListCopy(*t_names, r_names);
+
+	return t_success;
+}
+
+bool core_text_get_font_styles(MCStringRef p_name, uint32_t p_size, MCListRef &r_styles)
+{
+	FMFontFamily t_family;
+	t_family = tiger_font_family_for_name(p_name);
+	if (t_family == kInvalidFontFamily)
+		return false;
+
+	bool t_success = true;
+
+	MCAutoListRef t_styles;
+	if (!MCListCreateMutable('\n', &t_styles))
+		return false;
+
+	// Query whether the family really has bold/italic instances - this matches
+	// the symbolic-traits query the CoreText implementation performs.
+	FMFont t_font;
+	FMFontStyle t_real_style;
+	bool t_has_bold, t_has_italic;
+	t_has_bold = t_has_italic = false;
+	if (FMGetFontFromFontFamilyInstance(t_family, bold, &t_font, &t_real_style) == noErr)
+		t_has_bold = (t_real_style & bold) != 0;
+	if (FMGetFontFromFontFamilyInstance(t_family, italic, &t_font, &t_real_style) == noErr)
+		t_has_italic = (t_real_style & italic) != 0;
+
+	t_success = MCListAppendCString(*t_styles, "plain");
+	if (t_success && t_has_bold)
+		t_success = MCListAppendCString(*t_styles, "bold");
+	if (t_success && t_has_italic)
+		t_success = MCListAppendCString(*t_styles, "italic");
+	if (t_success && t_has_bold && t_has_italic)
+		t_success = MCListAppendCString(*t_styles, "bold-italic");
+
+	if (t_success)
+		t_success = MCListCopy(*t_styles, r_styles);
+
+	return t_success;
+}
+
+// Activated font containers, tracked so the fonts can be deactivated again.
+//   The dictionary maps the UTF-8 path (CFString) to the container ref.
+static CFMutableDictionaryRef s_font_containers = NULL;
+
+static bool tiger_font_path_to_fsspec(MCStringRef p_path, FSSpec *r_spec)
+{
+	MCAutoStringRefAsUTF8String t_utf8;
+	if (!t_utf8 . Lock(p_path))
+		return false;
+
+	FSRef t_ref;
+	if (FSPathMakeRef((const UInt8 *)*t_utf8, &t_ref, NULL) != noErr)
+		return false;
+
+	return FSGetCatalogInfo(&t_ref, kFSCatInfoNone, NULL, NULL, r_spec, NULL) == noErr;
+}
+
+bool coretext_font_load_from_path(MCStringRef p_path, bool p_globally)
+{
+	FSSpec t_spec;
+	if (!tiger_font_path_to_fsspec(p_path, &t_spec))
+		return false;
+
+	ATSFontContainerRef t_container;
+	if (ATSFontActivateFromFileSpecification(&t_spec,
+			p_globally ? kATSFontContextGlobal : kATSFontContextLocal,
+			kATSFontFormatUnspecified, NULL, kATSOptionFlagsDefault,
+			&t_container) != noErr)
+		return false;
+
+	if (s_font_containers == NULL)
+		s_font_containers = CFDictionaryCreateMutable(NULL, 0, &kCFTypeDictionaryKeyCallBacks, NULL);
+
+	MCAutoStringRefAsCFString t_cf_path;
+	if (s_font_containers != NULL && t_cf_path . Lock(p_path))
+		CFDictionarySetValue(s_font_containers, *t_cf_path, (const void *)(intptr_t)t_container);
+
+	return true;
+}
+
+bool coretext_font_unload(MCStringRef p_path, bool p_globally)
+{
+	if (s_font_containers == NULL)
+		return false;
+
+	MCAutoStringRefAsCFString t_cf_path;
+	if (!t_cf_path . Lock(p_path))
+		return false;
+
+	const void *t_value;
+	if (!CFDictionaryGetValueIfPresent(s_font_containers, *t_cf_path, &t_value))
+		return false;
+
+	ATSFontContainerRef t_container;
+	t_container = (ATSFontContainerRef)(intptr_t)t_value;
+
+	bool t_success;
+	t_success = ATSFontDeactivate(t_container, NULL, kATSOptionFlagsDefault) == noErr;
+	if (t_success)
+		CFDictionaryRemoveValue(s_font_containers, *t_cf_path);
+
+	return t_success;
+}
+
+#ifdef _MACOSX
+ATSUFontID coretext_font_to_atsufontid(void *p_font)
+{
+	FMFont t_font;
+	if (FMGetFontFromFontFamilyInstance((FMFontFamily)(intptr_t)p_font, 0, &t_font, NULL) != noErr)
+		return 0;
+
+	return (ATSUFontID)t_font;
+}
+#endif
+
+#else
+
 #ifdef TARGET_SUBPLATFORM_IPHONE
 // Stored as a global variable
 static MCArrayRef s_font_map = nil;
@@ -451,3 +686,5 @@ ATSUFontID coretext_font_to_atsufontid(void *p_font)
     return 0;
 }
 #endif
+
+#endif /* _MACOSX Tiger font implementation */

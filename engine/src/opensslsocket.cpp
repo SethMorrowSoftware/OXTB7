@@ -1907,7 +1907,13 @@ Boolean MCSocket::init(MCSocketHandle newfd)
 	{
 		rlref = CFSocketCreateRunLoopSource(kCFAllocatorDefault, cfsockref, 0);
         // MM-2015-06-04: [[ MobileSockets ]] Make sure we post the callbacks to the main thread (since we run a twin thread set up on iOS)
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+		// [[ Tiger ]] CFRunLoopGetMain() is 10.5+; MCSocket::init() runs on the
+		//   main thread, so CFRunLoopGetCurrent() is equivalent here.
+		CFRunLoopAddSource((CFRunLoopRef) CFRunLoopGetCurrent(), rlref, kCFRunLoopCommonModes);
+#else
 		CFRunLoopAddSource((CFRunLoopRef) CFRunLoopGetMain(), rlref, kCFRunLoopCommonModes);
+#endif
 		CFOptionFlags socketOptions = 0 ;
 		CFSocketSetSocketFlags( cfsockref, socketOptions );
 	}

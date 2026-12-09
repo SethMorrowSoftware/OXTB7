@@ -60,6 +60,7 @@ struct MCPlatformMenu
 	// is the case, some items will be hidden and a (API-wise) invisible
 	// menu will be inserted at the front (the application menu).
 	bool is_menubar : 1;
+
     
     // If the quit item in this menu has an accelerator, this is true.
     // (Cocoa seems to 'hide' the quit menu item accelerator for some inexplicable
@@ -89,18 +90,6 @@ static NSMenu *s_services_menu = nil;
 // such.
 static uint32_t s_key_equivalent_depth = 0;
 
-// Menus whose refcount has reached zero are not destroyed immediately, but are
-// queued for destruction on the next pass of the runloop. Releasing the menu
-// objects mid-dispatch is unsafe as AppKit may still be tracking or sending
-// messages to the items being freed (on macOS 10.6 the ObjC1 runtime turns
-// such messages into an error - e.g. when the menubar is rebuilt from
-// menuNeedsUpdate, or torn down by a quit menu selection).
-static MCPlatformMenuRef *s_dead_menus = nil;
-static uindex_t s_dead_menu_count = 0;
-static bool s_dead_menu_drain_scheduled = false;
-
-static void MCPlatformDrainDeadPlatformMenus(void);
-
 ////////////////////////////////////////////////////////////////////////////////
 
 enum MCShadowedItemTags
@@ -110,16 +99,18 @@ enum MCShadowedItemTags
     kMCShadowedItemQuit = 'quit'
 };
 
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_6
+// [[ Tiger ]] Private API present on 10.4/10.5 to replace the contents of the
+//   system-provided application menu (the bold slot before the first item of
+//   the main menu). Not declared in any public header.
+@interface NSApplication (MCTigerAppleMenu)
+- (void)setAppleMenu: (NSMenu *)menu;
+@end
+#endif
+
 ////////////////////////////////////////////////////////////////////////////////
 
 @implementation com_runrev_livecode_MCMenuDelegate
-
-// Runs on the next runloop pass to destroy any menus queued by
-// MCPlatformReleaseMenu (see s_dead_menus above).
-+ (void)drainDeadPlatformMenus
-{
-	MCPlatformDrainDeadPlatformMenus();
-}
 
 - (id)initWithPlatformMenuRef: (MCPlatformMenuRef)p_menu_ref
 {
@@ -153,6 +144,36 @@ enum MCShadowedItemTags
 	if (t_index == -1)
 		return;
 	
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_6
+	// [[ Tiger ]] NSMenuItem setHidden: is 10.5+. Removal is equivalent here -
+	//   shadowed items are hidden each time the menu is (re)built, and the
+	//   platform bookkeeping keys on item tags rather than indices.
+	NSUInteger t_item_count;
+	t_item_count = [menu numberOfItems];
+
+	BOOL t_remove_before, t_remove_after;
+	t_remove_before = NO;
+	t_remove_after = NO;
+	if (t_item_count > 1)
+	{
+		if (t_index == 0 &&
+			[[menu itemAtIndex: 1] isSeparatorItem])
+			t_remove_after = YES;
+		else if (t_index == t_item_count - 1 &&
+			[[menu itemAtIndex: t_index - 1] isSeparatorItem])
+			t_remove_before = YES;
+		else if (t_index > 0 && t_index < (NSInteger)t_item_count - 1 &&
+			[[menu itemAtIndex: t_index - 1] isSeparatorItem] &&
+			[[menu itemAtIndex: t_index + 1] isSeparatorItem])
+			t_remove_before = YES;
+	}
+
+	[menu removeItemAtIndex: t_index];
+	if (t_remove_before)
+		[menu removeItemAtIndex: t_index - 1];
+	else if (t_remove_after)
+		[menu removeItemAtIndex: t_index];
+#else
 	NSMenuItem *t_item;
 	t_item = [menu itemAtIndex: t_index];
 	[t_item setHidden: YES];
@@ -187,6 +208,7 @@ enum MCShadowedItemTags
 	if ([[menu itemAtIndex: t_index - 1] isSeparatorItem] &&
 		[[menu itemAtIndex: t_index + 1] isSeparatorItem])
 		[[menu itemAtIndex: t_index - 1] setHidden: YES];
+#endif
 }
 
 - (void)menuNeedsUpdate: (NSMenu *)menu
@@ -635,8 +657,14 @@ void MCPlatformRetainMenu(MCPlatformMenuRef p_menu)
 	p_menu -> references += 1;
 }
 
-static void MCPlatformDestroyMenu(MCPlatformMenuRef p_menu)
+void MCPlatformReleaseMenu(MCPlatformMenuRef p_menu)
 {
+	if (p_menu == nil)
+		return;
+	p_menu -> references -= 1;
+	if (p_menu -> references != 0)
+		return;
+	
 	// Release any submenus.
 	for(uindex_t i = 0; i < [p_menu -> menu numberOfItems]; i++)
 		MCPlatformDestroyMenuItem(p_menu, i);
@@ -647,39 +675,6 @@ static void MCPlatformDestroyMenu(MCPlatformMenuRef p_menu)
     [p_menu -> preferences_item release];
     [p_menu -> quit_item release];
 	MCMemoryDelete(p_menu);
-}
-
-static void MCPlatformDrainDeadPlatformMenus(void)
-{
-	s_dead_menu_drain_scheduled = false;
-	
-	// Destroying a menu releases its submenus, which queue themselves for
-	// destruction - so keep going until the list is empty.
-	while (s_dead_menu_count != 0)
-	{
-		MCPlatformMenuRef t_menu;
-		t_menu = s_dead_menus[--s_dead_menu_count];
-		MCPlatformDestroyMenu(t_menu);
-	}
-}
-
-void MCPlatformReleaseMenu(MCPlatformMenuRef p_menu)
-{
-	if (p_menu == nil)
-		return;
-	p_menu -> references -= 1;
-	if (p_menu -> references != 0)
-		return;
-	
-	// Defer destruction to the next runloop pass - the menu's items may still
-	// be referenced by the menu tracking / action dispatch currently in flight.
-	MCMemoryReallocate(s_dead_menus, (s_dead_menu_count + 1) * sizeof(MCPlatformMenuRef), s_dead_menus);
-	s_dead_menus[s_dead_menu_count++] = p_menu;
-	if (!s_dead_menu_drain_scheduled)
-	{
-		s_dead_menu_drain_scheduled = true;
-		[com_runrev_livecode_MCMenuDelegate performSelector: @selector(drainDeadPlatformMenus) withObject: nil afterDelay: 0.0];
-	}
 }
 
 void MCPlatformSetMenuTitle(MCPlatformMenuRef p_menu, MCStringRef p_title)
@@ -733,7 +728,12 @@ void MCPlatformRemoveAllMenuItems(MCPlatformMenuRef p_menu)
 {
 	for(uindex_t i = 0; i < [p_menu -> menu numberOfItems]; i++)
 		MCPlatformDestroyMenuItem(p_menu, i);
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_6
+	while([p_menu -> menu numberOfItems] > 0)
+		[p_menu -> menu removeItemAtIndex: 0];
+#else
 	[p_menu -> menu removeAllItems];
+#endif
 }
 
 void MCPlatformGetMenuParent(MCPlatformMenuRef p_menu, MCPlatformMenuRef& r_parent, uindex_t& r_index)
@@ -960,7 +960,40 @@ bool MCPlatformPopUpMenu(MCPlatformMenuRef p_menu, MCPlatformWindowRef p_window,
     // released outside of the menu list.
     // We will set s_menu_item_selected in menuItemSelected if selection occurs.
     s_menu_item_selected = false;
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_6
+	// [[ Tiger ]] popUpMenuPositioningItem:atLocation:inView: is 10.6+. Use the
+	//   context-menu popup API with a synthesized mouse event at the requested
+	//   location. Selection is reported through menuItemSelected as usual.
+	{
+		NSWindow *t_window;
+		t_window = t_view != nil ? [t_view window] : [NSApp keyWindow];
+		if (t_window == nil)
+			t_window = [[NSApp orderedWindows] objectAtIndex: 0];
+
+		NSView *t_target_view;
+		t_target_view = t_view != nil ? t_view : [t_window contentView];
+
+		NSPoint t_win_location;
+		if (t_view != nil)
+			t_win_location = [t_view convertPoint: t_location toView: nil];
+		else
+			t_win_location = [t_window convertScreenToBase: t_location];
+
+		NSEvent *t_event;
+		t_event = [NSEvent mouseEventWithType: NSLeftMouseDown
+				location: t_win_location
+				modifierFlags: 0
+				timestamp: [NSDate timeIntervalSinceReferenceDate]
+				windowNumber: [t_window windowNumber]
+				context: nil
+				eventNumber: 0
+				clickCount: 1
+				pressure: 1.0];
+		[NSMenu popUpContextMenu: t_menu withEvent: t_event forView: t_target_view];
+	}
+#else
 	[t_menu popUpMenuPositioningItem: p_item == UINDEX_MAX ? nil : [t_menu itemAtIndex: p_item] atLocation: t_location inView: t_view];
+#endif
 	
 	MCMacPlatformSyncMouseAfterTracking();
 	
@@ -1073,15 +1106,25 @@ static void MCPlatformStartUsingMenuAsMenubar(MCPlatformMenuRef p_menu)
     [[t_app_menu itemAtIndex: 10] setTarget: s_app_menu_delegate];
     [[t_app_menu itemAtIndex: 10] setTag: kMCShadowedItemQuit];
 	[t_app_menu setDelegate: s_app_menu_delegate];
-	
+
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_6
+	// [[ Tiger ]] 10.4 keeps its own (bold) application-menu slot ahead of the
+	//   main menu items; an item inserted at index 0 is shown as a plain extra
+	//   menu unless its submenu is also registered as the apple menu. Declare
+	//   it via the private API *before* setMainMenu: is called and the system
+	//   merges the two, displaying a single populated application menu.
+	if ([NSApp respondsToSelector: @selector(setAppleMenu:)])
+		[NSApp setAppleMenu: t_app_menu];
+#endif
+
 	NSMenuItem *t_app_menu_item;
 	t_app_menu_item = [[NSMenuItem alloc] initWithTitle: t_app_name action: nil keyEquivalent: @""];
 	[t_app_menu_item setSubmenu: t_app_menu];
 	[t_app_menu release];
-	
+
 	[p_menu -> menu insertItem: t_app_menu_item atIndex: 0];
 	[t_app_menu_item release];
-	
+
 	p_menu -> is_menubar = true;
 }
 

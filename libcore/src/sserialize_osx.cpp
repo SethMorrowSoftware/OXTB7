@@ -22,8 +22,6 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
  *
  */
 
-#define _MACOSX_NOCARBON 1
-
 #include "sserialize_osx.h"
 
 #include "sserialize.h"

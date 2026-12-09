@@ -91,6 +91,22 @@ extern ATSUFontID coretext_font_to_atsufontid(void *p_font);
 
 ///////////////////////////////////////////////////////////////////////////////
 
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_6
+// [[ Tiger ]] Carbon print-sheet state. The Cocoa NSPrintInfo<->PM bridging API
+//   used by mac-printer.mm does not exist on 10.4, so the native Carbon print
+//   dialogs are used instead (as in the 6.x codebase).
+static bool s_sheet_pending = false;
+static bool s_sheet_accepted = false;
+
+static void MCPrintSheetDoneCallback(PMPrintSession p_session, WindowRef p_window, Boolean p_accepted)
+{
+	s_sheet_pending = false;
+	s_sheet_accepted = p_accepted;
+}
+
+extern "C" void *MCMacPlatformWindowGetCarbonWindowRef(MCPlatformWindowRef p_window);
+#endif
+
 CGAffineTransform MCGAffineTransformToCGAffineTransform(const MCGAffineTransform &p_transform)
 {
 	return CGAffineTransformMake(p_transform.a, p_transform.b, p_transform.c, p_transform.d, p_transform.tx, p_transform.ty);
@@ -191,8 +207,15 @@ bool MCMacOSXPrinter::DoResetSettings(MCDataRef p_settings)
 		CFDataRef t_data = CFDataCreate(kCFAllocatorDefault, (const UInt8 *)t_settings_data . getstring(), t_settings_data . getlength());
 		if (t_data != NULL)
 		{
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+			// [[ Tiger ]] PM*CreateWithDataRepresentation is 10.5+; the CFData
+			//   unflatten calls are the 10.4 equivalent.
+			if (PMUnflattenPrintSettingsWithCFData(t_data, &t_settings) != noErr)
+				t_success = false;
+#else
 			if (PMPrintSettingsCreateWithDataRepresentation(t_data, &t_settings) != noErr)
 				t_success = false;
+#endif
 			CFRelease(t_data);
 		}
 		else
@@ -206,8 +229,13 @@ bool MCMacOSXPrinter::DoResetSettings(MCDataRef p_settings)
 		CFDataRef t_data = CFDataCreate(kCFAllocatorDefault, (const UInt8 *)t_page_format_data . getstring(), t_page_format_data . getlength());
 		if (t_data != NULL)
 		{
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+			if (PMUnflattenPageFormatWithCFData(t_data, &t_page_format) != noErr)
+				t_success = false;
+#else
 			if (PMPageFormatCreateWithDataRepresentation(t_data, &t_page_format) != noErr)
 				t_success = false;
+#endif
 			CFRelease(t_data);
 		}
 		else
@@ -242,7 +270,13 @@ void MCMacOSXPrinter::DoFetchSettings(void*& r_buffer, uint4& r_length)
 	{
 		CFDataRef t_data;
 		t_data = NULL;
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+		// [[ Tiger ]] PM*CreateDataRepresentation is 10.5+; PMFlatten*ToCFData
+		//   is the 10.4 equivalent (round-trips through the matching unflatten).
+		if (PMFlattenPageFormatToCFData(m_page_format, &t_data) == noErr)
+#else
 		if (PMPageFormatCreateDataRepresentation(m_page_format, &t_data, kPMDataFormatXMLDefault) == noErr)
+#endif
 		{
 			t_dictionary . Set('OSXP', MCString((char *)CFDataGetBytePtr(t_data), CFDataGetLength(t_data)));
 			CFRelease(t_data);
@@ -255,7 +289,11 @@ void MCMacOSXPrinter::DoFetchSettings(void*& r_buffer, uint4& r_length)
 	{
 		CFDataRef t_data;
 		t_data = NULL;
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+		if (PMFlattenPrintSettingsToCFData(m_settings, &t_data) == noErr)
+#else
 		if (PMPrintSettingsCreateDataRepresentation(m_settings, &t_data, kPMDataFormatXMLDefault) == noErr)
+#endif
 		{
 			t_dictionary . Set('OSXS', MCString((char *)CFDataGetBytePtr(t_data), CFDataGetLength(t_data)));
 			CFRelease(t_data);
@@ -876,7 +914,13 @@ void MCMacOSXPrinter::GetProperties(bool p_include_output)
 			t_margins . right = 0.0;
 			t_margins . bottom = 0.0;
 					
+			// [[ Tiger ]] PMPaperCreateCustom is 10.5+; PMPaperCreate has an
+			//   identical signature and behaviour on 10.4.
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+			PMPaperCreate(m_printer, CFSTR("LiveCode"), CFSTR("LiveCode Custom Paper"), GetPageWidth(), GetPageHeight(), &t_margins, &t_paper);
+#else
 			PMPaperCreateCustom(m_printer, CFSTR("LiveCode"), CFSTR("LiveCode Custom Paper"), GetPageWidth(), GetPageHeight(), &t_margins, &t_paper);
+#endif
 		}
 		
 		PMCreatePageFormatWithPMPaper(&m_page_format, t_paper);
@@ -890,7 +934,11 @@ void MCMacOSXPrinter::GetProperties(bool p_include_output)
 		t_margins . right = 0.0;
 		t_margins . bottom = 0.0;
 		PMPaper t_paper;
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+		t_err = PMPaperCreate(m_printer, CFSTR("LiveCode"), CFSTR("LiveCode Custom Paper"), GetPageWidth(), GetPageHeight(), &t_margins, &t_paper);
+#else
 		t_err = PMPaperCreateCustom(m_printer, CFSTR("LiveCode"), CFSTR("LiveCode Custom Paper"), GetPageWidth(), GetPageHeight(), &t_margins, &t_paper);
+#endif
 		if (t_err == noErr)
 		{
 			PMCreatePageFormatWithPMPaper(&m_page_format, t_paper);
@@ -1050,37 +1098,92 @@ MCPrinterDialogResult MCMacOSXPrinter::DoDialog(bool p_window_modal, Window p_ow
 	}
 	else
 	{
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_6
+		// [[ Tiger ]] Use the Carbon print dialogs directly - sheets via
+		//   PMSessionUseSheets (as the 6.x engine did on 10.4).
+		PMSheetDoneUPP t_sheet_done_callback;
+		t_sheet_done_callback = NULL;
+		if (p_window_modal && p_owner != NULL)
+		{
+			t_sheet_done_callback = NewPMSheetDoneUPP(MCPrintSheetDoneCallback);
+			PMSessionUseSheets(m_session,
+				(WindowRef)MCMacPlatformWindowGetCarbonWindowRef((MCPlatformWindowRef)p_owner),
+				t_sheet_done_callback);
+			s_sheet_pending = true;
+			s_sheet_accepted = false;
+		}
+
+		OSStatus t_pm_err;
+		if (p_is_settings)
+			t_pm_err = PMSessionPrintDialog(m_session, m_settings, m_page_format, &t_accepted);
+		else
+			t_pm_err = PMSessionPageSetupDialog(m_session, m_page_format, &t_accepted);
+
+		if (t_pm_err == noErr && s_sheet_pending)
+		{
+			while(s_sheet_pending)
+				MCscreen -> wait(REFRESH_INTERVAL, True, True);
+			t_accepted = s_sheet_accepted;
+		}
+
+		if (t_sheet_done_callback != NULL)
+		{
+			DisposePMSheetDoneUPP(t_sheet_done_callback);
+			// MW-2009-01-22: [[ Bug 3509 ]] Make sure we force an update to the
+			//   menubar, just in case the dialog has messed with our menu item
+			//   enabled state!
+			MCscreen -> updatemenubar(True);
+		}
+
+		if (t_pm_err != noErr)
+		{
+			PDEBUG(stderr, "DoDialog: Error occured\n");
+			t_err = PRINTER_DIALOG_RESULT_ERROR;
+		}
+		else if (t_accepted)
+		{
+			PDEBUG(stderr, "DoDialog: SetProperties\n");
+			SetProperties(p_is_settings);
+			PDEBUG(stderr, "DoDialog: Returning OKAY\n");
+			t_err = PRINTER_DIALOG_RESULT_OKAY;
+		}
+		else
+		{
+			PDEBUG(stderr, "DoDialog: Returning Cancel\n");
+			t_err = PRINTER_DIALOG_RESULT_CANCEL;
+		}
+#else
         bool t_use_sheets;
         t_use_sheets = false;
         if (p_window_modal && p_owner != NULL)
             t_use_sheets = true;
-		
+
         PDEBUG(stderr, "DoDialog: Showing dialog\n");
-        
+
         MCPlatformPrintDialogResult t_result;
         if (p_is_settings)
             MCPlatformBeginPrintSettingsDialog(t_use_sheets ? p_owner : nil, m_session, m_settings, m_page_format);
         else
             MCPlatformBeginPageSetupDialog(t_use_sheets ? p_owner : nil, m_session, m_settings, m_page_format);
-        
+
         PDEBUG(stderr, "DoDialog: Dialog shown\n");
-        
+
         for(;;)
         {
             t_result = MCPlatformEndPrintDialog();
             if (t_result != kMCPlatformPrintDialogResultContinue)
                 break;
-            
+
             MCscreen -> wait(REFRESH_INTERVAL, True, True);
         }
-        
+
         if (t_use_sheets)
         {
             // MW-2009-01-22: [[ Bug 3509 ]] Make sure we force an update to the menubar, just in case
             //   the dialog has messed with our menu item enabled state!
             MCscreen -> updatemenubar(True);
         }
-        
+
         if (t_result == kMCPlatformPrintDialogResultError)
         {
             PDEBUG(stderr, "DoDialog: Error occured\n");
@@ -1098,6 +1201,7 @@ MCPrinterDialogResult MCMacOSXPrinter::DoDialog(bool p_window_modal, Window p_ow
             PDEBUG(stderr, "DoDialog: Returning Cancel\n");
             t_err = PRINTER_DIALOG_RESULT_CANCEL;
         }
+#endif
     }
     
     return t_err;
@@ -1176,7 +1280,42 @@ static CGColorSpaceRef OSX_CGColorSpaceCreateWithProfile(const char *p_profile_p
 		t_icc_data = NULL;
 		if (CFURLCreateDataAndPropertiesFromResource(kCFAllocatorDefault, t_url, &t_icc_data, NULL, NULL, NULL) && t_icc_data != NULL)
 		{
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+			// [[ Tiger ]] CGColorSpaceCreateWithICCProfile is 10.5+; on 10.4 an
+			//   ICC-based colorspace is built from a CGDataProvider, with the
+			//   component count taken from the profile's data colour space
+			//   signature (bytes 16-19 of the ICC header).
+			if (CFDataGetLength(t_icc_data) >= 128)
+			{
+				const UInt8 *t_icc;
+				t_icc = CFDataGetBytePtr(t_icc_data);
+				uint32_t t_data_sig;
+				t_data_sig = ((uint32_t)t_icc[16] << 24) | ((uint32_t)t_icc[17] << 16) | ((uint32_t)t_icc[18] << 8) | (uint32_t)t_icc[19];
+				size_t t_components;
+				t_components = 0;
+				// 'GRAY', 'RGB ', 'CMYK', 'Lab '
+				if (t_data_sig == 0x47524159 || t_data_sig == 0x52474220 ||
+					t_data_sig == 0x434D594B || t_data_sig == 0x4C616220)
+					t_components = t_data_sig == 0x47524159 ? 1 : t_data_sig == 0x434D594B ? 4 : 3;
+				if (t_components > 0)
+				{
+					// Default component ranges; Lab needs its own extents.
+					static const float t_unit_range[] = { 0.0f, 1.0f, 0.0f, 1.0f, 0.0f, 1.0f, 0.0f, 1.0f };
+					static const float t_lab_range[] = { 0.0f, 100.0f, -128.0f, 127.0f, -128.0f, 127.0f };
+					const float *t_range;
+					t_range = t_data_sig == 0x4C616220 ? t_lab_range : t_unit_range;
+					CGDataProviderRef t_provider;
+					t_provider = CGDataProviderCreateWithCFData(t_icc_data);
+					if (t_provider != NULL)
+					{
+						t_colorspace = CGColorSpaceCreateICCBased(t_components, t_range, t_provider, NULL);
+						CFRelease(t_provider);
+					}
+				}
+			}
+#else
 			t_colorspace = CGColorSpaceCreateWithICCProfile(t_icc_data);
+#endif
 			CFRelease(t_icc_data);
 		}
 		CFRelease(t_url);
@@ -1729,6 +1868,44 @@ void MCQuartzMetaContext::domark(MCMark *p_mark)
 				CGContextRestoreGState(m_context);
 			}
 			
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+			// [[ Tiger ]] CoreText is unavailable on 10.4; draw the text run
+			//   through ATSUI into the print CG context (same coordinate flip).
+			{
+				ATSUFontID t_font_id;
+				Fixed t_font_size;
+				t_font_size = f -> size << 16;
+				/* UNCHECKED */ ATSUFONDtoFontID((FMFontFamily)(intptr_t)f -> fid, f -> style, &t_font_id);
+
+				ATSUStyle t_style;
+				ATSUAttributeTag t_style_tags[] = { kATSUFontTag, kATSUSizeTag };
+				ByteCount t_style_sizes[] = { sizeof(ATSUFontID), sizeof(Fixed) };
+				ATSUAttributeValuePtr t_style_attrs[] = { &t_font_id, &t_font_size };
+				/* UNCHECKED */ ATSUCreateStyle(&t_style);
+				/* UNCHECKED */ ATSUSetAttributes(t_style, sizeof(t_style_tags) / sizeof(ATSUAttributeTag), t_style_tags, t_style_sizes, t_style_attrs);
+
+				ATSUTextLayout t_layout;
+				ATSUAttributeTag t_layout_tags[] = { kATSUCGContextTag };
+				ByteCount t_layout_sizes[] = { sizeof(CGContextRef) };
+				ATSUAttributeValuePtr t_layout_attrs[] = { &m_context };
+				/* UNCHECKED */ ATSUCreateTextLayout(&t_layout);
+				/* UNCHECKED */ ATSUSetTransientFontMatching(t_layout, true);
+				/* UNCHECKED */ ATSUSetLayoutControls(t_layout, sizeof(t_layout_tags) / sizeof(ATSUAttributeTag), t_layout_tags, t_layout_sizes, t_layout_attrs);
+
+				UniCharCount t_run;
+				t_run = MCStringGetLength(*t_text);
+
+				CGContextSaveGState(m_context);
+				CGContextConcatCTM(m_context, CGAffineTransformMake(1, 0, 0, -1, 0, m_page_height));
+				/* UNCHECKED */ ATSUSetTextPointerLocation(t_layout, (const UniChar *)MCStringGetCharPtr(*t_text), kATSUFromTextBeginning, kATSUToTextEnd, t_run);
+				/* UNCHECKED */ ATSUSetRunStyle(t_layout, t_style, kATSUFromTextBeginning, kATSUToTextEnd);
+				/* UNCHECKED */ ATSUDrawText(t_layout, kATSUFromTextBeginning, kATSUToTextEnd, x << 16, (m_page_height - y) << 16);
+				CGContextRestoreGState(m_context);
+
+				ATSUDisposeTextLayout(t_layout);
+				ATSUDisposeStyle(t_style);
+			}
+#else
 			// Draw text using Core Text
 			CGContextSaveGState(m_context);
 			CGContextConcatCTM(m_context, CGAffineTransformMake(1, 0, 0, -1, 0, m_page_height));
@@ -1743,6 +1920,7 @@ void MCQuartzMetaContext::domark(MCMark *p_mark)
 			CFRelease(t_line);
 			CFRelease(t_attr_str);
 			CGContextRestoreGState(m_context);
+#endif
 		}
 		break;
 		

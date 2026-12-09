@@ -44,16 +44,17 @@
 
 //#include "osxdc.h"
 
+// [[ Tiger ]] FSIORefNum was introduced in Mac OS X 10.5; on 10.4 the fork
+//   functions take a plain SInt16 reference number (the same ABI).
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+typedef SInt16 FSIORefNum;
+#endif
+
 #include <sys/stat.h>
 #include <sys/utsname.h>
 #include <sys/time.h>
 #include <sys/ioctl.h>
 #include <sys/sysctl.h>
-
-// kern.osproductversion is unavailable before macOS 10.13, so older systems
-//   need Gestalt for the OS version. Gestalt is unavailable on arm64, but
-//   arm64 only ever runs macOS versions new enough to have the sysctl.
-#include <CoreServices/CoreServices.h>
 
 // SN-2014-12-09: [[ Bug 14001 ]] Update the module loading for Mac server
 #include <dlfcn.h>
@@ -972,19 +973,9 @@ static void handle_signal(int sig)
         case SIGBUS:
         case SIGSEGV:
         {
-            static volatile sig_atomic_t s_fatal_signal_in_progress = 0;
             MCAutoStringRefAsUTF8String t_utf8_MCcmd;
             /* UNCHECKED */ t_utf8_MCcmd.Lock(MCcmd);
             fprintf(stderr, "%s exiting on signal %d\n", *t_utf8_MCcmd, sig);
-            // If MCS_killall faults again we re-enter this handler - rather
-            // than recursing forever, restore the default handler and re-raise
-            // so the process dies cleanly (and CrashReporter can act).
-            if (s_fatal_signal_in_progress++)
-            {
-                signal(sig, SIG_DFL);
-                raise(sig);
-                _exit(128 + sig);
-            }
             MCS_killall();
             return;
         }
@@ -4206,29 +4197,6 @@ static bool MCS_getentries_for_folder(MCStringRef p_folder, MCSystemListFolderEn
     return true;
 }
 
-// kern.osproductversion only exists on macOS 10.13.2 and later. On older
-//   systems fall back to Gestalt, which is unavailable on arm64 (where the
-//   sysctl always works).
-static void MCMacGetOSVersion(long &r_major, long &r_minor, long &r_bugfix)
-{
-    r_major = r_minor = r_bugfix = 0;
-
-    char t_os_version[32] = {0};
-    size_t t_ver_len = sizeof(t_os_version);
-    if (sysctlbyname("kern.osproductversion", t_os_version, &t_ver_len, NULL, 0) == 0
-            && t_os_version[0] != 0)
-    {
-        sscanf(t_os_version, "%ld.%ld.%ld", &r_major, &r_minor, &r_bugfix);
-        return;
-    }
-
-#if !defined(__arm64__)
-    Gestalt(gestaltSystemVersionMajor, &r_major);
-    Gestalt(gestaltSystemVersionMinor, &r_minor);
-    Gestalt(gestaltSystemVersionBugFix, &r_bugfix);
-#endif
-}
-
 struct MCMacDesktop: public MCSystemInterface, public MCMacSystemService
 {
 	virtual bool Initialize(void)
@@ -4438,8 +4406,19 @@ struct MCMacDesktop: public MCSystemInterface, public MCMacSystemService
         //     - MM reads the decimal major version number
         //     - m  reads the hexadecimal minor version number
         //     - b  reads the hexadecimal bugfix number.
-        long t_major, t_minor, t_bugfix;
-        MCMacGetOSVersion(t_major, t_minor, t_bugfix);
+        long t_major = 0, t_minor = 0, t_bugfix = 0;
+        // kern.osproductversion does not exist before 10.7; use the Gestalt
+        // selectors available since 10.4 and fall back to the sysctl.
+        if (Gestalt(gestaltSystemVersionMajor, &t_major) != noErr
+                || Gestalt(gestaltSystemVersionMinor, &t_minor) != noErr
+                || Gestalt(gestaltSystemVersionBugFix, &t_bugfix) != noErr)
+        {
+            char t_os_version[32] = {0};
+            size_t t_ver_len = sizeof(t_os_version);
+            sysctlbyname("kern.osproductversion", t_os_version, &t_ver_len, NULL, 0);
+            t_major = t_minor = t_bugfix = 0;
+            sscanf(t_os_version, "%ld.%ld.%ld", &t_major, &t_minor, &t_bugfix);
+        }
         {
             if (t_major < 10)
                 MCmajorosversion = t_major * 0x100;
@@ -4610,8 +4589,19 @@ struct MCMacDesktop: public MCSystemInterface, public MCMacSystemService
         
         return NULL;
 #endif /* MCS_getsystemversion_dsk_mac */
+        // MW-2007-10-30: [[ Bug 5406 ]] On OS X 10.4 and above we need to use a different method to fetch the version.
+        //   kern.osproductversion does not exist before 10.7, so use the Gestalt selectors available since 10.4.
         long t_major = 0, t_minor = 0, t_bugfix = 0;
-        MCMacGetOSVersion(t_major, t_minor, t_bugfix);
+        if (Gestalt(gestaltSystemVersionMajor, &t_major) != noErr
+                || Gestalt(gestaltSystemVersionMinor, &t_minor) != noErr
+                || Gestalt(gestaltSystemVersionBugFix, &t_bugfix) != noErr)
+        {
+            char t_os_version[32] = {0};
+            size_t t_ver_len = sizeof(t_os_version);
+            sysctlbyname("kern.osproductversion", t_os_version, &t_ver_len, NULL, 0);
+            t_major = t_minor = t_bugfix = 0;
+            sscanf(t_os_version, "%ld.%ld.%ld", &t_major, &t_minor, &t_bugfix);
+        }
         return MCStringFormat(r_version, "%d.%d.%d", (int)t_major, (int)t_minor, (int)t_bugfix);
     }
 	virtual bool GetMachine(MCStringRef& r_string)
@@ -8166,10 +8156,12 @@ static OSErr getDesc(short locKind, StringPtr zone, StringPtr machine,
 	 * to store the process name */
 	pInfoRec.processInfoLength = sizeof(ProcessInfoRec);
 	pInfoRec.processName = pname;
-#if __LP64__
-	pInfoRec.processAppRef = NULL;
-#else
+	// [[ Tiger ]] ProcessInfoRec has processAppSpec (FSSpec*) on 10.4;
+	//   processAppRef (FSRef*) was added in 10.5.
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
 	pInfoRec.processAppSpec = NULL;
+#else
+	pInfoRec.processAppRef = NULL;
 #endif
 	Boolean processFound = False;
     
@@ -8825,10 +8817,12 @@ static void MCS_startprocess_launch(MCNameRef name, MCStringRef docname, Open_mo
 	
 	if (errno != noErr)
 	{
-#if __LP64__
-		launchParms.launchAppRef = &t_app_fsref;
-#else
+		// [[ Tiger ]] LaunchParamBlockRec takes an FSSpec (launchAppSpec) on
+		//   10.4; launchAppRef (FSRef*) was added in 10.5.
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
 		launchParms.launchAppSpec = &t_app_fsspec;
+#else
+		launchParms.launchAppRef = &t_app_fsref;
 #endif
 		errno = LaunchApplication(&launchParms);
 		if (errno != noErr)

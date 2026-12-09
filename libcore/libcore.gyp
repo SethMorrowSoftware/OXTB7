@@ -8,7 +8,7 @@
 	'targets':
 	[
 		{
-			'target_name': 'libcore',
+			'target_name': 'libCore',
 			'type': 'static_library',
 
 			'variables':

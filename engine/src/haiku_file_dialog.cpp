@@ -33,7 +33,6 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.
 #include <stdlib.h>
 
 #include <Application.h>
-#include <Alert.h>
 #include <Handler.h>
 #include <Looper.h>
 #include <Message.h>
@@ -293,20 +292,6 @@ bool haiku_show_folder_dialog(const char *p_title, const char *p_initial,
     snooze(100000);
 
     return result;
-}
-
-// Show a native modal information alert.  BAlert::Go() handles its own
-// event dispatch internally, so no extra looper is needed.  Used in
-// place of GTK dialogs, which crash under Xlibe when the GTK port's
-// key hash handles a keypress.
-void haiku_show_alert(const char *p_title, const char *p_message)
-{
-    if (p_title == NULL || p_message == NULL)
-        return;
-    // BAlert::Go() deletes the object itself when the alert is dismissed,
-    // so it must be heap-allocated, never stack-allocated.
-    BAlert *t_alert = new BAlert(p_title, p_message, "OK");
-    t_alert->Go();
 }
 
 } // extern "C"

@@ -103,30 +103,17 @@ uindex_t MCPlatformPasteboardGetGeneration(MCPlatformPasteboardRef p_pasteboard)
 
 bool MCPlatformPasteboardQuery(MCPlatformPasteboardRef p_pasteboard, MCPlatformPasteboardFlavor*& r_flavors, uindex_t& r_flavor_count)
 {
-	// Fetch the array of items.
-	NSArray *t_items;
-	t_items = [p_pasteboard -> ns_pasteboard pasteboardItems];
-	
-	// For now we are only interested in the first one.
-	NSPasteboardItem *t_item;
-	if ([t_items count] > 0)
-		t_item = (NSPasteboardItem *)[t_items objectAtIndex: 0];
-	else
-		t_item = nil;
-		
-	// Get the list of types.
+	// [[ Tiger ]] The item-based NSPasteboard API is 10.6+; on 10.4 the type
+	//   list of the (single-owner) pasteboard is fetched directly.
 	NSArray *t_types;
-	if (t_item != nil)
-		t_types = [t_item types];
-	else
-		t_types = nil;
-	
+	t_types = [p_pasteboard -> ns_pasteboard types];
+
 	// Now process the types on the pasteboard.
 	MCPlatformPasteboardFlavor *t_flavors;
 	uindex_t t_flavor_count;
 	t_flavors = nil;
 	t_flavor_count = 0;
-	if (t_item != nil)
+	if (t_types != nil)
 	{
 		// Allocate the array of flavors, this need be no longer than the number
 		// of published types for the item.
@@ -168,22 +155,31 @@ bool MCPlatformPasteboardQuery(MCPlatformPasteboardRef p_pasteboard, MCPlatformP
 
 bool MCPlatformPasteboardFetch(MCPlatformPasteboardRef p_pasteboard, MCPlatformPasteboardFlavor p_flavor, void*& r_bytes, uindex_t& r_byte_count)
 {
-	// Fetch the array of items.
-	NSArray *t_items;
-	t_items = [p_pasteboard -> ns_pasteboard pasteboardItems];
-	
 	// If we are requesting files, then handle it specially.
 	if (p_flavor == kMCPlatformPasteboardFlavorFiles)
 	{
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_6
+		// [[ Tiger ]] readObjectsForClasses: is 10.6+; file drops are carried
+		//   on NSFilenamesPboardType as a path array on 10.4.
+		NSArray *t_paths;
+		t_paths = [p_pasteboard -> ns_pasteboard propertyListForType: NSFilenamesPboardType];
+#else
 		NSArray *t_urls;
 		t_urls = [p_pasteboard -> ns_pasteboard readObjectsForClasses: [NSArray arrayWithObject: [NSURL class]]
-															  options: [NSDictionary dictionaryWithObject:[NSNumber numberWithBool:YES] 
+															  options: [NSDictionary dictionaryWithObject:[NSNumber numberWithBool:YES]
 																								   forKey: NSPasteboardURLReadingFileURLsOnlyKey]];
-		
+#endif
+
 		NSMutableString *t_files;
 		t_files = [[NSMutableString alloc] init];
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_6
+		if (t_paths != nil)
+			for(uindex_t i = 0; i < [t_paths count]; i++)
+				[t_files appendFormat: @"%s%@", i != 0 ? "\n" : "", (NSString *)[t_paths objectAtIndex: i]];
+#else
 		for(uindex_t i = 0; i < [t_urls count]; i++)
 			[t_files appendFormat: @"%s%@", i != 0 ? "\n" : "", [(NSURL *)[t_urls objectAtIndex: i] path]];
+#endif
 
 		r_bytes = strdup([t_files UTF8String]);
 		r_byte_count = strlen((char *)r_bytes);
@@ -194,19 +190,10 @@ bool MCPlatformPasteboardFetch(MCPlatformPasteboardRef p_pasteboard, MCPlatformP
 	}
 	else
 	{
-		// For now we are only interested in the first one.
-		NSPasteboardItem *t_item;
-		if ([t_items count] > 0)
-			t_item = (NSPasteboardItem *)[t_items objectAtIndex: 0];
-		else
-			t_item = nil;
-		
-		// Get the list of types.
+		// [[ Tiger ]] The item-based NSPasteboard API is 10.6+; on 10.4 the
+		//   type list is fetched from the pasteboard directly.
 		NSArray *t_types;
-		if (t_item != nil)
-			t_types = [t_item types];
-		else
-			t_types = nil;
+		t_types = [p_pasteboard -> ns_pasteboard types];
 		
 		// Now loop through our mapping list, trying to find a format that is appropriate.
 		for(uindex_t i = 0; i < [t_types count]; i++)
@@ -219,7 +206,11 @@ bool MCPlatformPasteboardFetch(MCPlatformPasteboardRef p_pasteboard, MCPlatformP
 					p_flavor == s_flavor_mappings[j] . flavor)
 				{
 					NSData *t_data;
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_6
+					t_data = [p_pasteboard -> ns_pasteboard dataForType: t_type];
+#else
 					t_data = [t_item dataForType: t_type];
+#endif
 					
 					MCString t_in_data;
 					t_in_data . set((const char *)[t_data bytes], [t_data length]);
@@ -241,7 +232,15 @@ bool MCPlatformPasteboardFetch(MCPlatformPasteboardRef p_pasteboard, MCPlatformP
 
 //////////
 
-@interface com_runrev_livecode_MCPasteboardProvider: NSObject<NSPasteboardItemDataProvider>
+@interface com_runrev_livecode_MCPasteboardProvider: NSObject<
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_6
+// [[ Tiger ]] NSPasteboardItemDataProvider is 10.6+; on 10.4 lazy data
+//   provisioning goes through the informal pasteboard owner protocol.
+	NSObject
+#else
+	NSPasteboardItemDataProvider
+#endif
+>
 {
 	MCPlatformPasteboardRef m_pasteboard;
 	void *m_handle;
@@ -250,8 +249,13 @@ bool MCPlatformPasteboardFetch(MCPlatformPasteboardRef p_pasteboard, MCPlatformP
 - (id)initWithPasteboard:(MCPlatformPasteboardRef)pasteboard handle:(void *)handle;
 - (void)dealloc;
 
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_6
+- (void)pasteboard:(NSPasteboard *)pasteboard provideDataForType:(NSString *)type;
+- (void)pasteboardChangedOwner:(NSPasteboard *)pasteboard;
+#else
 - (void)pasteboard:(NSPasteboard *)pasteboard item:(NSPasteboardItem *)item provideDataForType:(NSString *)type;
 - (void)pasteboardFinishedWithDataProvider:(NSPasteboard *)pasteboard;
+#endif
 
 @end
 
@@ -274,7 +278,7 @@ bool MCPlatformPasteboardFetch(MCPlatformPasteboardRef p_pasteboard, MCPlatformP
 	[super dealloc];
 }
 
-- (void)pasteboard:(NSPasteboard *)pasteboard item:(NSPasteboardItem *)item provideDataForType:(NSString *)type
+- (void)MCProvideDataToPasteboard:(NSPasteboard *)pasteboard item:(id)item type:(NSString *)type
 {
 	MCPlatformPasteboardFlavor t_flavor;
 	if ([type isEqualTo: (NSString *)kUTTypeUTF8PlainText])
@@ -302,27 +306,52 @@ bool MCPlatformPasteboardFetch(MCPlatformPasteboardRef p_pasteboard, MCPlatformP
 	void *t_data;
 	size_t t_data_size;
 	MCPlatformCallbackSendPasteboardResolve(m_pasteboard, t_flavor, m_handle, t_data, t_data_size);
-	
+
 	if (t_data != nil)
 	{
 		NSData *t_ns_data;
 		t_ns_data = [[NSData alloc] initWithBytes: t_data length: t_data_size];
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_6
+		[pasteboard setData: t_ns_data forType: type];
+#else
 		[item setData: t_ns_data forType: type];
+#endif
 		[t_ns_data release];
-		
+
 		MCMemoryDeallocate(t_data);
 	}
+}
+
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_6
+- (void)pasteboard:(NSPasteboard *)pasteboard provideDataForType:(NSString *)type
+{
+	[self MCProvideDataToPasteboard: pasteboard item: nil type: type];
+}
+
+- (void)pasteboardChangedOwner:(NSPasteboard *)pasteboard
+{
+}
+#else
+- (void)pasteboard:(NSPasteboard *)pasteboard item:(NSPasteboardItem *)item provideDataForType:(NSString *)type
+{
+	[self MCProvideDataToPasteboard: pasteboard item: item type: type];
 }
 
 - (void)pasteboardFinishedWithDataProvider:(NSPasteboard *)pasteboard
 {
 }
+#endif
 
 @end
 
 void MCPlatformPasteboardClear(MCPlatformPasteboardRef p_pasteboard)
 {
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_6
+	// [[ Tiger ]] clearContents is 10.6+; declaring no types empties the pboard.
+	[p_pasteboard -> ns_pasteboard declareTypes: [NSArray array] owner: nil];
+#else
 	[p_pasteboard -> ns_pasteboard clearContents];
+#endif
 }
 
 bool MCPlatformPasteboardStore(MCPlatformPasteboardRef p_pasteboard, MCPlatformPasteboardFlavor *p_flavors, uindex_t p_flavor_count, void *p_handle)
@@ -340,6 +369,12 @@ bool MCPlatformPasteboardStore(MCPlatformPasteboardRef p_pasteboard, MCPlatformP
 		NSArray *t_files;
 		t_files = [t_string componentsSeparatedByString: @"\n"];
 		
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_6
+		// [[ Tiger ]] writeObjects: is 10.6+; file lists are stored on
+		//   NSFilenamesPboardType as a path property list on 10.4.
+		[p_pasteboard -> ns_pasteboard declareTypes: [NSArray arrayWithObject: NSFilenamesPboardType] owner: nil];
+		[p_pasteboard -> ns_pasteboard setPropertyList: t_files forType: NSFilenamesPboardType];
+#else
 		NSMutableArray *t_urls;
 		t_urls = [[NSMutableArray alloc] init];
 		for(uindex_t i = 0; i < [t_files count]; i++)
@@ -350,17 +385,20 @@ bool MCPlatformPasteboardStore(MCPlatformPasteboardRef p_pasteboard, MCPlatformP
 				[t_urls addObject: t_url];
 			[t_url release];
 		}
-		
+
 		[p_pasteboard -> ns_pasteboard writeObjects: t_urls];
 		[t_urls release];
-		
+#endif
+
 		[t_string release];
 	}
 	else
 	{
+#if MAC_OS_X_VERSION_MAX_ALLOWED >= MAC_OS_X_VERSION_10_6
 		NSPasteboardItem *t_item;
 		t_item = [[NSPasteboardItem alloc] init];
-		
+#endif
+
 		com_runrev_livecode_MCPasteboardProvider *t_provider;
 		t_provider = [[com_runrev_livecode_MCPasteboardProvider alloc] initWithPasteboard: p_pasteboard handle: p_handle];
 		
@@ -401,10 +439,18 @@ bool MCPlatformPasteboardStore(MCPlatformPasteboardRef p_pasteboard, MCPlatformP
 			[t_flavor_strings addObject: t_flavor_string];
 		}
 			
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_6
+		// [[ Tiger ]] declareTypes:owner: retains the owner, which lazily
+		//   provides data via pasteboard:provideDataForType:.
+		[p_pasteboard -> ns_pasteboard declareTypes: t_flavor_strings owner: t_provider];
+#else
 		[t_item setDataProvider: t_provider forTypes: t_flavor_strings];
+#endif
 		[t_flavor_strings release];
-		
+
+#if MAC_OS_X_VERSION_MAX_ALLOWED >= MAC_OS_X_VERSION_10_6
 		[p_pasteboard -> ns_pasteboard writeObjects: [NSArray arrayWithObject: t_item]];
+#endif
 	}
 	
 	return true;
@@ -454,7 +500,60 @@ void MCPlatformDoDragDrop(MCPlatformWindowRef p_window, MCPlatformAllowedDragOpe
 	}
 	
 	NSImage *t_image;
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_6
+	// [[ Tiger ]] NSImage initWithCGImage: and CGDataProviderCopyData are
+	//   10.6+/10.5+. On 10.4 the CGImage is drawn into a bitmap context and
+	//   the pixels handed to an NSBitmapImageRep.
+	{
+		size_t t_w, t_h, t_stride;
+		t_w = CGImageGetWidth(t_cg_image);
+		t_h = CGImageGetHeight(t_cg_image);
+		t_stride = t_w * 4;
+
+		CGColorSpaceRef t_cs;
+		t_cs = CGColorSpaceCreateDeviceRGB();
+		CGContextRef t_ctx;
+		void *t_px;
+		// [[ Tiger ]] On 10.4 a NULL-data context exposes no backing store -
+		//   allocate it explicitly.
+		t_px = malloc(t_stride * t_h);
+		t_ctx = t_px != NULL ? CGBitmapContextCreate(t_px, t_w, t_h, 8, t_stride, t_cs,
+			kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Host) : nil;
+		CGColorSpaceRelease(t_cs);
+
+		if (t_ctx != nil)
+		{
+			CGContextDrawImage(t_ctx, CGRectMake(0, 0, t_w, t_h), t_cg_image);
+
+			NSBitmapImageRep *t_rep;
+			t_rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes: NULL
+														  pixelsWide: t_w
+														  pixelsHigh: t_h
+													   bitsPerSample: 8
+													 samplesPerPixel: 4
+															hasAlpha: YES
+															isPlanar: NO
+													  colorSpaceName: NSCalibratedRGBColorSpace
+														 bytesPerRow: t_stride
+														bitsPerPixel: 32];
+			if (t_rep != nil)
+			{
+				memcpy([t_rep bitmapData], CGBitmapContextGetData(t_ctx), t_stride * t_h);
+				t_image = [[NSImage alloc] init];
+				[t_image addRepresentation: t_rep];
+				[t_rep release];
+			}
+			else
+				t_image = nil;
+			CGContextRelease(t_ctx);
+		free(t_px);
+		}
+		else
+			t_image = nil;
+	}
+#else
 	t_image = [[NSImage alloc] initWithCGImage: t_cg_image size: NSZeroSize];
+#endif
 	CGImageRelease(t_cg_image);
 	
 	NSSize t_image_loc;
@@ -484,17 +583,26 @@ void MCPlatformDoDragDrop(MCPlatformWindowRef p_window, MCPlatformAllowedDragOpe
     bool t_is_private;
     t_is_private = false;
     t_pboard = [NSPasteboard pasteboardWithName: NSDragPboard];
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_6
+    if ([[t_pboard types] count] == 0)
+#else
     if ([[t_pboard pasteboardItems] count] == 0)
+#endif
     {
         t_is_private = true;
         t_pboard = [NSPasteboard pasteboardWithUniqueName];
-        
+
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_6
+        [t_pboard declareTypes: [NSArray arrayWithObject: kMCMacPasteboardPrivateUTString] owner: nil];
+        [t_pboard setString: @"" forType: kMCMacPasteboardPrivateUTString];
+#else
         NSPasteboardItem *t_item;
         t_item = [[[NSPasteboardItem alloc] init] autorelease];
         [t_item setString: @"" forType: kMCMacPasteboardPrivateUTString];
-        
+
         [t_pboard clearContents];
         [t_pboard writeObjects: [NSArray arrayWithObject: t_item]];
+#endif
     }
     
 	NSDragOperation t_op;

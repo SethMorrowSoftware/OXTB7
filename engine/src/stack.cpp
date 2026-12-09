@@ -65,7 +65,7 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #include "resolution.h"
 #include "debuglog.h"
 
-#if defined(__HAIKU__) && !defined(MODE_SERVER)
+#if defined(__HAIKU__)
 extern "C" void haiku_apply_window_shape(void *p_window, void *p_shape);
 #endif
 
@@ -2678,14 +2678,14 @@ Exec_stat MCStack::setprop_legacy(uint4 parid, Properties which, MCExecPoint &ep
 			
 			if (opened)
 			{
-#if defined(__HAIKU__) && !defined(MODE_SERVER)
+#if defined(__HAIKU__)
 				// Save the rect before reopenwindow, because Haiku's WM
 				// resizes the window to 76x76 when it's re-shown, which
 				// clobbers the stack's rect.
 				MCRectangle t_saved_rect = rect;
 #endif
 				reopenwindow();
-#if defined(__HAIKU__) && !defined(MODE_SERVER)
+#if defined(__HAIKU__)
 				// After reopenwindow, Haiku's WM may have resized to 76x76.
 				// Restore the correct size and force the window to it.
 				if (window != nil && (rect.width != t_saved_rect.width || rect.height != t_saved_rect.height))
@@ -3364,11 +3364,11 @@ bool MCStack::getuseideallayout(void)
 // MW-2014-06-11: [[ Bug 12495 ]] Non-platform API version of updating windowshape.
 void MCStack::updatewindowshape(MCWindowShape *p_shape)
 {
-#if defined(__HAIKU__) && !defined(MODE_SERVER)
+#if defined(__HAIKU__)
 #endif
     destroywindowshape();
     m_window_shape = p_shape;
-#if defined(__HAIKU__) && !defined(MODE_SERVER)
+#if defined(__HAIKU__)
     // Apply the X11 shape mask if the window is already open
     if (window != nil && m_window_shape != nil)
         haiku_apply_window_shape(window, m_window_shape);

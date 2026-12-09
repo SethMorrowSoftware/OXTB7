@@ -39,6 +39,48 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 
 bool MCField::macmatchfontname(const char *p_font_name, char p_derived_font_name[])
 {
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+	// [[ Tiger ]] CoreText font queries are unavailable on 10.4; resolve the
+	//   font and its names through ATSU instead (behaviour identical to the
+	//   CoreText implementation below).
+	ATSUFontID t_font_id;
+	if (ATSUFindFontFromName(p_font_name, strlen(p_font_name), kFontFullName, kFontNoPlatform, kFontNoScript, kFontNoLanguage, &t_font_id) == noErr ||
+		ATSUFindFontFromName(p_font_name, strlen(p_font_name), kFontUniqueName, kFontNoPlatform, kFontNoScript, kFontNoLanguage, &t_font_id) == noErr ||
+		ATSUFindFontFromName(p_font_name, strlen(p_font_name), kFontFamilyName, kFontNoPlatform, kFontNoScript, kFontNoLanguage, &t_font_id) == noErr ||
+		ATSUFindFontFromName(p_font_name, strlen(p_font_name), kFontNoName, kFontNoPlatform, kFontNoScript, kFontNoLanguage, &t_font_id) == noErr)
+	{
+		// Fetch the style name
+		char t_style_name[64];
+		ByteCount t_style_name_length;
+		t_style_name_length = 0;
+		ATSUFindFontName(t_font_id, kFontStyleName, kFontMacintoshPlatform, kFontNoScript, kFontNoLanguage, 63, t_style_name, &t_style_name_length, NULL);
+		t_style_name[t_style_name_length] = '\0';
+
+		// Fetch the full name
+		char t_full_name[256];
+		ByteCount t_full_name_length;
+		t_full_name_length = 0;
+		ATSUFindFontName(t_font_id, kFontFullName, kFontMacintoshPlatform, kFontNoScript, kFontNoLanguage, 255, t_full_name, &t_full_name_length, NULL);
+		t_full_name[t_full_name_length] = '\0';
+
+		// MW-2011-09-02: Make sure we don't do anything at all if style is regular
+		//   (output name should be fullname!)
+		if (MCCStringEqualCaseless(t_style_name, "Regular"))
+			p_font_name = p_font_name; // Do nothing
+		else if (MCCStringEndsWithCaseless(t_full_name, "Bold Italic"))
+			t_full_name[t_full_name_length - 12] = '\0';
+		else if (MCCStringEndsWithCaseless(t_full_name, "Bold"))
+			t_full_name[t_full_name_length - 5] = '\0';
+		else if (MCCStringEndsWithCaseless(t_full_name, "Italic"))
+			t_full_name[t_full_name_length - 7] = '\0';
+
+		strcpy(p_derived_font_name, t_full_name);
+
+		return true;
+	}
+
+	return false;
+#else
 	CFStringRef t_cf_name;
 	t_cf_name = CFStringCreateWithCString(kCFAllocatorDefault, p_font_name, kCFStringEncodingUTF8);
 	if (t_cf_name == NULL)
@@ -89,6 +131,7 @@ bool MCField::macmatchfontname(const char *p_font_name, char p_derived_font_name
 	strcpy(p_derived_font_name, t_full_name);
 
 	return true;
+#endif
 }
 
 

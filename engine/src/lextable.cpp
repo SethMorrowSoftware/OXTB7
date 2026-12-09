@@ -497,7 +497,6 @@ static LT export_table[] =
         {"gif", TT_UNDEFINED, EX_GIF},
         {"jpeg", TT_UNDEFINED, EX_JPEG},
         {"mask", TT_UNDEFINED, EX_PBM},
-		{"odt", TT_UNDEFINED, EX_ODT},
         {"paint", TT_UNDEFINED, EX_PBM},
         {"pbm", TT_UNDEFINED, EX_PBM},
         {"pgm", TT_UNDEFINED, EX_PBM},
@@ -512,7 +511,6 @@ static LT export_table[] =
         {"vc", TT_UNDEFINED, EX_VIDEO_CLIP},
         {"videoclip", TT_UNDEFINED, EX_VIDEO_CLIP},
         {"wave", TT_UNDEFINED, EX_WAVE},
-		{"webtalk", TT_UNDEFINED, EX_WEBTALK},
         {"xbm", TT_UNDEFINED, EX_XBM},
         {"xwd", TT_UNDEFINED, EX_XWD}
     };

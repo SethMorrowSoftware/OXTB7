@@ -99,6 +99,62 @@ static uint1 hqx[82] =
         45, 46, 47, 0, 0, 0, 0, 48, 49, 50, 51,52, 53, 54,
         0, 55, 56, 57, 58, 59, 60, 0, 0, 61, 62, 63};
 
+static uint1 h1[256] =
+    {
+        0x00, 0x01, 0x03, 0x02, 0x07, 0x06, 0x04, 0x05,
+        0x0f, 0x0e, 0x0c, 0x0d, 0x08, 0x09, 0x0b, 0x0a, 0x1f, 0x1e, 0x1c,
+        0x1d, 0x18, 0x19, 0x1b, 0x1a, 0x10, 0x11, 0x13, 0x12, 0x17, 0x16,
+        0x14, 0x15, 0x3f, 0x3e, 0x3c, 0x3d, 0x38, 0x39, 0x3b, 0x3a, 0x30,
+        0x31, 0x33, 0x32, 0x37, 0x36, 0x34, 0x35, 0x20, 0x21, 0x23, 0x22,
+        0x27, 0x26, 0x24, 0x25, 0x2f, 0x2e, 0x2c, 0x2d, 0x28, 0x29, 0x2b,
+        0x2a, 0x7f, 0x7e, 0x7c, 0x7d, 0x78, 0x79, 0x7b, 0x7a, 0x70, 0x71,
+        0x73, 0x72, 0x77, 0x76, 0x74, 0x75, 0x60, 0x61, 0x63, 0x62, 0x67,
+        0x66, 0x64, 0x65, 0x6f, 0x6e, 0x6c, 0x6d, 0x68, 0x69, 0x6b, 0x6a,
+        0x40, 0x41, 0x43, 0x42, 0x47, 0x46, 0x44, 0x45, 0x4f, 0x4e, 0x4c,
+        0x4d, 0x48, 0x49, 0x4b, 0x4a, 0x5f, 0x5e, 0x5c, 0x5d, 0x58, 0x59,
+        0x5b, 0x5a, 0x50, 0x51, 0x53, 0x52, 0x57, 0x56, 0x54, 0x55, 0xff,
+        0xfe, 0xfc, 0xfd, 0xf8, 0xf9, 0xfb, 0xfa, 0xf0, 0xf1, 0xf3, 0xf2,
+        0xf7, 0xf6, 0xf4, 0xf5, 0xe0, 0xe1, 0xe3, 0xe2, 0xe7, 0xe6, 0xe4,
+        0xe5, 0xef, 0xee, 0xec, 0xed, 0xe8, 0xe9, 0xeb, 0xea, 0xc0, 0xc1,
+        0xc3, 0xc2, 0xc7, 0xc6, 0xc4, 0xc5, 0xcf, 0xce, 0xcc, 0xcd, 0xc8,
+        0xc9, 0xcb, 0xca, 0xdf, 0xde, 0xdc, 0xdd, 0xd8, 0xd9, 0xdb, 0xda,
+        0xd0, 0xd1, 0xd3, 0xd2, 0xd7, 0xd6, 0xd4, 0xd5, 0x80, 0x81, 0x83,
+        0x82, 0x87, 0x86, 0x84, 0x85, 0x8f, 0x8e, 0x8c, 0x8d, 0x88, 0x89,
+        0x8b, 0x8a, 0x9f, 0x9e, 0x9c, 0x9d, 0x98, 0x99, 0x9b, 0x9a, 0x90,
+        0x91, 0x93, 0x92, 0x97, 0x96, 0x94, 0x95, 0xbf, 0xbe, 0xbc, 0xbd,
+        0xb8, 0xb9, 0xbb, 0xba, 0xb0, 0xb1, 0xb3, 0xb2, 0xb7, 0xb6, 0xb4,
+        0xb5, 0xa0, 0xa1, 0xa3, 0xa2, 0xa7, 0xa6, 0xa4, 0xa5, 0xaf, 0xae,
+        0xac, 0xad, 0xa8, 0xa9, 0xab, 0xaa, };
+
+static uint1 h2[256] =
+    {
+        0x00, 0x01, 0x02, 0x03, 0x05, 0x04, 0x07, 0x06,
+        0x0a, 0x0b, 0x08, 0x09, 0x0f, 0x0e, 0x0d, 0x0c, 0x15, 0x14, 0x17,
+        0x16, 0x10, 0x11, 0x12, 0x13, 0x1f, 0x1e, 0x1d, 0x1c, 0x1a, 0x1b,
+        0x18, 0x19, 0x2a, 0x2b, 0x28, 0x29, 0x2f, 0x2e, 0x2d, 0x2c, 0x20,
+        0x21, 0x22, 0x23, 0x25, 0x24, 0x27, 0x26, 0x3f, 0x3e, 0x3d, 0x3c,
+        0x3a, 0x3b, 0x38, 0x39, 0x35, 0x34, 0x37, 0x36, 0x30, 0x31, 0x32,
+        0x33, 0x55, 0x54, 0x57, 0x56, 0x50, 0x51, 0x52, 0x53, 0x5f, 0x5e,
+        0x5d, 0x5c, 0x5a, 0x5b, 0x58, 0x59, 0x40, 0x41, 0x42, 0x43, 0x45,
+        0x44, 0x47, 0x46, 0x4a, 0x4b, 0x48, 0x49, 0x4f, 0x4e, 0x4d, 0x4c,
+        0x7f, 0x7e, 0x7d, 0x7c, 0x7a, 0x7b, 0x78, 0x79, 0x75, 0x74, 0x77,
+        0x76, 0x70, 0x71, 0x72, 0x73, 0x6a, 0x6b, 0x68, 0x69, 0x6f, 0x6e,
+        0x6d, 0x6c, 0x60, 0x61, 0x62, 0x63, 0x65, 0x64, 0x67, 0x66, 0xaa,
+        0xab, 0xa8, 0xa9, 0xaf, 0xae, 0xad, 0xac, 0xa0, 0xa1, 0xa2, 0xa3,
+        0xa5, 0xa4, 0xa7, 0xa6, 0xbf, 0xbe, 0xbd, 0xbc, 0xba, 0xbb, 0xb8,
+        0xb9, 0xb5, 0xb4, 0xb7, 0xb6, 0xb0, 0xb1, 0xb2, 0xb3, 0x80, 0x81,
+        0x82, 0x83, 0x85, 0x84, 0x87, 0x86, 0x8a, 0x8b, 0x88, 0x89, 0x8f,
+        0x8e, 0x8d, 0x8c, 0x95, 0x94, 0x97, 0x96, 0x90, 0x91, 0x92, 0x93,
+        0x9f, 0x9e, 0x9d, 0x9c, 0x9a, 0x9b, 0x98, 0x99, 0xff, 0xfe, 0xfd,
+        0xfc, 0xfa, 0xfb, 0xf8, 0xf9, 0xf5, 0xf4, 0xf7, 0xf6, 0xf0, 0xf1,
+        0xf2, 0xf3, 0xea, 0xeb, 0xe8, 0xe9, 0xef, 0xee, 0xed, 0xec, 0xe0,
+        0xe1, 0xe2, 0xe3, 0xe5, 0xe4, 0xe7, 0xe6, 0xd5, 0xd4, 0xd7, 0xd6,
+        0xd0, 0xd1, 0xd2, 0xd3, 0xdf, 0xde, 0xdd, 0xdc, 0xda, 0xdb, 0xd8,
+        0xd9, 0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc4, 0xc7, 0xc6, 0xca, 0xcb,
+        0xc8, 0xc9, 0xcf, 0xce, 0xcd, 0xcc, };
+
+static uint1 patbytes[8] = {0xaa, 0x55, 0xaa, 0x55, 0xaa, 0x55, 0xaa, 0x55};
+
 void hcstat_append(const char *msg, ...)
 {
 	// Build the new message string (msg is printf format string)
@@ -128,38 +184,8 @@ static uint32_t MCHCBitmapStride(uint32_t p_width)
 	return ((p_width + 31) & ~0x1F ) / 8;
 }
 
-// Shift a buffer right by p_bits bits (big-endian bit order, MSB first). Used
-// by the dx delta pass of the WOBA decoder below.
-static void MCHCBitmapShiftRight(uint8_t *p_buffer, uint32_t p_length, uint32_t p_bits)
-{
-	int32_t t_bytes = (int32_t)(p_bits >> 3);
-	uint32_t t_bits = p_bits & 7;
-	for (int32_t i = (int32_t)p_length - 1; i >= 0; i--)
-	{
-		int32_t t_src = i - t_bytes;
-		uint8_t t_value = 0;
-		if (t_src >= 0)
-		{
-			if (t_bits == 0)
-				t_value = p_buffer[t_src];
-			else
-			{
-				t_value = p_buffer[t_src] >> t_bits;
-				if (t_src >= 1)
-					t_value |= p_buffer[t_src - 1] << (8 - t_bits);
-			}
-		}
-		p_buffer[i] = t_value;
-	}
-}
-
-// IM-2014-04-08: [[ Bug 12101 ]] Modify to return decoded bitmap data directly
-// Decoder reworked to follow the reference WOBA implementation (Rebecca
-// Bettencourt's woba.cpp, MIT license): the 0xA0-0xBF repeat prefix now applies
-// to all data/row opcodes and is always reset, opcode 0x87 (copy 3 rows back)
-// is supported, the pattern buffer is indexed by absolute row number, and all
-// reads/writes are bounds-checked against the compressed data size.
-static bool convert_hcbitmap_data(uint1 *sptr, uint4 p_size, uint2 p_top, uint2 width, uint2 height, uint8_t *&r_bitmapdata)
+// IM-2014-04-08: [[ Bug 12101 ]] Modify to return decoded bitmap data directly 
+static bool convert_hcbitmap_data(uint1 *sptr, uint2 width, uint2 height, uint8_t *&r_bitmapdata)
 {
 	uint8_t *t_data;
 	uint32_t t_stride;
@@ -169,254 +195,212 @@ static bool convert_hcbitmap_data(uint1 *sptr, uint4 p_size, uint2 p_top, uint2 
 	if (!MCMemoryNewArray(t_stride * (height + 64), t_data))
 		return false;
 
-	uint8_t *t_row;
-	uint8_t *t_tmp;
-	if (!MCMemoryNewArray(t_stride, t_row))
-	{
-		MCMemoryDeleteArray(t_data);
-		return false;
-	}
-	if (!MCMemoryNewArray(t_stride, t_tmp))
-	{
-		MCMemoryDeleteArray(t_row);
-		MCMemoryDeleteArray(t_data);
-		return false;
-	}
-
 	r_bitmapdata = t_data;
 
-	uint8_t t_pattern[8] = {0xaa, 0x55, 0xaa, 0x55, 0xaa, 0x55, 0xaa, 0x55};
-	uint8_t t_operand[256];
+	uint1 xorcode = 0x89;
+	uint2 patindex = 0;
 
-	uint1 *send = sptr + p_size;
+	uint2 bpl = t_stride;
+	uint1 *dptr = t_data;
+	uint1 *deptr = t_data + height * bpl;
 	uint1 *startptr = sptr;
-	uint32_t x = 0;
-	uint32_t y = 0;
-	uint32_t dx = 0;
-	uint32_t dy = 0;
-	uint32_t repeat = 1;
-	uint32_t i, k;
-
-	while (sptr < send && y < height)
+	uint2 repcount = 1;
+	uint2 line = 0;
+	while (dptr < deptr)
 	{
+		uint2 hrepcount = bpl;
+		line = (dptr - t_data) / bpl;
 		uint1 opcode = *sptr++;
 		if (opcode == 0)
-		{
-			if (sptr >= send)
-				break;
 			opcode = *sptr++;
-		}
-
-		if ((opcode & 0x80) == 0)
+		switch(opcode & 0xF0)
 		{
-			// z zero bytes followed by d data bytes
-			uint32_t nd = opcode >> 4;
-			uint32_t nz = opcode & 0x0F;
-			for (i = 0; i < nd && sptr < send; i++)
-				t_operand[i] = *sptr++;
-			while (repeat > 0)
+		case 0x00:
+		case 0x10:
+		case 0x20:
+		case 0x30:
+		case 0x40:
+		case 0x50:
+		case 0x60:
+		case 0x70:
+			hrepcount = opcode & 0xF;
+			if (hrepcount == 0)
 			{
-				for (k = 0; k < nz; k++)
-				{
-					if (x < t_stride)
-						t_row[x] = 0;
-					x++;
-				}
-				for (i = 0; i < nd; i++)
-				{
-					if (x < t_stride)
-						t_row[x] = t_operand[i];
-					x++;
-				}
-				repeat--;
+				hrepcount = (opcode & 0xF0) >> 4;
+				while (hrepcount--)
+					*dptr++ = *sptr++;
 			}
-			repeat = 1;
-		}
-		else if ((opcode & 0xE0) == 0xC0)
-		{
-			// (opcode & 0x1F) * 8 bytes of literal data
-			uint32_t nd = (opcode & 0x1F) << 3;
-			for (i = 0; i < nd && sptr < send; i++)
-				t_operand[i] = *sptr++;
-			while (repeat > 0)
+			else
 			{
-				for (i = 0; i < nd; i++)
+				while (hrepcount--)
+					*dptr++ = 0;
+				hrepcount = (opcode & 0xF0) >> 4;
+				while (hrepcount--)
 				{
-					if (x < t_stride)
-						t_row[x] = t_operand[i];
-					x++;
+					*dptr++ = *sptr++;
 				}
-				repeat--;
 			}
-			repeat = 1;
-		}
-		else if ((opcode & 0xE0) == 0xE0)
-		{
-			// (opcode & 0x1F) * 16 bytes of zero
-			uint32_t nz = (opcode & 0x1F) << 4;
-			while (repeat > 0)
+			break;
+		case 0x80:
+			switch (opcode & 0xF)
 			{
-				for (k = 0; k < nz; k++)
-				{
-					if (x < t_stride)
-						t_row[x] = 0;
-					x++;
-				}
-				repeat--;
-			}
-			repeat = 1;
-		}
-
-		if ((opcode & 0xE0) == 0xA0)
-		{
-			// repeat the next instruction this many times
-			repeat = opcode & 0x1F;
-		}
-		else
-		{
-			switch (opcode)
-			{
-			case 0x80:
-				// one row of raw data; a repeat replays the same source row
-				x = 0;
-				while (repeat > 0 && y < height)
-				{
-					uint32_t t_avail = MCU_min(t_stride, (uint32_t)(send - sptr));
-					memcpy(&t_data[y * t_stride], sptr, t_avail);
-					if (t_avail < t_stride)
-						memset(&t_data[y * t_stride + t_avail], 0, t_stride - t_avail);
-					y++;
-					repeat--;
-				}
-				repeat = 1;
-				sptr += MCU_min(t_stride, (uint32_t)(send - sptr));
+			case 0x0:
+				while (hrepcount--)
+					*dptr++ = *sptr++;
 				break;
-			case 0x81:
-				// white row
-				x = 0;
-				while (repeat > 0 && y < height)
+			case 0x1:
+				while (repcount--)
 				{
-					memset(&t_data[y * t_stride], 0, t_stride);
-					y++;
-					repeat--;
+					while (hrepcount--)
+						*dptr++ = 0;
+					hrepcount = bpl;
 				}
-				repeat = 1;
 				break;
-			case 0x82:
-				// black row
-				x = 0;
-				while (repeat > 0 && y < height)
+			case 0x2:
+				while (repcount--)
 				{
-					memset(&t_data[y * t_stride], 0xFF, t_stride);
-					y++;
-					repeat--;
+					while (hrepcount--)
+						*dptr++ = 0xFF;
+					hrepcount = bpl;
 				}
-				repeat = 1;
 				break;
-			case 0x83:
-				// pattern row; pattern buffer is indexed by absolute row
+			case 0x3:
+				patbytes[patindex] = *sptr++;
+			case 0x4:
+				while (repcount--)
 				{
-					uint1 t_byte = 0;
-					if (sptr < send)
-						t_byte = *sptr++;
-					x = 0;
-					while (repeat > 0 && y < height)
+					while (hrepcount--)
+						*dptr++ = patbytes[patindex];
+					hrepcount = bpl;
+					patindex = patindex + 1 & 0x7;
+				}
+				break;
+			case 0x5:
+				while (repcount--)
+				{
+					while (hrepcount--)
 					{
-						t_pattern[(p_top + y) & 7] = t_byte;
-						memset(&t_data[y * t_stride], t_byte, t_stride);
-						y++;
-						repeat--;
+						*dptr = *(dptr - bpl);
+						dptr++;
 					}
-					repeat = 1;
+					hrepcount = bpl;
 				}
 				break;
-			case 0x84:
-				// last pattern
-				x = 0;
-				while (repeat > 0 && y < height)
+			case 0x6:
+				while (repcount--)
 				{
-					memset(&t_data[y * t_stride], t_pattern[(p_top + y) & 7], t_stride);
-					y++;
-					repeat--;
-				}
-				repeat = 1;
-				break;
-			case 0x85:
-				// copy previous row
-				x = 0;
-				while (repeat > 0 && y < height)
-				{
-					if (y > 0)
-						memcpy(&t_data[y * t_stride], &t_data[(y - 1) * t_stride], t_stride);
-					y++;
-					repeat--;
-				}
-				repeat = 1;
-				break;
-			case 0x86:
-				// copy row two back
-				x = 0;
-				while (repeat > 0 && y < height)
-				{
-					if (y > 1)
-						memcpy(&t_data[y * t_stride], &t_data[(y - 2) * t_stride], t_stride);
-					y++;
-					repeat--;
-				}
-				repeat = 1;
-				break;
-			case 0x87:
-				// copy row three back
-				x = 0;
-				while (repeat > 0 && y < height)
-				{
-					if (y > 2)
-						memcpy(&t_data[y * t_stride], &t_data[(y - 3) * t_stride], t_stride);
-					y++;
-					repeat--;
-				}
-				repeat = 1;
-				break;
-			case 0x88: dx = 16; dy = 0; break;
-			case 0x89: dx = 0;  dy = 0; break;
-			case 0x8A: dx = 0;  dy = 1; break;
-			case 0x8B: dx = 0;  dy = 2; break;
-			case 0x8C: dx = 1;  dy = 0; break;
-			case 0x8D: dx = 1;  dy = 1; break;
-			case 0x8E: dx = 2;  dy = 2; break;
-			case 0x8F: dx = 8;  dy = 0; break;
-			default:
-				// a row completes once the partial-row accumulator fills it
-				if (x >= t_stride)
-				{
-					x = 0;
-					if (dx != 0)
+					while (hrepcount--)
 					{
-						memcpy(t_tmp, t_row, t_stride);
-						for (k = 0; k < (t_stride << 3) / dx; k++)
-						{
-							MCHCBitmapShiftRight(t_tmp, t_stride, dx);
-							for (i = 0; i < t_stride; i++)
-								t_row[i] ^= t_tmp[i];
-						}
+						*dptr = *(dptr - (bpl << 1));
+						dptr++;
 					}
-					if (dy != 0 && y >= dy)
-						for (i = 0; i < t_stride; i++)
-							t_row[i] ^= t_data[(y - dy) * t_stride + i];
-					memcpy(&t_data[y * t_stride], t_row, t_stride);
-					y++;
+					hrepcount = bpl;
 				}
+				break;
+			case 0x8:
+			case 0x9:
+			case 0xA:
+			case 0xB:
+			case 0xC:
+			case 0xD:
+			case 0xE:
+			case 0xF:
+				xorcode = opcode;
+				break;
+			case 0x7:
+
+				hcstat_append("Unknown BMAP opcode %x at offset %d, line %d",
+				        opcode, (int)(sptr - startptr), line);
+
+				return true;
+			}
+			repcount = 1;
+			continue;
+		case 0x90:
+			hcstat_append("Unknown BMAP opcode %x at offset %d, line %d",
+			        opcode, (int)(sptr - startptr), line);
+
+			return true;
+		case 0xA0:
+		case 0xB0:
+			repcount = opcode & 0x1F;
+			continue;
+		case 0xC0:
+		case 0xD0:
+			hrepcount = (opcode & 0x1F) << 3;
+			while (hrepcount--)
+				*dptr++ = *sptr++;
+			break;
+		case 0xE0:
+		case 0xF0:
+			hrepcount = (opcode & 0x1F) << 4;
+			while (hrepcount--)
+				*dptr++ = 0;
+			break;
+		}
+		if ((dptr - t_data) % bpl == 0)
+		{
+			line = (dptr - t_data) / bpl - 1;
+			uint1 remainder = 0;
+			hrepcount = bpl;
+			uint1 *t1ptr = dptr - bpl;
+			uint1 *t2ptr = dptr - bpl;
+			switch (xorcode)
+			{
+			case 0x88:
+				t2ptr += 2;
+				hrepcount -= 2;
+				break;
+			case 0x89:
+				continue;
+			case 0x8A:
+				t1ptr = dptr - bpl * 2;
+				break;
+			case 0x8B:
+				t1ptr = dptr - bpl * 3;
+				break;
+			case 0x8C:
+				while (hrepcount--)
+				{
+					*t2ptr = h1[*t2ptr ^ remainder];
+					remainder = *t2ptr++ << 7;
+				}
+				continue;
+			case 0x8D:
+				while (hrepcount--)
+				{
+					*t2ptr = h1[*t2ptr ^ remainder];
+					remainder = *t2ptr++ << 7;
+				}
+				hrepcount = bpl;
+				t1ptr = dptr - bpl * 2;
+				t2ptr = dptr - bpl;
+				break;
+			case 0x8E:
+				while (hrepcount--)
+				{
+					*t2ptr = h2[*t2ptr ^ remainder];
+					remainder = *t2ptr++ << 6;
+				}
+				hrepcount = bpl;
+				t1ptr = dptr - bpl * 3;
+				t2ptr = dptr - bpl;
+				break;
+			case 0x8F:
+				t2ptr++;
+				hrepcount--;
 				break;
 			}
+			if (line != 0)
+				while (hrepcount--)
+					*t2ptr++ ^= *t1ptr++;
 		}
 	}
-	if (y < height)
+	if (dptr > deptr)
 	{
 		hcstat_append("Error: ran off end of image at offset %d line %d",
-		        (int)(sptr - startptr), y);
+		        (int)(sptr - startptr), line);
 	}
-	MCMemoryDeleteArray(t_row);
-	MCMemoryDeleteArray(t_tmp);
 	return true;
 }
 
@@ -829,7 +813,7 @@ MCControl *MCHcfield::build(MCHcstak *hcsptr, MCStack *sptr)
 {
 	MCField *fptr = (MCField *)MCtemplatefield->clone(False, OP_NONE, false);
 	fptr->parent = sptr;
-	fptr -> setname_cstring(name != NULL ? name : "");
+	fptr -> setname_cstring(name);
 	delete name;
 	fptr->altid = id;
 	fptr->obj_id = ++maxid;
@@ -937,12 +921,16 @@ MCControl *MCHcfield::build(MCHcstak *hcsptr, MCStack *sptr)
 		}
 		break;
 	}
-	uint2 ci;
-	if (!fptr->getcindex(DI_FORE, ci))
-		ci = fptr->createcindex(DI_FORE);
-	fptr->colors[ci].red = fptr->colors[ci].green = fptr->colors[ci].blue
-	                     = hctstyle & HC_TSTYLE_OUTLINE ? MAXUINT2 : 0;
-	fptr->colors[ci].flags = DoRed | DoGreen | DoBlue;
+	if (hctstyle & HC_TSTYLE_OUTLINE)
+	{
+		fptr->ncolors = 1;
+		fptr->colors = new MCColor;
+		fptr->colors[0].red = fptr->colors[0].green
+		                      = fptr->colors[0].blue = MAXUINT2;
+		fptr->colornames = new MCStringRef[1];
+		fptr->colornames[0] = nil;
+		fptr->dflags |= DF_FORE_COLOR;
+	}
 	while (text != NULL)
 	{
 		MCHctext *tptr = text->remove
@@ -1003,7 +991,7 @@ MCControl *MCHcbutton::build(MCHcstak *hcsptr, MCStack *sptr)
 {
 	MCButton *bptr = (MCButton *)MCtemplatebutton->clone(False, OP_NONE, false);
 	bptr->parent = sptr;
-	bptr->setname_cstring(name != NULL ? name : "");
+	bptr->setname_cstring(name);
 	delete name;
 	bptr->altid = id;
 	bptr->obj_id = ++maxid;
@@ -1049,9 +1037,10 @@ MCControl *MCHcbutton::build(MCHcstak *hcsptr, MCStack *sptr)
 	switch (style)
 	{
 	case HC_BSTYLE_TRANS:
+		bptr->flags |= F_RECTANGLE | F_3D;
 		break;
 	case HC_BSTYLE_OPAQUE:
-		bptr->flags |= F_STANDARD | F_OPAQUE | F_HILITE_FILL | F_ARM_BORDER;
+		bptr->flags |= F_RECTANGLE | F_OPAQUE | F_3D | F_HILITE_FILL;
 		break;
 	case HC_BSTYLE_DEFAULT:
 		bptr->flags |= F_DEFAULT;
@@ -1064,19 +1053,19 @@ MCControl *MCHcbutton::build(MCHcstak *hcsptr, MCStack *sptr)
 		               | F_3D | F_HILITE_BOTH | F_ARM_BORDER;
 		break;
 	case HC_BSTYLE_SHADOW:
-		bptr->flags |= F_STANDARD | F_SHOW_BORDER | F_OPAQUE
-		               | F_SHADOW | F_HILITE_BOTH | F_ARM_BORDER;
+		bptr->flags |= F_RECTANGLE | F_SHOW_BORDER | F_OPAQUE
+		               | F_SHADOW | F_HILITE_BOTH;
 		break;
 	case HC_BSTYLE_ROUND:
 		bptr->flags |=  F_ROUNDRECT | F_SHOW_BORDER | F_OPAQUE | F_HILITE_FILL;
 		break;
 	case HC_BSTYLE_CHECK:
-		bptr->flags |= F_CHECK;
+		bptr->flags |= F_CHECK | F_3D;
 		talign = HC_TALIGN_LEFT;
 		icon = 0;
 		break;
 	case HC_BSTYLE_RADIO:
-		bptr->flags |= F_RADIO;
+		bptr->flags |= F_RADIO | F_3D;
 		talign = HC_TALIGN_LEFT;
 		icon = 0;
 		break;
@@ -1084,7 +1073,7 @@ MCControl *MCHcbutton::build(MCHcstak *hcsptr, MCStack *sptr)
 		bptr->flags |= F_OVAL_BUTTON | F_HILITE_FILL;
 		break;
 	case HC_BSTYLE_POPUP:
-		bptr->flags |= F_MENU | F_SHOW_BORDER | F_OPAQUE
+		bptr->flags |= F_MENU | F_3D | F_SHOW_BORDER | F_OPAQUE
 		               | F_ALIGN_CENTER | F_ARM_BORDER;
 		bptr->menumode = WM_OPTION;
 		talign = HC_TALIGN_LEFT;
@@ -1134,12 +1123,16 @@ MCControl *MCHcbutton::build(MCHcstak *hcsptr, MCStack *sptr)
 			bptr -> setfontattrs(*t_fontname, tsize, tstyle);
 		}
 	}
-	uint2 ci;
-	if (!bptr->getcindex(DI_FORE, ci))
-		ci = bptr->createcindex(DI_FORE);
-	bptr->colors[ci].red = bptr->colors[ci].green = bptr->colors[ci].blue
-	                     = hctstyle & HC_TSTYLE_OUTLINE ? MAXUINT2 : 0;
-	bptr->colors[ci].flags = DoRed | DoGreen | DoBlue;
+	if (hctstyle & HC_TSTYLE_OUTLINE)
+	{
+		bptr->ncolors = 1;
+		bptr->colors = new MCColor;
+		bptr->colors[0].red = bptr->colors[0].green = bptr->colors[0].blue
+		                      = bptr->colors[0].blue = MAXUINT2;
+		bptr->colornames = new MCStringRef[1];
+		bptr->colornames[0] = nil;
+		bptr->dflags |= DF_FORE_COLOR;
+	}
 	if (bptr->flags & F_SHARED_HILITE)
 	{
 		MCCdata *newbdata = new MCCdata(0);
@@ -1210,14 +1203,14 @@ void MCHcbmap::cursor(uint4 inid, char *inname, char *sptr)
 	yhot = get_uint2(&sptr[66]);
 }
 
-IO_stat MCHcbmap::parse(char *sptr, uint4 p_blocksize)
+IO_stat MCHcbmap::parse(char *sptr)
 {
 	int2 *int2ptr = (int2 *)sptr;
 	uint4 *uint4ptr = (uint4 *)sptr;
 	id = swap_uint4(&uint4ptr[2]);
 	maxid = MCU_max(id, maxid);
 	uint4 offset;
-	uint4 masksize, imagesize;
+	uint4 masksize;
 	if (version == 1)
 	{
 		mrect.x = swap_int2(&int2ptr[15]) & 0xFFE0;
@@ -1229,7 +1222,6 @@ IO_stat MCHcbmap::parse(char *sptr, uint4 p_blocksize)
 		rect.width = (swap_int2(&int2ptr[21]) - rect.x + 31) & 0xFFE0;
 		rect.height = swap_int2(&int2ptr[20]) - rect.y;
 		masksize = swap_uint4(&uint4ptr[13]);
-		imagesize = swap_uint4(&uint4ptr[14]);
 		offset = 60;
 	}
 	else
@@ -1243,31 +1235,15 @@ IO_stat MCHcbmap::parse(char *sptr, uint4 p_blocksize)
 		rect.width = (swap_int2(&int2ptr[23]) - rect.x + 31) & 0xFFE0;
 		rect.height = swap_int2(&int2ptr[22]) - rect.y;
 		masksize = swap_uint4(&uint4ptr[14]);
-		imagesize = swap_uint4(&uint4ptr[15]);
 		offset = 64;
 	}
-	// Clamp the compressed data extents to the size of the block.
-	if (offset >= p_blocksize)
-		return IO_ERROR;
-	masksize = MCU_min(masksize, p_blocksize - offset);
 	// IM-2014-04-08: [[ Bug 12101 ]] Decode bitmap to mask
 	if (masksize != 0)
-		/* UNCHECKED */ convert_hcbitmap_data((uint8_t*)&sptr[offset], masksize, mrect.y, mrect.width, mrect.height, mask);
-	else if (mrect.width != 0 && mrect.height != 0)
-	{
-		// A mask bounding rect without mask data means the mask is the whole
-		// rect filled opaque.
-		uint32_t t_maskbytes = MCHCBitmapStride(mrect.width) * mrect.height;
-		if (MCMemoryNewArray(t_maskbytes, mask))
-			memset(mask, 0xFF, t_maskbytes);
-	}
+		/* UNCHECKED */ convert_hcbitmap_data((uint8_t*)&sptr[offset], mrect.width, mrect.height, mask);
 	offset += masksize;
-	if (offset >= p_blocksize)
-		return IO_ERROR;
-	imagesize = MCU_min(imagesize, p_blocksize - offset);
 	// IM-2014-04-08: [[ Bug 12101 ]] Decode bitmap to data
 	if (rect.width != 0 && rect.height != 0)
-		/* UNCHECKED */ convert_hcbitmap_data((uint8_t*)&sptr[offset], imagesize, rect.y, rect.width, rect.height, data);
+		/* UNCHECKED */ convert_hcbitmap_data((uint8_t*)&sptr[offset], rect.width, rect.height, data);
 	return IO_NORMAL;
 }
 
@@ -1390,7 +1366,7 @@ MCControl *MCHcbmap::build()
 
 	mask = data = data2 = nil;
 
-	iptr->setname_cstring(name != NULL ? name : "");
+	iptr->setname_cstring(name);
 	delete name;
 	name = NULL;
 	iptr->xhot = xhot;
@@ -1519,7 +1495,7 @@ MCCard *MCHccard::build(MCHcstak *hcsptr, MCStack *sptr)
 	MCObjptr *newoptr;
 	MCCard *cptr = MCtemplatecard->clone(False, False);
 	cptr->obj_id = id;
-	cptr->setname_cstring(name != NULL ? name : "");
+	cptr->setname_cstring(name);
 	delete name;
 	if (script != NULL)
 	{
@@ -1733,7 +1709,7 @@ MCGroup *MCHcbkgd::build(MCHcstak *hcsptr, MCStack *sptr)
 	// MW-2011-08-09: [[ Groups ]] HC backgrounds are shared.
 	gptr->flags = (gptr -> flags & ~F_GROUP_ONLY) | F_GROUP_SHARED;
 	gptr->obj_id = id;
-	gptr->setname_cstring(name != NULL ? name : "");
+	gptr->setname_cstring(name);
 	delete name;
 	gptr->rect = sptr->getrect();
 	gptr->rect.x = gptr->rect.y = 0;
@@ -2084,7 +2060,7 @@ IO_stat MCHcstak::read(IO_handle stream)
 				delete name;
 				name = new char[uint1ptr[0] + 1];
 				strcpy(name, &tbuffer[1]);
-				delete[] tbuffer;
+				delete tbuffer;
 
 				uint2 toffset = uint1ptr[0] + 2;
 				if (!strnequal(&fullbuffer[toffset], "STAK", 4))
@@ -2184,7 +2160,7 @@ IO_stat MCHcstak::read(IO_handle stream)
 			{
 				MCHcbmap *newbmap = new MCHcbmap;
 				newbmap->appendto(hcbmaps);
-				if (newbmap->parse(buffer, size) != IO_NORMAL)
+				if (newbmap->parse(buffer) != IO_NORMAL)
 					return IO_ERROR;
 			}
 			break;

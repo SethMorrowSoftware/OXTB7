@@ -4,8 +4,8 @@
 		'encode_version',
 		'encode_errors',
 		
-		'../libfoundation/libfoundation.gyp:libfoundation',
-		'../libgraphics/libgraphics.gyp:libgraphics',
+		'../libfoundation/libfoundation.gyp:libFoundation',
+		'../libgraphics/libgraphics.gyp:libGraphics',
 	],
 
 	'conditions':

@@ -826,6 +826,41 @@ enum
 	IO_VALUEREF_ARRAY_MAP,
 };
 
+// [[ Tiger ]] The REVO7000 valueref pickle stores doubles in little-endian
+//   byte order: IO_write_real8 writes host-native and every 7.x-era engine
+//   was built on little-endian hosts, so LE is the de-facto wire format.
+//   Integers are big-endian on the wire (via swap_int4/MCswapbytes). On
+//   big-endian hosts the double payload must be swapped explicitly.
+static IO_stat IO_read_real8_le(real8 *dest, IO_handle stream)
+{
+	IO_stat stat = MCS_readfixed(dest, sizeof(real8), stream);
+	if (stat != IO_ERROR)
+	{
+#ifdef __BIG_ENDIAN__
+		uint1 *t_ptr = (uint1 *)dest;
+		uint1 tmp;
+		tmp = t_ptr[0]; t_ptr[0] = t_ptr[7]; t_ptr[7] = tmp;
+		tmp = t_ptr[1]; t_ptr[1] = t_ptr[6]; t_ptr[6] = tmp;
+		tmp = t_ptr[2]; t_ptr[2] = t_ptr[5]; t_ptr[5] = tmp;
+		tmp = t_ptr[3]; t_ptr[3] = t_ptr[4]; t_ptr[4] = tmp;
+#endif
+	}
+	return stat;
+}
+
+static IO_stat IO_write_real8_le(real8 dest, IO_handle stream)
+{
+#ifdef __BIG_ENDIAN__
+	uint1 *t_ptr = (uint1 *)&dest;
+	uint1 tmp;
+	tmp = t_ptr[0]; t_ptr[0] = t_ptr[7]; t_ptr[7] = tmp;
+	tmp = t_ptr[1]; t_ptr[1] = t_ptr[6]; t_ptr[6] = tmp;
+	tmp = t_ptr[2]; t_ptr[2] = t_ptr[5]; t_ptr[5] = tmp;
+	tmp = t_ptr[3]; t_ptr[3] = t_ptr[4]; t_ptr[4] = tmp;
+#endif
+	return MCS_write(&dest, sizeof(real8), 1, stream);
+}
+
 IO_stat IO_write_valueref_new(MCValueRef p_value, IO_handle p_stream)
 {
 	IO_stat t_stat;
@@ -848,7 +883,7 @@ IO_stat IO_write_valueref_new(MCValueRef p_value, IO_handle p_stream)
 			{
 				t_stat = IO_write_uint1(IO_VALUEREF_NUMBER_DOUBLE, p_stream);
 				if (t_stat == IO_NORMAL)
-					t_stat = IO_write_real8(MCNumberFetchAsReal((MCNumberRef)p_value), p_stream);
+					t_stat = IO_write_real8_le(MCNumberFetchAsReal((MCNumberRef)p_value), p_stream);
 			}
 			break;
 		case kMCValueTypeCodeName:
@@ -961,7 +996,7 @@ IO_stat IO_read_valueref_new(MCValueRef& r_value, IO_handle p_stream)
 			case IO_VALUEREF_NUMBER_DOUBLE:
 			{
 				double t_double;
-				t_stat = IO_read_real8(&t_double, p_stream);
+				t_stat = IO_read_real8_le(&t_double, p_stream);
 				if (t_stat == IO_NORMAL &&
 					!MCNumberCreateWithReal(t_double, (MCNumberRef&)r_value))
 					t_stat = IO_ERROR;

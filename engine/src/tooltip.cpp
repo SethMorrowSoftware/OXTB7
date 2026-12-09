@@ -56,7 +56,7 @@ void MCTooltip::close(void)
 {
 	if (!MCModeMakeLocalWindows())
 		MCModeHideToolTip();
-#if defined(__HAIKU__) && !defined(MODE_SERVER)
+#if defined(__HAIKU__)
 	MCHaikuTooltipHide();
 #endif
 	MCStack::close();
@@ -95,7 +95,7 @@ void MCTooltip::clearmatch(MCCard *c)
 
 void MCTooltip::cleartip()
 {
-#if defined(__HAIKU__) && !defined(MODE_SERVER)
+#if defined(__HAIKU__)
 	// Hide the native tooltip window (no-op when it isn't shown).
 	MCHaikuTooltipHide();
 #endif
@@ -161,7 +161,7 @@ void MCTooltip::opentip()
 		return;
 	}
 
-#if defined(__HAIKU__) && !defined(MODE_SERVER)
+#if defined(__HAIKU__)
 	// On Haiku, tooltips are shown in a native borderless window - the
 	// engine-rendered tooltip stack window shows a black pre-fill frame
 	// before its first blit lands (window reveal vs first-update race in
@@ -221,7 +221,7 @@ void MCTooltip::closetip()
 	MCFontRelease(m_font);
 	m_font = nil;
 
-#if defined(__HAIKU__) && !defined(MODE_SERVER)
+#if defined(__HAIKU__)
 	MCHaikuTooltipHide();
 #endif
 

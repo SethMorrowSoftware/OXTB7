@@ -3,7 +3,18 @@
 use warnings;
 
 # For gzip compression
-use IO::Compress::Gzip qw(gzip $GzipError);
+# [[ Tiger ]] Perl 5.8.6 predates IO::Compress::Gzip; fall back to
+#   Compress::Zlib (memGzip produces the same gzip stream).
+my $have_io_compress;
+BEGIN
+{
+	$have_io_compress = eval { require IO::Compress::Gzip;
+		IO::Compress::Gzip->import(qw(gzip $GzipError)); 1 };
+	if (!$have_io_compress)
+	{
+		require Compress::Zlib;
+	}
+}
 
 # Incoming arguments
 my $sourceFile	= $ARGV[0];
@@ -12,8 +23,21 @@ my $varName		= $ARGV[2];
 
 # Read in and compress the source file
 my $compressed;
-gzip $sourceFile => \$compressed, BinModeIn => 1
-	or die "Could not compress source data: $GzipError";
+if ($have_io_compress)
+{
+	gzip $sourceFile => \$compressed, BinModeIn => 1
+		or die "Could not compress source data: $GzipError";
+}
+else
+{
+	open SOURCE, "<$sourceFile"
+		or die "Could not open source file \"$sourceFile\": $!";
+	binmode SOURCE;
+	my $raw = do { local $/; <SOURCE> };
+	close SOURCE;
+	$compressed = Compress::Zlib::memGzip($raw)
+		or die "Could not compress source data";
+}
 	
 # Split into bytes
 my @bytes = unpack('C*', $compressed);

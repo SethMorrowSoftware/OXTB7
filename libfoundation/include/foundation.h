@@ -25,6 +25,24 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 
 #ifdef __APPLE__
 #include "TargetConditionals.h"
+#include <AvailabilityMacros.h>
+// [[ Tiger ]] The 10.4u SDK predates the named version constants for later
+//   releases; define them so MAC_OS_X_VERSION_* comparisons are meaningful.
+#ifndef MAC_OS_X_VERSION_10_5
+#define MAC_OS_X_VERSION_10_5 1050
+#endif
+#ifndef MAC_OS_X_VERSION_10_6
+#define MAC_OS_X_VERSION_10_6 1060
+#endif
+#ifndef MAC_OS_X_VERSION_10_7
+#define MAC_OS_X_VERSION_10_7 1070
+#endif
+#ifndef MAC_OS_X_VERSION_10_8
+#define MAC_OS_X_VERSION_10_8 1080
+#endif
+#ifndef MAC_OS_X_VERSION_10_9
+#define MAC_OS_X_VERSION_10_9 1090
+#endif
 #endif
 
 ////////////////////////////////////////////////////////////////////////////////

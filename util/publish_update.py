@@ -15,11 +15,6 @@ Upload BOTH files to the directory that updateURL.txt points at:
 
     <updatePackages>/buildversion
     <updatePackages>/Toolset.zip
-    <updatePackages>/_index.oxtdir
-
-_index.oxtdir is the engine's webDownload folder manifest
-(relpath<TAB>size<TAB>sha256). With it present, "webDownload <dir>/, ..."
-fetches every listed file with per-file SHA-256 verification.
 
 How clients see it: Help > Check for Updates fetches <base>/buildversion;
 if it's higher than the local buildversion file (next to the engine
@@ -74,30 +69,6 @@ def sha1_file(path, chunk_size=1 << 20):
     return h.hexdigest()
 
 
-def sha256_file(path, chunk_size=1 << 20):
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(chunk_size), b""):
-            h.update(chunk)
-    return h.hexdigest()
-
-
-def write_index_oxtdir(out_dir, names):
-    """Write _index.oxtdir — the webDownload folder manifest.
-
-    One line per published file: relpath<TAB>size<TAB>sha256.
-    """
-    lines = []
-    for name in names:
-        p = os.path.join(out_dir, name)
-        lines.append("%s\t%d\t%s" % (name, os.path.getsize(p),
-                                     sha256_file(p)))
-    index_path = os.path.join(out_dir, "_index.oxtdir")
-    with open(index_path, "w", newline="\n") as f:
-        f.write("\n".join(lines) + "\n")
-    return index_path
-
-
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -134,18 +105,13 @@ def main():
     with open(os.path.join(args.out, "buildversion"), "w") as f:
         f.write("%d\n" % args.version)
 
-    index_path = write_index_oxtdir(args.out, ["buildversion",
-                                             "Toolset.zip"])
-
     size = os.path.getsize(zip_path)
     print("wrote %s (%d files, %.1f MB)" % (zip_path, len(files) + 1,
                                             size / 1048576.0))
     print("wrote %s" % os.path.join(args.out, "buildversion"))
     print("wrote %s" % baseline_path)
-    print("wrote %s" % index_path)
     print()
-    print("Upload buildversion, Toolset.zip and _index.oxtdir to your "
-          "update directory.")
+    print("Upload buildversion and Toolset.zip to your update directory.")
 
 
 if __name__ == "__main__":

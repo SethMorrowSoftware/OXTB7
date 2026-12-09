@@ -203,7 +203,12 @@ bool MCTextLayout(const unichar_t *p_chars, uint32_t p_char_count, MCFontStruct 
 	FMFontStyle t_intrinsic_style;
     
     // MM-2014-06-04: [[ CoreText ]] Fonts are now coretext font refs. Make sure we convert to ATSUFontIDs.
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+	// [[ Tiger ]] fid is an FMFontFamily and the QuickDraw style is in p_font -> style.
+	t_err = ATSUFONDtoFontID((short)(intptr_t)p_font -> fid, p_font -> style, &t_font_id);
+#else
     t_font_id = coretext_font_to_atsufontid(p_font -> fid);
+#endif
 	
 	t_font_size = p_font -> size << 16;
 	t_err = ATSUCreateStyle(&t_style);

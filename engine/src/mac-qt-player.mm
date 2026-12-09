@@ -15,12 +15,6 @@
  along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 
 #include <Cocoa/Cocoa.h>
-
-// QTKit is only present on SDKs up to macOS 10.6; when building against a
-// newer SDK this file compiles to nothing and the engine uses the
-// AVFoundation player instead.
-#if MAC_OS_X_VERSION_MAX_ALLOWED <= MAC_OS_X_VERSION_10_6
-
 #include <QTKit/QTKit.h>
 
 #include "globdefs.h"
@@ -34,6 +28,11 @@
 
 #include "mac-player.h"
 #include "graphics_util.h"
+
+// [[ Tiger ]] ObjC 1 runtime structures used by the dynamic subclassing below.
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+#include <objc/objc-class.h>
+#endif
 #include <objc/objc-runtime.h>
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -185,24 +184,77 @@ private:
     // Look in the runtime to see if class of this name already exists
     if (t_subclass == nil)
     {
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+        // [[ Tiger ]] The class-pair API is ObjC 2.0 (10.5+). Build the
+        //   class/metaclass pair by hand for the ObjC 1 runtime and inject the
+        //   hitTest: override via class_addMethods.
+        struct objc_class *t_pair;
+        t_pair = (struct objc_class *)calloc(2, sizeof(struct objc_class));
+        if (t_pair != NULL)
+        {
+            struct objc_class *t_meta;
+            t_meta = t_pair + 1;
+
+            t_pair -> isa = t_meta;
+            t_pair -> super_class = t_qt_movie_view_class;
+            t_pair -> name = (char *)strdup("com_runrev_livecode_MCQTMovieView");
+            t_pair -> version = 0;
+            t_pair -> info = CLS_CLASS;
+            t_pair -> instance_size = t_qt_movie_view_class -> instance_size;
+
+            t_meta -> isa = t_qt_movie_view_class -> isa -> isa;
+            t_meta -> super_class = t_qt_movie_view_class -> isa;
+            t_meta -> name = (char *)strdup("com_runrev_livecode_MCQTMovieView");
+            t_meta -> version = 7;
+            t_meta -> info = CLS_META;
+            t_meta -> instance_size = t_qt_movie_view_class -> isa -> instance_size;
+
+            Method t_method;
+            t_method = class_getInstanceMethod([com_runrev_livecode_MCQTKitHelper class], @selector(newHitTest:));
+            if (t_method != NULL)
+            {
+                struct objc_method_list *t_list;
+                t_list = (struct objc_method_list *)calloc(1, sizeof(struct objc_method_list) + sizeof(struct objc_method));
+                if (t_list != NULL)
+                {
+                    t_list -> method_count = 1;
+                    t_list -> method_list[0] . method_name = @selector(hitTest:);
+                    t_list -> method_list[0] . method_types = t_method -> method_types;
+                    t_list -> method_list[0] . method_imp = t_method -> method_imp;
+                    class_addMethods((Class)t_pair, t_list);
+                }
+            }
+
+            objc_addClass((Class)t_pair);
+            t_subclass = (Class)t_pair;
+        }
+#else
         // Create the class
         t_subclass = objc_allocateClassPair(t_qt_movie_view_class, [t_subclass_name UTF8String], 0);
         if (t_subclass != nil)
         {
             IMP hitTest = class_getMethodImplementation([com_runrev_livecode_MCQTKitHelper class], @selector(newHitTest:));
-            
+
             // Add the custom -hitTest method (called newHitTest) to the new subclass
             class_addMethod(t_subclass, @selector(hitTest:), hitTest, "v@:");
-            
+
             // Register the class with the runtime
             objc_registerClassPair(t_subclass);
         }
+#endif
     }
-    
+
     if (t_subclass != nil)
     {
         // Set the class of p_qt_movie_view to the new subclass
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+        // [[ Tiger ]] object_setClass is ObjC 2.0; in the ObjC 1 runtime isa
+        //   is directly assignable, but NSObject declares it @protected - go
+        //   through the public objc_object layout instead.
+        ((struct objc_object *)p_qt_movie_view) -> isa = t_subclass;
+#else
         object_setClass(p_qt_movie_view, t_subclass);
+#endif
     }
 }
 
@@ -595,19 +647,44 @@ void MCQTKitPlayer::Load(MCStringRef p_filename, bool p_is_url)
 
 void MCQTKitPlayer::Mirror(void)
 {
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+    // [[ Tiger ]] CALayer is 10.5+; mirror by applying a horizontal-flip
+    //   matrix directly to the QuickTime movie's display transform.
+    Rect t_box;
+    GetMovieBox([m_movie quickTimeMovie], &t_box);
+
+    MatrixRecord t_matrix;
+    memset(&t_matrix, 0, sizeof(t_matrix));
+    t_matrix . matrix[0][0] = -0x00010000;
+    t_matrix . matrix[1][1] = 0x00010000;
+    t_matrix . matrix[2][0] = ((long)(t_box . right - t_box . left)) << 16;
+    t_matrix . matrix[2][2] = 0x40000000;
+    SetMovieMatrix([m_movie quickTimeMovie], &t_matrix);
+#else
     CGAffineTransform t_transform1 = CGAffineTransformMakeScale(-1, 1);
     
-    CGAffineTransform t_transform2 = CGAffineTransformMakeTranslation(m_view.bounds.size.width, 0);
+    CGAffineTransform t_transform2 = CGAffineTransformMakeTranslation([m_view bounds].size.width, 0);
     
     CGAffineTransform t_flip_horizontally = CGAffineTransformConcat(t_transform1, t_transform2);
     
     [m_view setWantsLayer:YES];
-    m_view.layer.affineTransform = t_flip_horizontally;
+    [[m_view layer] setAffineTransform: t_flip_horizontally];
+#endif
 }
 
 void MCQTKitPlayer::Unmirror(void)
 {
-    m_view.layer.affineTransform = CGAffineTransformMakeScale(1, 1);
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+    // [[ Tiger ]] Restore the identity display matrix.
+    MatrixRecord t_matrix;
+    memset(&t_matrix, 0, sizeof(t_matrix));
+    t_matrix . matrix[0][0] = 0x00010000;
+    t_matrix . matrix[1][1] = 0x00010000;
+    t_matrix . matrix[2][2] = 0x40000000;
+    SetMovieMatrix([m_movie quickTimeMovie], &t_matrix);
+#else
+    [[m_view layer] setAffineTransform: CGAffineTransformMakeScale(1, 1)];
+#endif
 }
 
 
@@ -1052,5 +1129,3 @@ MCQTKitPlayer *MCQTKitPlayerCreate(void)
 }
 
 ////////////////////////////////////////////////////////
-
-#endif /* MAC_OS_X_VERSION_MAX_ALLOWED <= MAC_OS_X_VERSION_10_6 */

@@ -7,12 +7,12 @@
 	'targets':
 	[
 		{
-			'target_name': 'libgraphics',
+			'target_name': 'libGraphics',
 			'type': 'static_library',
 			
 			'dependencies':
 			[
-				'../libfoundation/libfoundation.gyp:libfoundation',
+				'../libfoundation/libfoundation.gyp:libFoundation',
 				'../thirdparty/libskia/libskia.gyp:libskia',
 			],
 			

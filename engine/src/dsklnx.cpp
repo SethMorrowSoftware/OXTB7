@@ -43,7 +43,6 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 //#include "securemode.h"
 #include "mode.h"
 #include "player.h"
-#include "lnxdc.h"
 #include "text.h"
 #include "variable.h"
 
@@ -540,22 +539,8 @@ int inet_aton(const char *cp, struct in_addr *inp)
 // SIGCHLD handler.
 pid_t waitedpid;
 
-#ifdef _LINUX_SERVER
-// The definition of MC_in_signal_handler lives in lnxdclnx.cpp, which is only
-// linked into desktop builds; provide it here for the server kernel.
-volatile sig_atomic_t MC_in_signal_handler = 0;
-#endif
-
 static void handle_signal(int sig)
 {
-    // While in here, GDK calls must be deferred - they are not
-    // async-signal-safe. The guard also covers the early returns below.
-    struct MCSigGuard
-    {
-        MCSigGuard() { MC_in_signal_handler++; }
-        ~MCSigGuard() { MC_in_signal_handler--; }
-    };
-    MCSigGuard t_sig_guard;
     MCHandler handler(HT_MESSAGE);
     switch (sig)
     {
@@ -627,22 +612,15 @@ static void handle_signal(int sig)
                 int t_status ;
                 while(tptr != NULL)
                 {
-                    // Skip players with no child yet: getpid() is -1 during
-                    // init, and waitpid(-1) would reap ANY dead child (or
-                    // return -1 on ECHILD) - either way comparing it to -1
-                    // produces a bogus match and shutdown() would destroy a
-                    // live/starting player's window.
-                    pid_t t_player_pid;
-                    t_player_pid = tptr -> getpid();
-                    if ( t_player_pid > 0 && waitpid(t_player_pid, &t_status, WNOHANG) == t_player_pid)
+                    if ( waitpid(tptr -> getpid(), &t_status, WNOHANG) == tptr -> getpid())
                     {
-                        // Async-signal-safety: only reap the child and flag
-                        // the player. playstop()/delaymessage()/shutdown()
-                        // allocate memory and touch GDK, which corrupts the
-                        // heap if done here (malloc_consolidate crashes);
-                        // EnqueueGdkEvents performs them on the main loop.
-                        waitedpid = t_player_pid;
-                        tptr -> x11_signalchildexit();
+                        waitedpid = tptr -> getpid();
+                        if (tptr->isdisposable())
+                            tptr->playstop();
+                        else
+                            MCscreen->delaymessage(tptr, MCM_play_stopped, NULL, NULL);
+
+                        tptr->shutdown();
                         break;
                     }
                     tptr = tptr -> getnextplayer() ;
@@ -652,38 +630,17 @@ static void handle_signal(int sig)
             {
                 // Check to see if we have created a video window. If we have got to here it means
                 // that we could not start mplayer -- so the child thread has exited, but the player
-                // object has not had a chance to be created yet.
-                //
-                // Only destroy the window if the child that actually died IS
-                // the in-flight mplayer - a stray SIGCHLD (shell command,
-                // launch_player's probe children, etc.) must not be misread
-                // as an mplayer death or the window is destroyed mid-init,
-                // leaving a running mplayer with a dead -wid (audio-only).
+                // object has not had a chance to be created yet. TODO - investigate if there is a
+                // cleaner way of dealing with this situation.
                 if ( MClastvideowindow != DNULL )
                 {
-                    int t_dead_status;
-                    pid_t t_dead_pid;
-                    t_dead_pid = waitpid(-1, &t_dead_status, WNOHANG);
-                    // Record the reaped pid so the deferred MCS_checkprocesses
-                    // doesn't try to waitpid() it a second time.
-                    if ( t_dead_pid > 0 )
-                        waitedpid = t_dead_pid;
-                    if ( t_dead_pid > 0 && t_dead_pid == MClastvideopid )
-                    {
-                        // Deferred - GDK is not async-signal-safe.
-                        GdkWindow *t_vwin;
-                        t_vwin = (GdkWindow *)MClastvideowindow;
-                        ((MCScreenDC*)MCscreen) -> DestroyWindowSafely(t_vwin);
-                        MClastvideowindow = DNULL ;
-                        MClastvideopid = -1 ;
-                    }
-                    else
-                        // MCS_checkprocesses() touches stdio handles - defer.
-                        MC_checkprocesses_pending = 1;
+                    gdk_window_hide(MClastvideowindow);
+                    gdk_window_destroy(MClastvideowindow);
+                    MClastvideowindow = DNULL ;
                 }
                 else
                 {
-                    MC_checkprocesses_pending = 1;
+                    MCS_checkprocesses();
                 }
             }
 #endif /* LINUX_DESKTOP */

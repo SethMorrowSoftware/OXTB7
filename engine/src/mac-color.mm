@@ -15,6 +15,9 @@
  along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 
 #include <Cocoa/Cocoa.h>
+#include <ApplicationServices/ApplicationServices.h>
+
+#include "osxprefix.h"
 
 #include "globdefs.h"
 #include "uidc.h"
@@ -60,14 +63,50 @@ void MCPlatformCreateColorTransform(const MCColorSpaceInfo& p_info, MCPlatformCo
 		t_success = nil != (t_data = CFDataCreateWithBytesNoCopy(kCFAllocatorDefault, (UInt8*)p_info.embedded.data, p_info.embedded.data_size, kCFAllocatorNull));
 		
 		if (t_success)
+			#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+			// [[ Tiger ]] CGColorSpaceCreateWithICCProfile is 10.5+; build the
+			//   ICC-based colorspace from a data provider instead.
+			{
+				size_t t_components;
+				t_components = 0;
+				if (p_info . embedded . data_size >= 128)
+				{
+					const UInt8 *t_icc;
+					t_icc = (const UInt8 *)p_info . embedded . data;
+					uint32_t t_sig;
+					t_sig = ((uint32_t)t_icc[16] << 24) | ((uint32_t)t_icc[17] << 16) | ((uint32_t)t_icc[18] << 8) | t_icc[19];
+					if (t_sig == 0x47524159) t_components = 1; // 'GRAY'
+					else if (t_sig == 0x434D594B) t_components = 4; // 'CMYK'
+					else t_components = 3; // 'RGB ', 'Lab ', others
+				}
+				else
+					t_components = 3;
+				static const float t_icc_range[] = { 0.0f, 1.0f, 0.0f, 1.0f, 0.0f, 1.0f, 0.0f, 1.0f };
+				CGDataProviderRef t_provider;
+				t_provider = CGDataProviderCreateWithCFData(t_data);
+				t_success = t_provider != nil;
+				if (t_success)
+				{
+					t_success = nil != (t_colorspace = CGColorSpaceCreateICCBased(t_components, t_icc_range, t_provider, nil));
+					CFRelease(t_provider);
+				}
+			}
+#else
 			t_success = nil != (t_colorspace = CGColorSpaceCreateWithICCProfile(t_data));
+#endif
 		
 		if (t_data != nil)
 			CFRelease(t_data);
 	}
 	else if (p_info . type == kMCColorSpaceStandardRGB)
 		// Create sRGB colorspace
+		#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+		// [[ Tiger ]] kCGColorSpaceSRGB is 10.5+; generic RGB is the 10.4
+		//   device-independent equivalent.
+		t_success = nil != (t_colorspace = CGColorSpaceCreateWithName(kCGColorSpaceGenericRGB));
+#else
 		t_success = nil != (t_colorspace = CGColorSpaceCreateWithName(kCGColorSpaceSRGB));
+#endif
 	else if (p_info . type == kMCColorSpaceCalibratedRGB)
 	{
 		// Create calibrated RGB colorspace, converting linear xy coords to CIE XYZ transform
@@ -184,7 +223,13 @@ bool MCPlatformApplyColorTransform(MCPlatformColorTransformRef p_transform, MCIm
 	if (t_success)
 	{
 		CGBitmapInfo t_bm_info;
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+		// [[ Tiger ]] CGColorSpaceGetModel is 10.5+; component count is the
+		//   only model query on 10.4 (CMYK is the sole 4-component model).
+		if (CGColorSpaceGetNumberOfComponents(p_transform->colorspace) == 4)
+#else
 		if (CGColorSpaceGetModel(p_transform->colorspace) == kCGColorSpaceModelCMYK)
+#endif
 			t_bm_info = kCGBitmapByteOrder32Host;
 		else
 			t_bm_info = t_dst_bm_info;

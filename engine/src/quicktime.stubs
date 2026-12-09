@@ -57,6 +57,8 @@ QuickTime none /System/Library/Frameworks/QuickTime.framework/QuickTime none
 	QTUnlockContainer: (pointer) -> (integer)
 	QTVisualContextCopyImageForTime: (pointer, pointer, pointer, pointer) -> (integer)
 	RectMatrix: (pointer, pointer, pointer) -> ()
+	GetMovieBox: (pointer, pointer) -> ()
+	SetMovieMatrix: (pointer, pointer) -> (integer)
 	SCGetInfo: (pointer, integer, pointer) -> (integer)
 	SCRequestImageSettings: (pointer) -> (integer)
 	SCSetInfo: (pointer, integer, pointer) -> (integer)
@@ -81,14 +83,11 @@ QuickTime none /System/Library/Frameworks/QuickTime.framework/QuickTime none
 	MoviesTask: (pointer, integer) -> ()
 
 
-QuickDraw none /System/Library/Frameworks/ApplicationServices.framework/Frameworks/QD.framework/QD
-	GetGWorldPixMap: (pointer) -> (pointer)
-	DisposeGWorld: (pointer) -> ()
-	GetPixBaseAddr: (pointer) -> (pointer)
-	LockPixels: (pointer) -> ()
-	UnlockPixels: (pointer) -> ()
-
-
+# [[ Tiger ]] The QuickDraw module is stubbed for runtime resolution so the
+#   engine can launch on systems lacking the QD framework. On the Tiger target
+#   QD.framework is linked via ApplicationServices, so the private-extern stub
+#   definitions collide with the real exports - the module is dropped and
+#   callers resolve these symbols directly from QD.framework.
 QTKit none /System/Library/Frameworks/QTKit.framework/QTKit none
 	@ QTMovieSelectionDidChangeNotification
 	@ QTMovieDidEndNotification

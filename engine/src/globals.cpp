@@ -114,12 +114,11 @@ Boolean MCutf8 ;
 Boolean MCXVideo ;
 
 Window MClastvideowindow = DNULL ;
-pid_t MClastvideopid = -1 ;
 #endif
 
 Boolean MCuseXft = True;
 Boolean MCuselibgnome = False ;
-Boolean MCusePulseAudio = False ;
+Boolean MCuseESD = False ;
 
 MCStringRef *MCstacknames = NULL;
 int2 MCnstacks = 0;

@@ -92,11 +92,6 @@ extern "C" int initialise_weak_link_libgnome ( void ) ;
 extern "C" int initialise_weak_link_libxv ( void ) ;
 extern "C" int initialise_weak_link_gdk_pixbuf(void);
 extern "C" int initialise_weak_link_cairo(void);
-extern "C" int initialise_weak_link_pango(void);
-extern "C" int initialise_weak_link_pangoft2(void);
-extern "C" int initialise_weak_link_pangocairo(void);
-extern "C" int initialise_weak_link_pangoxft(void);
-extern "C" int initialise_weak_link_xft(void);
 
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -210,74 +205,41 @@ Boolean MCScreenDC::open()
 	// We require GDK in order to do any windowing at all
     bool t_has_gdk;
     t_has_gdk = initialise_weak_link_X11() != 0
-        && initialise_weak_link_glib() != 0
         && initialise_weak_link_gobject() != 0
         && initialise_weak_link_gdk() != 0
         && initialise_weak_link_gdk_pixbuf() != 0
-        && initialise_weak_link_gtk() != 0
-        && initialise_weak_link_cairo() != 0
-        && initialise_weak_link_pango() != 0
-        && initialise_weak_link_pangoft2() != 0
-        && initialise_weak_link_pangocairo() != 0
-#if !defined(__HAIKU__)
-        && initialise_weak_link_pangoxft() != 0
-        && initialise_weak_link_xft() != 0
-#endif
-        ;
+        && initialise_weak_link_cairo() != 0;
     
     if (!t_has_gdk)
     {
-        char t_missing[2048];
+        char t_missing[1024];
         t_missing[0] = '\0';
         if (initialise_weak_link_X11() == 0)
             strcat(t_missing, "  - libX11.so.6 (X11)\n");
-        if (initialise_weak_link_glib() == 0)
-            strcat(t_missing, "  - libglib-2.0.so.0 (GLib)\n");
         if (initialise_weak_link_gobject() == 0)
             strcat(t_missing, "  - libgobject-2.0.so.0 (GLib GObject)\n");
         if (initialise_weak_link_gdk() == 0)
             strcat(t_missing, "  - libgdk-x11-2.0.so.0 (GDK)\n");
         if (initialise_weak_link_gdk_pixbuf() == 0)
             strcat(t_missing, "  - libgdk_pixbuf-2.0.so.0 (GDK Pixbuf)\n");
-        if (initialise_weak_link_gtk() == 0)
-            strcat(t_missing, "  - libgtk-x11-2.0.so.0 (GTK)\n");
         if (initialise_weak_link_cairo() == 0)
             strcat(t_missing, "  - libcairo.so.2 (Cairo)\n");
-        if (initialise_weak_link_pango() == 0)
-            strcat(t_missing, "  - libpango-1.0.so.0 (Pango)\n");
-        if (initialise_weak_link_pangoft2() == 0)
-            strcat(t_missing, "  - libpangoft2-1.0.so.0 (Pango/FreeType)\n");
-        if (initialise_weak_link_pangocairo() == 0)
-            strcat(t_missing, "  - libpangocairo-1.0.so.0 (Pango/Cairo)\n");
-        if (initialise_weak_link_pangoxft() == 0)
-            strcat(t_missing, "  - libpangoxft-1.0.so.0 (Pango/Xft)\n");
-        if (initialise_weak_link_xft() == 0)
-            strcat(t_missing, "  - libXft.so.2 (Xft)\n");
 
-        char t_message[4096];
+        char t_message[2048];
         snprintf(t_message, sizeof(t_message),
             "This application could not start because one or more\n"
             "required system libraries were not found:\n\n"
             "%s\n"
-            "To install the required libraries (Debian/Ubuntu):\n\n"
-            "  If this is the 64-bit build:\n"
-            "    sudo apt install libgtk2.0-0 libgdk-pixbuf2.0-0 libpango-1.0-0\n"
-            "        libpangoft2-1.0-0 libpangoxft-1.0-0 libcairo2 libx11-6\n"
-            "        libxext6 libxft2 libfreetype6 libfontconfig1\n\n"
-            "  If this is the 32-bit build on a 64-bit system:\n"
+            "To install the required libraries:\n\n"
+            "  On 64-bit systems:\n"
+            "    sudo apt install libgtk2.0-0 libpango-1.0-0\n\n"
+            "  On 32-bit systems:\n"
             "    sudo dpkg --add-architecture i386\n"
             "    sudo apt update\n"
-            "    sudo apt install libgtk2.0-0:i386 libgdk-pixbuf2.0-0:i386\n"
-            "        libpango-1.0-0:i386 libpangoft2-1.0-0:i386 libpangoxft-1.0-0:i386\n"
-            "        libcairo2:i386 libx11-6:i386 libxext6:i386 libxft2:i386\n"
-            "        libfreetype6:i386 libfontconfig1:i386 libglib2.0-0:i386\n\n"
-            "  On a 32-bit system:\n"
-            "    sudo apt install libgtk2.0-0 libgdk-pixbuf2.0-0 libpango-1.0-0\n"
-            "        libpangoft2-1.0-0 libpangoxft-1.0-0 libcairo2 libx11-6\n"
-            "        libxext6 libxft2 libfreetype6 libfontconfig1",
+            "    sudo apt install libgtk2.0-0:i386 libpango-1.0-0:i386",
             t_missing);
 
-        char t_cmd[4600];
+        char t_cmd[2300];
         bool t_showed_dialog = false;
 
         if (!t_showed_dialog)
@@ -781,9 +743,6 @@ uint2 MCScreenDC::getdepth(void)
 
 void MCScreenDC::grabpointer(Window w)
 {
-#if defined(__HAIKU__)
-    fprintf(stderr, "[oxtdbg] GRAB pointer window=%p\n", w); fflush(stderr);
-#endif
     gdk_pointer_grab(w, False,
                      GdkEventMask(GDK_POINTER_MOTION_MASK|GDK_BUTTON_PRESS_MASK|GDK_BUTTON_RELEASE_MASK),
                      NULL, NULL, MCeventtime);
@@ -791,9 +750,6 @@ void MCScreenDC::grabpointer(Window w)
 
 void MCScreenDC::ungrabpointer()
 {
-#if defined(__HAIKU__)
-    fprintf(stderr, "[oxtdbg] UNGRAB pointer\n"); fflush(stderr);
-#endif
 	gdk_display_pointer_ungrab(dpy, MCeventtime);
 }
 

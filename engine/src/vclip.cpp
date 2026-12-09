@@ -35,13 +35,6 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #include "globals.h"
 #include "exec.h"
 
-#if defined(_LINUX) || defined(LINUX)
-#include <unistd.h>
-#if !defined(__HAIKU__)
-#include <sys/syscall.h>
-#endif
-#endif
-
 ////////////////////////////////////////////////////////////////////////////////
 
 MCPropertyInfo MCVideoClip::kProperties[] =
@@ -205,42 +198,6 @@ void MCVideoClip::paste(void)
 MCVideoClip *MCVideoClip::clone()
 {
 	return new MCVideoClip(*this);
-}
-
-int MCVideoClip::open_memfd(void)
-{
-#ifdef SYS_memfd_create
-	if (frames == NULL || size == 0)
-		return -1;
-
-	// No MFD_CLOEXEC - the fd must survive execve() into the mplayer child,
-	// which opens it as /proc/self/fd/<n>.
-	int t_fd;
-	t_fd = (int)syscall(SYS_memfd_create, "lc-vclip", 0);
-	if (t_fd < 0)
-		return -1;
-
-	uint4 t_left;
-	const char *t_ptr;
-	t_left = size;
-	t_ptr = (const char *)frames;
-	while (t_left > 0)
-	{
-		ssize_t t_written;
-		t_written = write(t_fd, t_ptr, t_left);
-		if (t_written <= 0)
-		{
-			::close(t_fd);
-			return -1;
-		}
-		t_ptr += t_written;
-		t_left -= (uint4)t_written;
-	}
-	lseek(t_fd, 0, SEEK_SET);
-	return t_fd;
-#else
-	return -1;
-#endif
 }
 
 bool MCVideoClip::getfile(MCStringRef& r_file)

@@ -371,6 +371,11 @@ static inline MCGFont MCFontStructToMCGFont(MCFontStruct *p_font)
 	t_font . ascent = p_font -> ascent;
 	t_font . descent = p_font -> descent;
 	t_font . fid = p_font -> fid;
+#if defined(_MAC_DESKTOP) || defined(_MAC_SERVER)
+	t_font . style = p_font -> style;
+#else
+	t_font . style = 0;
+#endif
 	t_font . ideal = false;
 	return t_font;
 }

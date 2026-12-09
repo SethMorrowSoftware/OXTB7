@@ -35,7 +35,117 @@
 
 extern bool MCOSXCreateCGContextForBitmap(MCImageBitmap *p_bitmap, CGContextRef &r_context);
 
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+#include <Carbon/Carbon.h>
+#endif
+
 ////////////////////////////////////////////////////////////////////////////////
+
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+// [[ Tiger ]] CGWindowListCreateImage is 10.5+. On 10.4 screen snapshots read
+//   the display framebuffer (CGDisplayBaseAddress) and window snapshots read
+//   the window's backing pixmap (GetPortBitMapForCopyBits) - the latter even
+//   captures occluded windows, matching CGWindowList semantics.
+static void MCMacPlatformFreeImagePixels(void *p_info, const void *p_data, size_t p_size)
+{
+	free((void *)p_data);
+}
+
+// Copy a 32bpp XRGB region out of a pixel buffer and wrap it in a CGImage.
+//   p_rect is relative to p_bounds (top-left origin).
+static CGImageRef MCMacPlatformCreateImageFromPixelBuffer(const void *p_base, uint32_t p_row_bytes, MCRectangle p_bounds, MCRectangle p_rect)
+{
+	int32_t t_left, t_top;
+	t_left = MCMax(p_rect . x, p_bounds . x);
+	t_top = MCMax(p_rect . y, p_bounds . y);
+	int32_t t_right, t_bottom;
+	t_right = MCMin(p_rect . x + p_rect . width, p_bounds . x + p_bounds . width);
+	t_bottom = MCMin(p_rect . y + p_rect . height, p_bounds . y + p_bounds . height);
+
+	if (t_right <= t_left || t_bottom <= t_top)
+		return nil;
+
+	uint32_t t_width, t_height, t_stride;
+	t_width = t_right - t_left;
+	t_height = t_bottom - t_top;
+	t_stride = t_width * 4;
+
+	uint8_t *t_pixels;
+	/* UNCHECKED */ MCMemoryAllocate(t_stride * t_height, t_pixels);
+
+	const uint8_t *t_src;
+	t_src = (const uint8_t *)p_base + (t_top - p_bounds . y) * p_row_bytes + (t_left - p_bounds . x) * 4;
+	uint8_t *t_dst;
+	t_dst = t_pixels;
+	for(uint32_t y = 0; y < t_height; y++, t_src += p_row_bytes, t_dst += t_stride)
+		memcpy(t_dst, t_src, t_stride);
+
+	CGDataProviderRef t_provider;
+	t_provider = CGDataProviderCreateWithData(NULL, t_pixels, t_stride * t_height, MCMacPlatformFreeImagePixels);
+
+	CGColorSpaceRef t_colorspace;
+	t_colorspace = CGColorSpaceCreateDeviceRGB();
+
+	CGImageRef t_image;
+	t_image = CGImageCreate(t_width, t_height, 8, 32, t_stride, t_colorspace,
+		kCGImageAlphaNoneSkipFirst | kCGBitmapByteOrder32Host, t_provider,
+		NULL, false, kCGRenderingIntentDefault);
+
+	CGColorSpaceRelease(t_colorspace);
+	CGDataProviderRelease(t_provider);
+
+	return t_image;
+}
+
+// Capture a screen-coordinate rect from the main display framebuffer.
+static CGImageRef MCMacPlatformCreateImageFromScreen(MCRectangle p_screen_rect)
+{
+	CGDirectDisplayID t_display;
+	t_display = CGMainDisplayID();
+
+	MCRectangle t_display_bounds;
+	t_display_bounds = MCRectangleMake(0, 0, CGDisplayPixelsWide(t_display), CGDisplayPixelsHigh(t_display));
+
+	return MCMacPlatformCreateImageFromPixelBuffer(CGDisplayBaseAddress(t_display), CGDisplayBytesPerRow(t_display), t_display_bounds, p_screen_rect);
+}
+
+// Capture a screen-coordinate rect from a window's backing pixmap.
+static CGImageRef MCMacPlatformCreateImageFromWindow(NSWindow *p_ns_window, MCRectangle p_screen_rect)
+{
+	WindowRef t_window;
+	t_window = (WindowRef)[p_ns_window windowRef];
+	if (t_window == nil)
+		return MCMacPlatformCreateImageFromScreen(p_screen_rect);
+
+	Rect t_content;
+	if (GetWindowBounds(t_window, kWindowContentRgn, &t_content) != noErr)
+		return MCMacPlatformCreateImageFromScreen(p_screen_rect);
+
+	CGrafPtr t_port;
+	t_port = GetWindowPort(t_window);
+
+	// [[ Tiger ]] GetPortBitMapForCopyBits returns const BitMap* on 10.4;
+	//   GetPortPixMap gives the PixMapHandle we need for base address access.
+	PixMapHandle t_pixmap;
+	t_pixmap = GetPortPixMap(t_port);
+
+	LockPixels(t_pixmap);
+
+	// Port-local coordinates: pixmap bounds offset from the content region.
+	MCRectangle t_port_bounds;
+	t_port_bounds = MCRectangleMake(t_content . left + (**t_pixmap) . bounds . left,
+									t_content . top + (**t_pixmap) . bounds . top,
+									(**t_pixmap) . bounds . right - (**t_pixmap) . bounds . left,
+									(**t_pixmap) . bounds . bottom - (**t_pixmap) . bounds . top);
+
+	CGImageRef t_image;
+	t_image = MCMacPlatformCreateImageFromPixelBuffer(GetPixBaseAddr(t_pixmap), GetPixRowBytes(t_pixmap), t_port_bounds, p_screen_rect);
+
+	UnlockPixels(t_pixmap);
+
+	return t_image;
+}
+#endif
 
 static CGPoint s_snapshot_start_point, s_snapshot_end_point;
 static bool s_snapshot_done = false;
@@ -112,7 +222,7 @@ static MCRectangle mcrect_from_points(CGPoint x, CGPoint y)
 
 @interface MCSnapshotWindow : NSWindow
 {
-	NSBox *m_region;
+	NSView *m_region;
 }
 
 - (id)init;
@@ -122,6 +232,24 @@ static MCRectangle mcrect_from_points(CGPoint x, CGPoint y)
 - (void)mouseUp: (NSEvent *)event;
 - (void)mouseDragged: (NSEvent *)event;
 @end
+
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+// [[ Tiger ]] NSBox on 10.4 lacks the border/fill colour styling used for the
+//   selection region - a plain NSView draws the same solid grey + white border.
+@interface com_runrev_livecode_MCSnapshotRegionView : NSView
+- (void)drawRect:(NSRect)rect;
+@end
+
+@implementation com_runrev_livecode_MCSnapshotRegionView
+- (void)drawRect:(NSRect)rect
+{
+	[[NSColor grayColor] set];
+	NSRectFill([self bounds]);
+	[[NSColor whiteColor] set];
+	NSFrameRectWithWidth([self bounds], 1.0);
+}
+@end
+#endif
 
 @implementation MCSnapshotWindow
 
@@ -151,6 +279,11 @@ static MCRectangle mcrect_from_points(CGPoint x, CGPoint y)
 	[self setIgnoresMouseEvents: NO];
 	
 	// Setup the region used to display the selected area.
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+	// [[ Tiger ]] NSBox styling is 10.5+; the custom view draws the same
+	//   grey-filled white-bordered selection region.
+	m_region = [[com_runrev_livecode_MCSnapshotRegionView alloc] initWithFrame: NSZeroRect];
+#else
 	m_region = [[NSBox alloc] initWithFrame: NSZeroRect];
 	[m_region setTitlePosition: NSNoTitle];
 	[m_region setBorderType: NSLineBorder];
@@ -158,6 +291,7 @@ static MCRectangle mcrect_from_points(CGPoint x, CGPoint y)
 	[m_region setBorderWidth: 1];
 	[m_region setBorderColor: [NSColor whiteColor]];
 	[m_region setFillColor: [NSColor grayColor]];
+#endif
 	[[self contentView] addSubview: m_region];
 	
 	// Remember to return the window.
@@ -346,8 +480,12 @@ void MCMacPlatformScreenSnapshotOfWindowWithinBounds(uint32_t p_window_id, MCRec
     wait_for_refresh();
     
 	CGImageRef t_image;
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+	t_image = MCMacPlatformCreateImageFromWindow([NSApp windowWithWindowNumber: p_window_id], p_bounds);
+#else
 	t_image = CGWindowListCreateImage(carbon_rect_from_mcrect(p_bounds), kCGWindowListOptionIncludingWindow, p_window_id, kCGWindowImageBoundsIgnoreFraming);
-	
+#endif
+
 	MCPoint t_size;
 	if (p_size == 0)
 		t_size = MCPointMake(p_bounds . width, p_bounds . height);
@@ -406,8 +544,12 @@ void MCPlatformScreenSnapshot(MCRectangle p_screen_rect, MCPoint *p_size, MCImag
 	t_area = CGRectMake(p_screen_rect . x, p_screen_rect . y, p_screen_rect . width, p_screen_rect . height);
 	
 	CGImageRef t_image;
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+	t_image = MCMacPlatformCreateImageFromScreen(p_screen_rect);
+#else
 	t_image = CGWindowListCreateImage(t_area, kCGWindowListOptionOnScreenOnly, kCGNullWindowID, kCGWindowImageDefault);
-	
+#endif
+
 	MCPoint t_size;
 	if (p_size == nil)
 		t_size = MCPointMake(p_screen_rect . width, p_screen_rect . height);

@@ -52,16 +52,6 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 
 #include <unistd.h>
 #include <limits.h>
-#include <dlfcn.h>
-
-#include <gtk/gtk.h>
-
-// The GTK library is weak-linked, so any of these entry points may be absent
-// if GTK is not installed.
-extern void gtk_init(void);
-
-typedef GtkWidget* (*gtk_dialog_new_with_buttonsPTR)(const gchar *title, GtkWindow *parent, GtkDialogFlags flags, const gchar *first_button_text, gint first_response_id, ...);
-extern gtk_dialog_new_with_buttonsPTR gtk_dialog_new_with_buttons_ptr;
 
 #define C_PLAYER_CMD "/usr/bin/mplayer"
 #define C_PLAYER_ARG "/usr/bin/mplayer -vo x11 -slave -wid %d" 
@@ -114,8 +104,6 @@ MPlayer::MPlayer(void)
 	m_fps_nominal = -1 ;
 	m_pausepos = 0 ;
 	m_answered = false ;
-	m_natural_width = -1 ;
-	m_natural_height = -1 ;
 
 }
 
@@ -139,13 +127,14 @@ bool MPlayer::shutdown(void)
 {
 	if ( m_overlay != DNULL)
 	{
-		((MCScreenDC*)MCscreen) -> DestroyWindowSafely(m_overlay);
+		gdk_window_destroy(m_overlay);
+		m_overlay = DNULL;
 	}
 	if ( m_window != DNULL)
 	{
-		((MCScreenDC*)MCscreen) -> DestroyWindowSafely(m_window);
+		gdk_window_destroy(m_window);
+		m_window = DNULL;
 		MClastvideowindow = DNULL ;
-		MClastvideopid = -1 ;
 	}
 	
 		close(m_pfd_write[WRITE]);
@@ -161,8 +150,6 @@ bool MPlayer::shutdown(void)
 	m_timescale = -1 ;
 	m_loudness = -1;
 	m_fps_nominal = -1 ;
-	m_natural_width = -1 ;
-	m_natural_height = -1 ;
 	m_pausepos = 0 ;
 	m_answered = false ;
 	m_osd_level = 0 ;
@@ -184,319 +171,7 @@ bool MPlayer::shutdown(void)
 
 
 
-// Run ldd on a candidate mplayer binary and collect the names of any shared
-// libraries that cannot be resolved into r_missing (newline-separated).
-// p_libdir is an optional extra library directory (the bundled libs).
-// Returns true if the binary looks runnable, false if it has unresolvable
-// dependencies. If ldd itself cannot be run, we assume the binary is fine
-// and let the exec decide.
-static bool MPlayer_check_libs(const char *p_cmd, const char *p_libdir, char *r_missing, uint32_t p_missing_size)
-{
-	char t_cmdline[PATH_MAX * 2];
-	if (p_libdir != NULL && p_libdir[0] != '\0')
-		snprintf(t_cmdline, sizeof(t_cmdline), "LD_LIBRARY_PATH='%s' ldd -- '%s' 2>&1", p_libdir, p_cmd);
-	else
-		snprintf(t_cmdline, sizeof(t_cmdline), "ldd -- '%s' 2>&1", p_cmd);
-
-	FILE *t_pipe;
-	t_pipe = popen(t_cmdline, "r");
-	if (t_pipe == NULL)
-		return true;
-
-	bool t_ok;
-	t_ok = true;
-
-	char t_line[1024];
-	while (fgets(t_line, sizeof(t_line), t_pipe) != NULL)
-	{
-		// A missing ldd produces shell errors like "sh: ldd: command not
-		// found" (e.g. on Haiku) - this is not a missing-library report,
-		// so don't let its "not found" text fail the check.
-		if (strstr(t_line, "command not found") != NULL || strstr(t_line, "no such file") != NULL)
-			continue;
-		if (strstr(t_line, "not found") == NULL && strstr(t_line, "not a dynamic executable") == NULL)
-			continue;
-
-		t_ok = false;
-
-		if (r_missing != NULL)
-		{
-			char t_name[256];
-			if (sscanf(t_line, " %255s", t_name) == 1 && strstr(r_missing, t_name) == NULL)
-			{
-				uint32_t t_len;
-				t_len = strlen(r_missing);
-				if (t_len + strlen(t_name) + 2 < p_missing_size)
-				{
-					strcat(r_missing, t_name);
-					strcat(r_missing, "\n");
-				}
-			}
-		}
-	}
-
-	int t_status;
-	t_status = pclose(t_pipe);
-
-	// Exit code 127 means the shell could not execute ldd at all - in
-	// that case assume the binary is fine and let the exec decide.
-	if (WIFEXITED(t_status) && WEXITSTATUS(t_status) == 127)
-		return true;
-
-	return t_ok;
-}
-
-// Show a GTK alert listing why video playback is unavailable and offering a
-// single-line install command which can be copied to the clipboard. Only
-// shown once per session. Also used in standalones, so must not depend on
-// any IDE infrastructure.
-static void MPlayer_alert_missing_deps(bool p_found_binary, const char *p_missing_libs)
-{
-	static bool s_alerted = false;
-	if (s_alerted)
-		return;
-	s_alerted = true;
-
-	// Installing the distro's mplayer package pulls in the full dependency
-	// tree, so a single command covers every case - missing binary, missing
-	// libraries, or an unusable bundled copy.
-	const char * t_install_cmd;
-#if defined(__HAIKU__)
-	t_install_cmd = "pkgman install mplayer";
-#else
-	t_install_cmd = "sudo apt-get install mplayer";
-#endif
-
-#if defined(__HAIKU__)
-	// The native alert has no copy-to-clipboard button
-	const char *t_hint = "";
-#else
-	const char *t_hint = "Click \"Copy install command\" to copy this command to the\n"
-						 "clipboard, then paste it into a terminal.";
-#endif
-
-	char t_message[8192];
-	if (p_found_binary)
-		snprintf(t_message, sizeof(t_message),
-				"Video playback requires the mplayer application, but it cannot\n"
-				"run because the following shared libraries are missing:\n\n%s\n"
-				"Install mplayer and its dependencies with:\n\n    %s\n\n%s",
-				p_missing_libs, t_install_cmd, t_hint);
-	else
-		snprintf(t_message, sizeof(t_message),
-				"Video playback requires the mplayer application, which does\n"
-				"not appear to be installed.\n\n"
-				"Install mplayer and its dependencies with:\n\n    %s\n\n%s",
-				t_install_cmd, t_hint);
-
-#if defined(__HAIKU__)
-	// GTK modal dialogs crash under Xlibe on Haiku (keypresses reach a
-	// broken key hash in the GTK port), so show the alert natively via
-	// the BAlert helper in libhaiku_file_dialog.so instead.
-	{
-		typedef void (*haiku_show_alert_t)(const char *, const char *);
-		static haiku_show_alert_t s_haiku_alert = NULL;
-		static bool s_haiku_alert_loaded = false;
-		if (!s_haiku_alert_loaded)
-		{
-			s_haiku_alert_loaded = true;
-			const char *t_libdir = getenv("ADD_LIBRARY_PATH");
-			char t_libpath[1024];
-			if (t_libdir != NULL)
-				snprintf(t_libpath, sizeof(t_libpath), "%s/libhaiku_file_dialog.so", t_libdir);
-			else
-				snprintf(t_libpath, sizeof(t_libpath), "libhaiku_file_dialog.so");
-			void *t_lib = dlopen(t_libpath, RTLD_NOW);
-			if (t_lib == NULL)
-				t_lib = dlopen("libhaiku_file_dialog.so", RTLD_NOW);
-			if (t_lib != NULL)
-				s_haiku_alert = (haiku_show_alert_t)dlsym(t_lib, "haiku_show_alert");
-		}
-		if (s_haiku_alert != NULL)
-		{
-			s_haiku_alert("Video playback unavailable", t_message);
-			return;
-		}
-	}
-#endif
-
-	// If GTK is not available (or this is a headless context), fall back to
-	// printing the message on stderr.
-	if (gtk_dialog_new_with_buttons_ptr == NULL)
-	{
-		fprintf(stderr, "%s\n", t_message);
-		return;
-	}
-
-	gtk_init();
-
-	enum { kCopyResponse = 1 };
-
-	GtkWidget * t_dialog;
-	t_dialog = gtk_dialog_new_with_buttons_ptr("Video playback unavailable",
-												NULL, GTK_DIALOG_MODAL,
-												"Copy install command", kCopyResponse,
-												"Dismiss", GTK_RESPONSE_CLOSE,
-												NULL);
-	if (t_dialog == NULL)
-	{
-		fprintf(stderr, "%s\n", t_message);
-		return;
-	}
-
-	GtkWidget * t_label;
-	t_label = gtk_label_new(t_message);
-	gtk_misc_set_alignment(GTK_MISC(t_label), 0.0, 0.5);
-	gtk_label_set_selectable(GTK_LABEL(t_label), TRUE);
-	gtk_container_add(GTK_CONTAINER(GTK_DIALOG(t_dialog) -> vbox), t_label);
-	gtk_widget_show_all(t_dialog);
-
-	if (gtk_dialog_run(GTK_DIALOG(t_dialog)) == kCopyResponse)
-	{
-		GdkAtom t_clipboard_atom;
-		t_clipboard_atom = gdk_atom_intern_static_string("CLIPBOARD");
-		GtkClipboard * t_clipboard;
-		t_clipboard = gtk_clipboard_get(t_clipboard_atom);
-		if (t_clipboard != NULL)
-		{
-			gtk_clipboard_set_text(t_clipboard, t_install_cmd, -1);
-			// Ask the clipboard manager to keep the data after the dialog
-			// (and app) are gone; harmless if no manager is running.
-			gtk_clipboard_store(t_clipboard);
-		}
-	}
-
-	gtk_widget_destroy(t_dialog);
-}
-
-// Find a usable mplayer binary. Order of preference:
-//   1. <engine dir>/Externals/mplayer-binary/mplayer - bundled with the IDE
-//   2. /usr/bin/mplayer - a system-installed copy
-//   3. "mplayer" - resolved via PATH lookup
-// On success r_cmd holds an absolute path and, for the bundled binary,
-// r_env_libpath holds a malloc'd "LD_LIBRARY_PATH=..." string (caller frees).
-// This runs short-lived probe children (popen/ldd) and so MUST be called
-// before the video window is created: their SIGCHLDs can otherwise be
-// misread by handle_signal() as an mplayer death and MClastvideowindow -
-// the window currently being initialised - gets destroyed out from under
-// the player, leaving audio-only playback.
-static bool MPlayer_resolve_binary(char *r_cmd, uint32_t p_cmd_size, char *&r_env_libpath)
-{
-	r_cmd[0] = '\0' ;
-	r_env_libpath = NULL ;
-
-	// Track why candidate binaries were rejected - the names of missing
-	// shared libraries - so we can report them to the user if no usable
-	// binary is found at all. t_found_binary distinguishes "no mplayer
-	// installed" from "mplayer installed but dependencies missing".
-	char t_missing_libs[4096];
-	t_missing_libs[0] = '\0' ;
-	bool t_found_binary ;
-	t_found_binary = false ;
-
-	char t_bundled_cmd[PATH_MAX];
-	char t_bundled_libdir[PATH_MAX];
-	t_bundled_cmd[0] = '\0' ;
-	t_bundled_libdir[0] = '\0' ;
-
-	char t_engine_dir[PATH_MAX];
-	ssize_t t_exe_len ;
-	t_exe_len = readlink("/proc/self/exe", t_engine_dir, sizeof(t_engine_dir) - 1) ;
-	if ( t_exe_len > 0 )
-	{
-		t_engine_dir[t_exe_len] = '\0' ;
-		char * t_slash ;
-		t_slash = strrchr(t_engine_dir, '/') ;
-		if ( t_slash != NULL )
-		{
-			*t_slash = '\0' ;
-			snprintf(t_bundled_cmd, sizeof(t_bundled_cmd), "%s/Externals/mplayer-binary/mplayer", t_engine_dir) ;
-			snprintf(t_bundled_libdir, sizeof(t_bundled_libdir), "%s/Externals/mplayer-binary/lib", t_engine_dir) ;
-
-			struct stat64 t_st ;
-			if ( stat64(t_bundled_cmd, &t_st) == 0 )
-			{
-				// Ensure the bundled binary has its executable bit set - the
-				// file may have been copied without preserving permissions.
-				if ( access(t_bundled_cmd, X_OK) != 0 )
-				{
-					fprintf(stderr, "MPlayer: bundled binary '%s' is not executable, chmod +x\n", t_bundled_cmd);
-					chmod(t_bundled_cmd, t_st.st_mode | 0755) ;
-				}
-				if ( access(t_bundled_cmd, X_OK) == 0 )
-				{
-					t_found_binary = true ;
-					// Only use the bundled binary if its libraries resolve -
-					// e.g. a 64-bit copy bundled into a 32-bit install is
-					// useless and must not shadow a working system mplayer.
-					if ( MPlayer_check_libs(t_bundled_cmd, t_bundled_libdir, t_missing_libs, sizeof(t_missing_libs)) )
-					{
-						snprintf(r_cmd, p_cmd_size, "%s", t_bundled_cmd) ;
-						const char * t_old_ldpath ;
-						t_old_ldpath = getenv("LD_LIBRARY_PATH") ;
-						r_env_libpath = (char *)malloc(strlen(t_bundled_libdir) + (t_old_ldpath != NULL ? strlen(t_old_ldpath) + 1 : 0) + sizeof("LD_LIBRARY_PATH=")) ;
-						sprintf(r_env_libpath, "LD_LIBRARY_PATH=%s%s%s", t_bundled_libdir, t_old_ldpath != NULL ? ":" : "", t_old_ldpath != NULL ? t_old_ldpath : "") ;
-					}
-					else
-						fprintf(stderr, "MPlayer: bundled binary '%s' has unresolvable libraries, skipping\n", t_bundled_cmd);
-				}
-			}
-		}
-	}
-
-	// If no usable bundled binary was found, try a system-installed mplayer:
-	// first the usual location, then anywhere on the PATH.
-	if ( r_env_libpath == NULL )
-	{
-		char t_system_cmd[PATH_MAX];
-		t_system_cmd[0] = '\0' ;
-
-		// Resolve "mplayer" on the PATH to an absolute path so ldd can be
-		// run on it.
-		FILE * t_which ;
-		t_which = popen("command -v mplayer 2>/dev/null", "r") ;
-		if ( t_which != NULL )
-		{
-			if ( fgets(t_system_cmd, sizeof(t_system_cmd), t_which) != NULL )
-			{
-				char * t_nl ;
-				t_nl = strchr(t_system_cmd, '\n') ;
-				if ( t_nl != NULL )
-					*t_nl = '\0' ;
-			}
-			pclose(t_which) ;
-		}
-
-		const char * t_candidates[2];
-		t_candidates[0] = C_PLAYER_CMD ;
-		t_candidates[1] = t_system_cmd ;
-
-		for (uint32_t i = 0; i < 2; i++)
-		{
-			if ( t_candidates[i][0] == '\0' || access(t_candidates[i], X_OK) != 0 )
-				continue ;
-
-			t_found_binary = true ;
-			if ( MPlayer_check_libs(t_candidates[i], NULL, t_missing_libs, sizeof(t_missing_libs)) )
-			{
-				snprintf(r_cmd, p_cmd_size, "%s", t_candidates[i]) ;
-				break ;
-			}
-			else
-				fprintf(stderr, "MPlayer: '%s' has unresolvable libraries, skipping\n", t_candidates[i]);
-		}
-	}
-
-	// No usable mplayer anywhere - alert the user (once) and give up.
-	if ( r_cmd[0] == '\0' )
-	{
-		MPlayer_alert_missing_deps(t_found_binary, t_missing_libs) ;
-		return false ;
-	}
-	return true ;
-}
-
-bool MPlayer::launch_player(const char *p_cmd, char *p_env_libpath)
+bool MPlayer::launch_player(void)
 {
 	// create a PIPE used to WRITE to the child
 	if ( pipe(m_pfd_write) != 0 )
@@ -516,10 +191,63 @@ bool MPlayer::launch_player(const char *p_cmd, char *p_env_libpath)
     
     x11::Window t_xid = x11::gdk_x11_drawable_get_xid(m_window);
 
+	// Resolve which mplayer binary to launch. Order of preference:
+	//   1. <engine dir>/Externals/mplayer-binary/mplayer - bundled with the IDE
+	//   2. /usr/bin/mplayer - a system-installed copy
+	//   3. "mplayer" - found via PATH lookup
 	const char * t_cmd ;
-	t_cmd = p_cmd ;
+	t_cmd = C_PLAYER_CMD ;
+	bool t_search_path ;
+	t_search_path = false ;
+
+	// If the bundled binary is used, the child needs LD_LIBRARY_PATH to point at
+	// the bundled lib directory so its private shared libraries can be found.
 	char * t_env_libpath ;
-	t_env_libpath = p_env_libpath ;
+	t_env_libpath = NULL ;
+
+	char t_engine_dir[PATH_MAX];
+	ssize_t t_exe_len ;
+	t_exe_len = readlink("/proc/self/exe", t_engine_dir, sizeof(t_engine_dir) - 1) ;
+	if ( t_exe_len > 0 )
+	{
+		t_engine_dir[t_exe_len] = '\0' ;
+		char * t_slash ;
+		t_slash = strrchr(t_engine_dir, '/') ;
+		if ( t_slash != NULL )
+		{
+			*t_slash = '\0' ;
+			char t_bundled_cmd[PATH_MAX];
+			char t_bundled_libdir[PATH_MAX];
+			snprintf(t_bundled_cmd, sizeof(t_bundled_cmd), "%s/Externals/mplayer-binary/mplayer", t_engine_dir) ;
+			snprintf(t_bundled_libdir, sizeof(t_bundled_libdir), "%s/Externals/mplayer-binary/lib", t_engine_dir) ;
+
+			struct stat64 t_st ;
+			if ( stat64(t_bundled_cmd, &t_st) == 0 )
+			{
+				// Ensure the bundled binary has its executable bit set - the
+				// file may have been copied without preserving permissions.
+				if ( access(t_bundled_cmd, X_OK) != 0 )
+				{
+					fprintf(stderr, "MPlayer: bundled binary '%s' is not executable, chmod +x\n", t_bundled_cmd);
+					chmod(t_bundled_cmd, t_st.st_mode | 0755) ;
+				}
+				if ( access(t_bundled_cmd, X_OK) == 0 )
+				{
+					t_cmd = t_bundled_cmd ;
+					const char * t_old_ldpath ;
+					t_old_ldpath = getenv("LD_LIBRARY_PATH") ;
+					t_env_libpath = (char *)malloc(strlen(t_bundled_libdir) + (t_old_ldpath != NULL ? strlen(t_old_ldpath) + 1 : 0) + sizeof("LD_LIBRARY_PATH=")) ;
+					sprintf(t_env_libpath, "LD_LIBRARY_PATH=%s%s%s", t_bundled_libdir, t_old_ldpath != NULL ? ":" : "", t_old_ldpath != NULL ? t_old_ldpath : "") ;
+				}
+			}
+		}
+	}
+
+	if ( t_env_libpath == NULL && access(t_cmd, X_OK) != 0 )
+	{
+		t_cmd = "mplayer" ;
+		t_search_path = true ;
+	}
 
 	//fprintf(stderr, "MPlayer: launching player binary '%s'\n", t_cmd);
 
@@ -589,16 +317,11 @@ bool MPlayer::launch_player(const char *p_cmd, char *p_env_libpath)
 		if ( !MCXVideo )
 		{
 			t_args[t_arg++] = (char *)"-vo" ;
-#if defined(__HAIKU__)
-			// HaikuPorts mplayer has a native 'haiku' vo and no x11 vo
-			t_args[t_arg++] = (char *)"haiku" ;
-#else
 			t_args[t_arg++] = (char *)"x11" ;
 			t_args[t_arg++] = (char *)"-sws" ;
 			t_args[t_arg++] = (char *)"3" ;
 			t_args[t_arg++] = (char *)"-zoom" ;
 			t_args[t_arg++] = (char *)"-nokeepaspect" ;
-#endif
 		}
 		// Prefer a real audio server (PulseAudio/pipewire-pulse) over raw
 		// ALSA: on systems where a sound server owns the hardware, the
@@ -606,11 +329,7 @@ bool MPlayer::launch_player(const char *p_cmd, char *p_env_libpath)
 		// the whole video at a crawl. 'null' is the last resort so the
 		// picture still plays when no audio device exists at all.
 		t_args[t_arg++] = (char *)"-ao" ;
-#if defined(__HAIKU__)
-		t_args[t_arg++] = (char *)"haiku,null" ;
-#else
 		t_args[t_arg++] = (char *)"pulse,alsa,oss,null" ;
-#endif
 		t_args[t_arg++] = (char *)"-osdlevel" ;
 		t_args[t_arg++] = (char *)"0" ;
 		t_args[t_arg++] = (char *)"-noconsolecontrols" ;
@@ -624,9 +343,10 @@ bool MPlayer::launch_player(const char *p_cmd, char *p_env_libpath)
 		t_args[t_arg++] = (char *)m_filename ;
 		t_args[t_arg] = NULL ;
 		
-		// Candidates are resolved to absolute paths by MPlayer_resolve_binary,
-		// so execve is always correct here.
-		execve(t_cmd, t_args, t_child_env) ;
+		if ( t_search_path )
+			execvp(t_cmd, t_args) ;
+		else
+			execve(t_cmd, t_args, t_child_env) ;
 		_exit(-1);
 	}
 	else 
@@ -634,11 +354,6 @@ bool MPlayer::launch_player(const char *p_cmd, char *p_env_libpath)
 		// Close the ends of the two pipe that as the parent we don't want
 		close(m_pfd_write[READ]);
 		close(m_pfd_read[WRITE]);
-		
-		// Record the child pid globally so the SIGCHLD handler can tell a
-		// real mplayer death from a stray child (shell commands, the probe
-		// children spawned by MPlayer_resolve_binary, etc.).
-		MClastvideopid = m_cpid ;
 		
 		if ( t_child_env != environ )
 			free(t_child_env) ;
@@ -668,43 +383,18 @@ bool MPlayer::init(const char * p_filename, MCStack *p_stack, MCRectangle p_rect
 	if ( stack_window == DNULL)
 		return false ;
 	
-	// Resolve the player binary BEFORE creating the window - the candidate
-	// checks spawn probe children whose SIGCHLDs can otherwise be misread by
-	// handle_signal() as an mplayer death, nuking the in-progress window.
-	char t_player_cmd[PATH_MAX];
-	char * t_env_libpath ;
-	t_env_libpath = NULL ;
-	if ( !MPlayer_resolve_binary(t_player_cmd, sizeof(t_player_cmd), t_env_libpath) )
-		return false ;
-	
     GdkWindowAttr t_wa;
+    t_wa.colormap = ((MCScreenDC*)MCscreen)->getcmapnative();
     t_wa.x = p_rect.x;
     t_wa.y = p_rect.y;
     t_wa.width = p_rect.width;
     t_wa.height = p_rect.height;
     t_wa.event_mask = 0;
     t_wa.wclass = GDK_INPUT_OUTPUT;
+    t_wa.visual = ((MCScreenDC*)MCscreen)->getvisual();
     t_wa.window_type = GDK_WINDOW_CHILD;
-    // The player window must use the *default* screen visual rather than the
-    // engine's: stack windows can be depth-32 (ARGB), and mplayer's 'x11' vo
-    // then fails to blit its 24bpp XImages (XShmPutImage -> BadMatch) leaving
-    // audio-only playback. A non-parent visual requires a matching colormap.
-    t_wa.visual = gdk_visual_get_system();
-    t_wa.colormap = gdk_colormap_get_system();
-    if (t_wa.visual == NULL || t_wa.colormap == NULL)
-    {
-        t_wa.visual = ((MCScreenDC*)MCscreen)->getvisual();
-        t_wa.colormap = ((MCScreenDC*)MCscreen)->getcmapnative();
-    }
-
-#if defined(__HAIKU__)
-    // On Haiku's Xlibe, requesting a non-parent visual/colormap makes
-    // gdk_window_new crash inside gdk_window_add_colormap_windows, so
-    // inherit the stack window's visual instead.
-    w = gdk_window_new(stack_window, &t_wa, GDK_WA_X|GDK_WA_Y);
-#else
-    w = gdk_window_new(stack_window, &t_wa, GDK_WA_X|GDK_WA_Y|GDK_WA_VISUAL|GDK_WA_COLORMAP);
-#endif
+    
+    w = gdk_window_new(stack_window, &t_wa, GDK_WA_X|GDK_WA_Y|GDK_WA_VISUAL);
 	
 	if ( w == DNULL )
 		return False;
@@ -724,12 +414,11 @@ bool MPlayer::init(const char * p_filename, MCStack *p_stack, MCRectangle p_rect
 	m_player_rect = p_rect ;
 	m_stack = p_stack ;
 
-	// launch_player takes ownership of t_env_libpath (freed once the child's
-	// environment is built).
-	if ( !launch_player(t_player_cmd, t_env_libpath) )
+	if ( !launch_player() )
 	{
 		gdk_window_hide(m_window);
-		((MCScreenDC*)MCscreen) -> DestroyWindowSafely(m_window);
+        gdk_window_destroy(m_window);
+		m_window = DNULL;
 		MClastvideowindow = DNULL ;
 		return false;
 	}
@@ -1139,37 +828,6 @@ real8 MPlayer::getfps(void)
 }
 
 
-// The video's natural (coded) dimensions, queried from mplayer's width/height
-// slave properties. These only become known once the child has parsed the
-// stream headers - until then (or for audio-only files) the query fails and
-// the -1 sentinel is kept so we retry on the next call.
-bool MPlayer::getnaturalsize(uint2 &r_width, uint2 &r_height)
-{
-	if ( m_natural_width <= 0 || m_natural_height <= 0 )
-	{
-		char * t_w ;
-		char * t_h ;
-		t_w = get_property("width") ;
-		t_h = get_property("height") ;
-		if ( t_w != NULL && atoi(t_w) > 0 )
-			m_natural_width = atoi(t_w) ;
-		if ( t_h != NULL && atoi(t_h) > 0 )
-			m_natural_height = atoi(t_h) ;
-		if ( t_w != NULL )
-			free(t_w) ;
-		if ( t_h != NULL )
-			free(t_h) ;
-	}
-	if ( m_natural_width > 0 && m_natural_height > 0 )
-	{
-		r_width = (uint2)m_natural_width ;
-		r_height = (uint2)m_natural_height ;
-		return true ;
-	}
-	return false ;
-}
-
-
 void MPlayer::setspeed(double p_speed)
 {
 	char t_buffer[100];
@@ -1232,11 +890,7 @@ void MPlayer::create_fps_overlay(void)
 	t_wa.visual = ((MCScreenDC*)MCscreen)->getvisual();
 	t_wa.window_type = GDK_WINDOW_CHILD ;
 
-#if defined(__HAIKU__)
-	m_overlay = gdk_window_new(m_window, &t_wa, GDK_WA_X|GDK_WA_Y) ;
-#else
-	m_overlay = gdk_window_new(m_window, &t_wa, GDK_WA_X|GDK_WA_Y|GDK_WA_VISUAL|GDK_WA_COLORMAP) ;
-#endif
+	m_overlay = gdk_window_new(m_window, &t_wa, GDK_WA_X|GDK_WA_Y|GDK_WA_VISUAL) ;
 	//fprintf(stderr, "MPlayer::create_fps_overlay: overlay=%p xid=0x%lx parent-xid=0x%lx\n",
 	//	m_overlay, m_overlay ? (unsigned long)x11::gdk_x11_drawable_get_xid(m_overlay) : 0,
 	//	(unsigned long)x11::gdk_x11_drawable_get_xid(m_window));
@@ -1274,7 +928,8 @@ void MPlayer::set_showfps(bool p_show)
 		create_fps_overlay() ;
 	else if ( m_overlay != DNULL )
 	{
-		((MCScreenDC*)MCscreen) -> DestroyWindowSafely(m_overlay);
+		gdk_window_destroy(m_overlay);
+		m_overlay = DNULL ;
 	}
 }
 

@@ -26,7 +26,16 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #include "graphics.h"
 #include "visualeffect.h"
 
+#include "osxprefix.h"
+
 #include <Quartz/Quartz.h>
+
+// [[ Tiger ]] CGFloat is 10.5+; on 10.4 it is a plain float.
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+typedef float CGFloat;
+typedef int NSInteger;
+typedef unsigned int NSUInteger;
+#endif
 
 
 ////////////////////////////////////////////////////////////////////////////////

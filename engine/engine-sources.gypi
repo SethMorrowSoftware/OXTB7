@@ -204,7 +204,6 @@
 			'src/object.h',
 			'src/objectstream.h',
 			'src/objptr.h',
-			'src/odt.h',
 			'src/paragraf.h',
 			'src/parentscript.h',
 			'src/player.h',
@@ -270,7 +269,6 @@
 			'src/objectpropsets.cpp',
 			'src/objectstream.cpp',
 			'src/objptr.cpp',
-			'src/odt.cpp',
 			'src/paragraf.cpp',
 			'src/paragrafattr.cpp',
 			'src/parentscript.cpp',
@@ -295,7 +293,6 @@
 			'src/tooltip.cpp',
 			'src/undolst.cpp',
 			'src/vclip.cpp',
-			'src/webtalk.cpp',
 			
 			# Group "Desktop"
 			'src/dskmac.cpp',

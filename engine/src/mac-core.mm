@@ -46,6 +46,35 @@ enum
 	kMCMacPlatformMouseSyncEvent = 1,
 };
 
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_6
+// [[ Tiger ]] -[NSApp orderedWindows] does not reliably reflect the
+//   WindowServer's z-order on 10.4. The Carbon Window Manager's window list
+//   is front-to-back, so build the NSWindow ordering from that.
+static NSArray *MCMacPlatformOrderedWindows(void)
+{
+	NSMutableArray *t_ordered;
+	t_ordered = [NSMutableArray array];
+	NSArray *t_windows;
+	t_windows = [NSApp windows];
+	for(WindowRef t_carbon_win = GetWindowList();
+		t_carbon_win != NULL;
+		t_carbon_win = GetNextWindow(t_carbon_win))
+	{
+		for(unsigned i = 0; i < [t_windows count]; i++)
+		{
+			NSWindow *t_candidate;
+			t_candidate = (NSWindow *)[t_windows objectAtIndex: i];
+			if ((WindowRef)[t_candidate windowRef] == t_carbon_win)
+			{
+				[t_ordered addObject: t_candidate];
+				break;
+			}
+		}
+	}
+	return t_ordered;
+}
+#endif
+
 ////////////////////////////////////////////////////////////////////////////////
 
 @implementation com_runrev_livecode_MCApplication
@@ -214,7 +243,7 @@ enum
 
 //////////
 
-static OSErr preDispatchAppleEvent(const AppleEvent *p_event, AppleEvent *p_reply, SRefCon p_context)
+static OSErr preDispatchAppleEvent(const AppleEvent *p_event, AppleEvent *p_reply, long p_context)
 {
     id t_delegate = [NSApp delegate];
     if ([t_delegate respondsToSelector:@selector(preDispatchAppleEvent:withReply:)])
@@ -436,7 +465,26 @@ static OSErr preDispatchAppleEvent(const AppleEvent *p_event, AppleEvent *p_repl
     // MW-2014-04-23: [[ Bug 12080 ]] Loop through all our windows and any MCPanels
     //   get set to not be floating. This is so that they sit behind the windows
     //   of other applications (like we did before).
-    for(NSNumber *t_window_id in [[NSWindow windowNumbersWithOptions: 0] reverseObjectEnumerator])
+    // [[ Tiger ]] gcc 4.0 ObjC++ has no fast enumeration - use NSEnumerator.
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_6
+    // [[ Tiger ]] NSWindow windowNumbersWithOptions: is 10.6+. Enumerate
+    //   NSApp's orderedWindows directly; setFloatingPanel: is not available on
+    //   10.4, equivalent is setting the window level.
+    NSEnumerator *t_enumerator;
+    t_enumerator = [MCMacPlatformOrderedWindows() reverseObjectEnumerator];
+    NSWindow *t_window;
+    while((t_window = [t_enumerator nextObject]) != nil)
+    {
+        if (![t_window isKindOfClass: [com_runrev_livecode_MCPanel class]])
+            continue;
+        
+        [t_window setLevel: NSFloatingWindowLevel];
+    }
+#else
+    NSEnumerator *t_enumerator;
+    t_enumerator = [[NSWindow windowNumbersWithOptions: 0] reverseObjectEnumerator];
+    NSNumber *t_window_id;
+    while((t_window_id = [t_enumerator nextObject]) != nil)
     {
         NSWindow *t_window;
         t_window = [NSApp windowWithWindowNumber: [t_window_id longValue]];
@@ -447,6 +495,7 @@ static OSErr preDispatchAppleEvent(const AppleEvent *p_event, AppleEvent *p_repl
         
         [t_window setFloatingPanel: YES];
     }
+#endif
 }
 
 - (void)applicationDidBecomeActive:(NSNotification *)notification
@@ -459,7 +508,30 @@ static OSErr preDispatchAppleEvent(const AppleEvent *p_event, AppleEvent *p_repl
     // MW-2014-04-23: [[ Bug 12080 ]] Loop through all our windows and move any
     //   MCPanels to be above the top-most non-panel.
     NSInteger t_above_window_id;
-    for(NSNumber *t_window_id in [[NSWindow windowNumbersWithOptions: 0] reverseObjectEnumerator])
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_6
+    // [[ Tiger ]] Equivalent front-to-back enumeration via orderedWindows.
+    t_above_window_id = -1;
+    NSEnumerator *t_enumerator;
+    t_enumerator = [MCMacPlatformOrderedWindows() objectEnumerator];
+    NSWindow *t_window;
+    while((t_window = [t_enumerator nextObject]) != nil)
+    {
+        if (![t_window isKindOfClass: [com_runrev_livecode_MCPanel class]])
+        {
+            t_above_window_id = [t_window windowNumber];
+            continue;
+        }
+        
+        [t_window setLevel: NSNormalWindowLevel];
+        [t_window orderWindow: NSWindowAbove relativeTo: t_above_window_id];
+        t_above_window_id = [t_window windowNumber];
+    }
+#else
+    // [[ Tiger ]] gcc 4.0 ObjC++ has no fast enumeration - use NSEnumerator.
+    NSEnumerator *t_enumerator;
+    t_enumerator = [[NSWindow windowNumbersWithOptions: 0] reverseObjectEnumerator];
+    NSNumber *t_window_id;
+    while((t_window_id = [t_enumerator nextObject]) != nil)
     {
         NSWindow *t_window;
         t_window = [NSApp windowWithWindowNumber: [t_window_id longValue]];
@@ -473,6 +545,7 @@ static OSErr preDispatchAppleEvent(const AppleEvent *p_event, AppleEvent *p_repl
         [t_window orderWindow: NSWindowAbove relativeTo: t_above_window_id];
         t_above_window_id = [t_window_id longValue];
     }
+#endif
 }
 
 - (void)applicationDidResignActive:(NSNotification *)notification
@@ -551,7 +624,13 @@ void MCPlatformGetSystemProperty(MCPlatformSystemProperty p_property, MCPlatform
 	switch(p_property)
 	{
 		case kMCPlatformSystemPropertyDoubleClickInterval:
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_6
+			// [[ Tiger ]] NSEvent doubleClickInterval is 10.6+; GetDblTime
+			//   returns the double-click time in 1/60s ticks.
+			*(uint16_t *)r_value = (uint16_t)(GetDblTime() * 1000 / 60);
+#else
 			*(uint16_t *)r_value = (uint16_t)([NSEvent doubleClickInterval] * 1000.0);
+#endif
 			break;
 			
 		case kMCPlatformSystemPropertyCaretBlinkInterval:
@@ -572,11 +651,11 @@ void MCPlatformGetSystemProperty(MCPlatformSystemProperty p_property, MCPlatform
 		{
 			//-- tperry 18th October 2025
 			// Get the actual system accent color from NSColor
-			// controlAccentColor is only available on macOS 10.14+; use a
-			// runtime selector check rather than @available (GCC 4.2 compat)
+			// [[ Tiger ]] @available is clang-only; controlAccentColor only
+			//   exists on macOS 10.10+ so respondsToSelector: is equivalent.
 			if ([NSColor respondsToSelector: @selector(controlAccentColor)])
 			{
-				NSColor *t_accent = ((id(*)(id, SEL))objc_msgSend)((id)[NSColor class], sel_registerName("controlAccentColor"));
+				NSColor *t_accent = [NSColor controlAccentColor];
 				// Convert to RGB color space
 				NSColor *t_rgb = [t_accent colorUsingColorSpace:[NSColorSpace sRGBColorSpace]];
 				if (t_rgb != nil)
@@ -912,7 +991,13 @@ void MCPlatformWindowDeathGrip(MCPlatformWindowRef p_window)
 bool MCPlatformGetMouseButtonState(uindex_t p_button)
 {
 	NSUInteger t_buttons;
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_6
+	// [[ Tiger ]] NSEvent pressedMouseButtons is 10.6+; the Carbon
+	//   GetCurrentButtonState bitfield uses the same ordering.
+	t_buttons = GetCurrentButtonState();
+#else
 	t_buttons = [NSEvent pressedMouseButtons];
+#endif
 	if (p_button == 0)
 		return t_buttons != 0;
 	if (p_button == 1)
@@ -924,9 +1009,36 @@ bool MCPlatformGetMouseButtonState(uindex_t p_button)
 	return (t_buttons & (1 << (p_button - 1))) != 0;
 }
 
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_6
+// [[ Tiger ]] NSEvent modifierFlags is 10.6+; map the Carbon key
+//   modifiers to the equivalent NS flags.
+static NSUInteger MCMacPlatformGetCurrentNSModifiers(void)
+{
+	UInt32 t_carbon_mods;
+	t_carbon_mods = GetCurrentKeyModifiers();
+	NSUInteger t_ns_mods;
+	t_ns_mods = 0;
+	if (t_carbon_mods & cmdKey)
+		t_ns_mods |= NSCommandKeyMask;
+	if (t_carbon_mods & shiftKey)
+		t_ns_mods |= NSShiftKeyMask;
+	if (t_carbon_mods & optionKey)
+		t_ns_mods |= NSAlternateKeyMask;
+	if (t_carbon_mods & controlKey)
+		t_ns_mods |= NSControlKeyMask;
+	if (t_carbon_mods & alphaLock)
+		t_ns_mods |= NSAlphaShiftKeyMask;
+	return t_ns_mods;
+}
+#endif
+
 MCPlatformModifiers MCPlatformGetModifiersState(void)
 {
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_6
+	return MCMacPlatformMapNSModifiersToModifiers(MCMacPlatformGetCurrentNSModifiers());
+#else
 	return MCMacPlatformMapNSModifiersToModifiers([NSEvent modifierFlags]);
+#endif
 }
 
 bool MCPlatformGetKeyState(MCPlatformKeyCode*& r_codes, uindex_t& r_code_count)
@@ -935,8 +1047,12 @@ bool MCPlatformGetKeyState(MCPlatformKeyCode*& r_codes, uindex_t& r_code_count)
 	if (!MCMemoryNewArray(128, t_codes))
 		return false;
 	
-	bool t_flags;
+	NSUInteger t_flags;
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_6
+	t_flags = MCMacPlatformGetCurrentNSModifiers();
+#else
 	t_flags = [NSEvent modifierFlags];
+#endif
     
 	uindex_t t_code_count;
 	t_code_count = 0;
@@ -1065,7 +1181,45 @@ void MCPlatformGetWindowAtPoint(MCPoint p_loc, MCPlatformWindowRef& r_window)
 	MCMacPlatformMapScreenMCPointToNSPoint(p_loc, t_loc_cocoa);
 	
 	NSInteger t_number;
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_6
+	// [[ Tiger ]] windowNumberAtPoint:belowWindowWithWindowNumber: is 10.6+
+	//   and -[NSApp orderedWindows] does not match the WindowServer's
+	//   z-order on 10.4. The Carbon Window Manager's FindWindow performs a
+	//   true z-ordered hit test (as the 6.5 engine used) and only counts a
+	//   hit in the window's content region.
+	t_number = 0;
+	{
+		Point t_qd_loc;
+		t_qd_loc . h = (short)t_loc_cocoa . x;
+		t_qd_loc . v = (short)(s_primary_screen_height - t_loc_cocoa . y);
+
+		WindowRef t_carbon_hit;
+		t_carbon_hit = NULL;
+		WindowPartCode t_part;
+		t_part = FindWindow(t_qd_loc, &t_carbon_hit);
+		NSLog(@"WinAtPoint findwin: part=%d hit=%p qd=%d,%d", (int)t_part, t_carbon_hit, (int)t_qd_loc.h, (int)t_qd_loc.v);
+		// Accept any window hit - the content-rect check below filters out
+		// non-content (e.g. title bar) hits, and non-app windows never map.
+		if (t_part != inDesk && t_carbon_hit != NULL)
+		{
+			NSArray *t_windows;
+			t_windows = [NSApp windows];
+			for(uindex_t i = 0; i < [t_windows count]; i++)
+			{
+				NSWindow *t_candidate;
+				t_candidate = (NSWindow *)[t_windows objectAtIndex: i];
+				NSLog(@"WinAtPoint map cand: num=%d wref=%p", (int)[t_candidate windowNumber], [t_candidate windowRef]);
+				if ((WindowRef)[t_candidate windowRef] == t_carbon_hit)
+				{
+					t_number = [t_candidate windowNumber];
+					break;
+				}
+			}
+		}
+	}
+#else
 	t_number = [NSWindow windowNumberAtPoint: t_loc_cocoa belowWindowWithWindowNumber: 0];
+#endif
 	
 	NSWindow *t_window;
 	t_window = [NSApp windowWithWindowNumber: t_number];
@@ -1085,6 +1239,7 @@ void MCPlatformGetWindowAtPoint(MCPoint p_loc, MCPlatformWindowRef& r_window)
 		r_window = [(MCWindowDelegate *)[t_window delegate] platformWindow];
 	else
 		r_window = nil;
+	NSLog(@"WinAtPoint result: num=%d win=%p platwin=%p", (int)t_number, t_window, r_window);
 }
 
 // MW-2014-07-15: [[ Bug 12800 ]] Map a window number to a platform window - if there is one.
@@ -1209,7 +1364,29 @@ void MCMacPlatformSyncBackdrop(void)
     // at the back.
     NSInteger t_window_above_id;
     t_window_above_id = -1;
-    for(NSNumber *t_window_id in [NSWindow windowNumbersWithOptions: 0])
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_6
+    // [[ Tiger ]] NSWindow windowNumbersWithOptions: is 10.6+. Enumerate
+    //   the Carbon-z-ordered NSWindow list (orderedWindows order is
+    //   unreliable on 10.4).
+    NSEnumerator *t_enumerator;
+    t_enumerator = [MCMacPlatformOrderedWindows() objectEnumerator];
+    NSWindow *t_window;
+    while((t_window = [t_enumerator nextObject]) != nil)
+    {
+        if (t_window == t_backdrop)
+            continue;
+        
+        if (t_window_above_id != -1)
+            [t_window orderWindow: NSWindowBelow relativeTo: t_window_above_id];
+        
+        t_window_above_id = [t_window windowNumber];
+    }
+#else
+    // [[ Tiger ]] gcc 4.0 ObjC++ has no fast enumeration - use NSEnumerator.
+    NSEnumerator *t_enumerator;
+    t_enumerator = [[NSWindow windowNumbersWithOptions: 0] objectEnumerator];
+    NSNumber *t_window_id;
+    while((t_window_id = [t_enumerator nextObject]) != nil)
     {
         NSWindow *t_window;
         t_window = [NSApp windowWithWindowNumber: [t_window_id longValue]];
@@ -1222,6 +1399,7 @@ void MCMacPlatformSyncBackdrop(void)
         
         t_window_above_id = [t_window_id longValue];
     }
+#endif
     
     [t_backdrop orderWindow: NSWindowBelow relativeTo: t_window_above_id];
     
@@ -1555,7 +1733,7 @@ void MCPlatformUngrabPointer(void)
 	s_mouse_grabbed_explicit = false;
 }
 
-void MCMacPlatformHandleMousePress(uint32_t p_button, bool p_new_state)
+void MCMacPlatformHandleMousePress(uint32_t p_button, bool p_new_state, MCPlatformWindowRef p_event_window)
 {
 	bool t_state;
 	t_state = (s_mouse_buttons & (1 << p_button)) != 0;
@@ -1628,27 +1806,35 @@ void MCMacPlatformHandleMousePress(uint32_t p_button, bool p_new_state)
 		// Update the last click position / button.
 		s_mouse_last_click_button = p_button;
 		s_mouse_last_click_screen_position = s_mouse_screen_position;
-		
+
+		NSLog(@"dispatch MouseDown: platwin=%p btn=%u count=%u", s_mouse_window, (unsigned)p_button, (unsigned)s_mouse_click_count);
 		MCPlatformCallbackSendMouseDown(s_mouse_window, p_button, s_mouse_click_count);
 	}
 	else
 	{
-		MCPoint t_global_pos;
-		MCPlatformMapPointFromWindowToScreen(s_mouse_window, s_mouse_position, t_global_pos);
-		
-		Window t_new_mouse_window;
-		MCPlatformGetWindowAtPoint(t_global_pos, t_new_mouse_window);
-		
+		// [[ Tiger ]] Determine whether the release happened inside the window
+		//   the press went to. Hit-testing other windows is unreliable on 10.4
+		//   (our Cocoa windows are not in the Carbon window list), so test the
+		//   cursor position against the mouse window's content rect directly.
+		MCRectangle t_content_rect;
+		MCPlatformGetWindowContentRect(s_mouse_window, t_content_rect);
+		bool t_inside_window;
+		t_inside_window = s_mouse_screen_position . x >= t_content_rect . x &&
+			s_mouse_screen_position . x < t_content_rect . x + t_content_rect . width &&
+			s_mouse_screen_position . y >= t_content_rect . y &&
+			s_mouse_screen_position . y < t_content_rect . y + t_content_rect . height;
+
 		s_mouse_was_control_click = false;
-		
+
 		// If the mouse was grabbed explicitly, we send mouseUp not mouseRelease.
-		if (t_new_mouse_window == s_mouse_window || t_grabbed_explicit)
+		if (t_inside_window || t_grabbed_explicit)
 		{
 			// If this is the same button as the last mouseDown, then
 			// update the click time.
 			if (p_button == s_mouse_last_click_button)
 				s_mouse_last_click_time = MCPlatformGetEventTime();
 			
+			NSLog(@"dispatch MouseUp: platwin=%p btn=%u", s_mouse_window, (unsigned)p_button);
 			MCPlatformCallbackSendMouseUp(s_mouse_window, p_button, s_mouse_click_count);
 		}
 		else
@@ -1680,6 +1866,9 @@ void MCMacPlatformHandleMouseCursorChange(MCPlatformWindowRef p_window)
     // If we are on Lion+ then check to see if the mouse location is outside
     // of any of the system tracking rects (used for resizing etc.)
     extern uint4 MCmajorosversion;
+    // [[ Tiger ]] NSTrackingArea is 10.5+ so this check cannot compile on the
+    //   10.4 SDK; the runtime version check makes it dead code there anyway.
+#if MAC_OS_X_VERSION_MAX_ALLOWED >= MAC_OS_X_VERSION_10_5
     if (MCmajorosversion >= 0x1070)
     {
         // MW-2014-06-11: [[ Bug 12437 ]] Make sure we only check tracking rectangles if we have
@@ -1701,6 +1890,7 @@ void MCMacPlatformHandleMouseCursorChange(MCPlatformWindowRef p_window)
             }
         }
     }
+#endif
     
     // MW-2014-06-25: [[ Bug 12634 ]] Make sure we only change the cursor if we are not
     //   within a native view.
@@ -1721,7 +1911,7 @@ void MCMacPlatformHandleMouseCursorChange(MCPlatformWindowRef p_window)
 
 void MCMacPlatformHandleMouseAfterWindowHidden(void)
 {
-	MCMacPlatformHandleMouseMove(s_mouse_screen_position);
+	MCMacPlatformHandleMouseMove(s_mouse_screen_position, nil);
 }
 
 // MW-2014-06-27: [[ Bug 13284 ]] When live resizing starts, leave the window, and enter it again when it finishes.
@@ -1737,7 +1927,7 @@ void MCMacPlatformHandleMouseForResizeEnd(void)
         MCPlatformCallbackSendMouseEnter(s_mouse_window);
 }
 
-void MCMacPlatformHandleMouseMove(MCPoint p_screen_loc)
+void MCMacPlatformHandleMouseMove(MCPoint p_screen_loc, MCPlatformWindowRef p_hint_window)
 {
 	// First compute the window that should be active now.
 	MCPlatformWindowRef t_new_mouse_window;
@@ -1745,6 +1935,13 @@ void MCMacPlatformHandleMouseMove(MCPoint p_screen_loc)
 	{
 		// If the mouse is grabbed, the mouse window does not change.
 		t_new_mouse_window = s_mouse_window;
+	}
+	else if (p_hint_window != nil)
+	{
+		// [[ Tiger ]] When the move came from a real event, the receiving
+		//   view's window is the window under the cursor - hit-testing via
+		//   Carbon/Cocoa is unreliable for our windows on 10.4.
+		t_new_mouse_window = p_hint_window;
 	}
 	else
 	{
@@ -1853,8 +2050,8 @@ void MCMacPlatformHandleMouseSync(void)
 
 	MCPoint t_location;
 	MCMacPlatformMapScreenNSPointToMCPoint([NSEvent mouseLocation], t_location);
-	
-	MCMacPlatformHandleMouseMove(t_location);
+
+	MCMacPlatformHandleMouseMove(t_location, nil);
 }
 
 void MCMacPlatformSyncMouseBeforeDragging(void)

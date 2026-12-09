@@ -233,8 +233,6 @@ enum Export_format {
 	EX_RAW_GRAY,
 	EX_RAW_INDEXED,
 	EX_BMP,
-	EX_WEBTALK,
-	EX_ODT,
 };
 
 enum Factor_rank {

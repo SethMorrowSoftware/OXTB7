@@ -2,10 +2,8 @@
 
    Implements the webDownload command family over a minimal hand-rolled
    HTTP/1.1 client built directly on raw sockets — POSIX sockets on
-   Linux/macOS/Haiku, Winsock2 on Windows (XP SP3 compatible). https://
-   URLs are wrapped in TLS using the OpenSSL copy the kernel already
-   links (no certificate verification — integrity is covered by the
-   manifest sha256 checks).
+   Linux/macOS/Haiku, Winsock2 on Windows (XP SP3 compatible). No third
+   party networking or crypto code is used.
 
    Design notes
    ------------
@@ -96,26 +94,6 @@ static int wbd_snprintf(char *p_buf, size_t p_size, const char *p_fmt, ...)
 #define snprintf wbd_snprintf
 #endif
 
-// TLS support (https://) uses the OpenSSL copy that the kernel already links
-// statically via libopenssl. MCSSL is defined in sysdefs.h on all desktop and
-// server targets; builds without it keep plain http:// only.
-#if defined(MCSSL)
-#include <openssl/ssl.h>
-#include <openssl/err.h>
-#include <openssl/tls1.h>
-#define WBD_HAS_TLS 1
-#else
-#define WBD_HAS_TLS 0
-#endif
-
-// SSL symbols are weakly linked through the stub library and resolve against
-// revsecurity at runtime; the weak link must be initialised before first use.
-// Server builds link OpenSSL statically, so the init symbols don't exist there.
-#if WBD_HAS_TLS && !defined(_SERVER)
-extern "C" int initialise_weak_link_crypto(void);
-extern "C" int initialise_weak_link_ssl(void);
-#endif
-
 ////////////////////////////////////////////////////////////////////////////////
 
 enum WebDownloadState
@@ -187,12 +165,6 @@ static uint32_t s_next_id = 1;
 static int s_initialized = 0;
 static MCNameRef s_msg_name = NULL;
 
-#if WBD_HAS_TLS
-// One shared client context, created on the main thread in wbd_init before
-// any worker exists. OpenSSL 1.1.x is internally thread-safe across
-// connections sharing a context.
-static SSL_CTX *s_tls_ctx = NULL;
-#endif
 
 static void wbd_init(void)
 {
@@ -202,26 +174,6 @@ static void wbd_init(void)
 #if WBD_WINDOWS
 	WSADATA t_wsa;
 	WSAStartup(MAKEWORD(2, 2), &t_wsa);
-#endif
-#if WBD_HAS_TLS
-	// Resolve the SSL stubs against revsecurity (desktop builds only).
-#if !defined(_SERVER)
-	if (initialise_weak_link_crypto() && initialise_weak_link_ssl())
-#endif
-	{
-		OPENSSL_init_ssl(OPENSSL_INIT_LOAD_SSL_STRINGS, NULL);
-		// TLS_method() is the stubbed name; SSL_connect() puts the session in
-		// client mode.
-		s_tls_ctx = SSL_CTX_new(TLS_method());
-	}
-	if (s_tls_ctx != NULL)
-	{
-		// Peer certificates are not verified: there is no portable CA store
-		// on our older targets (e.g. macOS 10.6 keychain roots are not in
-		// PEM form). Integrity is covered by the manifest sha256 checks.
-		SSL_CTX_set_verify(s_tls_ctx, SSL_VERIFY_NONE, NULL);
-		SSL_CTX_set_mode(s_tls_ctx, SSL_MODE_AUTO_RETRY);
-	}
 #endif
 	/* UNCHECKED */ MCNameCreateWithCString("webDownloadComplete", s_msg_name);
 	s_initialized = 1;
@@ -356,15 +308,6 @@ static void wbd_sha256_hex_file(const char *path, char out_hex[65], int *ok)
 
 // ------------------------- socket layer -------------------------------------
 
-// A connection is a socket plus, for https, a TLS session layered over it.
-struct wbd_conn
-{
-	wbd_socket_t fd;
-#if WBD_HAS_TLS
-	SSL *ssl;
-#endif
-};
-
 static int wbd_wait(wbd_socket_t fd, int for_write, int timeout_ms)
 {
 	fd_set t_set;
@@ -384,65 +327,6 @@ static void wbd_close(wbd_socket_t fd)
 	close(fd);
 #endif
 }
-
-static void wbd_conn_close(wbd_conn &c)
-{
-#if WBD_HAS_TLS
-	if (c.ssl != NULL)
-	{
-		SSL_shutdown(c.ssl);
-		SSL_free(c.ssl);
-		c.ssl = NULL;
-	}
-#endif
-	if (c.fd != WBD_INVALID_SOCKET)
-	{
-		wbd_close(c.fd);
-		c.fd = WBD_INVALID_SOCKET;
-	}
-}
-
-#if WBD_HAS_TLS
-// Wrap an established TCP connection in TLS. Returns 1 on success.
-static int wbd_tls_wrap(wbd_conn &c, const char *host, WebDownloadJob *job)
-{
-	if (s_tls_ctx == NULL)
-	{
-		snprintf(job->error, sizeof(job->error),
-			"TLS unavailable (revsecurity not found)");
-		return 0;
-	}
-	SSL *t_ssl = SSL_new(s_tls_ctx);
-	if (t_ssl == NULL)
-		return 0;
-	SSL_set_fd(t_ssl, (int)c.fd);
-	// SNI is required by virtually every CDN (e.g. huggingface).
-	SSL_set_tlsext_host_name(t_ssl, host);
-	for (int waited = 0; waited < WBD_IO_TIMEOUT_MS; waited += 250)
-	{
-		if (job->cancel_requested)
-			break;
-		int t_rc = SSL_connect(t_ssl);
-		if (t_rc == 1)
-		{
-			c.ssl = t_ssl;
-			return 1;
-		}
-		int t_err = SSL_get_error(t_ssl, t_rc);
-		if (t_err == SSL_ERROR_WANT_READ)
-			wbd_wait(c.fd, 0, 250);
-		else if (t_err == SSL_ERROR_WANT_WRITE)
-			wbd_wait(c.fd, 1, 250);
-		else
-		{
-			snprintf(job->error, sizeof(job->error), "TLS handshake failed");
-			break;
-		}
-	}
-	SSL_free(t_ssl);
-	return 0;
-}
-#endif
 
 // Connect with timeout. Returns socket or WBD_INVALID_SOCKET.
 static wbd_socket_t wbd_connect(const char *host, uint16_t port, WebDownloadJob *job)
@@ -505,7 +389,7 @@ static wbd_socket_t wbd_connect(const char *host, uint16_t port, WebDownloadJob 
 
 // Read up to len bytes; returns count, 0 on clean EOF, -1 error,
 // -2 timeout, -3 cancelled. Waits in slices so flags stay responsive.
-static int wbd_recv(wbd_conn &c, void *buf, uindex_t len, WebDownloadJob *job)
+static int wbd_recv(wbd_socket_t fd, void *buf, uindex_t len, WebDownloadJob *job)
 {
 	for (int waited = 0; waited < WBD_IO_TIMEOUT_MS; waited += 200)
 	{
@@ -521,33 +405,9 @@ static int wbd_recv(wbd_conn &c, void *buf, uindex_t len, WebDownloadJob *job)
 			usleep(100000);
 #endif
 		}
-		int t_ready = wbd_wait(c.fd, 0, 200);
-#if WBD_HAS_TLS
-		// TLS can hold decrypted-but-unread bytes when the raw socket is
-		// empty; never block on select in that case.
-		if (c.ssl != NULL && SSL_pending(c.ssl) > 0)
-			t_ready = 1;
-#endif
-		if (t_ready)
+		if (wbd_wait(fd, 0, 200))
 		{
-			int n;
-#if WBD_HAS_TLS
-			if (c.ssl != NULL)
-			{
-				n = SSL_read(c.ssl, buf, (int)len);
-				if (n <= 0)
-				{
-					int t_err = SSL_get_error(c.ssl, n);
-					if (t_err == SSL_ERROR_WANT_READ || t_err == SSL_ERROR_WANT_WRITE)
-						continue;
-					if (t_err == SSL_ERROR_ZERO_RETURN)
-						return 0; // clean TLS shutdown
-					return -1;
-				}
-				return n;
-			}
-#endif
-			n = recv(c.fd, (char *)buf, (int)len, 0);
+			int n = recv(fd, (char *)buf, (int)len, 0);
 			if (n < 0)
 			{
 #if WBD_WINDOWS
@@ -565,33 +425,16 @@ static int wbd_recv(wbd_conn &c, void *buf, uindex_t len, WebDownloadJob *job)
 	return -2;
 }
 
-static int wbd_send_all(wbd_conn &c, const void *buf, uindex_t len)
+static int wbd_send_all(wbd_socket_t fd, const void *buf, uindex_t len)
 {
 	const char *p = (const char *)buf;
 	while (len > 0)
 	{
-		if (!wbd_wait(c.fd, 1, WBD_IO_TIMEOUT_MS))
+		if (!wbd_wait(fd, 1, WBD_IO_TIMEOUT_MS))
 			return -1;
-		int n;
-#if WBD_HAS_TLS
-		if (c.ssl != NULL)
-		{
-			n = SSL_write(c.ssl, p, (int)len);
-			if (n <= 0)
-			{
-				int t_err = SSL_get_error(c.ssl, n);
-				if (t_err == SSL_ERROR_WANT_READ || t_err == SSL_ERROR_WANT_WRITE)
-					continue;
-				return -1;
-			}
-		}
-		else
-#endif
-		{
-			n = send(c.fd, p, (int)len, 0);
-			if (n <= 0)
-				return -1;
-		}
+		int n = send(fd, p, (int)len, 0);
+		if (n <= 0)
+			return -1;
 		p += n;
 		len -= n;
 	}
@@ -606,27 +449,14 @@ struct wbd_url
 {
 	char host[256];
 	uint16_t port;
-	uint16_t use_tls;
 	char path[2048];
 };
 
 static int wbd_parse_url(const char *url, wbd_url &r)
 {
-	const char *p;
-	if (strncmp(url, "http://", 7) == 0)
-	{
-		p = url + 7;
-		r.use_tls = 0;
-		r.port = 80;
-	}
-	else if (strncmp(url, "https://", 8) == 0)
-	{
-		p = url + 8;
-		r.use_tls = 1;
-		r.port = 443;
-	}
-	else
-		return 0; // http and https only
+	if (strncmp(url, "http://", 7) != 0)
+		return 0; // only http supported
+	const char *p = url + 7;
 	const char *slash = strchr(p, '/');
 	const char *hostend = slash ? slash : p + strlen(p);
 	char thost[300];
@@ -641,6 +471,8 @@ static int wbd_parse_url(const char *url, wbd_url &r)
 		*colon = 0;
 		r.port = (uint16_t)atoi(colon + 1);
 	}
+	else
+		r.port = 80;
 	strncpy(r.host, thost, sizeof(r.host) - 1);
 	r.host[sizeof(r.host) - 1] = 0;
 	strncpy(r.path, slash ? slash : "/", sizeof(r.path) - 1);
@@ -657,7 +489,7 @@ struct wbd_response
 };
 
 // Read response headers (up to \r\n\r\n). Returns 0 ok, -1 error/timeout.
-static int wbd_read_headers(wbd_conn &c, WebDownloadJob *job, wbd_response &r)
+static int wbd_read_headers(wbd_socket_t fd, WebDownloadJob *job, wbd_response &r)
 {
 	char buf[16384];
 	uindex_t used = 0;
@@ -668,7 +500,7 @@ static int wbd_read_headers(wbd_conn &c, WebDownloadJob *job, wbd_response &r)
 	for (;;)
 	{
 		char ch;
-		int n = wbd_recv(c, &ch, 1, job);
+		int n = wbd_recv(fd, &ch, 1, job);
 		if (n <= 0)
 			return n == -3 ? -3 : -1;
 		if (used + 1 >= sizeof(buf))
@@ -707,7 +539,7 @@ static int wbd_read_headers(wbd_conn &c, WebDownloadJob *job, wbd_response &r)
 	return 0;
 }
 
-static int wbd_send_request(wbd_conn &c, const wbd_url &u, uint64_t resume_from)
+static int wbd_send_request(wbd_socket_t fd, const wbd_url &u, uint64_t resume_from)
 {
 	char req[4096];
 	int n;
@@ -721,20 +553,15 @@ static int wbd_send_request(wbd_conn &c, const wbd_url &u, uint64_t resume_from)
 			"GET %s HTTP/1.1\r\nHost: %s:%u\r\nUser-Agent: OXT-Engine/1.0\r\n"
 			"Accept: */*\r\nConnection: close\r\n\r\n",
 			u.path, u.host, u.port);
-	return wbd_send_all(c, req, (uindex_t)n);
+	return wbd_send_all(fd, req, (uindex_t)n);
 }
 
-// GET with redirect following. On success fills `c` with a connected stream
-// (TLS-wrapped when the URL is https) positioned at the response body, plus
-// `r`; returns 0 on error.
-static int wbd_http_get(const char *url, WebDownloadJob *job,
-                        uint64_t resume_from, wbd_response &r,
-                        char final_url[2048], wbd_conn &c)
+// GET with redirect following. On success returns a connected socket with
+// the response body ready to read and fills in `r`; WBD_INVALID_SOCKET on error.
+static wbd_socket_t wbd_http_get(const char *url, WebDownloadJob *job,
+                                 uint64_t resume_from, wbd_response &r,
+                                 char final_url[2048])
 {
-	c.fd = WBD_INVALID_SOCKET;
-#if WBD_HAS_TLS
-	c.ssl = NULL;
-#endif
 	char cur[2048];
 	strncpy(cur, url, 2047);
 	cur[2047] = 0;
@@ -744,65 +571,49 @@ static int wbd_http_get(const char *url, WebDownloadJob *job,
 		if (!wbd_parse_url(cur, u))
 		{
 			snprintf(job->error, sizeof(job->error), "unsupported or invalid url");
-			return 0;
+			return WBD_INVALID_SOCKET;
 		}
-#if !WBD_HAS_TLS
-		if (u.use_tls)
-		{
-			snprintf(job->error, sizeof(job->error), "https requires a build with TLS");
-			return 0;
-		}
-#endif
-		c.fd = wbd_connect(u.host, u.port, job);
-		if (c.fd == WBD_INVALID_SOCKET)
+		wbd_socket_t fd = wbd_connect(u.host, u.port, job);
+		if (fd == WBD_INVALID_SOCKET)
 		{
 			if (job->cancel_requested)
-				return 0;
+				return WBD_INVALID_SOCKET;
 			snprintf(job->error, sizeof(job->error), "cannot connect to %s", u.host);
-			return 0;
+			return WBD_INVALID_SOCKET;
 		}
-#if WBD_HAS_TLS
-		if (u.use_tls && !wbd_tls_wrap(c, u.host, job))
+		if (wbd_send_request(fd, u, resume_from) != 0 ||
+		    wbd_read_headers(fd, job, r) != 0)
 		{
-			wbd_conn_close(c);
-			return 0;
-		}
-#endif
-		if (wbd_send_request(c, u, resume_from) != 0 ||
-		    wbd_read_headers(c, job, r) != 0)
-		{
-			wbd_conn_close(c);
+			wbd_close(fd);
 			if (job->cancel_requested)
-				return 0;
+				return WBD_INVALID_SOCKET;
 			snprintf(job->error, sizeof(job->error), "request failed");
-			return 0;
+			return WBD_INVALID_SOCKET;
 		}
 		if (r.status >= 300 && r.status < 400 && r.location[0])
 		{
-			wbd_conn_close(c);
+			wbd_close(fd);
 			// Absolute or root-relative redirect.
-			if (strncmp(r.location, "http://", 7) == 0 ||
-			    strncmp(r.location, "https://", 8) == 0)
+			if (strncmp(r.location, "http://", 7) == 0)
 				strncpy(cur, r.location, sizeof(cur) - 1);
 			else if (r.location[0] == '/')
 			{
-				snprintf(cur, sizeof(cur), "%s://%s:%u%s",
-					u.use_tls ? "https" : "http", u.host, u.port, r.location);
+				snprintf(cur, sizeof(cur), "http://%s:%u%s", u.host, u.port, r.location);
 			}
 			else
 			{
 				snprintf(job->error, sizeof(job->error), "unsupported redirect");
-				return 0;
+				return WBD_INVALID_SOCKET;
 			}
 			resume_from = 0;
 			continue;
 		}
 		strncpy(final_url, cur, 2047);
 		final_url[2047] = 0;
-		return 1;
+		return fd;
 	}
 	snprintf(job->error, sizeof(job->error), "too many redirects");
-	return 0;
+	return WBD_INVALID_SOCKET;
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -1063,8 +874,8 @@ static void wbd_run_file(WebDownloadJob *j)
 	j->state = kWBDConnecting;
 	wbd_response r;
 	char final_url[2048];
-	wbd_conn c;
-	if (!wbd_http_get(j->url, j, resume_from, r, final_url, c))
+	wbd_socket_t fd = wbd_http_get(j->url, j, resume_from, r, final_url);
+	if (fd == WBD_INVALID_SOCKET)
 	{
 		if (j->cancel_requested)
 		{
@@ -1078,7 +889,7 @@ static void wbd_run_file(WebDownloadJob *j)
 
 	if (j->cancel_requested)
 	{
-		wbd_conn_close(c);
+		wbd_close(fd);
 		wbd_finish(j, kWBDCancelled);
 		return;
 	}
@@ -1086,10 +897,11 @@ static void wbd_run_file(WebDownloadJob *j)
 	if (r.status == 416)
 	{
 		// Range unsatisfiable — the partial is already complete or bad; restart.
-		wbd_conn_close(c);
+		wbd_close(fd);
 		remove(part);
 		resume_from = 0;
-		if (!wbd_http_get(j->url, j, 0, r, final_url, c))
+		fd = wbd_http_get(j->url, j, 0, r, final_url);
+		if (fd == WBD_INVALID_SOCKET)
 		{
 			j->state = kWBDError;
 			MCNotifyPush(wbd_notify_main, j, False, True);
@@ -1104,7 +916,7 @@ static void wbd_run_file(WebDownloadJob *j)
 	}
 	else if (r.status != 200 && r.status != 206)
 	{
-		wbd_conn_close(c);
+		wbd_close(fd);
 		snprintf(j->error, sizeof(j->error), "server returned %d", r.status);
 		j->state = (r.status == 404) ? kWBDError : kWBDError;
 		MCNotifyPush(wbd_notify_main, j, False, True);
@@ -1120,7 +932,7 @@ static void wbd_run_file(WebDownloadJob *j)
 	FILE *f = fopen(part, resume_from > 0 ? "ab" : "wb");
 	if (f == NULL)
 	{
-		wbd_conn_close(c);
+		wbd_close(fd);
 		wbd_set_error(j, "cannot write %s", part);
 		MCNotifyPush(wbd_notify_main, j, False, True);
 		return;
@@ -1137,7 +949,7 @@ static void wbd_run_file(WebDownloadJob *j)
 			want = (uindex_t)remaining;
 		if (want == 0)
 			break;
-		int n = wbd_recv(c, buf, want, j);
+		int n = wbd_recv(fd, buf, want, j);
 		if (n == -3)
 		{
 			failed = 1;
@@ -1165,7 +977,7 @@ static void wbd_run_file(WebDownloadJob *j)
 			remaining -= (uint64_t)n;
 	}
 	fclose(f);
-	wbd_conn_close(c);
+	wbd_close(fd);
 
 	if (failed == 1)
 	{
@@ -1227,11 +1039,11 @@ static void wbd_run_folder(WebDownloadJob *j, const char *base_url)
 	j->state = kWBDConnecting;
 	wbd_response r;
 	char final_url[2048];
-	wbd_conn c;
-	if (!wbd_http_get(idx_url, j, 0, r, final_url, c) || r.status != 200)
+	wbd_socket_t fd = wbd_http_get(idx_url, j, 0, r, final_url);
+	if (fd == WBD_INVALID_SOCKET || r.status != 200)
 	{
-		if (c.fd != WBD_INVALID_SOCKET)
-			wbd_conn_close(c);
+		if (fd != WBD_INVALID_SOCKET)
+			wbd_close(fd);
 		snprintf(j->error, sizeof(j->error), "no folder index (_index.oxtdir)");
 		j->state = kWBDError;
 		MCNotifyPush(wbd_notify_main, j, False, True);
@@ -1245,12 +1057,12 @@ static void wbd_run_folder(WebDownloadJob *j, const char *base_url)
 	uindex_t mused = 0;
 	while (mused < mcap)
 	{
-		int n = wbd_recv(c, manifest + mused, mcap - mused < 8192 ? mcap - mused : 8192, j);
+		int n = wbd_recv(fd, manifest + mused, mcap - mused < 8192 ? mcap - mused : 8192, j);
 		if (n <= 0)
 			break;
 		mused += (uindex_t)n;
 	}
-	wbd_conn_close(c);
+	wbd_close(fd);
 	manifest[mused] = 0;
 	j->bytes_done = mused;
 	j->bytes_total = (r.content_length != (uint64_t)-1) ? r.content_length : mused;

@@ -18,9 +18,9 @@
 			
 			'dependencies':
 			[
-				'../libfoundation/libfoundation.gyp:libfoundation',
-				'../libexternal/libexternal.gyp:libexternal',
-				'../libgraphics/libgraphics.gyp:libgraphics',
+				'../libfoundation/libfoundation.gyp:libFoundation',
+				'../libexternal/libexternal.gyp:libExternal',
+				'../libgraphics/libgraphics.gyp:libGraphics',
 				
 				'../prebuilt/libcurl.gyp:libcurl',
 				'../prebuilt/libopenssl.gyp:libopenssl',
@@ -70,15 +70,6 @@
 					},
 				],
 				[
-					'OS == "haiku"',
-					{
-						'sources':
-						[
-							'<(SHARED_INTERMEDIATE_DIR)/src/linux.stubs.cpp',
-						],
-					},
-				],
-				[
 					'OS == "win"',
 					{
 						'include_dirs':
@@ -114,7 +105,7 @@
 						},
 					],
 					[
-						'OS == "linux" or OS == "freebsd" or OS == "haiku"',
+						'OS == "linux" or OS == "freebsd"',
 						{
 							'dependencies':
 							[

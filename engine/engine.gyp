@@ -225,8 +225,8 @@
 				'../thirdparty/libopenssl/libopenssl.gyp:libopenssl',
 				
 				# Because our headers are so messed up...
-				'../libfoundation/libfoundation.gyp:libfoundation',
-				'../libgraphics/libgraphics.gyp:libgraphics',
+				'../libfoundation/libfoundation.gyp:libFoundation',
+				'../libgraphics/libgraphics.gyp:libGraphics',
 			],
 			
 			'sources':
@@ -244,8 +244,8 @@
 			[
 				'kernel-server',
 				
-				'../libfoundation/libfoundation.gyp:libfoundation',
-				'../libgraphics/libgraphics.gyp:libgraphics',
+				'../libfoundation/libfoundation.gyp:libFoundation',
+				'../libgraphics/libgraphics.gyp:libGraphics',
 			],
 			
 			'sources':

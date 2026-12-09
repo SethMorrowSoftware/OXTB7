@@ -823,13 +823,8 @@ Exec_stat MCDeployToELF(const MCDeployParameters& p_params, bool p_is_android)
 		t_project_section -> sh_addr += t_payload_delta;
 		t_project_section -> sh_size = t_project_size;
 
-		// The segment containing the payload/project sections may also
-		// contain other sections before them (e.g. .data, .bss) so we must
-		// extend the segment to cover everything up to the end of the
-		// rewritten project data, rather than assume the segment contains
-		// only the payload and project sections.
-		t_project_segment -> p_filesz = t_output_offset - t_project_segment -> p_offset;
-		t_project_segment -> p_memsz = (t_project_section -> sh_addr + t_project_size) - t_project_segment -> p_vaddr;
+		t_project_segment -> p_filesz = t_payload_size + t_project_size;
+		t_project_segment -> p_memsz = t_payload_size + t_project_size;
 
 		for(typename T::Shdr *t_section = t_project_section + 1; t_section < t_section_headers + t_header . e_shnum; t_section += 1)
 			if (t_section -> sh_offset >= t_end_offset)

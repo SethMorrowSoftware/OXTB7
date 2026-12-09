@@ -88,12 +88,28 @@ MCLocaleRef MCS_getsystemlocale()
     // From this, extract the locale identifier
     CFStringRef t_cf_locale_id;
     t_cf_locale_id = CFLocaleGetIdentifier(t_cf_locale);
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+    // [[ Tiger ]] On 10.4 the identifier is owned by the locale - retain it
+    //   across the locale release (it is interned on later systems).
+    if (t_cf_locale_id != NULL)
+        CFRetain(t_cf_locale_id);
+#endif
     CFRelease(t_cf_locale);
-    
+
     // And turn this into a StringRef
     MCAutoStringRef t_locale_id;
     if (!MCStringCreateWithCFString(t_cf_locale_id, &t_locale_id))
+    {
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+        if (t_cf_locale_id != NULL)
+            CFRelease(t_cf_locale_id);
+#endif
         return nil;
+    }
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+    if (t_cf_locale_id != NULL)
+        CFRelease(t_cf_locale_id);
+#endif
     
     // Finally, construct a Locale object using this name
     MCLocaleRef t_locale;

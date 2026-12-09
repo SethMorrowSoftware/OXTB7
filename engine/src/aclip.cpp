@@ -713,22 +713,21 @@ Boolean MCAudioClip::open_audio() //plays a sound immediately
 		return True;
 }
 #elif defined _LINUX
+// TS-2007-11-20 : Stopping LINUX from playing any sound - for 2.9.0-DP-2
+// TS-2007-12-04 : Adding in support for ESD
 Boolean MCAudioClip::open_audio()
 {
-	// Normalize samples to what the Linux output expects: unsigned 8-bit or
-	// signed 16-bit in host (little-endian) order.
-	//  - AF_MULAW decodes to unsigned 8-bit
-	//  - AF_SLINEAR 8-bit converts to unsigned; 16-bit data is big-endian
-	//    (.snd/AIFF) so convert_slintoulin() byte-swaps it to little-endian
-	//  - AF_ULINEAR needs no conversion: 8-bit data is already unsigned and
-	//    16-bit data (e.g. WAV PCM) is already little-endian
 	if (format == AF_MULAW)
 		convert_mulawtoulin8();
 	else
-		if (format == AF_SLINEAR)
+		if (format == AF_SLINEAR && swidth == 1)
 			convert_slintoulin();
+		else
+			if (format == AF_ULINEAR && swidth == 2)
+				convert_ulintoslin();
 
-	if ( x11audio != NULL )
+	
+	if ( x11audio != NULL )	
 		return x11audio -> init(NULL, nchannels, swidth);
 	return false ;
 }
@@ -815,7 +814,7 @@ Boolean MCAudioClip::play()
 
 			int4 nsamples = size - curindex;
 			
-			if ( MCusePulseAudio)
+			if ( MCuseESD)
 			{
 				if ( x11audio != NULL)
 					count = x11audio -> play(&samples[curindex], nsamples, rate);
@@ -825,11 +824,10 @@ Boolean MCAudioClip::play()
 					return false ;
 				}
 			}
-
+			
 			if (count <= 0)
 			{
-				stop(false);
-				return False;
+				return True;
 			}
 
 			if (curindex == 0 && !looping)

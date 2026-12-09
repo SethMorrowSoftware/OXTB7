@@ -55,7 +55,6 @@ class MPlayer
 		uint4 getcurrenttime(void);
 		uint4 getloudness(void);
 		real8 getfps(void);
-		bool getnaturalsize(uint2 &r_width, uint2 &r_height);
 
 		// FPS overlay window (engine-drawn diagnostic readout, top-left of
 		// the video window).
@@ -84,11 +83,9 @@ class MPlayer
 		real8 m_fps_nominal ;
 		uint4 m_pausepos ;
 	bool m_answered ;
-	int4 m_natural_width ;
-	int4 m_natural_height ;
 
 	
-		bool launch_player(const char *p_cmd, char *p_env_libpath) ;
+		bool launch_player(void) ;
 		void create_fps_overlay(void) ;
 		int observed_state(double *r_pos) ;
 		void write_command ( char * p_cmd) ;

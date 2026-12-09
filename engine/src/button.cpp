@@ -2892,7 +2892,7 @@ void MCButton::activate(Boolean notify, KeySym p_key)
 		else if (m_system_menu != nil)
 			getmacmenuitemtextfromaccelerator(m_system_menu, p_key, MCmodifierstate, &t_pick, false);
 #endif
-#if defined(__HAIKU__) && !defined(MODE_SERVER)
+#if defined(__HAIKU__)
 		else if (m_haiku_item_count != 0)
 			haikufindaccel(p_key, &t_pick, t_disabled);
 #endif
@@ -3557,7 +3557,7 @@ Boolean MCButton::findmenu(bool p_just_for_accel)
 			}
 			else
 			{
-#if defined(__HAIKU__) && !defined(MODE_SERVER)
+#if defined(__HAIKU__)
 				// On Haiku, menustring-based menus are handled natively via
 				// BPopUpMenu (libhaiku_menus.so) to avoid the black pre-fill
 				// frame that xlibe menu windows show before their first blit.
@@ -3672,7 +3672,7 @@ void MCButton::openmenu(Boolean grab)
 		if (menu == NULL && !findmenu())
 			return;
 	}
-#if defined(__HAIKU__) && !defined(MODE_SERVER)
+#if defined(__HAIKU__)
 	// Native Haiku menus for menustring-based menus (menuname stacks keep
 	// the engine-rendered path).  See haiku-menus.cpp.
 	if (MCNameIsEmpty(menuname) && !MCStringIsEmpty(menustring)
@@ -3779,7 +3779,7 @@ void MCButton::freemenu(Boolean force)
 #ifdef _MAC_DESKTOP
 	macfreemenu();
 #endif
-#if defined(__HAIKU__) && !defined(MODE_SERVER)
+#if defined(__HAIKU__)
 	// The native menu path registers accelerators without building a menu
 	// stack, so remove them here along with the cached item list.
 	if (m_haiku_accel_done)

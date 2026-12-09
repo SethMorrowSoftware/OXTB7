@@ -162,6 +162,10 @@ extern "C" void NSEnableScreenUpdates(void);
 //
 
 
+// [[ Tiger ]] AppKit is not included by this TU on 10.4-era sources.
+extern "C" void NSDisableScreenUpdates(void);
+extern "C" void NSEnableScreenUpdates(void);
+
 void MCMacDisableScreenUpdates(void)
 {
 	NSDisableScreenUpdates();
@@ -355,14 +359,24 @@ bool MCMacThemeGetBackgroundPattern(Window_mode p_mode, bool p_active, MCPattern
 	/* UNCHECKED */ MCMacPlatformGetImageColorSpace(t_colorspace);
     
     CGContextRef t_context;
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+	// [[ Tiger ]] A NULL-data bitmap context does not expose its backing store
+	//   via CGBitmapContextGetData on 10.4 - allocate it explicitly.
+	void *t_pattern_data;
+	t_pattern_data = malloc(64 * 64 * 4);
+    t_context = CGBitmapContextCreate(t_pattern_data, 64, 64, 8, 64 * 4, t_colorspace, MCGPixelFormatToCGBitmapInfo(kMCGPixelFormatNative, true));
+#else
     t_context = CGBitmapContextCreate(NULL, 64, 64, 8, 64 * 4, t_colorspace, MCGPixelFormatToCGBitmapInfo(kMCGPixelFormatNative, true));
-    
+#endif
+    if (t_context == nil)
+    	return false;
+
     HIThemeSetFill(t_themebrush, NULL, t_context, kHIThemeOrientationInverted);
-	
+
     CGContextFillRect(t_context, CGRectMake(0, 0, 64, 64));
-    
+
     CGContextFlush(t_context);
-    
+
 	MCGRaster t_raster;
 	t_raster.width = CGBitmapContextGetWidth(t_context);
 	t_raster.height = CGBitmapContextGetHeight(t_context);
@@ -377,10 +391,13 @@ bool MCMacThemeGetBackgroundPattern(Window_mode p_mode, bool p_active, MCPattern
 
 	if (t_success)
 		s_patterns[t_index] = r_pattern;
-	
+
     CGContextRelease(t_context);
     CGColorSpaceRelease(t_colorspace);
-    
+#if MAC_OS_X_VERSION_MAX_ALLOWED < MAC_OS_X_VERSION_10_5
+    free(t_pattern_data);
+#endif
+
 	return t_success;
 }
 

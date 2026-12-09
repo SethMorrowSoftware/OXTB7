@@ -492,6 +492,9 @@ struct MCGFont
 	uint16_t	fixed_advance;
 	int32_t		ascent;
 	int32_t		descent;
+	// MM-2014-06-02: [[ CoreText ]] Style removed upstream (only needed by ATSUI).
+	//   Restored for the Tiger (Mac OS X 10.4) ATSUI backend.
+	uint8_t		style;
 	bool		ideal : 1;
 };
 
@@ -503,8 +506,9 @@ inline MCGFont MCGFontMake(void *fid, uint16_t size, uint16_t fixed_advance, int
 	t_font . fixed_advance = fixed_advance;
 	t_font . ascent = ascent;
 	t_font . descent = descent;
+	t_font . style = 0;
 	t_font . ideal = ideal;
-    
+
     return t_font;
 }
 

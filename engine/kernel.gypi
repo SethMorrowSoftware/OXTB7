@@ -7,9 +7,9 @@
 			
 			'dependencies':
 			[
-				'../libfoundation/libfoundation.gyp:libfoundation',
-				#'../libexternal/libexternal.gyp:libexternal',
-				'../libgraphics/libgraphics.gyp:libgraphics',
+				'../libfoundation/libfoundation.gyp:libFoundation',
+				#'../libexternal/libexternal.gyp:libExternal',
+				'../libgraphics/libgraphics.gyp:libGraphics',
 				
 				'../thirdparty/libgif/libgif.gyp:libgif',
 				'../thirdparty/libjpeg/libjpeg.gyp:libjpeg',
