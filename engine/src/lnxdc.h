@@ -35,6 +35,12 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 
 #include <gtk/gtk.h>
 
+#include <signal.h>
+
+// Incremented while handle_signal() is executing - GDK is not
+// async-signal-safe, so window destruction defers while this is non-zero.
+extern volatile sig_atomic_t MC_in_signal_handler;
+extern volatile sig_atomic_t MC_checkprocesses_pending;
 
 class MCEventnode : public MCDLlist
 {
@@ -355,6 +361,22 @@ public:
     
     // Queues an event as a pending event
     void EnqueueEvent(GdkEvent *);
+    
+    // Drops all queued events (engine queue and GDK's own queue) that
+    // reference the given window. Must be called before destroying a
+    // GdkWindow, as queued events store raw window pointers and would
+    // otherwise hold a dangling reference.
+    void DropPendingEventsForWindow(GdkWindow *p_window);
+    
+    // Destroys a GdkWindow after purging queued events for it, and NULLs
+    // the passed pointer. If called from within handle_signal() the
+    // destroy is deferred to the next event-loop pass instead.
+    void DestroyWindowSafely(GdkWindow *&p_window);
+    
+    // Destroys any windows queued by signal-context DestroyWindowSafely
+    // calls. Invoked by EnqueueGdkEvents().
+    void ProcessDeferredWindowDestroys(void);
+    void ProcessDeferredChildDeaths(void);
     
     // IME events
     void IME_OnCommit(GtkIMContext*, gchar *p_utf8_string);

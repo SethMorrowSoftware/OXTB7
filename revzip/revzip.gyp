@@ -23,8 +23,8 @@
 			
 			'dependencies':
 			[
-				'../libexternal/libexternal.gyp:libExternal',
-                '../libexternal/libexternal.gyp:libExternal-symbol-exports',
+				'../libexternal/libexternal.gyp:libexternal',
+                '../libexternal/libexternal.gyp:libexternal-symbol-exports',
 				'../thirdparty/libzip/libzip.gyp:libzip',
 			],
 			
@@ -56,6 +56,18 @@
 						'product_extension': '',
 					},
 				],
+				[
+					'OS == "win"',
+					{
+						'msvs_settings':
+						{
+							'VCLinkerTool':
+							{
+								'AdditionalDependencies': ['%(AdditionalDependencies)', 'libcmt.lib', 'libucrt.lib', 'libvcruntime.lib'],
+							},
+						},
+					},
+				],
 			],
 			
 			'all_dependent_settings':
@@ -74,8 +86,8 @@
 			
 			'dependencies':
 			[
-                '../libexternal/libexternal.gyp:libExternal',
-                '../libexternal/libexternal.gyp:libExternal-symbol-exports',
+                '../libexternal/libexternal.gyp:libexternal',
+                '../libexternal/libexternal.gyp:libexternal-symbol-exports',
 				'../thirdparty/libzip/libzip.gyp:libzip',
 			],
 			
@@ -98,6 +110,18 @@
 						[
 							'$(SDKROOT)/System/Library/Frameworks/CoreFoundation.framework',
 						],
+					},
+				],
+				[
+					'OS == "win"',
+					{
+						'msvs_settings':
+						{
+							'VCLinkerTool':
+							{
+								'AdditionalDependencies': ['%(AdditionalDependencies)', 'libcmt.lib', 'libucrt.lib', 'libvcruntime.lib'],
+							},
+						},
 					},
 				],
 			],

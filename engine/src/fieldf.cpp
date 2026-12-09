@@ -586,7 +586,7 @@ void MCField::drawcursor(MCContext *p_context, const MCRectangle &dirty)
 		//   border in native GTK mode.
 		if (!focusedparagraph->IsEmpty() && !IsMacLF() && !IsNativeGTK() && !getstate(CS_MENUFIELD))
 		{
-			if (MClook == LF_WIN95)
+			if (MClook == LF_WIN95 || MClook == LF_DARK)
 			{
 				p_context->setforeground(p_context->getwhite());
 				p_context->setbackground(p_context->getblack());
@@ -683,7 +683,7 @@ void MCField::replacecursor(Boolean force, Boolean goal)
 
 void MCField::positioncursor(Boolean force, Boolean goal, MCRectangle &drect, int4 yoffset, bool primary)
 {
-	if (flags & F_LIST_BEHAVIOR && MClook != LF_WIN95)
+	if (flags & F_LIST_BEHAVIOR && MClook != LF_WIN95 && MClook != LF_DARK)
 	{
 		drect.y -= 2;
 		drect.height += 4;
@@ -790,7 +790,7 @@ void MCField::positioncursor(Boolean force, Boolean goal, MCRectangle &drect, in
 		{
 			drect.x = mrect.x + 2;
 			drect.width = mrect.width - 4;
-			if (MClook != LF_WIN95)
+			if (MClook != LF_WIN95 && MClook != LF_DARK)
 			{
 				drect.x--;
 				drect.width += 2;
@@ -967,7 +967,7 @@ void MCField::drawrect(MCDC *dc, const MCRectangle &dirty)
 			else
 				t_fill_rect = trect;
 
-			setforeground(dc, DI_BACK, False, flags & F_SHOW_BORDER && (!(flags & F_F_AUTO_ARM) || MClook == LF_WIN95));
+			setforeground(dc, DI_BACK, False, flags & F_SHOW_BORDER && (!(flags & F_F_AUTO_ARM) || MClook == LF_WIN95 || MClook == LF_DARK));
 			
 			// MW-2012-09-04: [[ Bug 9759 ]] Make sure any pattern is offset correctly.
 			adjustpixmapoffset(dc, DI_BACK);
@@ -2338,7 +2338,7 @@ void MCField::setupentry(MCButton *bptr, MCStringRef p_string)
 	obj_id = bptr->getid();
 	setname(bptr -> getname());
 	borderwidth = 0;
-	if (MClook == LF_WIN95)
+	if (MClook == LF_WIN95 || MClook == LF_DARK)
 	{
 		if (MCFontGetAscent(bptr->getfontref()) < 11)
 			topmargin = 9;

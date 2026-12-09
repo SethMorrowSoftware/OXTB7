@@ -29,8 +29,14 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 
 #include "deploy.h"
 
+#if defined(_MACOSX) || defined(_LINUX)
+
 #if defined(_LINUX) || defined(_MACOSX)
 #include <sys/stat.h>
+#endif
+
+#if defined(_MACOSX)
+#include <mach/machine.h>
 #endif
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -65,8 +71,10 @@ typedef int             vm_prot_t;
 
 #define VM_PROT_ALL     (VM_PROT_READ|VM_PROT_WRITE|VM_PROT_EXECUTE)
 
+#if defined(_LINUX)
 typedef uint32_t       cpu_type_t;
 typedef uint32_t       cpu_subtype_t;
+#endif
 
 /*
  * Capability bits used in the definition of cpu_type.
@@ -382,6 +390,7 @@ struct load_command {
 #define LC_DYLD_INFO_ONLY 0x80000022
 #define LC_SOURCE_VERSION 0x2A
 #define LC_ENCRYPTION_INFO_64 0x2C
+#define LC_BUILD_VERSION 0x32
 
 // MM-2014-09-30: [[ iOS 8 Support ]] Used by iOS 8 simulator builds.
 #define LC_MAIN (0x28|LC_REQ_DYLD) /* replacement for LC_UNIXTHREAD */
@@ -1373,6 +1382,7 @@ template<typename T> bool MCDeployToMacOSXMainBody(const MCDeployParameters& p_p
                 case LC_ENCRYPTION_INFO_64:
                 case LC_SOURCE_VERSION:
                 case LC_MAIN:
+                case LC_BUILD_VERSION:
                     break;
                     
                 // We rewrite the contents of these commands as appropriate to
@@ -1742,6 +1752,7 @@ static bool MCDeployToMacOSXEmbedded(const MCDeployParameters& p_params, bool p_
 				case LC_VERSION_MIN_MACOSX:
 				case LC_VERSION_MIN_IPHONEOS:
 				case LC_SOURCE_VERSION:
+				case LC_BUILD_VERSION:
 					break;
 					
 					// Any others that are present are an error since we don't know
@@ -1911,9 +1922,11 @@ static bool MCDeployToMacOSXFat(const MCDeployParameters& p_params, bool p_embed
 // is either PPC or x86, and that the executable loads Cocoa.
 static bool MCDeployValidateMacEngine(const MCDeployParameters& p_params, mach_header& p_header, load_command **p_commands)
 {
-	// Check the CPU type is PowerPC or X86
+	// Check the CPU type is PowerPC, X86, X86_64 or ARM64
 	if (p_header . cputype != CPU_TYPE_POWERPC &&
-		p_header . cputype != CPU_TYPE_X86)
+		p_header . cputype != CPU_TYPE_X86 &&
+		p_header . cputype != CPU_TYPE_X86_64 &&
+		p_header . cputype != CPU_TYPE_ARM64)
 		return MCDeployThrow(kMCDeployErrorMacOSXBadCpuType);
 
 	// Check that Cocoa is one of the libraries linked to
@@ -2256,6 +2269,8 @@ static bool diet_include_arch(const MCDeployDietParameters *p_params, uint32_t p
 		return p_params -> keep_x86_64;
 	case CPU_TYPE_ARM:
 		return p_params -> keep_arm;
+	case CPU_TYPE_ARM64:
+		return p_params -> keep_arm64;
 	case CPU_TYPE_POWERPC:
 		return p_params -> keep_ppc;
 	case CPU_TYPE_POWERPC64:
@@ -2825,3 +2840,5 @@ Exec_stat MCDeployExtractMacOSX(MCStringRef p_filename, MCStringRef p_segment, M
 }
 
 ////////////////////////////////////////////////////////////////////////////////
+
+#endif // defined(_MACOSX) || defined(_LINUX)

@@ -147,7 +147,7 @@
 			},
 		],
 		[
-			'OS == "linux" or OS == "android"',
+			'OS == "linux" or OS == "android" or OS == "freebsd" or OS == "haiku"',
 			{
 				'targets':
 				[
@@ -221,7 +221,7 @@
 						{
 							'VCLinkerTool':
 							{
-								'ModuleDefinitionFile': '$(ProjectDir)..\\..\\..\\..\\prebuilt\\lib\\win32\\x86\\revsecurity.def',
+								'ModuleDefinitionFile': '$(ProjectDir)..\\..\\..\\..\\prebuilt\\lib\\win32\\<(target_arch)\\revsecurity.def',
 								'SubSystem': '1',
 							},
 							

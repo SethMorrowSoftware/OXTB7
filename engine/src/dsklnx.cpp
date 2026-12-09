@@ -36,26 +36,53 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #include "globals.h"
 //#include "ports.cpp"
 #include "socket.h"
+#if defined(__HAIKU__)
+#include <spawn.h>
+#endif
 //#include "mcssl.h"
 //#include "securemode.h"
 #include "mode.h"
 #include "player.h"
+#include "lnxdc.h"
 #include "text.h"
 #include "variable.h"
 
 #include <sys/utsname.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
+#if defined(BSD) || defined(__HAIKU__)
+#include <dirent.h>
+#else
 #include <sys/dir.h>
+#endif
 #include <sys/wait.h>
 #include <sys/time.h>
 #include <sys/statvfs.h>
+#if defined(__FreeBSD__) || defined(__NetBSD__) || defined(__OpenBSD__)
+#include <sys/sysctl.h>
+#endif
+#if defined(__HAIKU__)
+#include <kernel/image.h>
+#include <kernel/OS.h>
+#endif
 #include <dlfcn.h>
 #include <termios.h>
 //#include <langinfo.h>
 #include <locale.h>
 #include <pwd.h>
 #include <fcntl.h>
+
+// On FreeBSD and Haiku, the *64 functions/types don't exist - the standard
+// functions are already 64-bit aware when _FILE_OFFSET_BITS=64 is defined.
+#if defined(BSD) || defined(__HAIKU__)
+#define stat64 stat
+#define fstat64 fstat
+#define lstat64 lstat
+#define dirent64 dirent
+#define readdir64 readdir
+#define fseeko64 fseeko
+#define ftello64 ftello
+#endif
 
 // SN-2014-12-17: [[ Bug 14220 ]] Server should not wait put rather poll
 #include <poll.h>
@@ -92,6 +119,99 @@ uint1 *MCuppercasingtable = NULL;
 #endif
 
 //
+
+////////////////////////////////////////////////////////////////////////////////
+
+// Read a key from ~/.config/user-dirs.dirs (XDG user directories config)
+// and return the resolved path. Returns true if the key was found.
+static bool MCS_resolve_xdg_user_dir(const char *p_key, MCStringRef &r_path)
+{
+    // Try $XDG_CONFIG_HOME first, default to ~/.config
+    const char *t_config_home = getenv("XDG_CONFIG_HOME");
+    char t_config_path[PATH_MAX];
+    if (t_config_home != NULL && t_config_home[0] != '\0')
+        snprintf(t_config_path, sizeof(t_config_path), "%s/user-dirs.dirs", t_config_home);
+    else
+    {
+        const char *t_home = getenv("HOME");
+        if (t_home == NULL)
+            return false;
+        snprintf(t_config_path, sizeof(t_config_path), "%s/.config/user-dirs.dirs", t_home);
+    }
+
+    FILE *t_file = fopen(t_config_path, "r");
+    if (t_file == NULL)
+        return false;
+
+    char t_line[PATH_MAX * 2];
+    bool t_found = false;
+    size_t t_key_len = strlen(p_key);
+
+    while (fgets(t_line, sizeof(t_line), t_file) != NULL)
+    {
+        // Skip comments and blank lines
+        char *t_ptr = t_line;
+        while (*t_ptr == ' ' || *t_ptr == '\t')
+            t_ptr++;
+        if (*t_ptr == '#' || *t_ptr == '\0' || *t_ptr == '\n')
+            continue;
+
+        // Check if this line starts with our key
+        if (strncmp(t_ptr, p_key, t_key_len) != 0)
+            continue;
+        t_ptr += t_key_len;
+        while (*t_ptr == ' ' || *t_ptr == '\t')
+            t_ptr++;
+        if (*t_ptr != '=')
+            continue;
+        t_ptr++;
+        while (*t_ptr == ' ' || *t_ptr == '\t')
+            t_ptr++;
+
+        // Value should be quoted
+        if (*t_ptr != '"')
+            continue;
+        t_ptr++;
+
+        // Resolve $HOME in the value
+        char t_value[PATH_MAX];
+        char *t_dest = t_value;
+        const char *t_home = getenv("HOME");
+
+        while (*t_ptr != '\0' && *t_ptr != '"' && *t_ptr != '\n')
+        {
+            if (*t_ptr == '$' && strncmp(t_ptr, "$HOME", 5) == 0)
+            {
+                if (t_home != NULL)
+                {
+                    size_t t_home_len = strlen(t_home);
+                    if ((size_t)(t_dest - t_value) + t_home_len < sizeof(t_value) - 1)
+                    {
+                        memcpy(t_dest, t_home, t_home_len);
+                        t_dest += t_home_len;
+                    }
+                }
+                t_ptr += 5;
+            }
+            else
+            {
+                if ((size_t)(t_dest - t_value) < sizeof(t_value) - 1)
+                    *t_dest++ = *t_ptr;
+                t_ptr++;
+            }
+        }
+        *t_dest = '\0';
+
+        if (t_value[0] != '\0')
+        {
+            t_found = MCStringCreateWithCString(t_value, r_path) ? true : false;
+        }
+        break;
+    }
+
+    fclose(t_file);
+    return t_found;
+}
 
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -420,8 +540,22 @@ int inet_aton(const char *cp, struct in_addr *inp)
 // SIGCHLD handler.
 pid_t waitedpid;
 
+#ifdef _LINUX_SERVER
+// The definition of MC_in_signal_handler lives in lnxdclnx.cpp, which is only
+// linked into desktop builds; provide it here for the server kernel.
+volatile sig_atomic_t MC_in_signal_handler = 0;
+#endif
+
 static void handle_signal(int sig)
 {
+    // While in here, GDK calls must be deferred - they are not
+    // async-signal-safe. The guard also covers the early returns below.
+    struct MCSigGuard
+    {
+        MCSigGuard() { MC_in_signal_handler++; }
+        ~MCSigGuard() { MC_in_signal_handler--; }
+    };
+    MCSigGuard t_sig_guard;
     MCHandler handler(HT_MESSAGE);
     switch (sig)
     {
@@ -454,13 +588,22 @@ static void handle_signal(int sig)
         /* UNCHECKED */ t_cmd.Lock(MCcmd);
         fprintf(stderr, "%s exiting on signal %d\n", *t_cmd, sig);
         MCS_killall();
+#if defined(__HAIKU__)
+        // On Haiku, use abort() so the debug server generates a crash report
+        abort();
+#else
         exit(-1);
+#endif
     }
     case SIGHUP:
     case SIGINT:
     case SIGQUIT:
+#if !defined(__HAIKU__)
     case SIGIOT:
             fprintf(stderr,"\n\nGot SIGIOT\n");
+#else
+            fprintf(stderr,"\n\nGot SIGABRT\n");
+#endif
         if (MCnoui)
             exit(1);
         MCabortscript = True;
@@ -476,19 +619,30 @@ static void handle_signal(int sig)
             waitedpid = -1;
             if ( tptr != NULL)
             {
-                waitedpid = wait(NULL);
-                // Moving these two lines half fixes bug 5966 - however it still isn't quite right
-                // as there will still be some interaction between a player and shell command
+                // A blocking wait(NULL) here deadlocks the engine: if the child
+                // that raised SIGCHLD has already been reaped (e.g. by pclose of
+                // a shell command) the wait blocks until another child exits -
+                // which may never happen while mplayer is running. Poll each
+                // registered player's pid non-blockingly instead.
+                int t_status ;
                 while(tptr != NULL)
                 {
-                    if ( waitedpid == tptr -> getpid())
+                    // Skip players with no child yet: getpid() is -1 during
+                    // init, and waitpid(-1) would reap ANY dead child (or
+                    // return -1 on ECHILD) - either way comparing it to -1
+                    // produces a bogus match and shutdown() would destroy a
+                    // live/starting player's window.
+                    pid_t t_player_pid;
+                    t_player_pid = tptr -> getpid();
+                    if ( t_player_pid > 0 && waitpid(t_player_pid, &t_status, WNOHANG) == t_player_pid)
                     {
-                        if (tptr->isdisposable())
-                            tptr->playstop();
-                        else
-                            MCscreen->delaymessage(tptr, MCM_play_stopped, NULL, NULL);
-
-                        tptr->shutdown();
+                        // Async-signal-safety: only reap the child and flag
+                        // the player. playstop()/delaymessage()/shutdown()
+                        // allocate memory and touch GDK, which corrupts the
+                        // heap if done here (malloc_consolidate crashes);
+                        // EnqueueGdkEvents performs them on the main loop.
+                        waitedpid = t_player_pid;
+                        tptr -> x11_signalchildexit();
                         break;
                     }
                     tptr = tptr -> getnextplayer() ;
@@ -498,17 +652,38 @@ static void handle_signal(int sig)
             {
                 // Check to see if we have created a video window. If we have got to here it means
                 // that we could not start mplayer -- so the child thread has exited, but the player
-                // object has not had a chance to be created yet. TODO - investigate if there is a
-                // cleaner way of dealing with this situation.
+                // object has not had a chance to be created yet.
+                //
+                // Only destroy the window if the child that actually died IS
+                // the in-flight mplayer - a stray SIGCHLD (shell command,
+                // launch_player's probe children, etc.) must not be misread
+                // as an mplayer death or the window is destroyed mid-init,
+                // leaving a running mplayer with a dead -wid (audio-only).
                 if ( MClastvideowindow != DNULL )
                 {
-                    gdk_window_hide(MClastvideowindow);
-                    gdk_window_destroy(MClastvideowindow);
-                    MClastvideowindow = DNULL ;
+                    int t_dead_status;
+                    pid_t t_dead_pid;
+                    t_dead_pid = waitpid(-1, &t_dead_status, WNOHANG);
+                    // Record the reaped pid so the deferred MCS_checkprocesses
+                    // doesn't try to waitpid() it a second time.
+                    if ( t_dead_pid > 0 )
+                        waitedpid = t_dead_pid;
+                    if ( t_dead_pid > 0 && t_dead_pid == MClastvideopid )
+                    {
+                        // Deferred - GDK is not async-signal-safe.
+                        GdkWindow *t_vwin;
+                        t_vwin = (GdkWindow *)MClastvideowindow;
+                        ((MCScreenDC*)MCscreen) -> DestroyWindowSafely(t_vwin);
+                        MClastvideowindow = DNULL ;
+                        MClastvideopid = -1 ;
+                    }
+                    else
+                        // MCS_checkprocesses() touches stdio handles - defer.
+                        MC_checkprocesses_pending = 1;
                 }
                 else
                 {
-                    MCS_checkprocesses();
+                    MC_checkprocesses_pending = 1;
                 }
             }
 #endif /* LINUX_DESKTOP */
@@ -572,7 +747,7 @@ public:
         m_is_eof = false;
     }
     
-    virtual void Close(void)
+    virtual IO_stat Close(void)
     {
 #ifdef /* MCS_close_dsk_lnx */ LEGACY_SYSTEM
         if (stream->fptr == NULL)
@@ -597,10 +772,13 @@ public:
         stream = NULL;
         return IO_NORMAL;
 #endif /* MCS_close_dsk_lnx */
+        IO_stat t_stat = IO_NORMAL;
         if (m_fptr != NULL)
-            fclose(m_fptr);
+            if (fclose(m_fptr) != 0)
+                t_stat = IO_ERROR;
         
         delete this;
+        return t_stat;
     }
     
     // Returns true if an attempt has been made to read past the end of the
@@ -928,7 +1106,9 @@ public:
         sigaction(SIGINT, &action, NULL);
         sigaction(SIGQUIT, &action, NULL);
         sigaction(SIGILL, &action, NULL);
+#if !defined(__HAIKU__)
         sigaction(SIGIOT, &action, NULL);
+#endif
         sigaction(SIGFPE, &action, NULL);
         sigaction(SIGBUS, &action, NULL);
         sigaction(SIGSEGV, &action, NULL);
@@ -976,7 +1156,9 @@ public:
         sigaction(SIGINT, &action, NULL);
         sigaction(SIGQUIT, &action, NULL);
         sigaction(SIGILL, &action, NULL);
+#if !defined(__HAIKU__)
         sigaction(SIGIOT, &action, NULL);
+#endif
         sigaction(SIGFPE, &action, NULL);
         sigaction(SIGBUS, &action, NULL);
         sigaction(SIGSEGV, &action, NULL);
@@ -1072,12 +1254,16 @@ public:
 #endif /* MCS_getprocessor_dsk_lnx */
 #if   defined(__X86_64__)
         return MCN_x86_64;
+#elif defined(__ARM64__)
+        return MCN_arm64;
 #elif defined(__ARM__)
         return MCN_arm;
 #elif defined(__I386__)
         return MCN_x86;
+#elif defined(__RISCV64__)
+        return MCN_riscv64;
 #else
-#  error "One of __X86_64__, __ARM__ or __I386__ must be defined"
+#  error "One of __X86_64__, __ARM64__, __ARM__, __I386__ or __RISCV64__ must be defined"
 #endif
     }
 
@@ -1231,8 +1417,13 @@ public:
 #ifdef /* MCS_getenv_dsk_lnx */ LEGACY_SYSTEM
         return getenv(name);
 #endif /* MCS_getenv_dsk_lnx */
+        if (p_name == nil)
+            return false;
         MCAutoStringRefAsSysString t_name;
-        /* UNCHECKED */ t_name.Lock(p_name);
+        if (!t_name.Lock(p_name))
+            return false;
+        if (*t_name == NULL)
+            return false;
 
         char *t_env_value = getenv(*t_name);
         // We need to know whethere we actually got an environment variable
@@ -1462,7 +1653,13 @@ public:
             return false;
 
         if (MCNameIsEqualTo(p_type, MCN_desktop, kMCCompareCaseless))
+        {
+            // Try XDG user-dirs first, fall back to ~/Desktop
+            MCAutoStringRef t_xdg_dir;
+            if (MCS_resolve_xdg_user_dir("XDG_DESKTOP_DIR", &t_xdg_dir))
+                return MCStringCopy(*t_xdg_dir, r_folder);
             return MCStringFormat(r_folder, "%@/Desktop", *t_home);
+        }
         else if (MCNameIsEqualTo(p_type, MCN_home, kMCCompareCaseless))
             return MCStringCopy(*t_home, r_folder);
         else if (MCNameIsEqualTo(p_type, MCN_temporary, kMCCompareCaseless))
@@ -1479,6 +1676,48 @@ public:
                 t_last_slash = MCStringGetLength(MCcmd);
             
             return MCStringCopySubstring(MCcmd, MCRangeMake(0, t_last_slash), r_folder) ? True : False;
+        }
+        else if (MCNameIsEqualTo(p_type, MCN_documents, kMCCompareCaseless))
+        {
+            // Try XDG user-dirs first, fall back to ~/Documents
+            MCAutoStringRef t_xdg_dir;
+            if (MCS_resolve_xdg_user_dir("XDG_DOCUMENTS_DIR", &t_xdg_dir))
+                return MCStringCopy(*t_xdg_dir, r_folder);
+            return MCStringFormat(r_folder, "%@/Documents", *t_home);
+        }
+        else if (MCNameIsEqualTo(p_type, MCN_support, kMCCompareCaseless))
+        {
+            // XDG config home: $XDG_CONFIG_HOME or ~/.config
+            const char *t_env = getenv("XDG_CONFIG_HOME");
+            if (t_env != NULL && t_env[0] != '\0')
+                return MCStringCreateWithCString(t_env, r_folder);
+            return MCStringFormat(r_folder, "%@/.config", *t_home);
+        }
+        else if (MCNameIsEqualTo(p_type, MCN_preferences, kMCCompareCaseless))
+        {
+            // On Linux, preferences live in the config directory
+            const char *t_env = getenv("XDG_CONFIG_HOME");
+            if (t_env != NULL && t_env[0] != '\0')
+                return MCStringCreateWithCString(t_env, r_folder);
+            return MCStringFormat(r_folder, "%@/.config", *t_home);
+        }
+        else if (MCNameIsEqualTo(p_type, MCN_fonts, kMCCompareCaseless))
+        {
+            // XDG fonts: $XDG_DATA_HOME/fonts or ~/.local/share/fonts
+            const char *t_env = getenv("XDG_DATA_HOME");
+            if (t_env != NULL && t_env[0] != '\0')
+                return MCStringFormat(r_folder, "%s/fonts", t_env);
+            return MCStringFormat(r_folder, "%@/.local/share/fonts", *t_home);
+        }
+        else if (MCNameIsEqualTo(p_type, MCN_system, kMCCompareCaseless))
+        return MCStringCreateWithCString("/usr", r_folder);
+        else if (MCNameIsEqualTo(p_type, MCN_start, kMCCompareCaseless))
+        {
+            // No direct equivalent on Linux; map to applications directory
+            const char *t_env = getenv("XDG_DATA_HOME");
+            if (t_env != NULL && t_env[0] != '\0')
+                return MCStringFormat(r_folder, "%s/applications", t_env);
+            return MCStringFormat(r_folder, "%@/.local/share/applications", *t_home);
         }
 
         r_folder = MCValueRetain(kMCEmptyString);
@@ -1871,7 +2110,38 @@ public:
 
         MCSysModuleHandle t_result;
         t_result = (MCSysModuleHandle)dlopen(*t_filename_sys, (RTLD_NOW | RTLD_LOCAL));
-
+#if defined(__HAIKU__)
+        if (t_result == NULL)
+        {
+            fprintf(stderr, "[haiku] LoadModule failed: %s error: %s\n", *t_filename_sys, dlerror());
+            // On Haiku, stack files may contain hardcoded build-machine paths
+            // (e.g. /slave/installers-commercial/worktree/.../revxml.so).
+            // Try to find the external by basename in the Externals/ folder
+            // relative to the executable.
+            const char *t_slash = strrchr(*t_filename_sys, '/');
+            if (t_slash != NULL)
+            {
+                const char *t_basename = t_slash + 1;
+                const char *t_exepath = getenv("ADD_LIBRARY_PATH");
+                if (t_exepath != NULL)
+                {
+                    // ADD_LIBRARY_PATH points to the lib/ folder.
+                    // Externals are in ../Externals/ relative to lib/
+                    char t_extpath[1024];
+                    snprintf(t_extpath, sizeof(t_extpath), "%s/../Externals/%s",
+                             t_exepath, t_basename);
+                    t_result = (MCSysModuleHandle)dlopen(t_extpath, (RTLD_NOW | RTLD_LOCAL));
+                    if (t_result == NULL)
+                    {
+                        // Also try the Database Drivers subfolder
+                        snprintf(t_extpath, sizeof(t_extpath), "%s/../Externals/Database Drivers/%s",
+                                 t_exepath, t_basename);
+                        t_result = (MCSysModuleHandle)dlopen(t_extpath, (RTLD_NOW | RTLD_LOCAL));
+                    }
+                }
+            }
+        }
+#endif
         return t_result ;
     }
 
@@ -2002,10 +2272,40 @@ public:
     {
         char t_executable[PATH_MAX];
         uint32_t t_size;
-        t_size = readlink("/proc/self/exe", t_executable, PATH_MAX);
-        if (t_size == PATH_MAX)
+#if defined(__HAIKU__)
+        // Haiku doesn't have /proc/self/exe; use image_info API instead
+        image_info t_info;
+        int32 t_cookie = 0;
+        bool t_found = false;
+        while (get_next_image_info(B_CURRENT_TEAM, &t_cookie, &t_info) == B_OK)
+        {
+            if (t_info.type == B_APP_IMAGE)
+            {
+                strncpy(t_executable, t_info.name, PATH_MAX - 1);
+                t_executable[PATH_MAX - 1] = 0;
+                t_size = strlen(t_executable);
+                t_found = true;
+                break;
+            }
+        }
+        if (!t_found)
             return false;
-        
+#elif defined(__FreeBSD__) || defined(__NetBSD__) || defined(__OpenBSD__)
+        // BSD doesn't have /proc/self/exe; use sysctl instead
+        int mib[4];
+        mib[0] = CTL_KERN;
+        mib[1] = KERN_PROC;
+        mib[2] = KERN_PROC_PATHNAME;
+        mib[3] = -1;
+        size_t t_len = PATH_MAX;
+        if (sysctl(mib, 4, t_executable, &t_len, NULL, 0) != 0)
+            return false;
+        t_size = t_len - 1;
+#else
+        t_size = readlink("/proc/self/exe", t_executable, PATH_MAX);
+        if (t_size == (uint32_t)-1 || t_size == PATH_MAX)
+            return false;
+#endif
         t_executable[t_size] = 0;
         return MCStringCreateWithSysString(t_executable, r_executable);
     }
@@ -2899,6 +3199,129 @@ public:
                 }
             if (noerror)
             {
+#if defined(__HAIKU__)
+                // On Haiku, use posix_spawnp() instead of fork()/execvp().
+                // fork() with the Xlibe BApplication thread running causes
+                // a SIGSEGV because the child process inherits an inconsistent
+                // Xlibe thread state.  posix_spawnp() avoids fork() entirely.
+                MCAutoStringRefAsSysString t_name_sys;
+                MCAutoStringRefAsSysString t_doc_sys;
+                /* UNCHECKED */ t_name_sys.Lock(MCNameGetString(p_name));
+
+                char **argv = NULL;
+                char *t_name_copy = strclone(*t_name_sys);
+                uint2 argc = 0;
+                if (p_doc == NULL || MCStringGetNativeCharAtIndex(p_doc, 0) == '\0')
+                {
+                    char *sptr = t_name_copy;
+                    while (*sptr)
+                    {
+                        while (isspace(*sptr))
+                            sptr++;
+                        MCU_realloc((char **)&argv, argc, argc + 2, sizeof(char *));
+                        if (*sptr == '"')
+                        {
+                            argv[argc++] = ++sptr;
+                            while (*sptr && *sptr != '"')
+                                sptr++;
+                        }
+                        else
+                        {
+                            argv[argc++] = sptr;
+                            while (*sptr && !isspace(*sptr))
+                                sptr++;
+                        }
+                        if (*sptr)
+                            *sptr++ = '\0';
+                    }
+                }
+                else
+                {
+                    /* UNCHECKED */ t_doc_sys.Lock(p_doc);
+                    argv = new char *[3];
+                    argv[0] = t_name_copy;
+                    argv[1] = (char *)*t_doc_sys;
+                    argc = 2;
+                }
+                if (argv == NULL)
+                {
+                    // Empty command name with no arguments — nothing to spawn
+                    delete[] t_name_copy;
+                    noerror = False;
+                }
+                else
+                {
+                argv[argc] = NULL;
+
+                // Set up file actions for the child process
+                posix_spawn_file_actions_t actions;
+                posix_spawn_file_actions_init(&actions);
+                if (reading)
+                {
+                    posix_spawn_file_actions_adddup2(&actions, toparent[1], 1);
+                    posix_spawn_file_actions_adddup2(&actions, toparent[1], 2);
+                    posix_spawn_file_actions_addclose(&actions, toparent[0]);
+                    posix_spawn_file_actions_addclose(&actions, toparent[1]);
+                }
+                else
+                {
+                    posix_spawn_file_actions_addclose(&actions, 1);
+                    posix_spawn_file_actions_addclose(&actions, 2);
+                }
+                if (writing)
+                {
+                    posix_spawn_file_actions_adddup2(&actions, tochild[0], 0);
+                    posix_spawn_file_actions_addclose(&actions, tochild[1]);
+                    posix_spawn_file_actions_addclose(&actions, tochild[0]);
+                }
+                else
+                {
+                    posix_spawn_file_actions_addclose(&actions, 0);
+                }
+
+                extern char **environ;
+                pid_t t_pid = -1;
+                int t_spawn_result = posix_spawnp(&t_pid, argv[0], &actions, NULL, argv, environ);
+                posix_spawn_file_actions_destroy(&actions);
+
+                delete[] t_name_copy;
+                if (argc == 2)
+                    delete[] argv;
+                else
+                    delete[] argv;
+
+                if (t_spawn_result == 0)
+                {
+                    MCprocesses[MCnprocesses++].pid = t_pid;
+                    CheckProcesses();
+                    if (reading)
+                    {
+                        close(toparent[1]);
+                        MCS_lnx_nodelay(toparent[0]);
+                        MCprocesses[index].ihandle = OpenFd(toparent[0], kMCOpenFileModeRead);
+                    }
+                    if (writing)
+                    {
+                        close(tochild[0]);
+                        MCprocesses[index].ohandle = OpenFd(tochild[1], kMCOpenFileModeWrite);
+                    }
+                }
+                else
+                {
+                    noerror = False;
+                    if (reading)
+                    {
+                        close(toparent[0]);
+                        close(toparent[1]);
+                    }
+                    if (writing)
+                    {
+                        close(tochild[0]);
+                        close(tochild[1]);
+                    }
+                }
+                }
+#else
                 if ((MCprocesses[MCnprocesses++].pid = fork()) == 0)
                 {
                     MCAutoStringRefAsSysString t_name_sys;
@@ -2983,6 +3406,7 @@ public:
                     close(tochild[0]);
                     MCprocesses[index].ohandle = OpenFd(tochild[1], kMCOpenFileModeWrite);
                 }
+#endif
             }
         }
         else

@@ -2,16 +2,17 @@
 	'dependencies':
 	[
 		'encode_version',
+		'encode_errors',
 		
-		'../libfoundation/libfoundation.gyp:libFoundation',
-		'../libgraphics/libgraphics.gyp:libGraphics',
+		'../libfoundation/libfoundation.gyp:libfoundation',
+		'../libgraphics/libgraphics.gyp:libgraphics',
 	],
 
 	'conditions':
 	[
 		[
-			# Only the Linux and Android builds support proper cross-compilation
-			'OS == "linux" or OS == "android"',
+			# Only the Linux, Android and FreeBSD builds support proper cross-compilation
+			'OS == "linux" or OS == "android" or OS == "freebsd" or OS == "haiku"',
 			{
 				'dependencies':
 				[
@@ -29,7 +30,7 @@
 
 	'include_dirs':
 	[
-		'<(INTERMEDIATE_DIR)/src',
+		'<(SHARED_INTERMEDIATE_DIR)/src',
 	],
 
 	'sources':
@@ -41,54 +42,5 @@
 	[
 		'>(mode_macro)',
 	],
-
-	'actions':
-	[
-		{
-			'action_name': 'Encode errors',
-			
-			'inputs':
-			[
-				'../util/encode_errors.pl',
-				'src/executionerrors.h',
-				'src/parseerrors.h',
-			],
-			'outputs':
-			[
-				'<(INTERMEDIATE_DIR)/src/encodederrors.cpp',
-			],
-		
-			'action':
-			[
-				'<@(perl)',
-				'../util/encode_errors.pl',
-				'./src',
-				'<@(_outputs)',
-			],
-		},
-		{
-			'action_name': 'Build keyword hash table',
-			
-			'inputs':
-			[
-				'../util/hash_strings.pl',
-				
-				# It really does depend on this but gyp doesn't compile sources listed as action inputs...
-				#'src/lextable.cpp',
-			],
-			'outputs':
-			[
-				'<(INTERMEDIATE_DIR)/src/hashedstrings.cpp',
-			],
-		
-			'action':
-			[
-				'<@(perl)',
-				'../util/hash_strings.pl',
-				'./src/lextable.cpp',
-				'<@(_outputs)',
-				'>(perfect_path)',
-			],
-		},
-	],
 }
+

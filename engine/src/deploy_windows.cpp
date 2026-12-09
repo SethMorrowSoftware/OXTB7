@@ -53,6 +53,7 @@ typedef unsigned short WORD;
 typedef uint32_t DWORD;
 typedef int32_t LONG;
 typedef uintptr_t LONG_PTR;
+typedef uint64_t ULONGLONG;
 
 #define IMAGE_DOS_SIGNATURE                 0x5A4D      // MZ
 #define IMAGE_OS2_SIGNATURE                 0x454E      // NE
@@ -202,15 +203,57 @@ typedef struct _IMAGE_OPTIONAL_HEADER {
     IMAGE_DATA_DIRECTORY DataDirectory[IMAGE_NUMBEROF_DIRECTORY_ENTRIES];
 } IMAGE_OPTIONAL_HEADER32, *PIMAGE_OPTIONAL_HEADER32;
 
+typedef struct _IMAGE_OPTIONAL_HEADER64 {
+    WORD    Magic;
+    BYTE    MajorLinkerVersion;
+    BYTE    MinorLinkerVersion;
+    DWORD   SizeOfCode;
+    DWORD   SizeOfInitializedData;
+    DWORD   SizeOfUninitializedData;
+    DWORD   AddressOfEntryPoint;
+    DWORD   BaseOfCode;
+    ULONGLONG ImageBase;
+    DWORD   SectionAlignment;
+    DWORD   FileAlignment;
+    WORD    MajorOperatingSystemVersion;
+    WORD    MinorOperatingSystemVersion;
+    WORD    MajorImageVersion;
+    WORD    MinorImageVersion;
+    WORD    MajorSubsystemVersion;
+    WORD    MinorSubsystemVersion;
+    DWORD   Win32VersionValue;
+    DWORD   SizeOfImage;
+    DWORD   SizeOfHeaders;
+    DWORD   CheckSum;
+    WORD    Subsystem;
+    WORD    DllCharacteristics;
+    ULONGLONG SizeOfStackReserve;
+    ULONGLONG SizeOfStackCommit;
+    ULONGLONG SizeOfHeapReserve;
+    ULONGLONG SizeOfHeapCommit;
+    DWORD   LoaderFlags;
+    DWORD   NumberOfRvaAndSizes;
+    IMAGE_DATA_DIRECTORY DataDirectory[IMAGE_NUMBEROF_DIRECTORY_ENTRIES];
+} IMAGE_OPTIONAL_HEADER64, *PIMAGE_OPTIONAL_HEADER64;
+
+#define IMAGE_NT_OPTIONAL_HDR32_MAGIC      0x10b
+#define IMAGE_NT_OPTIONAL_HDR64_MAGIC      0x20b
+
 typedef IMAGE_OPTIONAL_HEADER32             IMAGE_OPTIONAL_HEADER;
 typedef PIMAGE_OPTIONAL_HEADER32            PIMAGE_OPTIONAL_HEADER;
 #define IMAGE_NT_OPTIONAL_HDR_MAGIC         IMAGE_NT_OPTIONAL_HDR32_MAGIC
 
-typedef struct _IMAGE_NT_HEADERS {
+typedef struct _IMAGE_NT_HEADERS32 {
     DWORD Signature;
     IMAGE_FILE_HEADER FileHeader;
     IMAGE_OPTIONAL_HEADER32 OptionalHeader;
 } IMAGE_NT_HEADERS32, *PIMAGE_NT_HEADERS32;
+
+typedef struct _IMAGE_NT_HEADERS64 {
+    DWORD Signature;
+    IMAGE_FILE_HEADER FileHeader;
+    IMAGE_OPTIONAL_HEADER64 OptionalHeader;
+} IMAGE_NT_HEADERS64, *PIMAGE_NT_HEADERS64;
 
 typedef IMAGE_NT_HEADERS32                  IMAGE_NT_HEADERS;
 typedef PIMAGE_NT_HEADERS32                 PIMAGE_NT_HEADERS;
@@ -570,6 +613,12 @@ static inline void swap_IMAGE_NT_HEADERS(IMAGE_NT_HEADERS& x)
 {
 	swap_format("l sslllss", &x, FIELD_OFFSET(IMAGE_NT_HEADERS, OptionalHeader));
 	swap_format("sbbllllll lllssssssllllssllllll ll ll ll ll ll ll ll ll ll ll ll ll ll ll ll ll", &x . OptionalHeader, x . FileHeader . SizeOfOptionalHeader);
+}
+
+static inline void swap_IMAGE_NT_HEADERS64(IMAGE_NT_HEADERS64& x)
+{
+	swap_format("l sslllss", &x, FIELD_OFFSET(IMAGE_NT_HEADERS64, OptionalHeader));
+	swap_format("sbblllll qlllssssssllllssqqqqll ll ll ll ll ll ll ll ll ll ll ll ll ll ll ll ll", &x . OptionalHeader, x . FileHeader . SizeOfOptionalHeader);
 }
 
 static inline void swap_IMAGE_DOS_HEADER(IMAGE_DOS_HEADER& x)
@@ -1586,7 +1635,7 @@ static bool MCWindowsResourcesWrite(MCWindowsResources& self, uint32_t p_address
 // PE, appropriately munge it and write out a new one.
 //
 
-static bool MCDeployToWindowsReadHeaders(MCDeployFileRef p_file, IMAGE_DOS_HEADER& r_dos_header, IMAGE_NT_HEADERS& r_nt_header, IMAGE_SECTION_HEADER*& r_section_headers)
+static bool MCDeployToWindowsReadHeaders(MCDeployFileRef p_file, IMAGE_DOS_HEADER& r_dos_header, IMAGE_NT_HEADERS& r_nt_header, IMAGE_NT_HEADERS64& r_nt_header64, bool& r_is_64bit, IMAGE_SECTION_HEADER*& r_section_headers)
 {
 	if (!MCDeployFileRead(p_file, &r_dos_header, sizeof(IMAGE_DOS_HEADER)))
 		return MCDeployThrow(kMCDeployErrorWindowsNoDOSHeader);
@@ -1599,13 +1648,40 @@ static bool MCDeployToWindowsReadHeaders(MCDeployFileRef p_file, IMAGE_DOS_HEADE
 	if (!MCDeployFileSeekSet(p_file, r_dos_header . e_lfanew))
 		return MCDeployThrow(kMCDeployErrorWindowsBadDOSHeader);
 
-	if (!MCDeployFileRead(p_file, &r_nt_header, sizeof(IMAGE_NT_HEADERS)))
+	// Read the first 24 bytes (Signature + FileHeader) to get SizeOfOptionalHeader
+	if (!MCDeployFileRead(p_file, &r_nt_header, FIELD_OFFSET(IMAGE_NT_HEADERS, OptionalHeader)))
 		return MCDeployThrow(kMCDeployErrorWindowsNoNTHeader);
 
-	swap_IMAGE_NT_HEADERS(r_nt_header);
+	// Read the optional header magic to determine PE32 vs PE32+
+	WORD t_magic;
+	if (!MCDeployFileRead(p_file, &t_magic, sizeof(WORD)))
+		return MCDeployThrow(kMCDeployErrorWindowsNoNTHeader);
 
-	if (r_nt_header . Signature != IMAGE_NT_SIGNATURE)
-		return MCDeployThrow(kMCDeployErrorWindowsBadNTSignature);
+	// Seek back to the start of the NT headers
+	if (!MCDeployFileSeekSet(p_file, r_dos_header . e_lfanew))
+		return MCDeployThrow(kMCDeployErrorWindowsBadDOSHeader);
+
+	r_is_64bit = (t_magic == IMAGE_NT_OPTIONAL_HDR64_MAGIC);
+
+	if (r_is_64bit)
+	{
+		if (!MCDeployFileRead(p_file, &r_nt_header64, sizeof(IMAGE_NT_HEADERS64)))
+			return MCDeployThrow(kMCDeployErrorWindowsNoNTHeader);
+		swap_IMAGE_NT_HEADERS64(r_nt_header64);
+		if (r_nt_header64 . Signature != IMAGE_NT_SIGNATURE)
+			return MCDeployThrow(kMCDeployErrorWindowsBadNTSignature);
+		// Copy FileHeader into 32-bit struct for common access
+		r_nt_header . Signature = r_nt_header64 . Signature;
+		r_nt_header . FileHeader = r_nt_header64 . FileHeader;
+	}
+	else
+	{
+		if (!MCDeployFileRead(p_file, &r_nt_header, sizeof(IMAGE_NT_HEADERS)))
+			return MCDeployThrow(kMCDeployErrorWindowsNoNTHeader);
+		swap_IMAGE_NT_HEADERS(r_nt_header);
+		if (r_nt_header . Signature != IMAGE_NT_SIGNATURE)
+			return MCDeployThrow(kMCDeployErrorWindowsBadNTSignature);
+	}
 
 	if (!MCDeployFileSeekSet(p_file, r_dos_header . e_lfanew + FIELD_OFFSET(IMAGE_NT_HEADERS, OptionalHeader) + r_nt_header . FileHeader . SizeOfOptionalHeader))
 		return MCDeployThrow(kMCDeployErrorWindowsBadSectionHeaderOffset);
@@ -1663,10 +1739,14 @@ Exec_stat MCDeployToWindows(const MCDeployParameters& p_params)
 	// First load the headers we need
 	IMAGE_DOS_HEADER t_dos_header;
 	IMAGE_NT_HEADERS t_nt_header;
+	IMAGE_NT_HEADERS64 t_nt_header64;
+	bool t_is_64bit = false;
 	IMAGE_SECTION_HEADER *t_section_headers;
 	t_section_headers = NULL;
 	if (t_success)
-		t_success = MCDeployToWindowsReadHeaders(t_engine, t_dos_header, t_nt_header, t_section_headers);
+	{
+		t_success = MCDeployToWindowsReadHeaders(t_engine, t_dos_header, t_nt_header, t_nt_header64, t_is_64bit, t_section_headers);
+	}
     
 	IMAGE_SECTION_HEADER *t_payload_section, *t_project_section, *t_resource_section;
     t_payload_section = t_project_section = t_resource_section = nil;
@@ -1701,9 +1781,14 @@ Exec_stat MCDeployToWindows(const MCDeployParameters& p_params)
 	// Read in the resources
 	MCWindowsResources t_resources;
 	MCWindowsResourcesInitialize(t_resources);
+	DWORD t_resource_rva;
+	if (t_is_64bit)
+		t_resource_rva = t_nt_header64 . OptionalHeader . DataDirectory[IMAGE_DIRECTORY_ENTRY_RESOURCE] . VirtualAddress;
+	else
+		t_resource_rva = t_nt_header . OptionalHeader . DataDirectory[IMAGE_DIRECTORY_ENTRY_RESOURCE] . VirtualAddress;
 	if (t_success)
 		t_success = MCWindowsResourcesRead(t_engine,
-			t_nt_header . OptionalHeader . DataDirectory[IMAGE_DIRECTORY_ENTRY_RESOURCE] . VirtualAddress,
+			t_resource_rva,
 			t_resource_section -> PointerToRawData,
 			t_resource_section -> SizeOfRawData,
 			t_resources);
@@ -1773,17 +1858,18 @@ Exec_stat MCDeployToWindows(const MCDeployParameters& p_params)
 	t_project_size = 0;
 	if (t_success && !t_icons_only)
 		t_success = MCDeployWriteProject(p_params, false, t_output, t_output_offset, t_project_size);
-
 	// Next use the project size to compute the updated header values we need.
 	uint32_t t_optional_header_size, t_optional_header_offset, t_section_headers_offset;
 	uint32_t t_resource_section_old_address, t_resource_section_address;
 	uint32_t t_resource_section_offset, t_resource_section_old_offset;
 	if (t_success)
 	{
-		t_optional_header_size = MCU_min(sizeof(t_nt_header . OptionalHeader), (uint4)t_nt_header . FileHeader . SizeOfOptionalHeader);
+		if (t_is_64bit)
+			t_optional_header_size = MCU_min(sizeof(t_nt_header64 . OptionalHeader), (uint4)t_nt_header . FileHeader . SizeOfOptionalHeader);
+		else
+			t_optional_header_size = MCU_min(sizeof(t_nt_header . OptionalHeader), (uint4)t_nt_header . FileHeader . SizeOfOptionalHeader);
 		t_optional_header_offset = t_dos_header . e_lfanew + FIELD_OFFSET(IMAGE_NT_HEADERS, OptionalHeader);
 		t_section_headers_offset = t_optional_header_offset + t_nt_header . FileHeader . SizeOfOptionalHeader;
-
 		uint32_t t_payload_section_size, t_payload_section_delta;
 		t_payload_section_size = (t_payload_size + 4095) & ~4095;
 		t_payload_section_delta = t_payload_section == nil ? 0 : t_payload_section_size - t_payload_section -> SizeOfRawData;
@@ -1827,34 +1913,66 @@ Exec_stat MCDeployToWindows(const MCDeployParameters& p_params)
 		t_resource_section_address = t_resource_section -> VirtualAddress;
 
 		// Update the resource data directory entry and the size of image/initialized data
-		t_nt_header . OptionalHeader . SizeOfImage = t_resource_section_address + t_resource_section_size;
+		if (t_is_64bit)
+		{
+			t_nt_header64 . OptionalHeader . SizeOfImage = t_resource_section_address + t_resource_section_size;
 
-		t_nt_header . OptionalHeader . SizeOfInitializedData = 0;
-		for(uint32_t i = 0; i < t_section_count; i++)
-			if (t_section_headers[i] . Characteristics & IMAGE_SCN_CNT_INITIALIZED_DATA)
-				t_nt_header . OptionalHeader . SizeOfInitializedData += MCU_max((unsigned)t_section_headers[i] . SizeOfRawData, (unsigned)(t_section_headers[i] . Misc . VirtualSize + 4095) & ~4095);
+			t_nt_header64 . OptionalHeader . SizeOfInitializedData = 0;
+			for(uint32_t i = 0; i < t_section_count; i++)
+				if (t_section_headers[i] . Characteristics & IMAGE_SCN_CNT_INITIALIZED_DATA)
+					t_nt_header64 . OptionalHeader . SizeOfInitializedData += MCU_max((unsigned)t_section_headers[i] . SizeOfRawData, (unsigned)(t_section_headers[i] . Misc . VirtualSize + 4095) & ~4095);
 
-		// Update the data directory
-		t_nt_header . OptionalHeader . DataDirectory[IMAGE_DIRECTORY_ENTRY_RESOURCE] . VirtualAddress = t_resource_section -> VirtualAddress;
-		t_nt_header . OptionalHeader . DataDirectory[IMAGE_DIRECTORY_ENTRY_RESOURCE] . Size = t_resource_section_size;
+			// Update the data directory
+			t_nt_header64 . OptionalHeader . DataDirectory[IMAGE_DIRECTORY_ENTRY_RESOURCE] . VirtualAddress = t_resource_section -> VirtualAddress;
+			t_nt_header64 . OptionalHeader . DataDirectory[IMAGE_DIRECTORY_ENTRY_RESOURCE] . Size = t_resource_section_size;
 
-		// Byte swap everything we are about to write out
-		swap_IMAGE_NT_HEADERS(t_nt_header);
+			// Byte swap everything we are about to write out
+			swap_IMAGE_NT_HEADERS64(t_nt_header64);
+		}
+		else
+		{
+			t_nt_header . OptionalHeader . SizeOfImage = t_resource_section_address + t_resource_section_size;
+
+			t_nt_header . OptionalHeader . SizeOfInitializedData = 0;
+			for(uint32_t i = 0; i < t_section_count; i++)
+				if (t_section_headers[i] . Characteristics & IMAGE_SCN_CNT_INITIALIZED_DATA)
+					t_nt_header . OptionalHeader . SizeOfInitializedData += MCU_max((unsigned)t_section_headers[i] . SizeOfRawData, (unsigned)(t_section_headers[i] . Misc . VirtualSize + 4095) & ~4095);
+
+			// Update the data directory
+			t_nt_header . OptionalHeader . DataDirectory[IMAGE_DIRECTORY_ENTRY_RESOURCE] . VirtualAddress = t_resource_section -> VirtualAddress;
+			t_nt_header . OptionalHeader . DataDirectory[IMAGE_DIRECTORY_ENTRY_RESOURCE] . Size = t_resource_section_size;
+
+			// Byte swap everything we are about to write out
+			swap_IMAGE_NT_HEADERS(t_nt_header);
+		}
 		for(uint32_t i = 0; i < t_section_count; i++)
 			swap_IMAGE_SECTION_HEADER(t_section_headers[i]);
 	}
 
 	// Now overwrite the nt optional header with our newly computed one
 	if (t_success)
-		t_success = MCDeployFileWriteAt(t_output, &t_nt_header . OptionalHeader, t_optional_header_size, t_optional_header_offset);
+	{
+		if (t_is_64bit)
+		{
+			t_success = MCDeployFileWriteAt(t_output, &t_nt_header64 . OptionalHeader, t_optional_header_size, t_optional_header_offset);
+		}
+		else
+		{
+			t_success = MCDeployFileWriteAt(t_output, &t_nt_header . OptionalHeader, t_optional_header_size, t_optional_header_offset);
+		}
+	}
 
 	// Next we overwrite our section headers array
 	if (t_success)
+	{
 		t_success = MCDeployFileWriteAt(t_output, t_section_headers, sizeof(IMAGE_SECTION_HEADER) * t_section_count, t_section_headers_offset);
+	}
 
 	// Finally write out the modified resources tree
 	if (t_success)
+	{
 		t_success = MCWindowsResourcesWrite(t_resources, t_resource_section_address, t_output, t_resource_section_offset, t_engine, t_resource_section_old_offset);
+	}
 
 	MCWindowsResourcesFinalize(t_resources);
 

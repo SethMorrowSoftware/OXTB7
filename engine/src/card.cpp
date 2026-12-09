@@ -3223,7 +3223,7 @@ void MCCard::drawbackground(MCContext *p_context, const MCRectangle &p_dirty)
 	Window_mode wm = getstack()->getmode();
 	
 	Boolean t_hilite;
-	t_hilite = MClook == LF_WIN95 && (wm == WM_COMBO || wm == WM_OPTION);
+	t_hilite = (MClook == LF_WIN95 || MClook == LF_DARK) && (wm == WM_COMBO || wm == WM_OPTION);
 	
 	bool t_opaque;
 	t_opaque = getforecolor(DI_BACK, False, t_hilite, color, t_pattern, x, y, p_context, this) || MCPatternIsOpaque(t_pattern);
@@ -3583,14 +3583,15 @@ Exec_stat MCCard::opencontrols(bool p_is_preopen)
 			t_group = optr -> getrefasgroup();
 			
 			// MW-2011-08-08: [[ Groups ]] Use '!isbackground()' rather than F_GROUP_ONLY.
-			if (t_group != nil && !t_group -> isbackground())
+			//   Background groups are handled by openbackgrounds() instead.
+			if (t_group == nil || !t_group -> isbackground())
 			{
-				if (t_group -> conditionalmessage(p_is_preopen ? HH_PREOPEN_CONTROL : HH_OPEN_CONTROL, p_is_preopen ? MCM_preopen_control : MCM_open_control) == ES_ERROR)
+				if (optr -> getref() -> conditionalmessage(p_is_preopen ? HH_PREOPEN_CONTROL : HH_OPEN_CONTROL, p_is_preopen ? MCM_preopen_control : MCM_open_control) == ES_ERROR)
 					return ES_ERROR;
 					
-				if (t_group  -> opencontrols(p_is_preopen) == ES_ERROR)
+				if (t_group != nil && t_group -> opencontrols(p_is_preopen) == ES_ERROR)
 					return ES_ERROR;
-			}		
+			}
 			
 			optr = optr->next();
 		}

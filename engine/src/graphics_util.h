@@ -17,7 +17,7 @@
 #ifndef __GRAPHICS_UTIL_H_
 #define __GRAPHICS_UTIL_H_
 
-#if defined(_WINDOWS) || defined(_WINDOWS_SERVER)
+#if (defined(_WINDOWS) || defined(_WINDOWS_SERVER)) && !defined(_MSC_VER)
 inline double roundf(float x)
 {
 	return floorf(x + 0.5f);

@@ -124,7 +124,15 @@ void MCScrollbar::draw(MCDC *dc, const MCRectangle& p_dirty, bool p_isolated, bo
 		//window's progress bar, Motif's scrollbar and
 		//Mac's regular scroll bar need to have rectangle
 		//no need to fill the background for Win's Progress & Scale bars
-		if (MClook == LF_WIN95 && !(flags & F_SB_STYLE))
+		if (MClook == LF_DARK && !(flags & F_SB_STYLE))
+		{
+			MCColor t_dark_track;
+			t_dark_track.pixel = 0; t_dark_track.red = 0x3333; t_dark_track.green = 0x3333; t_dark_track.blue = 0x3333; t_dark_track.flags = 0; t_dark_track.pad = 0;
+			dc->setforeground(t_dark_track);
+			dc->setfillstyle(FillSolid, nil, 0, 0);
+			dc->fillrect(trect);
+		}
+		else if (MClook == LF_WIN95 && !(flags & F_SB_STYLE))
 		{
 			dc->setforeground(dc->getgray());
 			dc->setbackground(MCscreen->getwhite());
@@ -243,7 +251,14 @@ void MCScrollbar::draw(MCDC *dc, const MCRectangle& p_dirty, bool p_isolated, bo
 								dc->setfillstyle(FillSolid, nil, 0, 0);
 							}
 							else
-								if (parent->gettype() == CT_FIELD)
+								if (MClook == LF_DARK)
+								{
+									MCColor t_dark_thumb;
+									t_dark_thumb.pixel = 0; t_dark_thumb.red = 0x5050; t_dark_thumb.green = 0x5050; t_dark_thumb.blue = 0x5050; t_dark_thumb.flags = 0; t_dark_thumb.pad = 0;
+									dc->setforeground(t_dark_thumb);
+									dc->setfillstyle(FillSolid, nil, 0, 0);
+								}
+								else if (parent->gettype() == CT_FIELD)
 									parent->getparent()->setforeground(dc, DI_BACK, False);
 								else
 									setforeground(dc, DI_BACK, False);
@@ -360,7 +375,7 @@ void MCScrollbar::draw(MCDC *dc, const MCRectangle& p_dirty, bool p_isolated, bo
 			}
 			else
 			{
-				if (MClook != LF_WIN95 || !(flags & F_SCALE)
+				if (MClook != LF_WIN95 && MClook != LF_DARK || !(flags & F_SCALE)
 				        || getstyleint(flags) == F_VERTICAL)
 				{
 					if (flags & F_3D)

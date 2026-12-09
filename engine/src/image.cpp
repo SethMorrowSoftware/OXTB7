@@ -492,7 +492,7 @@ Boolean MCImage::mup(uint2 which, bool p_release)
 			end(false, p_release);
 			if (state & CS_MAGNIFY)
 				magredrawdest(rect);
-			if (!p_release && maskrect(srect))
+			if (!p_release && maskrect(rect))
 				message_with_args(MCM_mouse_up, which);
             else
                 message_with_args(MCM_mouse_release, which);
@@ -2451,6 +2451,21 @@ bool MCImage::setfilename(MCStringRef p_filename)
 			flags |= F_HAS_FILENAME;
 			
             MCValueAssign(filename, p_filename);
+			
+#if defined(__HAIKU__)
+			// If this image is used as a windowShape, re-load the window shape
+			// now that the image data is available.  This handles the case
+			// where the windowShape was set before the filename was corrected
+			// from a build-machine path to the runtime path.
+			if (t_rep != nil)
+			{
+				MCStack *t_stack = getstack();
+				if (t_stack != nil)
+				{
+					t_stack->loadwindowshape();
+				}
+			}
+#endif
 		}
 		else
 		{

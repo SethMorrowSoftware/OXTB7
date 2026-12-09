@@ -49,6 +49,12 @@ enum Flush_events {
     FE_LAST
 };
 
+enum MCSystemAppearance
+{
+	kMCSystemAppearanceLight = 0,
+	kMCSystemAppearanceDark = 1,
+};
+
 enum Window_position
 { //Will use in the future for allowing scripter to specify position
     //of window when opening
@@ -332,6 +338,8 @@ public:
 	virtual uint2 getvclass();
 	virtual uint2 getdepth();
 	virtual uint2 getrealdepth(void);
+
+	virtual void getsystemappearance(MCSystemAppearance &r_appearance);
 
 ////////////////////////////////////////////////////////////////////////////////
 

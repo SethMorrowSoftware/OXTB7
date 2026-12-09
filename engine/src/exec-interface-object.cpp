@@ -650,6 +650,7 @@ static PropList playerprops[] =
         {"showBadge", P_SHOW_BADGE},
         {"showBorder", P_SHOW_BORDER},
         {"showController", P_SHOW_CONTROLLER},
+        {"showFPS", P_SHOW_FPS},
         {"showFocusBorder", P_SHOW_FOCUS_BORDER},
         {"showSelection", P_SHOW_SELECTION},
         {"startTime", P_START_TIME},

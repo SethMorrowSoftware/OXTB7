@@ -19,7 +19,7 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 
 #include "object.h"
 
-#ifdef TARGET_PLATFORM_LINUX
+#if defined(TARGET_PLATFORM_LINUX) || defined(TARGET_PLATFORM_BSD)
 #include "lnxaudio.h"
 #endif
 
@@ -40,6 +40,7 @@ enum Audio_format {
 class MCAudioClip : public MCObject
 {
 	friend class MCHcsnd;
+	friend class MCInternalMediaExport;
 	uint4 size;
 	int1 *samples;
 	uint2 format;

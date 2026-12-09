@@ -561,8 +561,8 @@ bool MCCefBrowserOSX::PlatformGetAuthCredentials(bool p_is_proxy, const CefStrin
 	
 	if (t_success)
 	{
-		r_user = t_callback.user;
-		r_password = t_callback.password;
+		r_user = [t_callback user];
+		r_password = [t_callback password];
 	}
 	
 	if (t_callback != nil)

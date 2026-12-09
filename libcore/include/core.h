@@ -90,6 +90,7 @@ typedef int32_t compare_t;
 	#endif
 #endif
 
+#if !defined(_MSC_VER)
 #ifndef _UINTPTR_T
 	#define _UINTPTR_T
 	// MDW-2013-04-15: [[ x64 ]] make 64-bit safe
@@ -108,6 +109,7 @@ typedef int32_t compare_t;
 	#else
 		typedef int32_t intptr_t;
 	#endif
+#endif
 #endif
 
 typedef char char_t;

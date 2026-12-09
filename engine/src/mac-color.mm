@@ -90,12 +90,15 @@ void MCPlatformCreateColorTransform(const MCColorSpaceInfo& p_info, MCPlatformCo
 			t_white[1] = t_XYZ_white.y;
 			t_white[2] = t_XYZ_white.z;
 			
-			CGFloat t_matrix[9];
+			MCGFloat t_matrix[9];
 			MCColorMatrix3x3GetElements(t_XYZ_matrix, t_matrix);
-			
+
 			CGFloat t_gamma[3];
 			t_gamma[0] = t_gamma[1] = t_gamma[2] = 1.0 / p_info.calibrated.gamma;
-			t_success = nil != (t_colorspace = CGColorSpaceCreateCalibratedRGB(t_white, nil, t_gamma, t_matrix));
+			CGFloat t_cg_matrix[9];
+			for (int i = 0; i < 9; i++)
+				t_cg_matrix[i] = t_matrix[i];
+			t_success = nil != (t_colorspace = CGColorSpaceCreateCalibratedRGB(t_white, nil, t_gamma, t_cg_matrix));
 		}
 	}
 	else

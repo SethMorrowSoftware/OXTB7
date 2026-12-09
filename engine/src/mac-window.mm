@@ -99,7 +99,7 @@ static bool s_lock_responder_change = false;
 		{
 			if ([t_view respondsToSelector:@selector(com_runrev_livecode_nativeViewId)])
 			{
-				[(MCWindowDelegate *)[self delegate] viewFocusSwitched: (uint32_t)[t_view com_runrev_livecode_nativeViewId]];
+				[(MCWindowDelegate *)[self delegate] viewFocusSwitched: (uint32_t)(uintptr_t)[t_view com_runrev_livecode_nativeViewId]];
 				return YES;
 			}
 			
@@ -199,7 +199,7 @@ static bool s_lock_responder_change = false;
 		{
 			if ([t_view respondsToSelector:@selector(com_runrev_livecode_nativeViewId)])
 			{
-				[(MCWindowDelegate *)[self delegate] viewFocusSwitched: (uint32_t)[t_view com_runrev_livecode_nativeViewId]];
+				[(MCWindowDelegate *)[self delegate] viewFocusSwitched: (uint32_t)(uintptr_t)[t_view com_runrev_livecode_nativeViewId]];
 				return YES;
 			}
 			
@@ -308,17 +308,13 @@ static bool s_lock_responder_change = false;
         CGRect t_rect;
         CGRectMakeWithDictionaryRepresentation((CFDictionaryRef)t_rect_dict, &t_rect);
         
-        // MW-2014-06-11: [[ Bug ]] Only temporarily update the frame fields otherwise it screws
-        //   up backingstore scale factor changes.
-        NSPoint t_origin;
-        t_origin = _frame . origin;
+        NSRect t_current_frame = [self frame];
         
-        _frame . origin . x = t_rect . origin . x;
-        _frame . origin . y = [[NSScreen mainScreen] frame] . size . height - t_rect . origin . y - t_rect . size . height;
+        t_current_frame . origin . x = t_rect . origin . x;
+        t_current_frame . origin . y = [[NSScreen mainScreen] frame] . size . height - t_rect . origin . y - t_rect . size . height;
+        [self setFrame:t_current_frame display:NO];
         
         ((MCMacPlatformWindow *)window) -> ProcessDidMove();
-    
-        _frame . origin = t_origin;
     }
     
     [t_info_array release];
@@ -398,6 +394,7 @@ static bool s_lock_responder_change = false;
         // MW-2014-04-23: [[ Bug 12270 ]] The user has started moving the window
         //   so set us as reshape by user.
         m_user_reshape = true;
+        NSLog(@"windowWillMove: m_user_reshape=true");
         
         // MW-2014-08-14: [[ Bug 13016 ]] Ask our NSApp to start sending us windowMoved
         //   messages.
@@ -409,10 +406,12 @@ static bool s_lock_responder_change = false;
 {
 	// IM-2014-10-29: [[ Bug 13814 ]] Make sure we unset the user reshape flag once dragging is finished.
 	m_user_reshape = false;
+	NSLog(@"windowMoveFinished: m_user_reshape=false");
 }
 
 - (void)windowDidMove:(NSNotification *)notification
 {
+	NSLog(@"windowDidMove");
 	m_window -> ProcessDidMove();
 }
 
@@ -479,7 +478,7 @@ static bool s_lock_responder_change = false;
 
 - (void)windowDidChangeBackingProperties:(NSNotification *)notification
 {
-    MCLog("didChangeBacking %lf", objc_msgSend_fpret(m_window -> GetHandle(), @selector(backingScaleFactor)));
+    MCLog("didChangeBacking %lf", ((CGFloat(*)(id, SEL))objc_msgSend)(m_window -> GetHandle(), @selector(backingScaleFactor)));
 }
 
 - (void)didEndSheet: (NSWindow *)sheet returnCode: (NSInteger)returnCode contextInfo: (void *)info
@@ -1531,10 +1530,14 @@ static void map_key_event(NSEvent *event, MCPlatformKeyCode& r_key_code, codepoi
 	MCMacPlatformWindow *t_window;
 	t_window = [self platformWindow];
 	if (t_window == nil)
+	{
+		NSLog(@"drawRect: t_window is nil");
 		return;
+	}
 
 	CGContextRef t_graphics;
 	t_graphics = (CGContextRef)[[NSGraphicsContext currentContext] graphicsPort];
+	NSLog(@"drawRect: dirtyRect=%@ graphics=%p", NSStringFromRect(dirtyRect), t_graphics);
 	
 	const NSRect *t_update_rects;
 	NSInteger t_update_rect_count;
@@ -1920,6 +1923,7 @@ void MCMacPlatformWindow::DoSynchronize(void)
     //   is moving / resizing otherwise bad things happen.
 	if (m_changes . content_changed && ![m_delegate inUserReshape])
 	{
+		NSLog(@"DoSynchronize: content_changed, setting frame to content [%d,%d %dx%d]", m_content.x, m_content.y, m_content.width, m_content.height);
 		NSRect t_cocoa_content;
 		MCMacPlatformMapScreenMCRectangleToNSRect(m_content, t_cocoa_content);
 		
@@ -2290,7 +2294,7 @@ static NSView *MCMacPlatformFindView(MCPlatformWindowRef p_window, uint32_t p_id
 			NSView *t_view;
 			t_view = (NSView *)[t_subviews objectAtIndex: i];
 			if ([t_view respondsToSelector:@selector(com_runrev_livecode_nativeViewId)])
-				if ((uint32_t)[t_view com_runrev_livecode_nativeViewId] == p_id)
+				if ((uint32_t)(uintptr_t)[t_view com_runrev_livecode_nativeViewId] == p_id)
 					return t_view;
 		}
 	}

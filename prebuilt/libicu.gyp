@@ -22,6 +22,10 @@
 				[
 					'include',
 				],
+				'defines':
+				[
+					'U_STATIC_IMPLEMENTATION',
+				],
 			},
 			
 			'link_settings':
@@ -35,8 +39,6 @@
 							[
 								'lib/mac/libicui18n.a',
 								'lib/mac/libicuio.a',
-								'lib/mac/libicule.a',
-								'lib/mac/libiculx.a',
 								'lib/mac/libicutu.a',
 								'lib/mac/libicuuc.a',
 								'lib/mac/libicudata.a',
@@ -78,6 +80,47 @@
 							],
 						},
 					],
+					[
+						'OS == "freebsd"',
+						{
+							'library_dirs':
+							[
+								'<(src_top_dir_abs)/prebuilt/lib/freebsd/<(target_arch)',
+							],
+							
+							'libraries':
+							[
+								'-licui18n',
+								'-licuio',
+								'-licule',
+								'-liculx',
+								'-licutu',
+								'-licuuc',
+								'-licudata',
+							],
+						},
+					],
+				[
+					'OS == "haiku"',
+					{
+						'library_dirs':
+						[
+							'<(src_top_dir_abs)/prebuilt/lib/haiku/<(target_arch)',
+						],
+						
+						'libraries':
+						[
+							'-licui18n',
+							'-licuio',
+							'-licule',
+							'-liculx',
+							'-licutu',
+							'-licuuc',
+							'-licudata',
+						],
+					},
+				],
+
 					[
 						'OS == "android"',
 						{

@@ -24,7 +24,7 @@
 						
 						'dependencies':
 						[
-							'../libopenssl/libopenssl.gyp:libopenssl',
+							'../../prebuilt/libopenssl.gyp:libopenssl',
 							'../libz/libz.gyp:libz',
 						],
 						
@@ -189,6 +189,10 @@
 								{
 									'link_settings':
 									{
+									    'library_dirs':
+									    [
+									        '../../prebuilt/lib/win32/<(target_arch)',
+									    ],
 										'libraries':
 										[
 											'-ladvapi32',

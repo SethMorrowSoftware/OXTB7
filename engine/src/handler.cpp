@@ -40,6 +40,7 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #include "redraw.h"
 
 #include "exec.h"
+#include "debuglog.h"
 
 #include "syntax.h"
 
@@ -448,7 +449,12 @@ Exec_stat MCHandler::exec(MCExecContext& ctxt, MCParameter *plist)
 		}
 		ctxt.SetLineAndPos(tspr->getline(), tspr->getpos());
         
-        tspr->exec_ctxt(ctxt);
+		static int s_stmt_count = 0;
+		s_stmt_count++;
+		if (s_stmt_count <= 5000)
+			dbglogf("exec: stmt #%d line=%d pos=%d vtbl=%p", s_stmt_count, tspr->getline(), tspr->getpos(), *(void**)tspr);
+        
+		tspr->exec_ctxt(ctxt);
 		stat = ctxt . GetExecStat();
         
         MCActionsRunAll();

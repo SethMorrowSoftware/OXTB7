@@ -26,7 +26,11 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #define UNLICENSED_INSERT_LIMIT 10
 
 // SN-2015-05-14: [[ Bug 14116 ]] Make the default font a correct PostScript font
+#ifdef _LINUX
+#define DEFAULT_TEXT_FONT "DejaVu Sans"
+#else
 #define DEFAULT_TEXT_FONT "Helvetica"
+#endif
 #define DEFAULT_TEXT_SIZE 14
 #define DEFAULT_TAB_SPACING 8
 #define DEFAULT_BORDER 2
@@ -213,6 +217,7 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #define F_SHOW_SELECTION        (1UL << 21)
 #define F_SHOW_VOLUME           (1UL << 22)
 #define F_MIRRORED              (1UL << 23)
+#define F_SHOW_FPS              (1UL << 24)
 // MCVideoClip attributes, scale is for backward compatibility
 #define F_SCALE_FACTOR          (1UL << 15)
 // MCEPS attributes
@@ -730,9 +735,14 @@ inline uint4 getstyleint(uint4 flags)
 	return flags & F_STYLE;
 }
 
+// Global text scale factor (defined in globals.cpp, default 1.0).
+// Applied to font sizes in MCFontCreate and heightfromsize so that
+// all text renders at the scaled size without changing textSize values.
+extern real8 MCtextscale;
+
 inline uint2 heightfromsize(uint2 size)
 {
-	return (size * 4 / 3);
+	return (uint2)(size * MCtextscale * 4 / 3 + 0.5);
 }
 
 enum Text_encoding {

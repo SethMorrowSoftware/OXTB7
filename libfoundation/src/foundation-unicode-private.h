@@ -21,6 +21,9 @@
 #include "foundation-unicode.h"
 
 #include "unicode/uloc.h"
+#include "unicode/locid.h"
+#include "unicode/unistr.h"
+#include "unicode/normalizer2.h"
 
 ////////////////////////////////////////////////////////////////////////////////
 

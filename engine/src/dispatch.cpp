@@ -387,6 +387,26 @@ void MCDispatch::removestack(MCStack *sptr)
 	MCmainstackschanged = True;
 }
 
+// Destroy every stack in the 'stacks' list. Transient stacks (tooltip,
+// popup menus) are engine-owned and are not in this list, so they are
+// left alone. Callers are responsible for clearing global stack pointers
+// (MCdefaultstackptr etc.) — see MCRespringDoRespring.
+void MCDispatch::clearstacks(void)
+{
+	while (stacks != NULL)
+	{
+		MCStack *sptr = stacks->prev()->remove(stacks);
+		delete sptr;
+	}
+
+	// The 'panels' list shares the stacks' intrusive links; any panels
+	// that were open belonged to now-deleted stacks.
+	panels = nil;
+	menu = nil;
+
+	MCmainstackschanged = True;
+}
+
 void MCDispatch::destroystack(MCStack *sptr, Boolean needremove)
 {
 	if (needremove)
@@ -1115,7 +1135,11 @@ IO_stat MCDispatch::dosavescriptonlystack(MCStack *sptr, const MCStringRef p_fna
     }
     
     // Close the stream.
-    MCS_close(stream);
+    if (MCS_close(stream) != IO_NORMAL)
+    {
+        MCresult -> sets("error closing stack script file");
+        return IO_ERROR;
+    }
     
     // Set the filename.
     sptr->setfilename(*linkname);
@@ -1216,7 +1240,12 @@ IO_stat MCDispatch::dosavestack(MCStack *sptr, const MCStringRef p_fname)
 		cleanup(stream, *t_linkname, *t_backup);
 		return IO_ERROR;
 	}
-	MCS_close(stream);
+	if (MCS_close(stream) != IO_NORMAL)
+	{
+		MCresult->sets(errstring);
+		cleanup(NULL, *t_linkname, *t_backup);
+		return IO_ERROR;
+	}
 	uint2 oldmask = MCS_getumask();
 	uint2 newmask = ~oldmask & 00777;
 	if (oldmask & 00400)

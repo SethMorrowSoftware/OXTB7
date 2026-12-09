@@ -83,6 +83,12 @@ output "#define SYMBOL_PREFIX \"_\"";
 output "#else";
 output "#define SYMBOL_PREFIX";
 output "#endif";
+output ;
+output "#if defined(_WINDOWS)";
+output "#define STUB_VISIBILITY";
+output "#else";
+output "#define STUB_VISIBILITY __attribute__((visibility(\"hidden\")))";
+output "#endif";
 
 output ;
 output "typedef void *module_t;";
@@ -123,6 +129,117 @@ output "    return 0;";
 output "  *r_handler = t_handler;";
 output "  return 1;";
 output "}";
+output ;
+
+# SteamOS: try loading from lib/ directory next to the executable first
+output "#if defined(_LINUX) || defined(__FreeBSD__)";
+output "#include <unistd.h>";
+output "#include <string.h>";
+output "#include <limits.h>";
+output "#if defined(__FreeBSD__) || defined(__NetBSD__) || defined(__OpenBSD__)";
+output "#include <sys/types.h>";
+output "#include <sys/sysctl.h>";
+output "#endif";
+output "#if defined(__HAIKU__)";
+output "#include <kernel/image.h>";
+output "#include <kernel/OS.h>";
+output "#include <dlfcn.h>";
+output "#include <stdlib.h>";
+output "#include <stdio.h>";
+output "// Haiku: Set ADD_LIBRARY_PATH to the lib/ directory next to the executable";
+output "// so the runtime loader can find bundled dependencies (libXrender.so, etc.)";
+output "// ADD_LIBRARY_PATH adds to the search path without replacing system paths";
+output "__attribute__((constructor))";
+output "static void haiku_set_library_path(void)";
+output "{";
+output "  char t_exe[PATH_MAX];";
+output "  image_info t_info; int32 t_cookie = 0;";
+output "  while (get_next_image_info(B_CURRENT_TEAM, &t_cookie, &t_info) == B_OK)";
+output "  {";
+output "    if (t_info.type == B_APP_IMAGE)";
+output "    {";
+output "      strncpy(t_exe, t_info.name, sizeof(t_exe) - 1);";
+output "      t_exe[sizeof(t_exe) - 1] = 0;";
+output "      char *t_slash = strrchr(t_exe, '/');";
+output "      if (t_slash != NULL)";
+output "      {";
+output "        *t_slash = 0;";
+output "        char t_libpath[PATH_MAX];";
+output "        snprintf(t_libpath, sizeof(t_libpath), \"%s/lib\", t_exe);";
+output "        setenv(\"ADD_LIBRARY_PATH\", t_libpath, 1);";
+output "        fprintf(stderr, \"[haiku] ADD_LIBRARY_PATH=%s\\n\", t_libpath);";
+output "        // Pre-load libraries that have no SONAME or are missing symbols";
+output "        // so the runtime loader can resolve them as dependencies of other bundled libraries";
+output "        const char *t_preload[] = {";
+output "          \"libX11_supplement.so\",   // XShape, XSync, internal X11 stubs (load FIRST so Xkb* stubs take priority over libX11.so.6)";
+output "          \"libX11.so.6\",             // X11 (needed by GDK before stub loader)";
+output "          \"libXrender.so\",          // XRender stub (no SONAME)";
+output "          \"libXrender_supplement.so\", // Missing XRender functions";
+output "          \"libcairo_xlib_stubs.so\", // cairo_xlib_surface_* stubs";
+output "          \"libXft.so\",              // Xft stub (no SONAME)";
+output "          \"libXinerama.so\",          // Xinerama stub (no SONAME)";
+output "          \"libgdk-x11-2.0.so.0\",    // GDK (needed by GTK, load GLOBAL)";
+output "          \"libatk-1.0.so.0\",       // ATK (needed by GTK, load GLOBAL)";
+output "          \"libgtk-x11-2.0.so.0\",    // GTK (needs GDK/ATK symbols)";
+output "          NULL";
+output "        };";
+output "        for (int i = 0; t_preload[i] != NULL; i++)";
+output "        {";
+output "          char t_fullpath[PATH_MAX];";
+output "          snprintf(t_fullpath, sizeof(t_fullpath), \"%s/%s\", t_libpath, t_preload[i]);";
+output "          void *t_handle = dlopen(t_fullpath, RTLD_NOW | RTLD_GLOBAL);";
+output "          if (t_handle != NULL)";
+output "            fprintf(stderr, \"[haiku] Pre-loaded %s\\n\", t_fullpath);";
+output "          else";
+output "            fprintf(stderr, \"[haiku] FAILED to pre-load %s: %s\\n\", t_fullpath, dlerror());";
+output "        }";
+output "      }";
+output "      break;";
+output "    }";
+output "  }";
+output "}";
+output "#endif";
+output "static const char *get_relative_lib_path(const char *p_libname, char *r_buffer, size_t p_buflen)";
+output "{";
+output "  char t_exe[PATH_MAX];";
+output "  const char *t_exe_ptr = NULL;";
+output "#if defined(__HAIKU__)";
+output "  image_info t_info; int32 t_cookie = 0;";
+output "  while (get_next_image_info(B_CURRENT_TEAM, &t_cookie, &t_info) == B_OK)";
+output "  {";
+output "    if (t_info.type == B_APP_IMAGE)";
+output "    {";
+output "      strncpy(t_exe, t_info.name, sizeof(t_exe) - 1);";
+output "      t_exe[sizeof(t_exe) - 1] = 0;";
+output "      t_exe_ptr = t_exe;";
+output "      break;";
+output "    }";
+output "  }";
+output "#elif defined(__FreeBSD__) || defined(__NetBSD__) || defined(__OpenBSD__)";
+output "  int t_mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PATHNAME, -1};";
+output "  size_t t_len = sizeof(t_exe);";
+output "  if (sysctl(t_mib, 4, t_exe, &t_len, NULL, 0) == 0)";
+output "    t_exe_ptr = t_exe;";
+output "#else";
+output "  ssize_t t_size = readlink(\"/proc/self/exe\", t_exe, sizeof(t_exe) - 1);";
+output "  if (t_size > 0)";
+output "  {";
+output "    t_exe[t_size] = 0;";
+output "    t_exe_ptr = t_exe;";
+output "  }";
+output "#endif";
+output "  if (t_exe_ptr == NULL)";
+output "    return NULL;";
+output "  const char *t_slash = strrchr(t_exe_ptr, '/');";
+output "  if (t_slash == NULL)";
+output "    return NULL;";
+output "  size_t t_dir_len = t_slash - t_exe_ptr;";
+output "  snprintf(r_buffer, p_buflen, \"%.*s/lib/%s\", (int)t_dir_len, t_exe_ptr, p_libname);";
+output "  return r_buffer;";
+output "}";
+output "#else";
+output "static const char *get_relative_lib_path(const char *p_libname, char *r_buffer, size_t p_buflen) { return NULL; }";
+output "#endif";
 output ;
 
 # Process each module
@@ -198,11 +315,13 @@ sub generateModule
 	
     output "  if (!module_load(p_path, &module_$module))";
     output "  {";
+    output "    fprintf(stderr, \"[stub] Unable to load library: %s\\n\", p_path);";
     output "  #ifdef _DEBUG";
     output "    fprintf(stderr, \"Unable to load library: $unixLibrary\\n\");";
     output "  #endif";
     output "    goto err;";
     output "  }";
+    output "  fprintf(stderr, \"[stub] Loaded library: %s\\n\", p_path);";
 	
 	foreach my $symbol (@symbols)
 	{
@@ -238,6 +357,15 @@ sub generateModule
 
 	# The list of libraries for Linux may be comma-separated
 	output "#if defined(_LINUX)";
+	# SteamOS: try lib/ directory next to executable first, then fall back to bare name
+	output "  {";
+	output "    char t_relpath[PATH_MAX];";
+	foreach my $item (split(',', $unixLibrary))
+	{
+		output "    if (get_relative_lib_path(\"$item\", t_relpath, sizeof(t_relpath)) != NULL && initialise_weak_link_${module}_with_path(t_relpath))";
+		output "      return -1;";
+	}
+	output "  }";
 	foreach my $item (split(',', $unixLibrary))
 	{
 		output "  if(!initialise_weak_link_${module}_with_path(\"$item\"))";
@@ -277,7 +405,7 @@ sub generateModule
 			substr($args, -2) = "";
 		}
 		
-		output "$outputs" . symbolName($symbol) . "($inputs)";
+		output "STUB_VISIBILITY $outputs" . symbolName($symbol) . "($inputs)";
 		output "{";
 		if (symbolName($symbol) =~ /gdk_(?!pixbuf)/)
 		{
@@ -403,6 +531,10 @@ sub typeListToProto
 		elsif ($line eq "double")
 		{
 			$proto .= "double ";
+		}
+		elsif ($line eq "float")
+		{
+			$proto .= "float ";
 		}
 		elsif ($line eq "integer64")
 		{

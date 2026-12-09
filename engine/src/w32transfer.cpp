@@ -478,7 +478,7 @@ bool TransferData::Publish(MCPasteboard *p_pasteboard)
 
 	// Attempt to fetch the types we want to publish.
 	MCTransferType *t_types;
-	uint4 t_type_count;
+	size_t t_type_count;
 	if (t_success)
 		t_success = p_pasteboard -> Query(t_types, t_type_count);
 
@@ -1085,7 +1085,7 @@ bool MCWindowsPasteboard::AddEntry(MCTransferType p_type, CLIPFORMAT p_format)
 	return true;
 }
 
-bool MCWindowsPasteboard::Query(MCTransferType*& r_types, unsigned int& r_type_count)
+bool MCWindowsPasteboard::Query(MCTransferType*& r_types, size_t& r_type_count)
 {
 	if (!m_valid)
 		return false;
@@ -1301,7 +1301,7 @@ bool MCWindowsPasteboard::Fetch(MCTransferType p_type, MCDataRef& r_data)
         
         if (t_success)
         {
-			/* UNCHECKED */ MCS_closetakingbuffer(t_stream, *(void**)(&t_bytes), t_byte_count);
+			/* UNCHECKED */ MCS_closetakingbuffer(t_stream, *(void**)(&t_bytes), *(size_t*)&t_byte_count);
 			/* UNCHECKED */ MCDataCreateWithBytes((char_t*)t_bytes, t_byte_count, &t_out_data);
 			MCMemoryDeallocate(t_bytes);
 		}

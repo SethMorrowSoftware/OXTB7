@@ -18,7 +18,13 @@
 
 #include <cairo-quartz.h>
 #include <CoreFoundation/CFDate.h>
+#if MAC_OS_X_VERSION_MAX_ALLOWED <= MAC_OS_X_VERSION_10_6
+// CoreText is not a standalone framework on the 10.6 SDK; it is part of
+// ApplicationServices.
+#include <ApplicationServices/ApplicationServices.h>
+#else
 #include <CoreText/CoreText.h>
+#endif
 
 bool MCPDFPrintingDevice::create_cairo_font_from_custom_printer_font(const MCCustomPrinterFont &p_cp_font, cairo_font_face_t* &r_cairo_font)
 {

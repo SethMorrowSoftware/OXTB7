@@ -31,11 +31,24 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #ifndef _MACOSX
 #define _MACOSX
 #endif
-#elif defined(TARGET_PLATFORM_LINUX)
+#elif defined(TARGET_PLATFORM_LINUX) || defined(TARGET_PLATFORM_BSD)
 #define _DESKTOP
+#if defined(__HAIKU__)
+#define _HAIKU_DESKTOP
+#define _LINUX_DESKTOP
+#ifndef __HAIKU__
+#define __HAIKU__
+#endif
+#else
 #define _LINUX_DESKTOP
 #ifndef _LINUX
 #define _LINUX
+#endif
+#if defined(TARGET_PLATFORM_BSD)
+#ifndef BSD
+#define BSD
+#endif
+#endif
 #endif
 #elif defined(TARGET_PLATFORM_MOBILE)
 

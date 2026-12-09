@@ -1078,14 +1078,19 @@ bool MCVariable::ensureglobal(MCNameRef p_name, MCVariable*& r_var)
 	if (MCNameGetCharAtIndex(p_name, 0) == '$')
   {
     MCAutoStringRef t_env;
-    /* UNCHECKED */ MCStringCopySubstring(
+    bool t_sub_ok;
+    t_sub_ok = MCStringCopySubstring(
       MCNameGetString(p_name),
       MCRangeMake(1, MCStringGetLength(MCNameGetString(p_name))), 
       &t_env
     );
+#if defined(__HAIKU__)
+    if (!t_sub_ok)
+      fprintf(stderr, "[haiku] ensureglobal: MCStringCopySubstring failed for $-var\n");
+#endif
         
     MCAutoStringRef t_value;
-    if (MCS_getenv(*t_env, &t_value))
+    if (*t_env != nil && MCS_getenv(*t_env, &t_value))
       t_new_global -> setvalueref(*t_value);
 
     t_new_global -> is_env = true;

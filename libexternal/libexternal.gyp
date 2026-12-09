@@ -7,7 +7,7 @@
 	'targets':
 	[
 		{
-			'target_name': 'libExternal',
+			'target_name': 'libexternal',
 			'type': 'static_library',
 
 			'variables':
@@ -70,7 +70,7 @@
 			}
 		},
 		{
-			'target_name': 'libExternal-symbol-exports',
+			'target_name': 'libexternal-symbol-exports',
 			'type': 'none',
 			
 			'direct_dependent_settings':

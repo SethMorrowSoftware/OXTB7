@@ -769,11 +769,21 @@ function revEngineCheck pEngine
       -- MM-2014-03-21: [[ PPC Support Dropped ]] Assume all OSX builds to be Intel.
       switch pEngine
          case "MacOSX"
-         case "MacOSX PowerPC-32"
          case "MacOSX x86-32"
             return there is a directory (tPath & "/Mac OS X/x86-32/Standalone.app")
+         case "MacOSX PowerPC-32"
+            return there is a directory (tPath & "/Mac OS X/PowerPC-32/Standalone.app")
+         case "MacOSX x86-64"
+            return there is a directory (tPath & "/Mac OS X/x86-64/Standalone.app")
+         case "MacOSX arm64"
+            return there is a directory (tPath & "/Mac OS X/arm64/Standalone.app")
          case "Windows"
             if there is a file (tPath & "/Windows/x86-32/Standalone") then
+               return true
+            end if
+            break
+         case "Windows x86-64"
+            if there is a file (tPath & "/Windows/x86-64/Standalone.exe") then
                return true
             end if
             break
@@ -792,6 +802,48 @@ function revEngineCheck pEngine
             -- FG-2014-08-19: [[ RPi ]] Check to see if the ARMv6 engine is present
          case "Linux ARMv6-HF"
             if there is a file (tPath & "/Linux/armv6-hf/Standalone") then
+               return true
+            end if
+            break
+            -- Linux armv7-hf (ARMv7 hard-float) for Raspberry Pi 2/3 and other 32-bit ARM SBCs
+         case "Linux armv7-hf"
+            if there is a file (tPath & "/Linux/armv7-hf/Standalone") then
+               return true
+            end if
+            break
+            -- Linux arm64 (aarch64) for Raspberry Pi 4/5 and other ARM64 SBCs
+         case "Linux arm64"
+            if there is a file (tPath & "/Linux/arm64/Standalone") then
+               return true
+            end if
+            break
+            -- Linux riscv64 for RISC-V 64-bit (SiFive, VisionFive, etc.)
+         case "Linux riscv64"
+            if there is a file (tPath & "/Linux/riscv64/Standalone") then
+               return true
+            end if
+            break
+            -- FreeBSD x86-64
+         case "FreeBSD x64"
+            if there is a file (tPath & "/FreeBSD/x86-64/Standalone") then
+               return true
+            end if
+            break
+            -- SteamOS x86-64 (Steam Deck)
+         case "SteamOS x64"
+            if there is a file (tPath & "/SteamOS/x86-64/Standalone") then
+               return true
+            end if
+            break
+            -- SteamOS arm64 (ARM64 Steam devices)
+         case "SteamOS arm64"
+            if there is a file (tPath & "/SteamOS/arm64/Standalone") then
+               return true
+            end if
+            break
+            -- Haiku x86_64 (BeOS-compatible open source OS)
+         case "Haiku x86_64"
+            if there is a file (tPath & "/Haiku/x86_64/Standalone") then
                return true
             end if
             break

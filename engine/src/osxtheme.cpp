@@ -16,6 +16,9 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 
 #include "osxprefix.h"
 
+#include <objc/message.h>
+#include <objc/runtime.h>
+
 #include "globdefs.h"
 #include "objdefs.h"
 #include "parsedef.h"
@@ -241,13 +244,21 @@ void MCNativeTheme::getwidgetrect(const MCWidgetInfo &winfo, Widget_Metric wmetr
 				if (winfo.part == WTHEME_PART_COMBOTEXT)
 				{
 					ThemeButtonDrawInfo bNewInfo;
-					Rect macR,maccontentbounds;
+					Rect macR;
 					ThemeButtonKind themebuttonkind = getthemebuttonpartandstate(winfo, bNewInfo,srect,macR);
-                    
-					GetThemeButtonBackgroundBounds (&macR,themebuttonkind,&bNewInfo,&maccontentbounds);
+
+					HIRect t_in_rect = CGRectMake(macR.left, macR.top, macR.right - macR.left, macR.bottom - macR.top);
+					HIThemeButtonDrawInfo t_hit_info;
+					t_hit_info.version = 0;
+					t_hit_info.state = bNewInfo.state;
+					t_hit_info.kind = themebuttonkind;
+					t_hit_info.value = bNewInfo.value;
+					t_hit_info.adornment = bNewInfo.adornment;
+					HIRect t_out_rect;
+					HIThemeGetButtonBackgroundBounds(&t_in_rect, &t_hit_info, &t_out_rect);
                     
 					drect = srect;
-					drect.height = maccontentbounds.bottom - maccontentbounds.top - 1;
+					drect.height = (int32_t)(t_out_rect.size.height) - 1;
 					drect = MCU_reduce_rect(drect,2);
 					drect.width -= combobuttonrect.width;
 				}
@@ -700,7 +711,11 @@ static void getscrollbarpressedstate(const MCWidgetInfo &winfo, HIThemeTrackDraw
 			case WTHEME_PART_ARROW_DEC:
 				{
 					ThemeScrollBarArrowStyle astyle;
+#if defined(__LP64__)
+					astyle = kThemeScrollBarArrowsSingle;
+#else
 					GetThemeScrollBarArrowStyle(&astyle);
+#endif
 					if (astyle == kThemeScrollBarArrowsSingle)
 					{
 						if (doublesbarrows)
@@ -855,10 +870,159 @@ static inline void assign(HIRect& d, Rect s)
 	d . size . height = s . bottom - s . top;
 }
 
-void MCMacDrawTheme(MCThemeDrawType p_type, MCThemeDrawInfo& p_info, CGContextRef p_context, bool p_hidpi)
+// Dark mode support for HITheme rendering
+// On macOS 10.15+, we set NSApp.appearance to NSAppearanceNameDarkAqua when
+// the system is in dark mode. This cascades to all windows and all HITheme
+// rendering, regardless of which CGContextRef is used. HITheme internally
+// checks the app's effective appearance to select light/dark CoreUI assets.
+//
+// The OS version check ensures we only attempt this on 10.15+ (Catalina).
+// Earlier versions don't have dark mode and NSAppearance may not work correctly.
+
+extern uint4 MCmajorosversion;
+
+static bool s_dark_appearance = false;
+static bool s_dark_appearance_checked = false;
+static id s_cached_dark_appearance = nil;
+
+static id get_dark_appearance()
+{
+	if (s_cached_dark_appearance != nil)
+		return s_cached_dark_appearance;
+
+	Class nsAppearanceClass = (Class)objc_getClass("NSAppearance");
+	if (nsAppearanceClass == nil)
+		return nil;
+
+	id darkAquaName = ((id(*)(Class, SEL, const char*))objc_msgSend)((Class)objc_getClass("NSString"), sel_registerName("stringWithUTF8String:"), "NSAppearanceNameDarkAqua");
+	id darkAppearance = ((id(*)(Class, SEL, id))objc_msgSend)(nsAppearanceClass, sel_registerName("appearanceNamed:"), darkAquaName);
+	if (darkAppearance != nil)
+	{
+		((id(*)(id, SEL))objc_msgSend)(darkAppearance, sel_registerName("retain"));
+		s_cached_dark_appearance = darkAppearance;
+	}
+	return darkAppearance;
+}
+
+static id get_light_appearance()
+{
+	Class nsAppearanceClass = (Class)objc_getClass("NSAppearance");
+	if (nsAppearanceClass == nil)
+		return nil;
+
+	id aquaName = ((id(*)(Class, SEL, const char*))objc_msgSend)((Class)objc_getClass("NSString"), sel_registerName("stringWithUTF8String:"), "NSAppearanceNameAqua");
+	return ((id(*)(Class, SEL, id))objc_msgSend)(nsAppearanceClass, sel_registerName("appearanceNamed:"), aquaName);
+}
+
+static void set_app_appearance(id p_appearance)
+{
+	Class nsAppClass = (Class)objc_getClass("NSApplication");
+	if (nsAppClass == nil)
+		return;
+
+	id sharedApp = ((id(*)(Class, SEL))objc_msgSend)(nsAppClass, sel_registerName("sharedApplication"));
+	if (sharedApp == nil)
+		return;
+
+	((void(*)(id, SEL, id))objc_msgSend)(sharedApp, sel_registerName("setAppearance:"), p_appearance);
+}
+
+void MCMacSetDarkAppearance(bool p_dark)
+{
+	s_dark_appearance = p_dark;
+	s_dark_appearance_checked = true;
+
+	if (p_dark)
+	{
+		id darkAppearance = get_dark_appearance();
+		if (darkAppearance != nil)
+			set_app_appearance(darkAppearance);
+	}
+	else
+	{
+		id lightAppearance = get_light_appearance();
+		if (lightAppearance != nil)
+			set_app_appearance(lightAppearance);
+	}
+}
+
+// Set NSAppearance.currentAppearance for the current thread. HITheme checks
+// this (and NSGraphicsContext.currentContext.appearance) at draw time to
+// select light/dark CoreUI assets. For offscreen bitmap contexts, the
+// NSGraphicsContext may not carry the appearance, so we also set the
+// per-thread NSAppearance.currentAppearance as a fallback.
+static void begin_dark_appearance()
+{
+	Class nsAppearanceClass = (Class)objc_getClass("NSAppearance");
+	if (nsAppearanceClass == nil)
+		return;
+
+	id darkAppearance = get_dark_appearance();
+	if (darkAppearance != nil)
+		((void(*)(Class, SEL, id))objc_msgSend)(nsAppearanceClass, sel_registerName("setCurrentAppearance:"), darkAppearance);
+}
+
+static void end_dark_appearance()
+{
+	Class nsAppearanceClass = (Class)objc_getClass("NSAppearance");
+	if (nsAppearanceClass == nil)
+		return;
+
+	((void(*)(Class, SEL, id))objc_msgSend)(nsAppearanceClass, sel_registerName("setCurrentAppearance:"), nil);
+}
+
+static void detect_dark_appearance()
+{
+	if (s_dark_appearance_checked)
+		return;
+	s_dark_appearance_checked = true;
+
+	// OS version check: only attempt dark mode on macOS 10.15+ (Catalina)
+	// MCmajorosversion format: major/10 * 0x1000 + (major-10) * 0x100 + minor * 0x10 + bugfix
+	// 10.15.0 = 0x10F0
+	if (MCmajorosversion < 0x10F0)
+		return;
+
+	// This app is built against an old SDK, so macOS forces it into light mode.
+	// NSApp.effectiveAppearance will always report "Aqua" even in dark mode.
+	// Use the defaults command to read the actual system preference instead.
+	FILE *fp = popen("defaults read -g AppleInterfaceStyle 2>/dev/null", "r");
+	if (fp == NULL)
+		return;
+
+	char buffer[256];
+	bool is_dark = false;
+	if (fgets(buffer, sizeof(buffer), fp) != NULL)
+	{
+		if (strstr(buffer, "Dark") != NULL)
+			is_dark = true;
+	}
+	pclose(fp);
+
+	if (is_dark)
+	{
+		s_dark_appearance = true;
+		// Force NSApp.appearance to dark — this overrides the system's
+		// forced light mode for old-SDK apps, and makes HITheme render
+		// dark controls via CoreUI's dark asset set.
+		id darkAppearance = get_dark_appearance();
+		if (darkAppearance != nil)
+			set_app_appearance(darkAppearance);
+	}
+}
+
+void MCMacDrawTheme(MCThemeDrawType p_type, MCThemeDrawInfo& p_info, CGContextRef p_context, bool p_hidpi = false)
 {
 	CGContextRef t_context = p_context;
-	
+
+	if (!s_dark_appearance_checked)
+		detect_dark_appearance();
+
+	// Set per-thread dark appearance for HITheme. HITheme checks
+	// NSAppearance.currentAppearance at draw time to select CoreUI assets.
+	if (s_dark_appearance)
+		begin_dark_appearance();
+
 	switch(p_type)
 	{
 		case THEME_DRAW_TYPE_SLIDER:
@@ -1068,6 +1232,9 @@ void MCMacDrawTheme(MCThemeDrawType p_type, MCThemeDrawInfo& p_info, CGContextRe
 		}
 			break;
 	}
+
+	if (s_dark_appearance)
+		end_dark_appearance();
 }
 
 ////////////////////////////////////////////////////////////////////////////////

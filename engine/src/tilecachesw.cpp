@@ -105,7 +105,7 @@ bool MCTileCacheSoftwareCompositor_BeginFrame(void *p_context, MCStackSurface *p
 	self -> clip = self -> dirty;
 	self -> combiner = s_surface_combiners_nda[GXcopy];
 	self -> opacity = 255;
-	
+
 	return true;
 }
 

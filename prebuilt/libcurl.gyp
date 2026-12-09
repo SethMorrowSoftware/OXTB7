@@ -54,6 +54,35 @@
 						},
 					],
 					[
+						'OS == "haiku"',
+						{
+							'library_dirs':
+							[
+								'<(src_top_dir_abs)/prebuilt/lib/haiku/<(target_arch)',
+							],
+							
+							'libraries':
+							[
+								'-lcurl',
+							],
+						},
+					],
+					[
+						'OS == "freebsd"',
+						{
+							'library_dirs':
+							[
+								'<(src_top_dir_abs)/prebuilt/lib/freebsd/<(target_arch)',
+							],
+							
+							'libraries':
+							[
+								'-lcurl',
+								'-lrt',
+							],
+						},
+					],
+					[
 						'OS == "win"',
 						{
 							'library_dirs':

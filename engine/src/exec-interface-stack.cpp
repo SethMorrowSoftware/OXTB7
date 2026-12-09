@@ -46,6 +46,7 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #include "external.h"
 
 #include "exec-interface.h"
+#include "debuglog.h"
 
 //////////
 
@@ -472,6 +473,11 @@ void MCStack::SetVisible(MCExecContext& ctxt, uint32_t part, bool setting)
 		if (flags & F_VISIBLE)
 		{
 			dirtywindowname();
+			// MM-2014-07-31: [[ TileCache ]] Dirty requests made while the stack was
+			//   invisible are dropped by dirtyrect(), but still mark tilecache tiles
+			//   dirty. Dirty everything here so the whole window repaints on show,
+			//   otherwise panes can present stale tilecache content.
+			dirtyall();
 			openwindow(mode >= WM_PULLDOWN);
 		}
 		else
@@ -1896,6 +1902,7 @@ void MCStack::GetEffectiveDeferScreenUpdates(MCExecContext& ctxt, bool& r_value)
 
 void MCStack::SetDecorations(MCExecContext& ctxt, const MCInterfaceDecoration& p_value)
 {
+    dbglogf("MCStack::SetDecorations: opened=%d window=%p", opened ? 1 : 0, window);
     uint2 olddec = decorations;
     uint4 oldflags = flags;
     
@@ -1908,18 +1915,26 @@ void MCStack::SetDecorations(MCExecContext& ctxt, const MCInterfaceDecoration& p
     
     if (flags != oldflags || decorations != olddec)
     {
+        dbglogf("MCStack::SetDecorations: decorations changed, opened=%d window=%p", opened ? 1 : 0, window);
         if (opened)
+        {
+            dbglogf("MCStack::SetDecorations: calling reopenwindow");
             reopenwindow();
+            dbglogf("MCStack::SetDecorations: reopenwindow returned");
+        }
         else
         {
             if (window != NULL)
             {
+                dbglogf("MCStack::SetDecorations: calling stop_externals + destroywindow");
                 stop_externals();
                 MCscreen->destroywindow(window);
-				MCValueAssign(titlestring, kMCEmptyString);
+                MCValueAssign(titlestring, kMCEmptyString);
+                dbglogf("MCStack::SetDecorations: destroywindow returned");
             }
         }
     }
+    dbglogf("MCStack::SetDecorations: done");
 }
 
 void MCStack::GetDecorations(MCExecContext& ctxt, MCInterfaceDecoration& r_value)

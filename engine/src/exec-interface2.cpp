@@ -643,6 +643,7 @@ static MCExecEnumTypeElementInfo _kMCInterfaceLookAndFeelElementInfo[] =
 	{ "Motif", LF_MOTIF, false },
 	{ "Macintosh", LF_MAC, false },
 	{ "Windows 95", LF_WIN95, false },
+	{ "Dark", LF_DARK, false },
 };
 
 static MCExecEnumTypeInfo _kMCInterfaceLookAndFeelTypeInfo =
@@ -778,7 +779,7 @@ void MCInterfaceSetLookAndFeel(MCExecContext& ctxt, intenum_t p_value)
 			 oldtheme->getthemeid() != LF_NATIVEGTK))
 		{
 			MCcurtheme = MCThemeCreateNative();
-			if (MCcurtheme->load())
+			if (MCcurtheme != NULL && MCcurtheme->load())
 			{
 				if (oldtheme != NULL)
 					oldtheme -> unload();
@@ -787,7 +788,8 @@ void MCInterfaceSetLookAndFeel(MCExecContext& ctxt, intenum_t p_value)
 			}
 			else
 			{
-				delete MCcurtheme;
+				if (MCcurtheme != NULL)
+					delete MCcurtheme;
 				MCcurtheme = oldtheme;
 				MClook = oldlook;
 			}
@@ -1194,6 +1196,28 @@ void MCInterfaceSetLockScreen(MCExecContext& ctxt, bool p_new_lock)
 		MCRedrawLockScreen();
 	else
 		MCRedrawUnlockScreenWithEffects();
+}
+
+void MCInterfaceGetAcceleratedRendering(MCExecContext& ctxt, bool& r_value)
+{
+	r_value = MCacceleratedrendering == True;
+}
+
+void MCInterfaceSetAcceleratedRendering(MCExecContext& ctxt, bool p_value)
+{
+	// [[ AccelRender ]] The global property is applied to each stack as it is
+	//   opened (see MCStack::openrect), and to the stack issuing the command so
+	//   that it takes effect immediately for that stack as well.
+	MCacceleratedrendering = p_value;
+	MCObject *t_object;
+	t_object = ctxt . GetObject();
+	if (t_object != nil)
+	{
+		MCStack *t_stack;
+		t_stack = t_object -> getstack();
+		if (t_stack != nil)
+			t_stack -> view_setacceleratedrendering(p_value);
+	}
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -3880,6 +3904,24 @@ void MCInterfaceGetSystemPixelScale(MCExecContext& ctxt, double &r_scale)
     t_scale = 1.0;
     /* UNCHECKED */ MCscreen->getmaxdisplayscale(t_scale);
     r_scale = t_scale;
+}
+
+void MCInterfaceGetTextScale(MCExecContext& ctxt, double &r_scale)
+{
+    r_scale = MCtextscale;
+}
+
+void MCInterfaceSetTextScale(MCExecContext& ctxt, double p_scale)
+{
+    if (p_scale <= 0)
+    {
+        ctxt . LegacyThrow(EE_PROPERTY_BADPIXELSCALE);
+        return;
+    }
+
+    MCtextscale = p_scale;
+    if (MCstacks != NULL)
+        MCstacks->purgefonts();
 }
 
 void MCInterfaceSetUsePixelScaling(MCExecContext& ctxt, bool p_setting)

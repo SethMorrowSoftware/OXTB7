@@ -229,7 +229,7 @@
 					},
 				],
 				[
-					'OS == "linux"',
+					'OS == "linux" or OS == "freebsd"',
 					{
 						'dependencies':
 						[

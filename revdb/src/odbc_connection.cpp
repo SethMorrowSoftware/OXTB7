@@ -558,7 +558,7 @@ Bool DBConnection_ODBC::BindVariables(SQLHSTMT p_cursor, DBString *p_arguments, 
 			//   This is because the bind parameter call was only being issued for binary columns!
 			SQLBindParameter(p_cursor, i + 1, SQL_PARAM_INPUT,
 				t_value -> isbinary ? SQL_C_BINARY : SQL_C_CHAR, t_data_type,
-				t_value -> length, 0, (void *)t_value -> sptr, t_value -> length, (long int *)&p_argument_sizes[i]);
+				t_value -> length, 0, (void *)t_value -> sptr, t_value -> length, (SQLLEN *)&p_argument_sizes[i]);
 			}
 		else
 		{
@@ -572,7 +572,7 @@ Bool DBConnection_ODBC::BindVariables(SQLHSTMT p_cursor, DBString *p_arguments, 
 			// which parameter is needed again.
 			SQLBindParameter(p_cursor, i + 1, SQL_PARAM_INPUT,
 				t_value -> isbinary ? SQL_C_BINARY : SQL_C_CHAR, t_data_type,
-				t_value -> length, 0, (void *)t_value, t_value -> length, (long int *)&p_argument_sizes[i]);
+				t_value -> length, 0, (void *)t_value, t_value -> length, (SQLLEN *)&p_argument_sizes[i]);
 		}
 	}
 

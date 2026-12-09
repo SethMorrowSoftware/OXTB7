@@ -25,6 +25,24 @@
 			},
 		],
 		[
+			'OS == "freebsd"',
+			{
+				'includes':
+				[
+					'freebsd.gypi',
+				],
+			},
+		],
+		[
+			'OS == "haiku"',
+			{
+				'includes':
+				[
+					'haiku.gypi',
+				],
+			},
+		],
+		[
 			'OS == "android"',
 			{
 				'includes':

@@ -73,7 +73,7 @@
 								},
 							],
 							[
-								'OS == "linux" or OS == "android"',
+								'OS == "linux" or OS == "android" or OS == "haiku"',
 								{
 									'cflags_cc':
 									[

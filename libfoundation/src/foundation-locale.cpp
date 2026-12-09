@@ -77,7 +77,17 @@ public:
         // No longer deletes the ICU:BreakIterator, but needs to cleanup the
         // ICU:UnicodeString stored
 //        delete &m_icu_iter;
-        delete m_icu_string;
+        if (m_icu_string != nil)
+        {
+            // Reset the cached iterator's text to a static empty string before
+            // deleting our UnicodeString. The ICU BreakIterator holds an internal
+            // UText reference to the string passed to setText(); if we delete it
+            // without resetting, the next setText() call will try to close the old
+            // UText and access freed memory (use-after-free crash).
+            static icu::UnicodeString s_empty;
+            m_icu_iter.setText(s_empty);
+            delete m_icu_string;
+        }
     }
 };
 
@@ -1002,6 +1012,10 @@ bool MCLocaleBreakIteratorCreate(MCLocaleRef p_locale, MCBreakIteratorType p_typ
 {
     MCAssert(p_locale != nil);
     
+    // Ensure the output param is well-defined on all failure paths so that
+    // callers with uninitialized locals never release garbage
+    r_iter = nil;
+    
     // Create the iterator with the requested type
     icu::BreakIterator *t_iter;
     UErrorCode t_error = U_ZERO_ERROR;
@@ -1045,6 +1059,9 @@ bool MCLocaleBreakIteratorCreate(MCLocaleRef p_locale, MCBreakIteratorType p_typ
     if (U_FAILURE(t_error))
         return false;
     
+    if (t_iter == nil)
+        return false;
+    
     // Use the ICU break iterator object to create the engine object
     r_iter = new __MCBreakIterator(*t_iter);
     return true;
@@ -1055,7 +1072,17 @@ void MCLocaleBreakIteratorRelease(MCBreakIteratorRef p_iter)
     MCAssert(p_iter != nil);
     
     // No longer does anything to the break iterators, which are cached by the locale
+#if defined(__HAIKU__)
+    // On Haiku, the ICU 58 BreakIterator destructor and/or its setText() call
+    // crash (double-free / exception -> abort() due to -fno-exceptions).
+    // Leak the wrapper and its ICU string instead of crashing. The break
+    // iterator itself is cached by the locale, and the wrapper is small.
+    // This leak only happens when text processing requires grapheme boundary
+    // detection on non-native strings.
+    // (Do nothing - intentionally leak p_iter)
+#else
     delete p_iter;
+#endif
 }
 
 ////////////////////////////////////////////////////////////////////////////////

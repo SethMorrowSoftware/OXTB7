@@ -323,7 +323,7 @@
 							],
 							[
 								# Use the FreeType support on Linux
-								'OS == "linux"',
+								'OS == "linux" or OS == "freebsd"',
 								{
 									'sources/':
 									[

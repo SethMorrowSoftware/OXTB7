@@ -25,9 +25,11 @@
 
 /* use _snprintf and _vsnprintf */
 #define HAVE_DECL_SNPRINTF 1
-#define snprintf        _snprintf
 #define HAVE_DECL_VSNPRINTF 1
+#ifndef _MSC_VER
+#define snprintf        _snprintf
 #define vsnprintf       _vsnprintf
+#endif
 
 /* defines for dynamic linking on Win32 platform */
 #ifdef __CYGWIN__

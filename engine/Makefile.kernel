@@ -45,7 +45,8 @@ SOURCES=\
 	stackview.cpp \
 	statemnt.cpp styledtext.cpp tooltip.cpp \
 	transfer.cpp uidc.cpp gradient.cpp edittool.cpp \
-	undolst.cpp util.cpp variable.cpp vclip.cpp visual.cpp \
+	undolst.cpp util.cpp variable.cpp vclip.cpp visual.cpp webtalk.cpp \
+	odt.cpp \
 	eps.cpp mcssl.cpp opensslsocket.cpp socket_resolve.cpp \
 	answer.cpp ask.cpp external.cpp stacke.cpp player.cpp surface.cpp \
 	combiners.cpp path.cpp metacontext.cpp \

@@ -68,6 +68,7 @@ enum MCStackSurfaceTargetType
 	kMCStackSurfaceTargetCoreGraphics,
 	kMCStackSurfaceTargetEAGLContext,
 	kMCStackSurfaceTargetPixmap,
+	kMCStackSurfaceTargetGLXContext,
 };
 
 struct MCInterfaceDecoration;

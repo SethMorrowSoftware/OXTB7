@@ -37,6 +37,7 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #include "object.h"
 
 #include "globals.h"
+#include "debuglog.h"
 
 Parse_stat MCGlobal::parse(MCScriptPoint &sp)
 {
@@ -551,6 +552,7 @@ Exec_stat MCIf::exec(MCExecPoint &ep)
 
 void MCIf::exec_ctxt(MCExecContext &ctxt)
 {
+	dbglogf("MCIf::exec_ctxt: line=%d", line);
     MCKeywordsExecIf(ctxt, cond, thenstatements, elsestatements, line, pos);
 }
 

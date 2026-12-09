@@ -175,6 +175,12 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #define __X86_64__ 1
 #define __LP64__ 1
 #define __HUGE__ 1
+#elif defined(__arm64__)
+#define __64_BIT__ 1
+#define __LITTLE_ENDIAN__ 1
+#define __ARM64__ 1
+#define __LP64__ 1
+#define __HUGE__ 1
 #endif
 
 // Native char set
@@ -199,7 +205,11 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #define __GCC__
 
 // Platform
+#if defined(__HAIKU__)
+#define __HAIKU__
+#else
 #define __LINUX__
+#endif
 
 // Architecture
 #if defined(__i386)
@@ -220,6 +230,18 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #define __ARM__
 #define __LP32__ 1
 #define __SMALL__
+#elif defined(__aarch64__)
+#define __64_BIT__ 1
+#define __LITTLE_ENDIAN__ 1
+#define __ARM64__ 1
+#define __LP64__ 1
+#define __HUGE__ 1
+#elif defined(__riscv) && (__riscv_xlen == 64)
+#define __64_BIT__ 1
+#define __LITTLE_ENDIAN__ 1
+#define __RISCV64__ 1
+#define __LP64__ 1
+#define __HUGE__ 1
 #endif
 
 // Native char set
@@ -319,6 +341,12 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #define __ARM__
 #define __LP32__ 1
 #define __SMALL__
+#elif defined(__aarch64__)
+#define __64_BIT__ 1
+#define __LITTLE_ENDIAN__ 1
+#define __ARM64__ 1
+#define __LP64__ 1
+#define __HUGE__ 1
 #endif
 
 // Native char set
@@ -353,6 +381,7 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #	define __HAVE_STDINT_H__
 #	define __STDC_LIMIT_MACROS
 #	include <stdint.h>
+#	include <stdarg.h>
 #endif
 
 #if !defined(__HAVE_STDINT_H__)
@@ -463,7 +492,7 @@ typedef uint32_t uinteger_t;
 typedef int32_t intenum_t;
 typedef uint32_t intset_t;
 
-#if !defined(__HAVE_STDINT_H__)
+#if !defined(__HAVE_STDINT_H__) && !defined(_MSC_VER)
 #	ifndef _UINTPTR_T
 #		define _UINTPTR_T
 #		ifdef __LP64__

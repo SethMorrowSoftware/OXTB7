@@ -46,6 +46,11 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #include "osxprefix.h"
 #endif
 
+#if defined(_WINDOWS) || defined(_WINDOWS_SERVER)
+#include <windows.h>
+#include <wincrypt.h>
+#endif
+
 #include "mcssl.h"
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -450,17 +455,24 @@ char *SSL_encode(Boolean isdecrypt, const char *ciphername,
 	int4 res = 0;
 
 	//set up cipher context
-	EVP_CIPHER_CTX ctx;
-	EVP_CIPHER_CTX_init(&ctx);
-	//init context with cipher and specify operation
-	if (EVP_CipherInit(&ctx, cipher,NULL, NULL, operation) == 0)
+	EVP_CIPHER_CTX *ctx = EVP_CIPHER_CTX_new();
+	if (ctx == NULL)
 		return NULL;
+	//init context with cipher and specify operation
+	if (EVP_CipherInit(ctx, cipher,NULL, NULL, operation) == 0)
+	{
+		EVP_CIPHER_CTX_free(ctx);
+		return NULL;
+	}
 
 	//try setting keylength if specified. This will fail for some ciphers.
-	if (keylen && EVP_CIPHER_CTX_set_key_length(&ctx, keylen/8) == 0)
+	if (keylen && EVP_CIPHER_CTX_set_key_length(ctx, keylen/8) == 0)
+	{
+		EVP_CIPHER_CTX_free(ctx);
 		return NULL;
+	}
 	//get new keylength in bytes
-	int4 curkeylength = EVP_CIPHER_CTX_key_length(&ctx);
+	int4 curkeylength = EVP_CIPHER_CTX_key_length(ctx);
 	//zero key and iv
 	memset(key,0,EVP_MAX_KEY_LENGTH);
 	memset(iv,0,EVP_MAX_IV_LENGTH);
@@ -500,6 +512,7 @@ char *SSL_encode(Boolean isdecrypt, const char *ciphername,
 		if (keystrlen != curkeylength)
 		{ //sanity check then passed wrong size for key
 			outlen = 790;
+			EVP_CIPHER_CTX_free(ctx);
 			return NULL;
 		}
 		else
@@ -512,17 +525,21 @@ char *SSL_encode(Boolean isdecrypt, const char *ciphername,
 		memcpy(iv,ivstr,MCU_min(ivlen,EVP_MAX_IV_LENGTH));
 	}
 
-	if (EVP_CipherInit(&ctx, NULL, key, iv, operation) == 0)
+	if (EVP_CipherInit(ctx, NULL, key, iv, operation) == 0)
+	{
+		EVP_CIPHER_CTX_free(ctx);
 		return NULL;
+	}
 	int4 tmp, ol;
 	ol = 0;
 
 	//allocate memory to hold encrypted/decrypted data + an extra block + null terminator for block ciphers.
-	unsigned char *outdata = (unsigned char *)malloc(inlen + EVP_CIPHER_CTX_block_size(&ctx) + 1 + sizeof(magic) + sizeof(saltbuf));
+	unsigned char *outdata = (unsigned char *)malloc(inlen + EVP_CIPHER_CTX_block_size(ctx) + 1 + sizeof(magic) + sizeof(saltbuf));
 	//do encryption/decryption
 	if (outdata == NULL)
 	{
 		outlen = 791;
+		EVP_CIPHER_CTX_free(ctx);
 		return NULL;
 	}
 
@@ -539,24 +556,26 @@ char *SSL_encode(Boolean isdecrypt, const char *ciphername,
 	// MW-2007-02-13: [[Bug 4258]] - SSL now fails an assertion if datalen == 0
 	if (tend - data > 0)
 	{
-		if (EVP_CipherUpdate(&ctx,&outdata[ol],&tmp,(unsigned char *)data,tend-data) == 0)
+		if (EVP_CipherUpdate(ctx,&outdata[ol],&tmp,(unsigned char *)data,tend-data) == 0)
 		{
 			delete outdata;
+			EVP_CIPHER_CTX_free(ctx);
 			return NULL;
 		}
 		ol += tmp;
 	}
 
 	//for padding
-	if (EVP_CipherFinal(&ctx,&outdata[ol],&tmp) == 0)
+	if (EVP_CipherFinal(ctx,&outdata[ol],&tmp) == 0)
 	{
 		delete outdata;
+		EVP_CIPHER_CTX_free(ctx);
 		return NULL;
 	}
 	outlen = ol + tmp;
 
 	//cleam up context and return data
-	EVP_CIPHER_CTX_cleanup(&ctx);
+	EVP_CIPHER_CTX_free(ctx);
 	outdata[outlen] = 0; //null terminate data
 
 	return (char *)outdata;

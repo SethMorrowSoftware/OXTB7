@@ -26,6 +26,12 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #endif
 
 #include <revolution/external.h>
+
+#ifndef __has_include
+#define __has_include(x) 0
+#endif
+
+#if !defined(WIN32) || __has_include(<QTML.h>)
 #include "qtvideograbber.h"
 
 // MW-2010-08-16: Previously, settings were only stored for the video channel.
@@ -970,3 +976,5 @@ void CQTVideoGrabber::setAudioFormat(int channels, int bits, int frequency)
 void CQTVideoGrabber::getAudioFormat(int* channels, int* bits, int* frequency)
 {
 }
+
+#endif // !defined(WIN32) || __has_include(<QTML.h>)

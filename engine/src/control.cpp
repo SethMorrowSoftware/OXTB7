@@ -48,7 +48,11 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #include "exec.h"
 
 MCControl *MCControl::focused;
+#ifdef _LINUX
+int2 MCControl::defaultmargin = 6;
+#else
 int2 MCControl::defaultmargin = 4;
+#endif
 int2 MCControl::xoffset;
 int2 MCControl::yoffset;
 double MCControl::aspect;
@@ -1124,7 +1128,7 @@ void MCControl::drawarrow(MCDC *dc, int2 x, int2 y, uint2 size,
 	MCRectangle trect;
 	MCU_set_rect(trect, x, y, size, size);
 	MCPoint ap[5];
-	int2 ho = hilite && MClook == LF_WIN95 ? 0 : -1;
+	int2 ho = hilite && (MClook == LF_WIN95 || MClook == LF_DARK) ? 0 : -1;
 	if (MCcurtheme && MCcurtheme->iswidgetsupported(WTHEME_TYPE_ARROW))
 	{
 		//fill winfo structure for arrow
@@ -1284,7 +1288,10 @@ void MCControl::drawarrow(MCDC *dc, int2 x, int2 y, uint2 size,
 					if (flags & F_DISABLED && MClook != LF_MOTIF)
 						dc->setforeground(dc->getgray());
 					else
-						dc->setforeground(dc->getblack());
+						if (MClook == LF_DARK)
+							dc->setforeground(dc->getwhite());
+						else
+							dc->setforeground(dc->getblack());
 			else
 				setforeground(dc, DI_FORE, False);
 			dc->fillpolygon(ap, 5);
@@ -1920,7 +1927,7 @@ void MCControl::ungrab(uint2 which)
 
 void MCControl::drawfocus(MCDC *dc, const MCRectangle &dirty)
 {
-	if (MClook == LF_WIN95 || extraflags & EF_NO_FOCUS_BORDER)
+	if ((MClook == LF_WIN95 || MClook == LF_DARK) || extraflags & EF_NO_FOCUS_BORDER)
 		return;
 	MCRectangle trect;
 	trect = MCU_reduce_rect(rect, -MCfocuswidth);

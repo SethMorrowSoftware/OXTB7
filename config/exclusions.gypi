@@ -32,7 +32,7 @@
 				},
 			],
 			[
-				'OS != "linux"',
+				'OS != "linux" and OS != "freebsd" and OS != "haiku"',
 				{
 					'sources/':
 					[

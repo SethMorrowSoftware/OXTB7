@@ -26,6 +26,7 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #include "mccontrol.h"
 #include "player-interface.h"
 #include "exec-interface.h"
+#include "imagebitmap.h"
 
 #ifdef FEATURE_QUICKTIME
 // Forward declaration
@@ -40,6 +41,27 @@ class MCPlayer : public MCControl, public MCPlayerInterface
 	char *command;
 	Atom atom;
 	MPlayer *m_player ;
+	uint2 m_ctrl_drag ; // controller drag state: 0 none, 1 play, 2 seek, 3 volume
+	uint4 m_ctrl_seek_time ; // pending seek target while scrubbing (movie units)
+	real8 m_ctrl_last_cmd ; // MCS_time() when the last controller command was sent
+	real8 m_fps_t0 ;        // start time of the current FPS sample window
+	uint4 m_fps_prev_pos ;  // last sampled movie position (ms)
+	uint4 m_fps_posadv ;    // movie ms advanced during the current window
+	volatile sig_atomic_t m_sigchld_died ; // set by the SIGCHLD handler only
+	int m_clip_fd ;       // memfd holding an embedded videoClip's data, or -1
+	MCStringRef m_clip_tempfile ; // temp file written for an embedded clip (no memfd), or NULL
+	bool m_prepare_failed ; // sticky: a failed prepare is not retried until the filename changes
+	real8 m_prepare_time ;  // MCS_time() when the current mplayer child was launched
+	// Haiku native backend (libhaiku_video.so): media-kit decode, frames
+	// blitted into the player rect in draw(). mplayer's 'haiku' vo cannot
+	// embed (-wid is meaningless without a shared X server), so video that
+	// the media kit can decode plays in-object via this path instead.
+	void *m_hvideo ;          // libhaiku_video context, or NULL
+	MCImageBitmap *m_hvideo_frame ; // last presented frame (ARGB)
+	int64_t m_hvideo_pos ;    // pts (ms) of the last presented frame
+	real8 m_hvideo_fms ;      // nominal ms per frame = pump tick interval
+	bool m_hvideo_eof ;       // decode reached end of stream
+	bool m_haudio_muted ;     // audio paused because the stack was closed
 #endif
 	
 #ifdef FEATURE_QUICKTIME
@@ -387,13 +409,19 @@ public:
 	void x11_setloudness(uint2 loudn);
 	
 	// Not supported
-	void x11_setcurtime(uint4 newtime) {}
-	void x11_setselection(void) {}
+	void x11_setcurtime(uint4 newtime);
+	void x11_setselection(void);
 	void x11_showbadge(Boolean show) {}
 	void x11_editmovie(Boolean edit) {}
 	void x11_playselection(Boolean play) {}
-	void x11_showcontroller(Boolean show) {}
-    MCRectangle x11_getpreferredrect(void) { MCRectangle t_rect; t_rect.x = 0;t_rect.y = 0;t_rect.width=0;t_rect.height=0; return t_rect;}
+	void x11_showcontroller(Boolean show);
+	void x11_showfps(Boolean show);
+	void x11_drawcontroller(MCDC *dc);
+	MCRectangle x11_controllerrect(void);
+	MCRectangle x11_videorect(void);
+	uint2 x11_controllerhittest(int2 x, int2 y);
+	void x11_controllerdrag(int2 x);
+    MCRectangle x11_getpreferredrect(void);
 #ifdef LEGACY_EXEC
 	void x11_gettracks(MCExecPoint& ep) {}
 	void x11_getenabledtracks(MCExecPoint& ep) {}
@@ -405,6 +433,17 @@ public:
 	
 	pid_t getpid(void);
 	void  shutdown(void);
+
+	// SIGCHLD-safe child-death bookkeeping: the signal handler may only
+	// store a flag (malloc/GDK work is deferred to the main loop, which
+	// polls x11_childexited() from EnqueueGdkEvents).
+	void x11_signalchildexit(void) { m_sigchld_died = 1; }
+	bool x11_childexited(void) { return m_sigchld_died != 0; }
+	void x11_clearchildexit(void) { m_sigchld_died = 0; }
+	void x11_markpreparefailed(void) { m_prepare_failed = true; }
+	real8 x11_preparetime(void) { return m_prepare_time; }
+	// Haiku native playback
+	void haiku_closevideo(void);
 #endif
     
 	////////// PROPERTY SUPPORT METHODS
@@ -438,6 +477,8 @@ public:
 	virtual void SetShowBadge(MCExecContext& ctxt, bool setting);
 	virtual void GetShowController(MCExecContext& ctxt, bool& r_setting);
 	virtual void SetShowController(MCExecContext& ctxt, bool setting);
+	virtual void GetShowFPS(MCExecContext& ctxt, bool& r_setting);
+	virtual void SetShowFPS(MCExecContext& ctxt, bool setting);
 	virtual void GetPlaySelection(MCExecContext& ctxt, bool& r_setting);
 	virtual void SetPlaySelection(MCExecContext& ctxt, bool setting);
 	virtual void GetShowSelection(MCExecContext& ctxt, bool& r_setting);

@@ -34,7 +34,10 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #include <revolution/support.h>
 
 #include "revvideograbber.h"
+
+#ifndef WIN32
 #include "qtvideograbber.h"
+#endif
 
 #ifdef WIN32
 #include "dsvideograbber.h"
@@ -50,7 +53,9 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 
 static CVideoGrabber *gvideograbber = NULL;
 
+#if defined(_MACOSX)
 extern CVideoGrabber *CreateQTXVideoGrabber(WindowPtr window);
+#endif
 
 void VideoGrabberDoIdle()
 {
@@ -185,9 +190,11 @@ Bool InitQT()
 {
 	static Bool QTInited = False;
 	if (QTInited) return QTInited;
-#ifdef WIN32
+#if defined(WIN32)
+#if __has_include(<QTML.h>)
 	if (InitializeQTML(0L) == noErr || EnterMovies() == noErr)
 		QTInited = True;
+#endif
 #else
     if (EnterMovies() == noErr)
         QTInited = True;
@@ -578,11 +585,11 @@ static bool vg_list_settings(void *p_context, const char *p_setting)
 	t_string = (char **)p_context;
 	
 	char *t_new_string;
-	t_new_string = (char *)realloc(*t_string, (*t_string == nil ? 0 : strlen(*t_string)) + strlen(p_setting) + 2);
-	if (t_new_string == nil)
+	t_new_string = (char *)realloc(*t_string, (*t_string == NULL ? 0 : strlen(*t_string)) + strlen(p_setting) + 2);
+	if (t_new_string == NULL)
 		return false;
 
-	if (*t_string == nil)
+	if (*t_string == NULL)
 		strcpy(t_new_string, p_setting);
 	else
 	{
@@ -629,12 +636,25 @@ void REVVideoGrabber(VideoGrabberKeyword whichkeyword,
                     gvideograbber = new CWinVideoGrabber(windowid);
                 else if (_strnicmp(args[1], "qt",strlen("qt")) == 0)
                 {
+#if __has_include(<QTML.h>)
+                    if (InitQT())
+                        gvideograbber = new CQTVideoGrabber(windowid);
+                    else
+#endif
+                    {
+                        // SN-2015-04-17: [[ Bug 13452 ]] Break if qvideograbber
+                        //  has not been created successfully
+                        result = istrdup("ERROR: cannot load quicktime");
+                        break;
+                    }
+                }
+                else
+                    gvideograbber = new CDirectXVideoGrabber(windowid);
 #else
                 if (stricmp(args[1], "qtx") == 0)
                     gvideograbber = CreateQTXVideoGrabber(windowid);
 				else
 				{
-#endif
                     if (InitQT())
                         gvideograbber = new CQTVideoGrabber(windowid);
                     else
@@ -645,9 +665,6 @@ void REVVideoGrabber(VideoGrabberKeyword whichkeyword,
                         break;
                     }
                 }
-#ifdef WIN32
-                else
-                    gvideograbber = new CDirectXVideoGrabber(windowid);
 #endif
 				int left,top,right,bottom;
                 // SN-2015-04-23: [[ Bug 15255 ]] Checking that qtvideograbber
@@ -789,7 +806,7 @@ void REVVideoGrabber(VideoGrabberKeyword whichkeyword,
 			if (gvideograbber){
 				ExternalString val;
 				int retvalue;
-				val.buffer = nil;
+				val.buffer = NULL;
 				val.length = 0;
 				retvalue = EXTERNAL_FAILURE;
 				GetVariableEx(args[0],"",&val,&retvalue);
@@ -934,7 +951,7 @@ void REVVideoGrabber(VideoGrabberKeyword whichkeyword,
 			if (gvideograbber)
 			{
 				char *t_result;
-				t_result = nil;
+				t_result = NULL;
 				if (!gvideograbber -> ListSettings(vg_list_settings, &t_result))
 				{
 					free(t_result);

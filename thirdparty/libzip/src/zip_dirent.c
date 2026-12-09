@@ -497,8 +497,8 @@ _zip_readstr(unsigned char **buf, int len, int nulp, struct zip_error *error)
 static void
 _zip_write2(unsigned short i, FILE *fp)
 {
-    putc(i&0xff, fp);
-    putc((i>>8)&0xff, fp);
+    fputc(i&0xff, fp);
+    fputc((i>>8)&0xff, fp);
 
     return;
 }
@@ -508,10 +508,10 @@ _zip_write2(unsigned short i, FILE *fp)
 static void
 _zip_write4(unsigned int i, FILE *fp)
 {
-    putc(i&0xff, fp);
-    putc((i>>8)&0xff, fp);
-    putc((i>>16)&0xff, fp);
-    putc((i>>24)&0xff, fp);
+    fputc(i&0xff, fp);
+    fputc((i>>8)&0xff, fp);
+    fputc((i>>16)&0xff, fp);
+    fputc((i>>24)&0xff, fp);
     
     return;
 }

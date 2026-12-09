@@ -51,8 +51,14 @@ static bool lnx_pango_objects_intialize()
         s_font_map = pango_ft2_font_map_new();
         t_success = s_font_map != NULL;
     }
-    
-	if (t_success)
+
+    if (t_success)
+    {
+        // Set DPI to 96 to match lnxflst.cpp for consistent glyph metrics
+        pango_ft2_font_map_set_resolution((PangoFT2FontMap *) s_font_map, 96.0, 96.0);
+    }
+
+    if (t_success)
     {
         s_pango = pango_ft2_font_map_create_context((PangoFT2FontMap *) s_font_map);
         t_success = s_pango != NULL;
@@ -249,12 +255,21 @@ MCGFloat __MCGContextMeasurePlatformText(MCGContextRef self, const unichar_t *p_
 	t_width = 0.0;
 	if (t_success)
 	{
+		// Reset the Pango context matrix to identity before measuring.
+		// The draw code sets a non-identity transform on s_pango for sub-pixel
+		// positioning, which would corrupt measurement if left stale.
+		PangoMatrix t_identity;
+		t_identity . xx = 1.0; t_identity . xy = 0.0;
+		t_identity . yx = 0.0; t_identity . yy = 1.0;
+		t_identity . x0 = 0.0; t_identity . y0 = 0.0;
+		pango_context_set_matrix(s_pango, &t_identity);
+
 		pango_layout_set_text(s_layout, t_text, -1);
 		pango_layout_set_font_description(s_layout, (PangoFontDescription *) p_font . fid);
-		
+
 		PangoRectangle t_bounds;
-		pango_layout_get_pixel_extents(s_layout, NULL, &t_bounds);
-		t_width = t_bounds . width;		
+		pango_layout_get_extents(s_layout, NULL, &t_bounds);
+		t_width = (MCGFloat)t_bounds . width / PANGO_SCALE;
 	}
 	
 	MCCStringFree(t_text);

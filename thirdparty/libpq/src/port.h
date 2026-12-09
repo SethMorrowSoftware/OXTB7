@@ -295,7 +295,9 @@ extern int	getopt(int nargc, char *const * nargv, const char *ostr);
 #endif
 
 #ifndef HAVE_ISINF
+#if !defined(_MSC_VER)
 extern int	isinf(double x);
+#endif
 #endif
 
 #ifndef HAVE_RINT

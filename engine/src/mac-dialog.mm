@@ -759,6 +759,12 @@ static MCColorPanelDelegate* s_color_dialog_delegate;
 
 -(void)dealloc
 {
+    if (eventMonitor != nil)
+    {
+        [NSEvent removeMonitor:eventMonitor];
+        eventMonitor = nil;
+    }
+    
     NSColorPanel *t_color_picker;
     t_color_picker = [NSColorPanel sharedColorPanel];
     
@@ -790,8 +796,8 @@ static MCColorPanelDelegate* s_color_dialog_delegate;
     const CGFloat ButtonSideMargin = 9.0;
     
     // Compute the desired width
-    const CGFloat ButtonWidth = MCU_max(ButtonMinWidth,
-                                        MCU_min(ButtonMaxWidth,
+    const CGFloat ButtonWidth = (CGFloat)fmax(ButtonMinWidth,
+                                        (CGFloat)fmin(ButtonMaxWidth,
                                                 CGFloat((rect.size.width - 2.0 * ButtonSideMargin - ButtonSpacing) * 0.5)));
     
     const CGFloat ButtonHeight = ButtonMinHeight;
@@ -853,13 +859,26 @@ static MCColorPanelDelegate* s_color_dialog_delegate;
 // PM-2015-07-10: [[ Bug 15096 ]] Escape key should dismiss the 'answer color' dialog
 - (void) windowDidBecomeKey:(NSNotification *)notification
 {
+	// Only install the monitor once - windowDidBecomeKey fires every time the
+	//   panel becomes key, and each monitor would otherwise accumulate.
+	if (eventMonitor != nil)
+		return;
+	
+	// The block must not retain 'self' (under MRR, __block object pointers are
+	//   not retained). A monitor -> block -> self retain cycle leaked the
+	//   delegate, so its wrapper view stayed installed as the panel's
+	//   contentView and each 'answer color' added another pair of OK/Cancel
+	//   buttons.
+	__block com_runrev_livecode_MCColorPanelDelegate *t_delegate;
+	t_delegate = self;
+	
 	NSEvent* (^handler)(NSEvent*) = ^(NSEvent *theEvent) {
 		
 		NSEvent *result = theEvent;
 		// Check if the esc key is pressed
 		if (theEvent.keyCode == 53)
 		{
-			[self processEscKeyDown];
+			[t_delegate processEscKeyDown];
 			result = nil;
 		}
 		
@@ -931,13 +950,17 @@ void MCPlatformBeginColorDialog(MCStringRef p_title, const MCColor& p_color)
                                                          alpha:1];
     [t_colorPicker setColor:t_initial_color];
     
-    NSView* t_pickerView;
-    t_pickerView = [t_colorPicker contentView];
-    [t_pickerView retain];
+    // The colour picker's view is a singleton; remember it so we always wrap
+    //   the real picker view rather than whatever is currently installed as the
+    //   contentView (which may be a previously-installed wrapper if a delegate
+    //   ever leaks).
+    static NSView* s_picker_view = nil;
+    if (s_picker_view == nil)
+        s_picker_view = [[t_colorPicker contentView] retain];
     
     s_color_dialog_result = kMCPlatformDialogResultContinue;
     s_color_dialog_delegate = [[com_runrev_livecode_MCColorPanelDelegate alloc] initWithColorPanel:t_colorPicker
-                                                                                       contentView:t_pickerView];
+                                                                                       contentView:s_picker_view];
     
     // Set the color picker attributes
     [t_colorPicker setStyleMask:[t_colorPicker styleMask] & ~NSClosableWindowMask];
@@ -959,7 +982,10 @@ MCPlatformDialogResult MCPlatformEndColorDialog(MCColor& r_color)
             r_color = s_color_dialog_color;
         
         [NSApp becomePseudoModalFor: nil];
-        [s_color_dialog_delegate dealloc];
+        NSColorPanel *t_panel = [NSColorPanel sharedColorPanel];
+        [t_panel setDelegate: nil];
+        [t_panel orderOut: nil];
+        [s_color_dialog_delegate release];
         s_color_dialog_delegate = NULL;
     }
     

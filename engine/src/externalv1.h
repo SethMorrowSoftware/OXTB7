@@ -137,7 +137,7 @@ enum
     kMCExternalValueOptionCaseSensitiveMask = 3 << 30,
     kMCExternalValueOptionDefaultCaseSensitive = 0 << 30,
     kMCExternalValueOptionCaseSensitive = 1 << 30,
-    kMCExternalValueOptionNotCaseSensitive = 2 << 30,
+    kMCExternalValueOptionNotCaseSensitive = (unsigned int)(2 << 30),
     
     kMCExternalValueOptionConvertOctalsMask = 3 << 28,
     kMCExternalValueOptionDefaultConvertOctals = 0 << 28,

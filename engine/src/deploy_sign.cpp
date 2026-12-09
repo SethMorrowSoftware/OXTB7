@@ -1482,28 +1482,34 @@ bool MCDeploySignLoadPVK(MCStringRef p_filename, MCStringRef p_passphrase, EVP_P
 		// Compute the passkey. This is done by taking the first 16 bytes
 		// of SHA1(salt & passphrase).
 		uint8_t t_passkey[EVP_MAX_KEY_LENGTH];
-        EVP_MD_CTX t_md;
-		if (t_success && EVP_DigestInit(&t_md, EVP_sha1()))
+        EVP_MD_CTX *t_md;
+        t_md = EVP_MD_CTX_new();
+		if (t_success && t_md != nil && EVP_DigestInit(t_md, EVP_sha1()))
         {
             MCAutoStringRefAsCString t_passphrase;
             t_success = t_passphrase . Lock(p_passphrase);
 
-			EVP_DigestUpdate(&t_md, t_salt, t_header . salt_length);
-            EVP_DigestUpdate(&t_md, *t_passphrase, strlen(*t_passphrase));
-			EVP_DigestFinal(&t_md, t_passkey, NULL);
+			EVP_DigestUpdate(t_md, t_salt, t_header . salt_length);
+            EVP_DigestUpdate(t_md, *t_passphrase, strlen(*t_passphrase));
+			EVP_DigestFinal(t_md, t_passkey, NULL);
 		}
+        if (t_md != nil)
+            EVP_MD_CTX_free(t_md);
 
 		// Now, first we see if the PVK can be decrypted using the strong form
 		// of password generation - that is the first 16 bytes of the hash we
 		// just made.
-		EVP_CIPHER_CTX t_cipher;
+		EVP_CIPHER_CTX *t_cipher;
+        t_cipher = EVP_CIPHER_CTX_new();
 		int t_cipher_output;
 		t_cipher_output = 0;
-		if (t_success && EVP_DecryptInit(&t_cipher, EVP_rc4(), t_passkey, nil))
+		if (t_success && t_cipher != nil && EVP_DecryptInit(t_cipher, EVP_rc4(), t_passkey, nil))
 		{
-			EVP_DecryptUpdate(&t_cipher, t_new_key_data, &t_cipher_output, t_key_data, t_header . key_length);
-			EVP_DecryptFinal(&t_cipher, t_new_key_data + t_cipher_output, &t_cipher_output);
+			EVP_DecryptUpdate(t_cipher, t_new_key_data, &t_cipher_output, t_key_data, t_header . key_length);
+			EVP_DecryptFinal(t_cipher, t_new_key_data + t_cipher_output, &t_cipher_output);
 		}
+        if (t_cipher != nil)
+            EVP_CIPHER_CTX_free(t_cipher);
 
 		// Check to see if 'RSA2' is the first four bytes of the output, and if
 		// not try the weak form of password generation - that is the first 5
@@ -1512,11 +1518,14 @@ bool MCDeploySignLoadPVK(MCStringRef p_filename, MCStringRef p_passphrase, EVP_P
 		{
 			t_cipher_output = 0;
 			MCMemoryClear(t_passkey + 5, 11);
-			if (EVP_DecryptInit(&t_cipher, EVP_rc4(), t_passkey, nil))
+			EVP_CIPHER_CTX *t_cipher2 = EVP_CIPHER_CTX_new();
+			if (t_cipher2 != nil && EVP_DecryptInit(t_cipher2, EVP_rc4(), t_passkey, nil))
 			{
-				EVP_DecryptUpdate(&t_cipher, t_new_key_data, &t_cipher_output, t_key_data, t_header . key_length);
-				EVP_DecryptFinal(&t_cipher, t_new_key_data + t_cipher_output, &t_cipher_output);
+				EVP_DecryptUpdate(t_cipher2, t_new_key_data, &t_cipher_output, t_key_data, t_header . key_length);
+				EVP_DecryptFinal(t_cipher2, t_new_key_data + t_cipher_output, &t_cipher_output);
 			}
+			if (t_cipher2 != nil)
+				EVP_CIPHER_CTX_free(t_cipher2);
 		}
 
 		// If we get to this point and the output data doesn't have the header
@@ -1571,22 +1580,29 @@ bool MCDeploySignLoadPVK(MCStringRef p_filename, MCStringRef p_passphrase, EVP_P
 	// The exponent is first - this is just a 32-bit number, so we deal with it explicitly.
 	if (t_success)
 	{
-		t_rsa -> e = BN_new();
-		if (t_rsa -> e == nil ||
-			!BN_set_word(t_rsa -> e, t_rsa_header . exponent))
+		BIGNUM *t_e = BN_new();
+		if (t_e == nil ||
+			!BN_set_word(t_e, t_rsa_header . exponent) ||
+			!RSA_set0_key(t_rsa, t_e, nil, nil))
 			t_success = MCDeployThrowOpenSSL(kMCDeployErrorNoMemory);
 	}
 	
 	// The rest of the numbers for the RSA2 key need special processing.
 	if (t_success)
-		if (!read_le_bignum(t_rsa_data, t_key_byte_length, t_rsa -> n) ||
-			!read_le_bignum(t_rsa_data, t_key_byte_length / 2, t_rsa -> p) ||
-			!read_le_bignum(t_rsa_data, t_key_byte_length / 2, t_rsa -> q) ||
-			!read_le_bignum(t_rsa_data, t_key_byte_length / 2, t_rsa -> dmp1) ||
-			!read_le_bignum(t_rsa_data, t_key_byte_length / 2, t_rsa -> dmq1) ||
-			!read_le_bignum(t_rsa_data, t_key_byte_length / 2, t_rsa -> iqmp) ||
-			!read_le_bignum(t_rsa_data, t_key_byte_length, t_rsa -> d))
+	{
+		BIGNUM *t_n = nil, *t_p = nil, *t_q = nil, *t_dmp1 = nil, *t_dmq1 = nil, *t_iqmp = nil, *t_d = nil;
+		if (!read_le_bignum(t_rsa_data, t_key_byte_length, t_n) ||
+			!read_le_bignum(t_rsa_data, t_key_byte_length / 2, t_p) ||
+			!read_le_bignum(t_rsa_data, t_key_byte_length / 2, t_q) ||
+			!read_le_bignum(t_rsa_data, t_key_byte_length / 2, t_dmp1) ||
+			!read_le_bignum(t_rsa_data, t_key_byte_length / 2, t_dmq1) ||
+			!read_le_bignum(t_rsa_data, t_key_byte_length / 2, t_iqmp) ||
+			!read_le_bignum(t_rsa_data, t_key_byte_length, t_d) ||
+			!RSA_set0_key(t_rsa, nil, t_n, t_d) ||
+			!RSA_set0_factors(t_rsa, t_p, t_q) ||
+			!RSA_set0_crt_params(t_rsa, t_dmp1, t_dmq1, t_iqmp))
 			t_success = MCDeployThrowOpenSSL(kMCDeployErrorNoMemory);
+	}
 
 	// We now have the RSA key, so wrap it in an EVP_PKEY and return.
 	EVP_PKEY *t_pkey;

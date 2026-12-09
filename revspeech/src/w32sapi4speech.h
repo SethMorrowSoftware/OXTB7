@@ -21,6 +21,7 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #include "revspeech.h"
 #endif
 
+#if __has_include(<Speech.h>)
 #include <Speech.h>
 
 class WindowsSAPI4Narrator;
@@ -97,5 +98,7 @@ protected:
 	bool CopyProsody(PITTSATTRIBUTESA p_source, PITTSATTRIBUTESA p_destination);
 	void ReleaseInterface(IUnknown* p_interface);
 };
+
+#endif // __has_include(<Speech.h>)
 
 #endif

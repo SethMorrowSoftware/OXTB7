@@ -18,6 +18,7 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #include <initguid.h>
 #include <tchar.h>
 
+#if __has_include(<Speech.h>)
 #include "w32sapi4speech.h"
 
 static char *path_from_native(const char *p_path)
@@ -984,3 +985,5 @@ PITTSCENTRALA WindowsSAPI4Narrator::FindAndSelect(PTTSMODEINFOA TTSINFinfo)
 
 	return TTSCTRvar1;
 }
+
+#endif // __has_include(<Speech.h>)

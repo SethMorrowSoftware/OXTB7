@@ -39,6 +39,7 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #include "font.h"
 #include "stacksecurity.h"
 #include "system.h"
+#include "debuglog.h"
 
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -82,6 +83,7 @@ static char apppath[PATH_MAX];
 
 bool X_init(int argc, MCStringRef argv[], MCStringRef envp[])
 {
+	dbglog("X_init: starting");
 	int i;
 	MCstackbottom = (char *)&i;
 	
@@ -142,7 +144,7 @@ bool X_init(int argc, MCStringRef argv[], MCStringRef envp[])
 	
     // ST-2014-12-18: [[ Bug 14259 ]] Update to get the executable file from the system
     // since ResolvePath must behave differently on Linux
-	MCsystem -> GetExecutablePath(MCcmd);
+    MCsystem -> GetExecutablePath(MCcmd);
 
     // Create the basic locale and the system locale
     if (!MCLocaleCreateWithName(MCSTR("en_US"), kMCBasicLocale))
@@ -283,16 +285,29 @@ bool X_init(int argc, MCStringRef argv[], MCStringRef envp[])
 	}
 	create_var(nvars);
 
+	dbglog("X_init: calling X_open");
 	if (!X_open(argc, argv, envp))
+	{
+		dbglog("X_init: X_open FAILED");
 		return false;
+	}
+	dbglog("X_init: X_open succeeded");
 
 	if (MCstacknames != NULL && MCModeShouldLoadStacksOnStartup())
 	{
+		dbglogf("X_init: loading %d stacks", MCnstacks);
 		for(int i = 0 ; i < MCnstacks ; i++)
 		{
 			MCStack *sptr;
+			dbglogf("X_init: loading stack %d", i);
 			if (MCdispatcher->loadfile(MCstacknames[i], sptr) == IO_NORMAL)
+			{
+				dbglogf("X_init: stack %d loaded, opening", i);
 				sptr->open();
+				dbglogf("X_init: stack %d opened", i);
+			}
+			else
+				dbglogf("X_init: stack %d FAILED to load", i);
             MCValueRelease(MCstacknames[i]);
 		}
         MCnstacks = 0;
@@ -301,11 +316,16 @@ bool X_init(int argc, MCStringRef argv[], MCStringRef envp[])
 		MCeerror->clear();
 	}
 	
+	dbglog("X_init: done");
 	return true;
 }
 
 void X_main_loop_iteration()
 {
+	static int s_iteration_count = 0;
+	s_iteration_count++;
+	if (s_iteration_count <= 20 || s_iteration_count % 100 == 0)
+		dbglogf("X_main_loop_iteration: #%d", s_iteration_count);
 	int i;
 	MCstackbottom = (char *)&i;
 

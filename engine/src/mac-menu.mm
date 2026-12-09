@@ -89,6 +89,18 @@ static NSMenu *s_services_menu = nil;
 // such.
 static uint32_t s_key_equivalent_depth = 0;
 
+// Menus whose refcount has reached zero are not destroyed immediately, but are
+// queued for destruction on the next pass of the runloop. Releasing the menu
+// objects mid-dispatch is unsafe as AppKit may still be tracking or sending
+// messages to the items being freed (on macOS 10.6 the ObjC1 runtime turns
+// such messages into an error - e.g. when the menubar is rebuilt from
+// menuNeedsUpdate, or torn down by a quit menu selection).
+static MCPlatformMenuRef *s_dead_menus = nil;
+static uindex_t s_dead_menu_count = 0;
+static bool s_dead_menu_drain_scheduled = false;
+
+static void MCPlatformDrainDeadPlatformMenus(void);
+
 ////////////////////////////////////////////////////////////////////////////////
 
 enum MCShadowedItemTags
@@ -101,6 +113,13 @@ enum MCShadowedItemTags
 ////////////////////////////////////////////////////////////////////////////////
 
 @implementation com_runrev_livecode_MCMenuDelegate
+
+// Runs on the next runloop pass to destroy any menus queued by
+// MCPlatformReleaseMenu (see s_dead_menus above).
++ (void)drainDeadPlatformMenus
+{
+	MCPlatformDrainDeadPlatformMenus();
+}
 
 - (id)initWithPlatformMenuRef: (MCPlatformMenuRef)p_menu_ref
 {
@@ -204,7 +223,11 @@ enum MCShadowedItemTags
     bool t_quit_accelerator_present;
     t_quit_accelerator_present = false;
     if ([[t_item keyEquivalent] isEqualToString: @"q"])
-        t_quit_accelerator_present = [(com_runrev_livecode_MCMenuDelegate *)[[t_item menu] delegate] platformMenuRef] -> quit_item != nil;
+    {
+        MCPlatformMenuRef t_item_menu_ref;
+        t_item_menu_ref = [(com_runrev_livecode_MCMenuDelegate *)[[t_item menu] delegate] platformMenuRef];
+        t_quit_accelerator_present = t_item_menu_ref != nil && t_item_menu_ref -> quit_item != nil;
+    }
     
 	if (s_menu_select_lock == 0 || t_quit_accelerator_present)
     {
@@ -286,6 +309,9 @@ enum MCShadowedItemTags
 
 - (NSMenuItem *)findShadowedMenuItem: (NSString *)tag
 {
+	if (s_menubar == nil)
+		return nil;
+	
 	NSMenu *t_menubar;
 	t_menubar = s_menubar -> menu;
 	for(uindex_t i = 1; i < [t_menubar numberOfItems]; i++)
@@ -304,7 +330,12 @@ enum MCShadowedItemTags
 
 - (void)aboutMenuItemSelected: (id)sender
 {
-	[self shadowedMenuItemSelected: @"About"];
+	// If the menubar has no item to shadow, fall back to the standard Cocoa
+	// about panel so that 'About <app>' is never a dead end.
+	if ([self findShadowedMenuItem: @"About"] == nil)
+		[NSApp orderFrontStandardAboutPanel: sender];
+	else
+		[self shadowedMenuItemSelected: @"About"];
 }
 
 - (void)preferencesMenuItemSelected: (id)sender
@@ -339,7 +370,28 @@ enum MCShadowedItemTags
 
 - (BOOL)validateMenuItem: (NSMenuItem *)item
 {
-	return [item isEnabled];
+	NSString *t_shadow_tag;
+	t_shadow_tag = nil;
+	
+	if ([item tag] == kMCShadowedItemAbout)
+		t_shadow_tag = @"About";
+	else if ([item tag] == kMCShadowedItemPreferences)
+		t_shadow_tag = @"Preferences";
+	else if ([item tag] == kMCShadowedItemQuit)
+		t_shadow_tag = @"Quit";
+	
+	if (t_shadow_tag == nil)
+		return [item isEnabled];
+	
+	// The enabled state of a shadowed item follows the menubar item it forwards
+	// to. If there is no such item, About and Quit still have default behaviour
+	// (standard about panel / shutdown request), but Preferences does not.
+	NSMenuItem *t_shadow;
+	t_shadow = [self findShadowedMenuItem: t_shadow_tag];
+	if (t_shadow == nil)
+		return [item tag] != kMCShadowedItemPreferences;
+	
+	return [t_shadow isEnabled];
 }
 
 //////////
@@ -532,7 +584,8 @@ static void MCPlatformDestroyMenuItem(MCPlatformMenuRef p_menu, uindex_t p_index
     [t_item setSubmenu: nil];
 	
 	// Now release the platform menu.
-	MCPlatformReleaseMenu(t_submenu_ref);
+	if (t_submenu_ref != nil)
+		MCPlatformReleaseMenu(t_submenu_ref);
 }
 
 // Map the incoming index to the internal menu item index (taking into account
@@ -582,12 +635,8 @@ void MCPlatformRetainMenu(MCPlatformMenuRef p_menu)
 	p_menu -> references += 1;
 }
 
-void MCPlatformReleaseMenu(MCPlatformMenuRef p_menu)
+static void MCPlatformDestroyMenu(MCPlatformMenuRef p_menu)
 {
-	p_menu -> references -= 1;
-	if (p_menu -> references != 0)
-		return;
-	
 	// Release any submenus.
 	for(uindex_t i = 0; i < [p_menu -> menu numberOfItems]; i++)
 		MCPlatformDestroyMenuItem(p_menu, i);
@@ -598,6 +647,39 @@ void MCPlatformReleaseMenu(MCPlatformMenuRef p_menu)
     [p_menu -> preferences_item release];
     [p_menu -> quit_item release];
 	MCMemoryDelete(p_menu);
+}
+
+static void MCPlatformDrainDeadPlatformMenus(void)
+{
+	s_dead_menu_drain_scheduled = false;
+	
+	// Destroying a menu releases its submenus, which queue themselves for
+	// destruction - so keep going until the list is empty.
+	while (s_dead_menu_count != 0)
+	{
+		MCPlatformMenuRef t_menu;
+		t_menu = s_dead_menus[--s_dead_menu_count];
+		MCPlatformDestroyMenu(t_menu);
+	}
+}
+
+void MCPlatformReleaseMenu(MCPlatformMenuRef p_menu)
+{
+	if (p_menu == nil)
+		return;
+	p_menu -> references -= 1;
+	if (p_menu -> references != 0)
+		return;
+	
+	// Defer destruction to the next runloop pass - the menu's items may still
+	// be referenced by the menu tracking / action dispatch currently in flight.
+	MCMemoryReallocate(s_dead_menus, (s_dead_menu_count + 1) * sizeof(MCPlatformMenuRef), s_dead_menus);
+	s_dead_menus[s_dead_menu_count++] = p_menu;
+	if (!s_dead_menu_drain_scheduled)
+	{
+		s_dead_menu_drain_scheduled = true;
+		[com_runrev_livecode_MCMenuDelegate performSelector: @selector(drainDeadPlatformMenus) withObject: nil afterDelay: 0.0];
+	}
 }
 
 void MCPlatformSetMenuTitle(MCPlatformMenuRef p_menu, MCStringRef p_title)
@@ -667,7 +749,7 @@ void MCPlatformGetMenuParent(MCPlatformMenuRef p_menu, MCPlatformMenuRef& r_pare
 	
 	r_index = [t_parent indexOfItemWithSubmenu: p_menu -> menu];
 	r_parent = [(MCMenuDelegate *)[t_parent delegate] platformMenuRef];
-	if (r_parent -> is_menubar)
+	if (r_parent != nil && r_parent -> is_menubar)
 		r_index -= 1;
 }
 
@@ -732,20 +814,23 @@ void MCPlatformSetMenuItemProperty(MCPlatformMenuRef p_menu, uindex_t p_index, M
                 {
                     MCPlatformMenuRef t_supermenu_ref;
                     t_supermenu_ref = [(MCMenuDelegate *)[t_supermenu delegate] platformMenuRef];
-                    if (t_action == kMCPlatformMenuItemActionQuit)
+                    if (t_supermenu_ref != nil)
                     {
-                        [t_item setTag:kMCShadowedItemQuit];
-                        t_supermenu_ref -> quit_item = [t_item retain];
-                    }
-                    else if (t_action == kMCPlatformMenuItemActionPreferences)
-                    {
-                        [t_item setTag:kMCShadowedItemPreferences];
-                        t_supermenu_ref -> preferences_item = [t_item retain];
-                    }
-                    else if (t_action == kMCPlatformMenuItemActionAbout)
-                    {
-                        [t_item setTag: kMCShadowedItemAbout];
-                        t_supermenu_ref -> about_item = [t_item retain];
+                        if (t_action == kMCPlatformMenuItemActionQuit)
+                        {
+                            [t_item setTag:kMCShadowedItemQuit];
+                            t_supermenu_ref -> quit_item = [t_item retain];
+                        }
+                        else if (t_action == kMCPlatformMenuItemActionPreferences)
+                        {
+                            [t_item setTag:kMCShadowedItemPreferences];
+                            t_supermenu_ref -> preferences_item = [t_item retain];
+                        }
+                        else if (t_action == kMCPlatformMenuItemActionAbout)
+                        {
+                            [t_item setTag: kMCShadowedItemAbout];
+                            t_supermenu_ref -> about_item = [t_item retain];
+                        }
                     }
                 }
                 
@@ -786,10 +871,7 @@ void MCPlatformSetMenuItemProperty(MCPlatformMenuRef p_menu, uindex_t p_index, M
 				}
 			}
 			else
-			{
-				[t_item setKeyEquivalent: @""];
 				[t_item setKeyEquivalentModifierMask: 0];
-			}
 		}
 		break;
 		case kMCPlatformMenuItemPropertyEnabled:
@@ -811,7 +893,8 @@ void MCPlatformSetMenuItemProperty(MCPlatformMenuRef p_menu, uindex_t p_index, M
 			{
 				MCPlatformMenuRef t_current_submenu_ref;
 				t_current_submenu_ref = [(MCMenuDelegate *)[t_current_submenu delegate] platformMenuRef];
-				MCPlatformReleaseMenu(t_current_submenu_ref);
+				if (t_current_submenu_ref != nil)
+					MCPlatformReleaseMenu(t_current_submenu_ref);
 			}
 			
             // PM-2015-02-09: [[ Bug 14521 ]] No action since menu item has submenus
@@ -934,8 +1017,9 @@ static void MCPlatformStartUsingMenuAsMenubar(MCPlatformMenuRef p_menu)
 	[t_app_menu addItemWithTitle: t_about_string
 						  action: @selector(aboutMenuItemSelected:)
 				   keyEquivalent: @""];
-    if (p_menu -> about_item == nil)
-        [[t_app_menu itemAtIndex: 0] setEnabled:NO];
+    // The enabled state of the about item is computed dynamically by
+    // validateMenuItem: - it follows the shadowed menubar item if one exists,
+    // and otherwise falls back to the standard about panel.
     [[t_app_menu itemAtIndex: 0] setTarget: s_app_menu_delegate];
     [[t_app_menu itemAtIndex: 0] setTag: kMCShadowedItemAbout];
         
@@ -1013,12 +1097,12 @@ static void MCPlatformStopUsingMenuAsMenubar(MCPlatformMenuRef p_menu)
 
 void MCPlatformShowMenubar(void)
 {
-	ShowMenuBar();
+	SetSystemUIMode(kUIModeNormal, 0);
 }
 
 void MCPlatformHideMenubar(void)
 {
-	HideMenuBar();
+	SetSystemUIMode(kUIModeAllHidden, kUIOptionAutoShowMenuBar);
 }
 
 void MCPlatformSetMenubar(MCPlatformMenuRef p_menu)

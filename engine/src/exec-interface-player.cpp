@@ -341,7 +341,7 @@ void MCPlayer::SetFileName(MCExecContext& ctxt, MCStringRef p_name)
         // PM-2014-10-21: [[ Bug 13710 ]] Check if the player is already attached
         if (m_platform_player != nil && !m_is_attached && m_should_attach)
         {
-            MCPlatformAttachPlayer(m_platform_player, getstack() -> getwindow());
+            MCPlatformAttachPlayer(m_platform_player, (MCPlatformWindowRef)(getstack() -> getwindow()));
             m_is_attached = true;
             m_should_attach = false;
         }
@@ -453,7 +453,9 @@ void MCPlayer::SetPlayRate(MCExecContext& ctxt, double p_rate)
 void MCPlayer::GetStartTime(MCExecContext& ctxt, uinteger_t*& r_time)
 {
 	if (starttime == MAXUINT4)
-		r_time = nil;
+		// No explicit selection start: report the start of the movie so the
+		// inspector shows a real value once a file is loaded.
+		*r_time = 0;
 	else
 		*r_time = starttime; //for QT, this is the selection start time
 }
@@ -480,7 +482,18 @@ void MCPlayer::SetStartTime(MCExecContext& ctxt, uinteger_t* p_time)
 void MCPlayer::GetEndTime(MCExecContext& ctxt, uinteger_t*& r_time)
 {
 	if (endtime == MAXUINT4)
-		r_time = nil;
+	{
+		// No explicit selection end: report the movie duration so the
+		// inspector shows a real value once a file is loaded. If the duration
+		// isn't known yet (mplayer still starting) stay empty and retry on
+		// the next read.
+		uint4 t_duration ;
+		t_duration = getduration() ;
+		if (t_duration != 0)
+			*r_time = t_duration ;
+		else
+			r_time = nil;
+	}
 	else
 		*r_time = endtime; //for QT, this is the selection's end time
 }
@@ -532,6 +545,23 @@ void MCPlayer::SetShowController(MCExecContext& ctxt, bool setting)
 {
 	if (changeflag(setting, F_SHOW_CONTROLLER))
 		showcontroller((flags & F_VISIBLE) != 0 && (flags & F_SHOW_CONTROLLER) != 0);
+}
+
+void MCPlayer::GetShowFPS(MCExecContext& ctxt, bool& r_setting)
+{
+	r_setting = getflag(F_SHOW_FPS);
+}
+
+void MCPlayer::SetShowFPS(MCExecContext& ctxt, bool setting)
+{
+	if (changeflag(setting, F_SHOW_FPS))
+	{
+#ifdef _LINUX_DESKTOP
+		x11_showfps((flags & F_SHOW_FPS) != 0);
+#else
+		Redraw();
+#endif
+	}
 }
 
 void MCPlayer::GetPlaySelection(MCExecContext& ctxt, bool& r_setting)

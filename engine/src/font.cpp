@@ -82,11 +82,18 @@ void MCFontFinalize(void)
 
 bool MCFontCreate(MCNameRef p_name, MCFontStyle p_style, int32_t p_size, MCFontRef& r_font)
 {
+	// Apply global text scale factor to the requested font size.
+	// This ensures all fonts (controls, fields, menus) render at the
+	// scaled size while the textSize property values remain unchanged.
+	int32_t t_scaled_size = (int32_t)(p_size * MCtextscale + 0.5);
+	if (t_scaled_size < 1)
+		t_scaled_size = 1;
+
 	for(MCFont *t_font = s_fonts; t_font != nil; t_font = t_font -> next)
 	{
 		if (p_name == t_font -> name &&
 			p_style == t_font -> style &&
-			p_size == t_font -> size)
+			t_scaled_size == t_font -> size)
 		{
 			t_font -> references += 1;
 			r_font = t_font;
@@ -101,7 +108,7 @@ bool MCFontCreate(MCNameRef p_name, MCFontStyle p_style, int32_t p_size, MCFontR
 	self -> references = 1;
 	/* UNCHECKED */ MCNameClone(p_name, self -> name);
 	self -> style = p_style;
-	self -> size = p_size;
+	self -> size = t_scaled_size;
 
 	uint2 t_temp_size;
 	t_temp_size = self -> size;

@@ -46,6 +46,7 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #include "styledtext.h"
 #include "property.h"
 #include "osspec.h"
+#include "debuglog.h"
 
 #include "system.h"
 #include "globals.h"
@@ -147,6 +148,29 @@ extern void send_startup_message(bool p_do_relaunch = true);
 
 extern void add_simulator_redirect(const char *);
 extern void add_ios_fontmap(const char *);
+
+// Apply dark mode appearance to the stack before preOpenStack is sent.
+static void MCStandaloneApplyAppearance(MCStack *p_stack)
+{
+	MCAutoStringRef t_script;
+	if (MCStringCreateWithCString(
+		"local tTheme\n"
+		"put the systemAppearance into tTheme\n"
+		"if tTheme contains \"dark\" then\n"
+		"  set the foregroundColor of this stack to 255,255,255\n"
+		"  if the platform contains \"lin\" then set the backgroundColor of this stack to \"\"\n"
+		"  if the platform contains \"mac\" then set the backgroundColor of this stack to \"56,56,56\"\n"
+		"  if the platform contains \"win\" then set the backgroundColor of this stack to \"30,30,30\"\n"
+		"  if the platform contains \"mac\" or the platform contains \"win\" then set the lookAndFeel to \"Dark\"\n"
+		"end if\n"
+		"if tTheme contains \"light\" then\n"
+		"  set the foregroundColor of this stack to 0,0,0\n"
+		"  set the backgroundColor of this stack to \"\"\n"
+		"  set the lookAndFeel to \"Appearance Manager\"\n"
+		"end if\n",
+		&t_script))
+		p_stack -> domess(*t_script);
+}
 
 // This structure contains the information we collect from reading in the
 // project.
@@ -487,6 +511,7 @@ IO_stat MCDispatch::startup(void)
 
 	if (!MCquit)
 	{
+		MCStandaloneApplyAppearance(t_info . stack);
 		t_info . stack -> extraopen(false);
 	
 		// Resolve parent scripts *after* we've loaded aux stacks.
@@ -548,6 +573,7 @@ IO_stat MCDispatch::startup(void)
 
 		MCallowinterrupts = False;
 
+		MCStandaloneApplyAppearance(t_stack);
 		t_stack -> extraopen(false);
 
 		send_startup_message();
@@ -558,6 +584,7 @@ IO_stat MCDispatch::startup(void)
 	}
 #endif
 	
+	dbglogf("startup: MCcapsule.size=%u", MCcapsule.size);
 	// MW-2013-11-07: [[ CmdLineStack ]] If there is a capsule, load the mainstack
 	//   from that. Otherwise, if there is at least one argument, load that as the
 	//   stack. Otherwise it's an error.
@@ -572,15 +599,21 @@ IO_stat MCDispatch::startup(void)
 		// Create a capsule and fill with the standalone data
 		MCCapsuleRef t_capsule;
 		t_capsule = nil;
+		dbglog("startup: opening capsule");
 		if (!MCCapsuleOpen(MCStandaloneCapsuleCallback, &t_info, t_capsule))
+		{
+			dbglog("startup: MCCapsuleOpen FAILED");
 			return IO_ERROR;
+		}
 
 		if (((MCcapsule . size) & (1U << 31)) == 0)
 		{
+			dbglog("startup: capsule not spilled, filling from project section");
 			// Capsule is not spilled - just use the project section.
 			// MW-2010-05-08: Capsule size includes 'size' field, so need to adjust
 			if (!MCCapsuleFillNoCopy(t_capsule, (const void *)&MCcapsule . data, MCcapsule . size - sizeof(uint32_t), true))
 			{
+				dbglog("startup: MCCapsuleFillNoCopy FAILED");
 				MCCapsuleClose(t_capsule);
 				return IO_ERROR;
 			}
@@ -600,9 +633,11 @@ IO_stat MCDispatch::startup(void)
 			}
 		}
 
+		dbglog("startup: processing capsule");
 		// Process the capsule
 		if (!MCCapsuleProcess(t_capsule))
 		{
+			dbglog("startup: MCCapsuleProcess FAILED");
 			MCCapsuleClose(t_capsule);
 			return IO_ERROR;
 		}
@@ -610,6 +645,7 @@ IO_stat MCDispatch::startup(void)
 		MCCapsuleClose(t_capsule);
 		
 		t_mainstack = t_info . stack;
+		dbglogf("startup: capsule processed, mainstack=%p", t_mainstack);
 	}
 	else if (MCnstacks > 1 && MClicenseparameters . license_class == kMCLicenseClassCommunity)
 	{
@@ -641,11 +677,20 @@ IO_stat MCDispatch::startup(void)
 	MCallowinterrupts = False;
 
 	// Now open the main stack.
+	dbglogf("startup: mainstack=%p, applying appearance", t_mainstack);
+	MCStandaloneApplyAppearance(t_mainstack);
+	dbglog("startup: extraopen");
 	t_mainstack-> extraopen(false);
+	dbglog("startup: send_startup_message");
 	send_startup_message();
 	if (!MCquit)
+	{
+		dbglog("startup: opening mainstack");
 		t_mainstack -> open();
+		dbglog("startup: mainstack opened");
+	}
 
+	dbglog("startup: returning IO_NORMAL");
 	return IO_NORMAL;
 }
 #endif
@@ -1062,10 +1107,12 @@ bool MCModeHandleMessage(LPARAM lparam)
 	return false;
 }
 
+#ifndef FEATURE_PLATFORM_PLAYER
 bool MCPlayer::mode_avi_closewindowonplaystop()
 {
 	return true;
 }
+#endif
 
 // IM-2014-08-08: [[ Bug 12372 ]] Only use pixel scaling in the standalone
 // if dpiAwareness has been configured in the application manifest.

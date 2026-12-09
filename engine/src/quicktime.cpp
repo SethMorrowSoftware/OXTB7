@@ -29,12 +29,19 @@
 #include "osspec.h"
 #include "variable.h"
 
+#ifndef __has_include
+#define __has_include(x) 0
+#endif
+
+#if !defined(_WINDOWS_DESKTOP) || __has_include("QTML.h")
+
 #ifdef _WINDOWS_DESKTOP
 #include "w32prefix.h"
 #include "w32dc.h"
 #include "w32context.h"
 
 #include "digitalv.h"
+#if __has_include("QTML.h")
 #include "QTML.h"
 #include <Movies.h>
 #include <MediaHandlers.h>
@@ -80,6 +87,10 @@ void *GetPixBaseAddr(PixMapHandle pix);
 void LockPixels(PixMapHandle pix);
 void UnlockPixels(PixMapHandle pix);
 }
+#endif
+
+#else
+// QuickTime SDK not available - stub out
 #endif
 
 #endif
@@ -1204,6 +1215,40 @@ void MCQTGetVersion(MCStringRef& r_version)
     r_version = MCValueRetain(MCSTR("0.0"));  //indicates that no QT installed
 }
 
+bool MCQTInit(void)
+{
+    return false;
+}
+
 
 #endif
+
+
+#else // !defined(_WINDOWS_DESKTOP) || __has_include("QTML.h")
+// QuickTime SDK not available on Windows - stub implementations
+
+#include "stack.h"
+
+void MCQTStopRecording(void) {}
+void MCQTRecordDialog(void) {}
+void MCQTRecordPause(void) {}
+void MCQTRecordResume(void) {}
+void MCQTHandleRecord(void) {}
+void MCQTRecordSound(MCStringRef fname) { MCresult->sets("not supported"); }
+void MCQTEffectsList(MCStringRef &r_list) { r_list = MCValueRetain(kMCEmptyString); }
+void MCQTGetRecordCompressionList(MCStringRef &r_list) { r_list = MCValueRetain(kMCEmptyString); }
+void MCQTGetRecordLoudness(integer_t &r_loudness) { r_loudness = 0; }
+Boolean MCQTEffectsDialog(MCStringRef &r_list) { r_list = MCValueRetain(kMCEmptyString); return False; }
+bool MCQTEffectBegin(Visual_effects p_type, const char *p_name, Visual_effects p_direction, MCGImageRef p_start, MCGImageRef p_end, const MCRectangle& p_area) { return false; }
+bool MCQTEffectStep(const MCRectangle& p_area, MCStackSurface *p_target, uint32_t p_step, uint32_t p_total) { return false; }
+void MCQTEffectEnd(void) {}
+void MCQTGetVersion(MCStringRef& r_version) { r_version = MCValueRetain(MCSTR("0.0")); }
+bool MCQTInit(void) { return false; }
+
+#if defined(_WINDOWS_DESKTOP)
+#include <windows.h>
+LRESULT CALLBACK MCQTPlayerWindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) { return DefWindowProcA(hwnd, msg, wParam, lParam); }
+#endif
+
+#endif // !defined(_WINDOWS_DESKTOP) || __has_include("QTML.h")
 

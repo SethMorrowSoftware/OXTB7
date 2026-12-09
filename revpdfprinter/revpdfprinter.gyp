@@ -15,8 +15,8 @@
 			
 			'dependencies':
 			[
-				'../libcore/libcore.gyp:libCore',
-				'../libexternal/libexternal.gyp:libExternal',
+				'../libcore/libcore.gyp:libcore',
+				'../libexternal/libexternal.gyp:libexternal',
 				'../thirdparty/libcairo/libcairo.gyp:libcairo',
 			],
 			
@@ -56,7 +56,7 @@
 					},
 				],
 				[
-					'OS == "linux"',
+					'OS == "linux" or OS == "freebsd"',
 					{
 						'libraries':
 						[

@@ -2582,11 +2582,32 @@ ST;
 static ST signal_table[] = {
 #if defined(TARGET_PLATFORM_LINUX)
                                {"abrt", SIGABRT}, {"alrm", SIGALRM}, {"bus", SIGBUS}, {"chld", SIGCHLD},
-                               {"cld", SIGCLD}, {"cont", SIGCONT}, {"emt", SIGBOGUS}, {"fpe", SIGFPE},
+#if defined(BSD) || defined(__HAIKU__)
+                               {"cld", SIGCHLD},
+#else
+                               {"cld", SIGCLD},
+#endif
+                               {"cont", SIGCONT}, {"emt", SIGBOGUS}, {"fpe", SIGFPE},
                                {"hup", SIGHUP}, {"ill", SIGILL}, {"info", SIGBOGUS}, {"int", SIGINT},
-                               {"io", SIGIO}, {"iot", SIGIOT}, {"kill", SIGKILL}, {"lwp", SIGBOGUS},
-                               {"phone", SIGBOGUS}, {"pipe", SIGPIPE}, {"poll", SIGPOLL}, {"prof", SIGPROF},
-                               {"pwr", SIGPWR}, {"quit", SIGQUIT}, {"segv", SIGSEGV}, {"stop", SIGSTOP},
+#if defined(__HAIKU__)
+                               {"io", SIGBOGUS}, {"iot", SIGBOGUS},
+#else
+                               {"io", SIGIO}, {"iot", SIGIOT},
+#endif
+                               {"kill", SIGKILL}, {"lwp", SIGBOGUS},
+                               {"phone", SIGBOGUS}, {"pipe", SIGPIPE},
+#if defined(BSD)
+                               {"poll", SIGIO},
+#elif defined(__HAIKU__)
+                               {"poll", SIGPOLL},
+#else
+                               {"poll", SIGPOLL},
+#endif
+                               {"prof", SIGPROF},
+#if !defined(BSD) && !defined(__HAIKU__)
+                               {"pwr", SIGPWR},
+#endif
+                               {"quit", SIGQUIT}, {"segv", SIGSEGV}, {"stop", SIGSTOP},
                                {"sys", SIGSYS}, {"term", SIGTERM}, {"trap", SIGTRAP}, {"tstp", SIGTSTP},
                                {"ttin", SIGTTIN}, {"ttou", SIGTTOU}, {"urg", SIGURG}, {"usr1", SIGUSR1},
                                {"usr2", SIGUSR2}, {"vtalrm", SIGVTALRM}, {"waiting", SIGBOGUS},

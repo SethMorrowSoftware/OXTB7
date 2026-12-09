@@ -3180,6 +3180,9 @@ void MCInterfaceSetEditBackground(MCExecContext& ctxt, bool value);
 void MCInterfaceGetLockScreen(MCExecContext& ctxt, bool& r_value);
 void MCInterfaceSetLockScreen(MCExecContext& ctxt, bool value);
 
+void MCInterfaceGetAcceleratedRendering(MCExecContext& ctxt, bool& r_value);
+void MCInterfaceSetAcceleratedRendering(MCExecContext& ctxt, bool value);
+
 void MCInterfaceGetAccentColor(MCExecContext& ctxt, MCInterfaceNamedColor& r_color);
 void MCInterfaceSetAccentColor(MCExecContext& ctxt, const MCInterfaceNamedColor& color);
 void MCInterfaceGetHiliteColor(MCExecContext& ctxt, MCInterfaceNamedColor& r_color);
@@ -3426,6 +3429,9 @@ void MCInterfaceSetUsePixelScaling(MCExecContext& ctxt, bool p_setting);
 void MCInterfaceGetUsePixelScaling(MCExecContext& ctxt, bool &r_setting);
 void MCInterfaceGetScreenPixelScale(MCExecContext& ctxt, double& r_scale);
 void MCInterfaceGetScreenPixelScales(MCExecContext& ctxt, uindex_t& r_count, double*& r_scale);
+
+void MCInterfaceGetTextScale(MCExecContext& ctxt, double &r_scale);
+void MCInterfaceSetTextScale(MCExecContext& ctxt, double p_scale);
 
 ///////////
 
@@ -3746,6 +3752,7 @@ extern MCExecMethodInfo *kMCEngineSetRecursionLimitMethodInfo;
 extern MCExecMethodInfo *kMCEngineGetAddressMethodInfo;
 extern MCExecMethodInfo *kMCEngineGetStacksInUseMethodInfo;
 extern MCExecMethodInfo *kMCEngineGetEditionTypeMethodInfo;
+extern MCExecMethodInfo *kMCEngineGetSystemAppearanceMethodInfo;
 
 void MCEngineEvalVersion(MCExecContext& ctxt, MCNameRef& r_name);
 void MCEngineEvalBuildNumber(MCExecContext& ctxt, integer_t& r_build_number);
@@ -3894,6 +3901,7 @@ void MCEngineEvalMD5Uuid(MCExecContext& ctxt, MCStringRef p_namespace_id, MCStri
 void MCEngineEvalSHA1Uuid(MCExecContext& ctxt, MCStringRef p_namespace_id, MCStringRef p_name, MCStringRef& r_uuid);
 
 void MCEngineGetEditionType(MCExecContext& ctxt, MCStringRef& r_edition);
+void MCEngineGetSystemAppearance(MCExecContext& ctxt, MCStringRef& r_appearance);
 ///////////
 
 extern MCExecMethodInfo *kMCFilesEvalDirectoriesMethodInfo;
@@ -4522,6 +4530,10 @@ extern MCExecMethodInfo *kMCLegacyExecLockColormapMethodInfo;
 extern MCExecMethodInfo *kMCLegacyExecUnlockColormapMethodInfo;
 extern MCExecMethodInfo *kMCLegacyExecImportEpsMethodInfo;
 extern MCExecMethodInfo *kMCLegacyExecImportHypercardStackMethodInfo;
+extern MCExecMethodInfo *kMCLegacyExecExportWebtalkStackMethodInfo;
+extern MCExecMethodInfo *kMCLegacyExecExportWebtalkStackToVarMethodInfo;
+extern MCExecMethodInfo *kMCLegacyExecExportOdtStackMethodInfo;
+extern MCExecMethodInfo *kMCLegacyExecExportOdtStackToVarMethodInfo;
 extern MCExecMethodInfo *kMCLegacyGetRevRuntimeBehaviourMethodInfo;
 extern MCExecMethodInfo *kMCLegacySetRevRuntimeBehaviourMethodInfo;
 extern MCExecMethodInfo *kMCLegacyGetHcImportStatMethodInfo;
@@ -4627,6 +4639,10 @@ void MCLegacyExecUnlockColormap(MCExecContext& ctxt);
 
 void MCLegacyExecImportEps(MCExecContext& ctxt, MCStringRef p_filename);
 void MCLegacyExecImportHypercardStack(MCExecContext& ctxt, MCStringRef p_filename);
+void MCLegacyExecExportWebtalkStack(MCExecContext& ctxt, MCStringRef p_filename);
+void MCLegacyExecExportWebtalkStackToVar(MCExecContext& ctxt, MCDataRef &r_data);
+void MCLegacyExecExportOdtStack(MCExecContext& ctxt, MCStringRef p_filename);
+void MCLegacyExecExportOdtStackToVar(MCExecContext& ctxt, MCDataRef &r_data);
 
 void MCLegacyGetRevRuntimeBehaviour(MCExecContext& ctxt, uinteger_t &r_value);
 void MCLegacySetRevRuntimeBehaviour(MCExecContext& ctxt, uint4 p_value);

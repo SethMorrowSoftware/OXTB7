@@ -17,9 +17,10 @@
 
 #include <math.h>
 
-
+#if !defined(__HAIKU__)
 long
 random()
 {
 	return lrand48();
 }
+#endif

@@ -99,6 +99,10 @@ public:
 	void cleanup(IO_handle stream, MCStringRef lname, MCStringRef bname);
 	IO_stat savestack(MCStack *sptr, const MCStringRef);
 	IO_stat startup(void);
+
+	// Destroy all stacks in the internal stacks list, without destroying
+	// the dispatcher itself. Used by _internal respring (MODE_DEVELOPMENT).
+	void clearstacks(void);
 	
 	void wreshape(Window w);
 	void wredraw(Window w, MCPlatformSurfaceRef surface, MCGRegionRef region);

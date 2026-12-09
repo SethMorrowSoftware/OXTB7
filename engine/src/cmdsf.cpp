@@ -979,6 +979,12 @@ Parse_stat MCExport::parse(MCScriptPoint &sp)
 			return PS_ERROR;
 		}
 		format = (Export_format)te->which;
+		// 'export stack' only supports the webtalk JSON and ODT formats
+		if (sformat == EX_STACK && format != EX_WEBTALK && format != EX_ODT && format != EX_STACK)
+		{
+			MCperror->add(PE_EXPORT_BADTYPE, sp);
+			return PS_ERROR;
+		}
 		if (format == EX_RAW)
 		{
 			Export_format t_format_list[] = {EX_RAW_ARGB, EX_RAW_ABGR, EX_RAW_RGBA, EX_RAW_BGRA};
@@ -1403,7 +1409,29 @@ void MCExport::exec_ctxt(MCExecContext &ctxt)
 	MCAutoStringRef t_mask_filename;
     if (!ctxt . EvalOptionalExprAsNullableStringRef(mname, EE_EXPORT_BADNAME, &t_mask_filename))
         return;
-    
+
+	// 'export stack to file <f> [as webtalk|odt]' (or 'to <variable>')
+	// serialises the default stack rather than exporting an image.
+	if (sformat == EX_STACK)
+	{
+		if (*t_filename == nil)
+		{
+			if (format == EX_ODT)
+				MCLegacyExecExportOdtStackToVar(ctxt, &t_return_data);
+			else
+				MCLegacyExecExportWebtalkStackToVar(ctxt, &t_return_data);
+		}
+		else
+		{
+			if (format == EX_ODT)
+				MCLegacyExecExportOdtStack(ctxt, *t_filename);
+			else
+				MCLegacyExecExportWebtalkStack(ctxt, *t_filename);
+		}
+	}
+	else
+	{
+
     // MERG-2014-07-11: metadata array
     MCAutoArrayRef t_metadata_array;
     MCImageMetadata t_metadata;
@@ -1541,6 +1569,7 @@ void MCExport::exec_ctxt(MCExecContext &ctxt)
 	}
     
     MCInterfaceImagePaletteSettingsFree(ctxt, t_settings);
+	}
 
 	if (*t_return_data != nil)
 	{
@@ -1556,6 +1585,25 @@ void MCExport::exec_ctxt(MCExecContext &ctxt)
 
 void MCExport::compile(MCSyntaxFactoryRef ctxt)
 {
+	// 'export stack to file <f>' / 'export stack to <var>' (as webtalk or odt)
+	if (sformat == EX_STACK)
+	{
+		if (fname != nil)
+		{
+			fname -> compile(ctxt);
+			MCSyntaxFactoryExecMethod(ctxt, format == EX_ODT ?
+			                          kMCLegacyExecExportOdtStackMethodInfo :
+			                          kMCLegacyExecExportWebtalkStackMethodInfo);
+		}
+		else
+		{
+			dest -> compile_out(ctxt);
+			MCSyntaxFactoryExecMethod(ctxt, format == EX_ODT ?
+			                          kMCLegacyExecExportOdtStackToVarMethodInfo :
+			                          kMCLegacyExecExportWebtalkStackToVarMethodInfo);
+		}
+		return;
+	}
 	if (sformat == EX_SNAPSHOT)
 	{
 		if (exsstack != nil)
@@ -2464,7 +2512,7 @@ void MCImport::exec_ctxt(MCExecContext &ctxt)
 	}
 	
 	MCU_watchcursor(ep.getobj()->getstack(), True);
-	
+
 	Exec_stat stat = ES_NORMAL;
 	IO_handle stream;
 	if ((stream = MCS_open(ifile, IO_READ_MODE, True, False, 0)) == NULL)
@@ -2649,7 +2697,7 @@ void MCImport::exec_ctxt(MCExecContext &ctxt)
                 MCLegacyExecImportEps(ctxt, *t_filename);
                 break;
             case EX_STACK:
-                MCLegacyExecImportHypercardStack(ctxt, *t_filename);
+				MCLegacyExecImportHypercardStack(ctxt, *t_filename);
                 break;
             default:
 			{
@@ -2758,7 +2806,7 @@ void MCImport::compile(MCSyntaxFactoryRef ctxt)
                 break;
                 
             case EX_STACK:
-                MCSyntaxFactoryExecMethod(ctxt, kMCLegacyExecImportHypercardStackMethodInfo);
+				MCSyntaxFactoryExecMethod(ctxt, kMCLegacyExecImportHypercardStackMethodInfo);
                 break;
                 
             default:
@@ -2790,11 +2838,32 @@ ST;
 static ST signal_table[] = {
 #if defined(TARGET_PLATFORM_LINUX)
                                {"abrt", SIGABRT}, {"alrm", SIGALRM}, {"bus", SIGBUS}, {"chld", SIGCHLD},
-                               {"cld", SIGCLD}, {"cont", SIGCONT}, {"emt", SIGBOGUS}, {"fpe", SIGFPE},
+#if defined(BSD) || defined(__HAIKU__)
+                               {"cld", SIGCHLD},
+#else
+                               {"cld", SIGCLD},
+#endif
+                               {"cont", SIGCONT}, {"emt", SIGBOGUS}, {"fpe", SIGFPE},
                                {"hup", SIGHUP}, {"ill", SIGILL}, {"info", SIGBOGUS}, {"int", SIGINT},
-                               {"io", SIGIO}, {"iot", SIGIOT}, {"kill", SIGKILL}, {"lwp", SIGBOGUS},
-                               {"phone", SIGBOGUS}, {"pipe", SIGPIPE}, {"poll", SIGPOLL}, {"prof", SIGPROF},
-                               {"pwr", SIGPWR}, {"quit", SIGQUIT}, {"segv", SIGSEGV}, {"stop", SIGSTOP},
+#if defined(__HAIKU__)
+                               {"io", SIGBOGUS}, {"iot", SIGBOGUS},
+#else
+                               {"io", SIGIO}, {"iot", SIGIOT},
+#endif
+                               {"kill", SIGKILL}, {"lwp", SIGBOGUS},
+                               {"phone", SIGBOGUS}, {"pipe", SIGPIPE},
+#if defined(BSD)
+                               {"poll", SIGIO},
+#elif defined(__HAIKU__)
+                               {"poll", SIGPOLL},
+#else
+                               {"poll", SIGPOLL},
+#endif
+                               {"prof", SIGPROF},
+#if !defined(BSD) && !defined(__HAIKU__)
+                               {"pwr", SIGPWR},
+#endif
+                               {"quit", SIGQUIT}, {"segv", SIGSEGV}, {"stop", SIGSTOP},
                                {"sys", SIGSYS}, {"term", SIGTERM}, {"trap", SIGTRAP}, {"tstp", SIGTSTP},
                                {"ttin", SIGTTIN}, {"ttou", SIGTTOU}, {"urg", SIGURG}, {"usr1", SIGUSR1},
                                {"usr2", SIGUSR2}, {"vtalrm", SIGVTALRM}, {"waiting", SIGBOGUS},

@@ -246,6 +246,7 @@ struct MCDeployDietParameters
 	MCBooleanRef keep_ppc;
 	MCBooleanRef keep_ppc64;
 	MCBooleanRef keep_arm;
+	MCBooleanRef keep_arm64;
 
 	// Whether to keep symbols
 	MCBooleanRef keep_debug_symbols;
@@ -262,6 +263,7 @@ struct MCDeployDietParameters
 		keep_ppc	= nil;
 		keep_ppc64	= nil;
 		keep_arm	= nil;
+		keep_arm64	= nil;
 		keep_debug_symbols = nil;
 	}
 	
@@ -282,6 +284,8 @@ struct MCDeployDietParameters
 			MCValueRelease(keep_ppc64);
 		if (keep_arm != nil)
 			MCValueRelease(keep_arm);
+		if (keep_arm64 != nil)
+			MCValueRelease(keep_arm64);
 		if (keep_debug_symbols != nil)
 			MCValueRelease(keep_debug_symbols);
 	}

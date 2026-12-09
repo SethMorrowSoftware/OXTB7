@@ -187,7 +187,7 @@ extern IO_stat MCS_closetakingbuffer_uint32(IO_handle& p_stream, void*& r_buffer
 extern IO_handle MCS_deploy_open(MCStringRef path, intenum_t p_mode);
 /* LEGACY */ extern IO_handle MCS_open(const char *path, const char *mode, Boolean map, Boolean driver, uint4 offset);
 extern IO_handle MCS_open(MCStringRef path, intenum_t mode, Boolean map, Boolean driver, uint4 offset);
-extern void MCS_close(IO_handle &stream);
+extern IO_stat MCS_close(IO_handle &stream);
 extern MCFileEncodingType MCS_resolve_BOM(IO_handle x_stream);
 
 ///* LEGACY */ extern IO_stat MCS_read(void *ptr, uint4 size, uint4 &n, IO_handle stream);

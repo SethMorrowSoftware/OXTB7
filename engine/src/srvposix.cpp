@@ -43,6 +43,11 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #include <sys/utsname.h>
 #include <sys/wait.h>
 
+#if defined(__HAIKU__)
+#include <kernel/image.h>
+#include <kernel/OS.h>
+#endif
+
 #include <sys/file.h>
 
 #include <iconv.h>
@@ -139,10 +144,13 @@ public:
 		
 	}
 	
-	virtual void Close(void)
+	virtual IO_stat Close(void)
 	{
-		fclose(m_stream);
+		IO_stat t_stat = IO_NORMAL;
+		if (fclose(m_stream) != 0)
+			t_stat = IO_ERROR;
 		delete this;
+		return t_stat;
 	}
 	
 	virtual bool Read(void *p_buffer, uint32_t p_length, uint32_t& r_read)
@@ -462,9 +470,26 @@ struct MCPosixSystem: public MCSystemInterface
 
 	virtual bool GetExecutablePath(MCStringRef& r_path)
 	{
+#if defined(__HAIKU__)
+		// Haiku doesn't have /proc/self/exe; use image_info API instead
+		image_info t_info;
+		int32 t_cookie = 0;
+		while (get_next_image_info(B_CURRENT_TEAM, &t_cookie, &t_info) == B_OK)
+		{
+			if (t_info.type == B_APP_IMAGE)
+			{
+				MCAutoStringRef t_path;
+				if (!MCStringCreateWithCString(t_info.name, &t_path))
+					return false;
+				return ResolvePath(*t_path, r_path);
+			}
+		}
+		return false;
+#else
 		MCAutoStringRef t_proc_path;
 		MCStringCreateWithCString("/proc/self/exe", &t_proc_path);
 		return ResolvePath(*t_proc_path, r_path);
+#endif
 	}
 
 	bool PathToNative(MCStringRef p_path, MCStringRef& r_native)

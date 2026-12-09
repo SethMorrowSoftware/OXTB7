@@ -1827,10 +1827,12 @@ bool MCModeHandleMessage(LPARAM lparam)
 	return false;
 }
 
+#ifndef FEATURE_PLATFORM_PLAYER
 bool MCPlayer::mode_avi_closewindowonplaystop()
 {
 	return true;
 }
+#endif
 
 #endif
 

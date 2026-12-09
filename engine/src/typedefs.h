@@ -34,8 +34,10 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #define DBL_MIN_EXP     (-1021)                 /* min binary exponent */
 #endif
 
+#if !defined(_MSC_VER)
 #define _DBL_RADIX      2                       /* exponent radix */
 #define _DBL_ROUNDS     1                       /* addition rounding: near */
+#endif
 
 #ifndef FLT_DIG
 #define FLT_DIG         6                       /* # of decimal digits of precision */
@@ -50,7 +52,9 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #define FLT_MIN_EXP     (-125)                  /* min binary exponent */
 #define FLT_NORMALIZE   0
 #define FLT_RADIX       2                       /* exponent radix */
+#if !defined(_MSC_VER)
 #define FLT_ROUNDS      1                       /* addition rounding: near */
+#endif
 #endif
 
 // Old-style integer definitions and limits

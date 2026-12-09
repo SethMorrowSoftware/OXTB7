@@ -119,9 +119,10 @@ public:
 		m_delegate = p_delegate;
 	}
 	
-	void Close(void)
+	IO_stat Close(void)
 	{
 		delete this;
+		return IO_NORMAL;
 	}
 	
 	bool Read(void *p_buffer, uint32_t p_length, uint32_t& r_read)
@@ -196,10 +197,10 @@ public:
 	{
 	}
 	
-	void Close(void)
+	IO_stat Close(void)
 	{
 		IO_stdout = m_delegate;
-		MCDelegateFileHandle::Close();
+		return MCDelegateFileHandle::Close();
 	}
 	
 	bool Write(const void *p_buffer, uint32_t p_length)
@@ -447,9 +448,10 @@ public:
 		return t_success;
 	}
 	
-	void Close(void)
+	IO_stat Close(void)
 	{
 		delete this;
+		return IO_NORMAL;
 	}
 	
 	
@@ -486,7 +488,7 @@ public:
 	
 	void* GetFilePointer()
 	{
-		return false;
+		return NULL;
 	}
 	
 	int64_t GetFileSize()

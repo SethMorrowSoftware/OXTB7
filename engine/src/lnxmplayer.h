@@ -35,6 +35,7 @@ class MPlayer
 		void pause ( void ); 
 		void seek ( int4 p_amount ) ;
 		void seek (void);
+		void setcurtime ( uint4 p_time );
 		void osd ( uint4 p_level );
 		void osd ( void );
 		void quit (void) ;
@@ -53,8 +54,14 @@ class MPlayer
 		uint4 gettimescale(void);
 		uint4 getcurrenttime(void);
 		uint4 getloudness(void);
+		real8 getfps(void);
+		bool getnaturalsize(uint2 &r_width, uint2 &r_height);
 
-	
+		// FPS overlay window (engine-drawn diagnostic readout, top-left of
+		// the video window).
+		void set_showfps(bool p_show);
+		void overlay_fps(uint2 p_fps);
+
 		// Commands used to manipulate the media players window.
 		void resize( MCRectangle p_rect);
 		
@@ -64,6 +71,8 @@ class MPlayer
 		uint4 m_osd_level ;
 		MCStack *m_stack ;
 		GdkWindow *m_window;
+		GdkWindow *m_overlay;
+		bool m_show_fps ;
 		MCRectangle m_player_rect ;
 		int m_pfd_write[2];
 		int m_pfd_read[2];
@@ -72,9 +81,16 @@ class MPlayer
 		uint4 m_duration ;
 		uint4 m_timescale ;
 		uint4 m_loudness ;
+		real8 m_fps_nominal ;
+		uint4 m_pausepos ;
+	bool m_answered ;
+	int4 m_natural_width ;
+	int4 m_natural_height ;
 
 	
-		bool launch_player(void) ;
+		bool launch_player(const char *p_cmd, char *p_env_libpath) ;
+		void create_fps_overlay(void) ;
+		int observed_state(double *r_pos) ;
 		void write_command ( char * p_cmd) ;
 		char * read_command( char * p_ans ) ;
 		char * get_property ( char * p_prop ) ;

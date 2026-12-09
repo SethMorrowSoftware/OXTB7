@@ -80,9 +80,9 @@
 			
 			'dependencies':
 			[
-				'../libexternal/libexternal.gyp:libExternal',
+				'../libexternal/libexternal.gyp:libexternal',
 				'../thirdparty/libmysql/libmysql.gyp:libmysql',
-				'../thirdparty/libopenssl/libopenssl.gyp:libopenssl',
+				'../prebuilt/libopenssl.gyp:libopenssl',
 				'../thirdparty/libz/libz.gyp:libz',
 			],
 			
@@ -129,6 +129,16 @@
 						'product_extension': '',
 					},
 				],
+				[
+					'OS == "win"',
+					{
+						'libraries':
+						[
+							'-lcrypt32',
+							'-lws2_32',
+						],
+					},
+				],
 			],
 		},
 		{
@@ -139,9 +149,9 @@
 			
 			'dependencies':
 			[
-				'../libexternal/libexternal.gyp:libExternal',
+				'../libexternal/libexternal.gyp:libexternal',
 				'../thirdparty/libmysql/libmysql.gyp:libmysql',
-				'../thirdparty/libopenssl/libopenssl.gyp:libopenssl',
+				'../prebuilt/libopenssl.gyp:libopenssl',
 				'../thirdparty/libz/libz.gyp:libz',
 			],
 			
@@ -178,6 +188,20 @@
 					'dist_files': [ '<(PRODUCT_DIR)/<(_product_name)>(lib_suffix)' ],
 				},
 			},
+			
+			'conditions':
+			[
+				[
+					'OS == "win"',
+					{
+						'libraries':
+						[
+							'-lcrypt32',
+							'-lws2_32',
+						],
+					},
+				],
+			],
 		},
 		{
 			'target_name': 'dbodbc',
@@ -208,7 +232,7 @@
 			
 			'dependencies':
 			[
-				'../libexternal/libexternal.gyp:libExternal',
+				'../libexternal/libexternal.gyp:libexternal',
 			],
 			
 			'include_dirs':
@@ -272,7 +296,7 @@
 			
 			'dependencies':
 			[
-				'../libexternal/libexternal.gyp:libExternal',
+				'../libexternal/libexternal.gyp:libexternal',
 			],
 			
 			'include_dirs':
@@ -318,7 +342,7 @@
 			
 			'dependencies':
 			[
-				'../libexternal/libexternal.gyp:libExternal',
+				'../libexternal/libexternal.gyp:libexternal',
 				'../thirdparty/libpq/libpq.gyp:libpq',
 			],
 			
@@ -363,7 +387,7 @@
 			
 			'dependencies':
 			[
-				'../libexternal/libexternal.gyp:libExternal',
+				'../libexternal/libexternal.gyp:libexternal',
 				'../thirdparty/libpq/libpq.gyp:libpq',
 			],
 			
@@ -410,7 +434,7 @@
 			
 			'dependencies':
 			[
-				'../libexternal/libexternal.gyp:libExternal',
+				'../libexternal/libexternal.gyp:libexternal',
 				'../thirdparty/libsqlite/libsqlite.gyp:libsqlite',
 			],
 			
@@ -451,7 +475,7 @@
 			'conditions':
 			[
 				[
-					'OS == "linux" or OS == "android"',
+					'OS == "linux" or OS == "android" or OS == "haiku"',
 					{
 						'cflags_cc':
 						[
@@ -502,7 +526,7 @@
 			
 			'dependencies':
 			[
-				'../libexternal/libexternal.gyp:libExternal',
+				'../libexternal/libexternal.gyp:libexternal',
 				'../thirdparty/libsqlite/libsqlite.gyp:libsqlite',
 			],
 			
@@ -544,7 +568,7 @@
 			'conditions':
 			[
 				[
-					'OS == "linux" or OS == "android"',
+					'OS == "linux" or OS == "android" or OS == "haiku"',
 					{
 						'cflags_cc':
 						[
@@ -584,9 +608,9 @@
 			
 			'dependencies':
 			[
-				'../libcore/libcore.gyp:libCore',
-				'../libexternal/libexternal.gyp:libExternal',
-				'../libexternal/libexternal.gyp:libExternal-symbol-exports',
+				'../libcore/libcore.gyp:libcore',
+				'../libexternal/libexternal.gyp:libexternal',
+				'../libexternal/libexternal.gyp:libexternal-symbol-exports',
 			],
 			
 			'include_dirs':
@@ -655,8 +679,8 @@
 			
 			'dependencies':
 			[
-				'../libcore/libcore.gyp:libCore',
-				'../libexternal/libexternal.gyp:libExternal',
+				'../libcore/libcore.gyp:libcore',
+				'../libexternal/libexternal.gyp:libexternal',
 			],
 			
 			'include_dirs':

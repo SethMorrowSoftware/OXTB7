@@ -69,6 +69,7 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #include "stacksecurity.h"
 #include "resolution.h"
 #include "redraw.h"
+#include "debuglog.h"
 
 #include "date.h"
 #include "stacktile.h"
@@ -113,11 +114,12 @@ Boolean MCutf8 ;
 Boolean MCXVideo ;
 
 Window MClastvideowindow = DNULL ;
+pid_t MClastvideopid = -1 ;
 #endif
 
 Boolean MCuseXft = True;
 Boolean MCuselibgnome = False ;
-Boolean MCuseESD = False ;
+Boolean MCusePulseAudio = False ;
 
 MCStringRef *MCstacknames = NULL;
 int2 MCnstacks = 0;
@@ -185,6 +187,7 @@ real8 MCgamma = 1.7;
 #else
 real8 MCgamma = 2.2;
 #endif
+real8 MCtextscale = 1.0;
 Boolean MCproportionalthumbs = True;
 MCColor MCzerocolor;
 MCColor MConecolor;
@@ -396,6 +399,7 @@ MCCursorRef MCdefaultcursor = NULL;
 uint4 MCdefaultcursorid;
 uint2 MCbusycount;
 uint2 MClockscreen;
+Boolean MCacceleratedrendering;
 Boolean MClockcolormap;
 Boolean MClockerrors;
 Boolean MClockmenus;
@@ -574,6 +578,7 @@ void X_clear_globals(void)
 	MCshmon = False;
 	MCvisualid = 0;
 	MCgamma = 2.2;
+	MCtextscale = 1.0;
 	MCproportionalthumbs = True;
 	memset(&MCzerocolor, 0, sizeof(MCColor));
 	memset(&MConecolor, 0, sizeof(MCColor));
@@ -764,7 +769,7 @@ void X_clear_globals(void)
 
     MClook = LF_MOTIF;
     MCttbgcolor = MCSTR("255,255,207");
-    MCttfont = MCSTR("Helvetica");
+    MCttfont = MCSTR(DEFAULT_TEXT_FONT);
     MCttsize = 12;
 
 	MCtrylock = 0;
@@ -777,6 +782,7 @@ void X_clear_globals(void)
 	MCdefaultcursorid = 0;
 	MCbusycount = 0;
 	MClockscreen = False;
+	MCacceleratedrendering = False;
 	MClockerrors = False;
 	MClockmenus = False;
 	MClockmessages = False;
@@ -1039,6 +1045,7 @@ X_open_environment_variables(MCStringRef envp[])
 
 bool X_open(int argc, MCStringRef argv[], MCStringRef envp[])
 {
+	dbglog("X_open: starting");
 	MCperror = new MCError();
 	MCeerror = new MCError();
 	/* UNCHECKED */ MCVariable::createwithname(MCNAME("MCresult"), MCresult);
@@ -1048,6 +1055,7 @@ bool X_open(int argc, MCStringRef argv[], MCStringRef envp[])
 	
 	////
 
+	dbglog("X_open: MCU_init");
 	MCU_init();
 	
 	////
@@ -1055,9 +1063,11 @@ bool X_open(int argc, MCStringRef argv[], MCStringRef envp[])
     // MW-2014-04-15: [[ Bug 12185 ]] Initialize graphics and openssl before anything
     //   that might use them.
     
+	dbglog("X_open: MCGraphicsInitialize");
 	// MM-2013-09-03: [[ RefactorGraphics ]] Initialize graphics library.
 	MCGraphicsInitialize();
 	
+	dbglog("X_open: InitialiseSSL");
 	// MM-2014-02-14: [[ LibOpenSSL 1.0.1e ]] Initialise the openlSSL module.
 	InitialiseSSL();
     
@@ -1176,6 +1186,7 @@ bool X_open(int argc, MCStringRef argv[], MCStringRef envp[])
 	// IM-2014-01-27: [[ HiDPI ]] Initialize pixel scale settings
 	MCResInitPixelScaling();
 	
+	dbglog("X_open: creating screen DC");
 	if (MCnoui)
 		MCscreen = new MCUIDC;
 	else
@@ -1183,7 +1194,11 @@ bool X_open(int argc, MCStringRef argv[], MCStringRef envp[])
 		MCscreen = MCCreateScreenDC();
 				
 		if (!MCscreen->open())
+		{
+			dbglog("X_open: MCscreen->open() FAILED");
 			return false;
+		}
+		dbglog("X_open: MCscreen->open() succeeded");
 
 		MCscreen->alloccolor(MClinkatts.color);
 		MCscreen->alloccolor(MClinkatts.hilitecolor);
@@ -1219,13 +1234,14 @@ bool X_open(int argc, MCStringRef argv[], MCStringRef envp[])
         MCttfont = MCSTR("Helvetica Neue");
     }
 #elif defined(TARGET_PLATFORM_LINUX)
-	MCdispatcher -> setfontattrs(MCSTR("Helvetica"), 12, FA_DEFAULT_STYLE);
+	MCdispatcher -> setfontattrs(MCSTR("DejaVu Sans"), 14, FA_DEFAULT_STYLE);
 #else
 	MCdispatcher -> setfontattrs(MCSTR(DEFAULT_TEXT_FONT), DEFAULT_TEXT_SIZE, FA_DEFAULT_STYLE);
 #endif
 
     // MW-2012-02-14: [[ FontRefs ]] Open the dispatcher after we have an open
 	//   screen, otherwise we don't have a root fontref!
+	dbglog("X_open: dispatcher open");
 	MCdispatcher -> open();
 
 	// This is here because it relies on MCscreen being initialized.
@@ -1253,9 +1269,14 @@ bool X_open(int argc, MCStringRef argv[], MCStringRef envp[])
 	// MW-2009-07-02: Clear the result as a startup failure will be indicated
 	//   there.
 	MCresult -> clear();
+	dbglog("X_open: dispatcher startup");
 	if (MCdispatcher->startup() != IO_NORMAL)
+	{
+		dbglog("X_open: dispatcher startup FAILED");
 		return false;
+	}
 
+	dbglog("X_open: done");
 	return true;
 }
 

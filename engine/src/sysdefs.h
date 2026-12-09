@@ -17,6 +17,9 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #ifndef __MC_SYSDEFS__
 #define __MC_SYSDEFS__
 
+#include <new>
+#define PLACEMENT_NEW_DEFINED 1
+
 //////////////////////////////////////////////////////////////////////
 //
 //  MODE AND FEATURE DEFINITIONS
@@ -33,8 +36,9 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #define MCSSL
 #define FEATURE_TASKBAR_ICON
 #define FEATURE_RELAUNCH_SUPPORT
-#define FEATURE_QUICKTIME
-#define FEATURE_QUICKTIME_EFFECTS
+#define FEATURE_PLATFORM_PLAYER
+#define FEATURE_PLATFORM_RECORDER
+#define FEATURE_PLATFORM_AUDIO
 
 #elif defined(_MAC_DESKTOP)
 
@@ -42,10 +46,16 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 
 #define MCSSL
 #define FEATURE_TASKBAR_ICON
-#define FEATURE_QUICKTIME_EFFECTS
 #define FEATURE_PLATFORM_PLAYER
 #define FEATURE_PLATFORM_RECORDER
 #define FEATURE_PLATFORM_AUDIO
+
+#elif defined(_HAIKU_DESKTOP)
+
+#define PLATFORM_STRING "Haiku"
+
+#define MCSSL
+#define FEATURE_MPLAYER
 
 #elif defined(_LINUX_DESKTOP)
 
@@ -96,7 +106,7 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #if defined(_MSC_VER)
 #define _HAS_VSCPRINTF
 #define _HAS_QSORT_S
-#elif defined(_LINUX_DESKTOP) || defined(_LINUX_SERVER)
+#elif defined(_LINUX_DESKTOP) || defined(_LINUX_SERVER) || defined(_HAIKU_DESKTOP)
 #define _HAS_VSNPRINTF
 #undef _HAS_QSORT_R
 #elif defined(_MAC_DESKTOP) || defined(_MAC_SERVER) || defined(_DARWIN_SERVER) || defined(_IOS_MOBILE)
@@ -237,11 +247,13 @@ typedef struct __MCWinSysIconHandle *MCWinSysIconHandle;
 typedef struct __MCWinSysMetafileHandle *MCWinSysMetafileHandle;
 typedef struct __MCWinSysEnhMetafileHandle *MCWinSysEnhMetafileHandle;
 
+#if !defined(_MSC_VER)
 #define PLACEMENT_NEW_DEFINED
 inline void *operator new (size_t size, void *p)
 {
 	return p;
 }
+#endif
 
 #if defined(_DEBUG)
 
@@ -345,7 +357,7 @@ struct MCFontStruct
 #define SECONDS_MIN -32535244799.0
 #define SECONDS_MAX 32535244799.0
 
-#elif defined(_LINUX_DESKTOP) || defined(_LINUX_SERVER)
+#elif defined(_LINUX_DESKTOP) || defined(_LINUX_SERVER) || defined(_HAIKU_DESKTOP)
 
 #include <stdarg.h>
 #include <errno.h>
@@ -628,7 +640,7 @@ struct MCWindowShape
 
 ////////////////////////////////////////
 
-#if !defined(_LINUX_DESKTOP) && !defined(_LINUX_SERVER)
+#if !defined(_LINUX_DESKTOP) && !defined(_LINUX_SERVER) && !defined(_HAIKU_DESKTOP)
 struct MCBitmap
 {
 	uint2 width, height;
@@ -685,7 +697,7 @@ typedef struct _GdkPixbuf MCBitmap;
 typedef MCPlatformWindowRef Window;
 typedef MCSysWindowHandle Drawable;
 
-#elif defined(_LINUX_DESKTOP) || defined(_LINUX_SERVER)
+#elif defined(_LINUX_DESKTOP) || defined(_LINUX_SERVER) || defined(_HAIKU_DESKTOP)
 
 // MDW-2013-04-15: [[ x64 ]] added 64-bit-safe typedefs
 /*#ifndef __LP64__
@@ -759,7 +771,7 @@ typedef  _Drawable *        Drawable;
 
 typedef unsigned long       KeySym;
 
-#if defined(_LINUX_DESKTOP) || defined(_LINUX_SERVER)
+#if defined(_LINUX_DESKTOP) || defined(_LINUX_SERVER) || defined(_HAIKU_DESKTOP)
 typedef GdkAtom             Atom;
 #else
 typedef unsigned long       Atom;

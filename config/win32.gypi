@@ -25,7 +25,18 @@
 		
 		# Don't assume a Cygwin environment when invoking actions
 		'msvs_cygwin_shell': 0,
-		
+
+		'conditions':
+		[
+			[
+				'target_arch == "x64"',
+				{
+					'msvs_target_platform': 'x64',
+					'msvs_configuration_platform': 'x64',
+				},
+			],
+		],
+
 		'configurations':
 		{
 			'Debug':

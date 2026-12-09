@@ -11,7 +11,7 @@ cd "${BUILDDIR}"
 if [ ! -d "$OPENSSL_SRC" ] ; then
 	if [ ! -e "$OPENSSL_TGZ" ] ; then
 		echo "Fetching OpenSSL source"
-		curl http://www.openssl.org/source/openssl-${OpenSSL_VERSION}.tar.gz -o "${OPENSSL_TGZ}"
+		curl -L https://www.openssl.org/source/openssl-${OpenSSL_VERSION}.tar.gz -o "${OPENSSL_TGZ}"
 		if [ $? != 0 ] ; then
 			echo "    failed"
 			if [ -e "${OPENSSL_TGZ}" ] ; then 
@@ -35,7 +35,7 @@ function buildOpenSSL {
 		# Each target type in OpenSSL is given a name
 		case "${PLATFORM}" in
 			mac)
-				if [ "${ARCH}" == "x86_64" -o "${ARCH}" == "ppc64" ] ; then
+				if [ "${ARCH}" == "x86_64" -o "${ARCH}" == "arm64" -o "${ARCH}" == "ppc64" ] ; then
 					SPEC="darwin64-${ARCH}-cc"
 				else
 					SPEC="darwin-${ARCH}-cc"
@@ -44,8 +44,19 @@ function buildOpenSSL {
 			linux)
         if [ "${ARCH}" == "x86_64" ] ; then
           SPEC="linux-x86_64"
+				elif [ "${ARCH}" == "arm64" -o "${ARCH}" == "aarch64" ] ; then
+          SPEC="linux-aarch64"
+				elif [ "${ARCH}" == "arm" ] ; then
+          SPEC="linux-armv4"
 				else
 		      SPEC="linux-generic32"
+				fi
+				;;
+			win32)
+				if [ "${ARCH}" == "x86_64" ] ; then
+					SPEC="VC-WIN64"
+				else
+					SPEC="VC-WIN32"
 				fi
 				;;
 			android)
@@ -75,7 +86,14 @@ function buildOpenSSL {
 		fi
 		
 		OPENSSL_ARCH_SRC="${OPENSSL_SRC}-${PLATFORM_NAME}-${ARCH}"
-		OPENSSL_ARCH_CONFIG="no-idea no-rc5 no-hw shared --prefix=${INSTALL_DIR}/${NAME} ${SPEC}"
+		if [ "${PLATFORM}" == "win32" ] ; then
+			# Windows: no-asm (NASM not required), no-shared (static only)
+			# Convert Unix path to Windows path for --prefix
+			WIN_PREFIX=$(cygpath -w "${INSTALL_DIR}/${NAME}" 2>/dev/null || echo "${INSTALL_DIR}/${NAME}")
+			OPENSSL_ARCH_CONFIG="no-idea no-rc5 no-hw no-asm no-shared --prefix=${WIN_PREFIX} ${SPEC}"
+		else
+			OPENSSL_ARCH_CONFIG="no-idea no-rc5 no-hw shared --prefix=${INSTALL_DIR}/${NAME} ${SPEC}"
+		fi
 		OPENSSL_ARCH_LOG="${OPENSSL_ARCH_SRC}.log"
 	
 		# Copy the source to a target-specific directory
@@ -83,7 +101,7 @@ function buildOpenSSL {
 			echo "Duplicating OpenSSL source directory for ${NAME}"
 			cp -r "${OPENSSL_SRC}" "${OPENSSL_ARCH_SRC}"
 		fi
-	
+
 		# Get the command used to build a previous copy, if any
 		if [ -e "${OPENSSL_ARCH_SRC}/config.cmd" ] ; then
 			OPENSSL_ARCH_CURRENT_CONFIG=`cat ${OPENSSL_ARCH_SRC}/config.cmd`
@@ -97,23 +115,25 @@ function buildOpenSSL {
 			echo "Configuring OpenSSL for ${NAME}"
 			
 			setCCForArch "${ARCH}" "${SUBPLATFORM_INDEX}"
+			if [ "${PLATFORM}" == "win32" ] ; then
+			${WIN_PERL:-perl} Configure ${OPENSSL_ARCH_CONFIG} > "${OPENSSL_ARCH_LOG}" 2>&1
+		else
 			./Configure ${OPENSSL_ARCH_CONFIG} > "${OPENSSL_ARCH_LOG}" 2>&1
+		fi
 			
 			# iOS requires some tweaks to the source when building for devices
 			if [ "${PLATFORM}" == "ios" -a "${ARCH}" != "i386 " ] ; then
 				sed -i "" -e "s!static volatile sig_atomic_t intr_signal;!static volatile intr_signal;!" "crypto/ui/ui_openssl.c"
 			fi
-			
-			# iOS SDKs don't work with makedepend
-			if [ "${PLATFORM}" == "ios" ] ; then
-				sed -i "" -e "s/MAKEDEPPROG=makedepend/MAKEDEPPROG=$\(CC\) -M/" Makefile
-			fi
-
-			# Ensure that variables get exported as functions
-			echo "#define OPENSSL_EXPORT_VAR_AS_FUNCTION 1" >> crypto/opensslconf.h
 
 			echo "Building OpenSSL for ${NAME}"
-			make clean >> "${OPENSSL_ARCH_LOG}" 2>&1 && make depend >> "${OPENSSL_ARCH_LOG}" 2>&1 && make ${MAKEFLAGS} >> "${OPENSSL_ARCH_LOG}" 2>&1 && make install_sw >> "${OPENSSL_ARCH_LOG}" 2>&1
+			if [ "${PLATFORM}" == "win32" ] ; then
+				unset MAKEFLAGS
+				nmake install_sw >> "${OPENSSL_ARCH_LOG}" 2>&1
+			else
+				make clean >> "${OPENSSL_ARCH_LOG}" 2>&1
+				make ${MAKEFLAGS} >> "${OPENSSL_ARCH_LOG}" 2>&1 && make install_sw >> "${OPENSSL_ARCH_LOG}" 2>&1
+			fi
 			RESULT=$?
 			cd ..
 			
@@ -131,6 +151,10 @@ function buildOpenSSL {
 		if [ "${PLATFORM}" == "mac" -o "${PLATFORM}" == "ios" ] ; then
 			CRYPTO_LIBS+="${INSTALL_DIR}/${NAME}/lib/libcrypto.a "
 			SSL_LIBS+="${INSTALL_DIR}/${NAME}/lib/libssl.a "
+		elif [ "${PLATFORM}" == "win32" ] ; then
+			mkdir -p "${OUTPUT_DIR}/lib/${NAME}"
+			cp "${INSTALL_DIR}/${NAME}/lib/libcrypto.lib" "${OUTPUT_DIR}/lib/${NAME}/libcustomcrypto.lib"
+			cp "${INSTALL_DIR}/${NAME}/lib/libssl.lib" "${OUTPUT_DIR}/lib/${NAME}/libcustomssl.lib"
 		else
 			mkdir -p "${OUTPUT_DIR}/lib/${NAME}"
 			cp "${INSTALL_DIR}/${NAME}/lib/libcrypto.a" "${OUTPUT_DIR}/lib/${NAME}/libcustomcrypto.a"

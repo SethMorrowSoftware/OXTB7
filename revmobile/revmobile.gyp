@@ -15,7 +15,7 @@
 			
 			'dependencies':
 			[
-				'../libexternalv1/libexternalv1.gyp:libExternalV1',
+				'../libexternalv1/libexternalv1.gyp:libexternalv1',
 			],
 			
 			'include_dirs':
@@ -101,7 +101,7 @@
 			
 			'dependencies':
 			[
-				'../libexternalv1/libexternalv1.gyp:libExternalV1',
+				'../libexternalv1/libexternalv1.gyp:libexternalv1',
 				'reviphoneproxy',
 			],
 			

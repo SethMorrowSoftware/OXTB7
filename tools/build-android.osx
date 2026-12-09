@@ -119,7 +119,7 @@ fi
 
 # add LiveCode classes to jar
 echo "Create Classes jar"
-"$JAR" cf "$DSTROOT/LiveCode-Community.jar" -C "$DSTROOT/classes_livecode_community" .
+"$JAR" cf "$DSTROOT/oxtl7.jar" -C "$DSTROOT/classes_livecode_community" .
 
 ##########
 # 
@@ -150,7 +150,7 @@ cp $DSTROOT/libs/armeabi/librevdb.so $PKGDIR/RevDb
 cp $DSTROOT/libs/armeabi/libdbsqlite.so $PKGDIR/DbSqlite
 cp $DSTROOT/libs/armeabi/libdbmysql.so $PKGDIR/DbMysql
 cp $DSTROOT/libs/armeabi/librevsecurity.so $PKGDIR/RevSecurity
-cp $DSTROOT/LiveCode-Community.jar $PKGDIR/Classes-Community
+cp $DSTROOT/oxtl7.jar $PKGDIR/Classes-Community
 cp $TRUNK/engine/rsrc/android-manifest.xml $PKGDIR/Manifest.xml
 cp $TRUNK/engine/rsrc/android-notify-icon.png "$PKGDIR/notify_icon.png"
 cp $TRUNK/engine/rsrc/android-inputcontrol.xml "$PKGDIR/livecode_inputcontrol.xml"

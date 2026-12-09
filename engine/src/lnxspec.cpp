@@ -59,7 +59,11 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #include <sys/utsname.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
+#if defined(BSD) || defined(__HAIKU__)
+#include <dirent.h>
+#else
 #include <sys/dir.h>
+#endif
 #include <sys/wait.h>
 #include <dlfcn.h>
 #include <termios.h>
@@ -934,6 +938,7 @@ IO_handle MCS_open(const char *path, const char *mode,
 
 IO_stat MCS_close(IO_handle &stream)
 {
+	IO_stat t_stat = IO_NORMAL;
 	if (stream->fptr == NULL)
 	{
 		if (stream->fd == 0)
@@ -951,10 +956,11 @@ IO_stat MCS_close(IO_handle &stream)
 
 	}
 	else
-		fclose(stream->fptr);
+		if (fclose(stream->fptr) != 0)
+			t_stat = IO_ERROR;
 	delete stream;
 	stream = NULL;
-	return IO_NORMAL;
+	return t_stat;
 }
 
 

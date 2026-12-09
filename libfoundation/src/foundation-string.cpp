@@ -4982,9 +4982,15 @@ static uindex_t __MCStringNativize(MCStringRef self)
     /* UNCHECKED */ MCStringUnmapIndices(*t_norm, kMCCharChunkTypeGrapheme, t_cu_range, t_char_range);
     
     // Create a character break iterator and go through the string
-    MCBreakIteratorRef t_breaker;
-    /* UNCHECKED */ MCLocaleBreakIteratorCreate(kMCBasicLocale, kMCBreakIteratorTypeCharacter, t_breaker);
-    /* UNCHECKED */ MCLocaleBreakIteratorSetText(t_breaker, *t_norm);
+    MCBreakIteratorRef t_breaker = nil;
+    if (!MCLocaleBreakIteratorCreate(kMCBasicLocale, kMCBreakIteratorTypeCharacter, t_breaker) ||
+        !MCLocaleBreakIteratorSetText(t_breaker, *t_norm))
+    {
+        if (t_breaker != nil)
+            MCLocaleBreakIteratorRelease(t_breaker);
+        MCMemoryDeleteArray(chars);
+        return 0;
+    }
     
     uindex_t t_current = 0, t_next;
     bool t_is_native = true;

@@ -203,6 +203,9 @@ MCWindowShape *MCImage::makewindowshape(const MCGIntegerSize &p_size)
 
 	t_success = lockbitmap(true, true, &p_size, t_bitmap);
 
+#if defined(__HAIKU__)
+#endif
+
 	if (t_success)
 	{
 		// Get the width / height.
@@ -210,7 +213,7 @@ MCWindowShape *MCImage::makewindowshape(const MCGIntegerSize &p_size)
 		t_mask -> height = t_bitmap->height;
 		
 		t_has_mask = MCImageBitmapHasTransparency(t_bitmap, t_has_alpha);
-#ifdef LIBGRAPHICS_BROKEN
+#if defined(LIBGRAPHICS_BROKEN) || defined(__HAIKU__)
 		if (t_has_alpha)
 #else
 		if (t_has_mask)

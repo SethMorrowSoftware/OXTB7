@@ -44,6 +44,10 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 
 #include "lnxdc.h"
 
+#if defined(__HAIKU__)
+#include <InterfaceDefs.h>
+#endif
+
 #include "resolution.h"
 
 #include <gdk/gdkkeysyms.h>
@@ -215,6 +219,29 @@ uint2 MCScreenDC::querymods()
 	if (lockmods)
 		return MCmodifierstate;
     
+#if defined(__HAIKU__)
+    // Haiku's gdk_display_get_pointer() returns incorrect modifier state,
+    // and the tracked s_haiku_modstate can drift if a synthesized modifier
+    // release is dropped.  Haiku's ::modifiers() reports the real physical
+    // key state, so use that instead.
+    uint32_t t_hmods;
+    t_hmods = ::modifiers();
+    unsigned int t_rstate;
+    t_rstate = 0;
+    if (t_hmods & B_SHIFT_KEY)
+        t_rstate |= MS_SHIFT;
+    if (t_hmods & B_CAPS_LOCK)
+        t_rstate |= MS_CAPS_LOCK;
+    if (t_hmods & B_CONTROL_KEY)
+        t_rstate |= MS_CONTROL;
+    if (t_hmods & B_COMMAND_KEY)
+        t_rstate |= MS_MOD1;
+    if (t_hmods & B_OPTION_KEY)
+        t_rstate |= MS_MOD4;
+    if (t_hmods & B_NUM_LOCK)
+        t_rstate |= MS_MOD2;
+    return t_rstate;
+#else
     GdkModifierType state;
     gdk_display_get_pointer(dpy, NULL, NULL, NULL, &state);
 
@@ -234,6 +261,7 @@ uint2 MCScreenDC::querymods()
 		t_rstate |= MS_MOD2;
 
 	return t_rstate;
+#endif
 }
 
 // IM-2014-01-29: [[ HiDPI ]] Placeholder method for Linux HiDPI support

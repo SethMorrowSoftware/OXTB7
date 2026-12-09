@@ -427,6 +427,10 @@ LT command_table[] =
         {"unmark", TT_STATEMENT, S_UNMARK},
         {"visual", TT_STATEMENT, S_VISUAL},
         {"wait", TT_STATEMENT, S_WAIT},
+        {"webdownload", TT_STATEMENT, S_WEB_DOWNLOAD},
+        {"webdownloadcancel", TT_STATEMENT, S_WEB_DOWNLOAD_CANCEL},
+        {"webdownloadpause", TT_STATEMENT, S_WEB_DOWNLOAD_PAUSE},
+        {"webdownloadresume", TT_STATEMENT, S_WEB_DOWNLOAD_RESUME},
         {"write", TT_STATEMENT, S_WRITE}
     };
 extern const uint4 command_table_size = ELEMENTS(command_table);
@@ -493,6 +497,7 @@ static LT export_table[] =
         {"gif", TT_UNDEFINED, EX_GIF},
         {"jpeg", TT_UNDEFINED, EX_JPEG},
         {"mask", TT_UNDEFINED, EX_PBM},
+		{"odt", TT_UNDEFINED, EX_ODT},
         {"paint", TT_UNDEFINED, EX_PBM},
         {"pbm", TT_UNDEFINED, EX_PBM},
         {"pgm", TT_UNDEFINED, EX_PBM},
@@ -507,6 +512,7 @@ static LT export_table[] =
         {"vc", TT_UNDEFINED, EX_VIDEO_CLIP},
         {"videoclip", TT_UNDEFINED, EX_VIDEO_CLIP},
         {"wave", TT_UNDEFINED, EX_WAVE},
+		{"webtalk", TT_UNDEFINED, EX_WEBTALK},
         {"xbm", TT_UNDEFINED, EX_XBM},
         {"xwd", TT_UNDEFINED, EX_XWD}
     };
@@ -1581,6 +1587,7 @@ LT factor_table[] =
         {"showcontroller", TT_PROPERTY, P_SHOW_CONTROLLER},
         {"showfill", TT_PROPERTY, P_FILLED},
         {"showfocusborder", TT_PROPERTY, P_SHOW_FOCUS_BORDER},
+        {"showfps", TT_PROPERTY, P_SHOW_FPS},
         {"showgroups", TT_PROPERTY, P_UNDERLINE_LINKS},
         {"showhilite", TT_PROPERTY, P_SHOW_HILITE},
         {"showicon", TT_PROPERTY, P_SHOW_ICON},
@@ -1641,6 +1648,7 @@ LT factor_table[] =
         {"syncrate", TT_PROPERTY, P_SYNC_RATE},
         {"syserror", TT_FUNCTION, F_SYS_ERROR},
         {"system", TT_PROPERTY, P_SYSTEM},
+        {"systemappearance", TT_PROPERTY, P_SYSTEM_APPEARANCE},
         {"systemcolorselector", TT_PROPERTY, P_SYSTEM_CS},
         {"systemfileselector", TT_PROPERTY, P_SYSTEM_FS},
 		// IM-2013-12-04: [[ PixelScale ]] The "systemPixelScale" token
@@ -1684,6 +1692,7 @@ LT factor_table[] =
         {"textheight", TT_PROPERTY, P_TEXT_HEIGHT},
         {"textheightsum", TT_FUNCTION, F_TEXT_HEIGHT_SUM},
         {"textpattern", TT_PROPERTY, P_FORE_PATTERN},
+		{"textscale", TT_PROPERTY, P_TEXT_SCALE},
         {"textshift", TT_PROPERTY, P_TEXT_SHIFT},
         {"textsize", TT_PROPERTY, P_TEXT_SIZE},
         {"textstyle", TT_PROPERTY, P_TEXT_STYLE},
@@ -1791,6 +1800,9 @@ LT factor_table[] =
         {"waitdepth", TT_FUNCTION, F_WAIT_DEPTH},
         {"watchedvariables", TT_PROPERTY, P_WATCHED_VARIABLES},
         {"wd", TT_CHUNK, CT_STACK},
+        {"webdownloadchildren", TT_FUNCTION, F_WEB_DOWNLOAD_CHILDREN},
+        {"webdownloads", TT_FUNCTION, F_WEB_DOWNLOADS},
+        {"webdownloadstatus", TT_FUNCTION, F_WEB_DOWNLOAD_STATUS},
         {"weekdaynames", TT_FUNCTION, F_WEEK_DAY_NAMES},
         {"wholematches", TT_PROPERTY, P_WHOLE_MATCHES},
         {"widemargins", TT_PROPERTY, P_WIDE_MARGINS},

@@ -190,7 +190,11 @@
    directories from your include search path when you're not building the GPU
    backend. Defaults to 1 (build the GPU code).
  */
+#if defined(__linux__) && !defined(__ANDROID__)
+#define SK_SUPPORT_GPU 1
+#else
 #define SK_SUPPORT_GPU 0
+#endif
 
 /* The PDF generation code uses Path Ops to generate inverse fills and complex
  * clipping paths, but at this time, Path Ops is not release ready yet. So,

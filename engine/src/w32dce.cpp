@@ -42,6 +42,7 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 
 #include <strsafe.h>
 #include "resolution.h"
+#include "debuglog.h"
 
 // Used to be in w32defs.h, but only used by MCScreenDC::boundrect.
 #define WM_TITLE_HEIGHT 16
@@ -499,6 +500,10 @@ void MCScreenDC::addmessage(MCObject *optr, MCNameRef name, real8 time, MCParame
 
 Boolean MCScreenDC::wait(real8 duration, Boolean dispatch, Boolean anyevent)
 {
+    static int s_wait_count = 0;
+    s_wait_count++;
+    if (s_wait_count <= 10)
+        dbglogf("wait: #%d duration=%f dispatch=%d anyevent=%d", s_wait_count, duration, dispatch, anyevent);
     MCDeletedObjectsEnterWait(dispatch);
     
 	MCwaitdepth++;
@@ -511,6 +516,8 @@ Boolean MCScreenDC::wait(real8 duration, Boolean dispatch, Boolean anyevent)
 	Boolean done = False;
 	do
 	{
+		if (s_wait_count <= 10)
+			dbglogf("wait: #%d loop start", s_wait_count);
 		// IM-2014-03-06: [[ revBrowserCEF ]] Call additional runloop callbacks
 		DoRunloopActions();
 
@@ -519,9 +526,13 @@ Boolean MCScreenDC::wait(real8 duration, Boolean dispatch, Boolean anyevent)
 		// MW-2009-08-26: Handle any pending notifications
 		if (MCNotifyDispatch(dispatch == True))
         {
+            if (s_wait_count <= 10)
+				dbglogf("wait: #%d notify dispatch returned true", s_wait_count);
             if (anyevent)
                 break;
         }
+		if (s_wait_count <= 10)
+			dbglogf("wait: #%d checking pending events", s_wait_count);
 
 		// MW-2014-04-16: [[ Bug 11690 ]] Work out the next pending message time.
 		real8 t_pending_eventtime;
@@ -535,6 +546,8 @@ Boolean MCScreenDC::wait(real8 duration, Boolean dispatch, Boolean anyevent)
 		MSG t_msg;
 		if (PeekMessageA(&t_msg, NULL, 0, 0, FALSE))
 		{
+			if (s_wait_count <= 10)
+				dbglogf("wait: #%d PeekMessage found msg=0x%04X", s_wait_count, t_msg.message);
 			// MW-2014-04-16: [[ Bug 11690 ]] Event times are in ticks since system startup,
 			//   but pending messages use real time. Thus we need to adjust for the difference,
 			//   and take into account the potential wrapping of the system ticks.
@@ -561,8 +574,12 @@ Boolean MCScreenDC::wait(real8 duration, Boolean dispatch, Boolean anyevent)
 		real8 waittime;
 		if (t_pending_eventtime < t_system_eventtime)
 		{
+			if (s_wait_count <= 10)
+				dbglogf("wait: #%d calling handlepending", s_wait_count);
 			real8 eventtime = exittime;
 			donepending = handlepending(curtime, eventtime, dispatch);
+			if (s_wait_count <= 10)
+				dbglogf("wait: #%d handlepending returned %d", s_wait_count, donepending);
 			waittime = donepending ? 0.0 : eventtime - curtime;
 		}
 		else
@@ -583,11 +600,19 @@ Boolean MCScreenDC::wait(real8 duration, Boolean dispatch, Boolean anyevent)
 			break;
 		}
 
+		if (s_wait_count <= 10)
+			dbglogf("wait: #%d calling handle, waittime=%f", s_wait_count, waittime);
 		if ((dispatch && MCEventQueueDispatch() ||
 			handle(waittime, dispatch, anyevent, abort, reset) ||
 			donepending) && anyevent ||
 			abort)
+		{
+			if (s_wait_count <= 10)
+				dbglogf("wait: #%d breaking after handle", s_wait_count);
 			break;
+		}
+		if (s_wait_count <= 10)
+			dbglogf("wait: #%d continuing loop", s_wait_count);
 
 		if (MCquit)
 		{

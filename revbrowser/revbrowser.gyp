@@ -15,8 +15,8 @@
 			
 			'dependencies':
 			[
-				'../libcore/libcore.gyp:libCore',
-				'../libexternal/libexternal.gyp:libExternal',
+				'../libcore/libcore.gyp:libcore',
+				'../libexternal/libexternal.gyp:libexternal',
 				'../prebuilt/libcef.gyp:libcef',
 				'../thirdparty/libcef/libcef.gyp:libcef_library_wrapper',
 				'../thirdparty/libcef/libcef.gyp:libcef_stubs',
@@ -170,8 +170,8 @@
 			
 			'dependencies':
 			[
-				'../libcore/libcore.gyp:libCore',
-				'../libfoundation/libfoundation.gyp:libFoundation',
+				'../libcore/libcore.gyp:libcore',
+				'../libfoundation/libfoundation.gyp:libfoundation',
 				'../thirdparty/libcef/libcef.gyp:libcef_library_wrapper',
 				'../thirdparty/libcef/libcef.gyp:libcef_stubs',
 			],

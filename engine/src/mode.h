@@ -17,6 +17,11 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #ifndef __MC_MODE__
 #define __MC_MODE__
 
+// On FreeBSD, fd_set is defined in <sys/select.h>
+#if defined(BSD)
+#include <sys/select.h>
+#endif
+
 class MCStatement;
 class MCExpression;
 

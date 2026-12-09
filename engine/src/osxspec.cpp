@@ -1500,11 +1500,25 @@ real8 MCS_getfreediskspace(void)
 
 const char *MCS_getsystemversion()
 {
-	static char versioninfo[12];
+	static char versioninfo[256];
+	
+	FILE *fp = popen("sw_vers -productVersion", "r");
+	if (fp != NULL)
+	{
+		if (fgets(versioninfo, sizeof(versioninfo), fp) != NULL)
+		{
+			size_t len = strlen(versioninfo);
+			while (len > 0 && (versioninfo[len-1] == '\n' || versioninfo[len-1] == '\r'))
+				versioninfo[--len] = '\0';
+			pclose(fp);
+			if (len > 0)
+				return versioninfo;
+		}
+		else
+			pclose(fp);
+	}
 	
 	long response;
-	
-	// MW-2007-10-30: [[ Bug 5406 ]] On OS X 10.4 and above we need to use a different method to fetch the version
 	if (MCmajorosversion >= 0x1040)
 	{
 		long t_major, t_minor, t_bugfix;

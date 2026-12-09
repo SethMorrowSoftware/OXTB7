@@ -62,6 +62,7 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 
 #include "resolution.h"
 #include "group.h"
+#include "debuglog.h"
 
 #if defined(_WINDOWS_DESKTOP)
 #include "w32prefix.h"
@@ -280,6 +281,7 @@ extern uint1 MCstartupstack[];
 
 IO_stat MCDispatch::startup(void)
 {
+	dbglog("MCDispatch::startup: starting");
 	IO_stat stat;
 	MCStack *sptr;
 
@@ -320,6 +322,7 @@ IO_stat MCDispatch::startup(void)
     }
     else
     {
+        dbglog("MCDispatch::startup: loading embedded startup stack");
         MCDataRef t_decompressed;
         MCDataRef t_compressed;
         /* UNCHECKED */ MCDataCreateWithBytes((const char_t*)MCstartupstack, MCstartupstack_length, t_compressed);
@@ -327,6 +330,7 @@ IO_stat MCDispatch::startup(void)
         MCValueRelease(t_compressed);
         
         IO_handle stream = MCS_fakeopen(MCDataGetBytePtr(t_decompressed), MCDataGetLength(t_decompressed));
+        dbglog("MCDispatch::startup: reading startup stack");
         if ((stat = MCdispatcher -> readfile(NULL, NULL, stream, sptr)) != IO_NORMAL)
         {
             if (MCdispatcher -> loadfile(MCstacknames[0], sptr) != IO_NORMAL)
@@ -357,13 +361,16 @@ IO_stat MCDispatch::startup(void)
         MCdefaultstackptr = MCstaticdefaultstackptr = stacks;
 
         {
+            dbglog("MCDispatch::startup: sending startUp message");
             MCdefaultstackptr -> setextendedstate(true, ECS_DURING_STARTUP);
             MCdefaultstackptr -> message(MCM_start_up, nil, False, True);
             MCdefaultstackptr -> setextendedstate(false, ECS_DURING_STARTUP);
+            dbglog("MCDispatch::startup: startUp message returned");
         }
         
         if (!MCquit)
         {
+            dbglog("MCDispatch::startup: checking MCresult");
             MCExecContext ctxt(nil, nil, nil);
             MCValueRef t_valueref;
             t_valueref = nil;
@@ -373,10 +380,13 @@ IO_stat MCDispatch::startup(void)
             
             if (MCValueIsEmpty(t_valueref))
             {
+                dbglog("MCDispatch::startup: opening environment stack");
                 sptr -> open();
                 MCImage::init();
                 
+                dbglog("MCDispatch::startup: entering X_main_loop for environment");
                 X_main_loop();
+                dbglog("MCDispatch::startup: X_main_loop returned");
                 MCresult -> eval(ctxt, t_valueref2);
                 if (MCValueIsEmpty(t_valueref2))
                 {
@@ -388,6 +398,14 @@ IO_stat MCDispatch::startup(void)
                     MCValueAssign(t_valueref, t_valueref2);
                     
             }
+            else
+            {
+                MCAutoStringRefAsCString t_result_cstr;
+                if (t_result_cstr.Lock((MCStringRef)t_valueref))
+                    dbglogf("MCDispatch::startup: MCresult is not empty: %s", *t_result_cstr);
+                else
+                    dbglog("MCDispatch::startup: MCresult is not empty (non-string)");
+            }
 
             // TODO: Script Wiping
             // if (sptr -> getscript() != NULL)
@@ -398,10 +416,13 @@ IO_stat MCDispatch::startup(void)
             MCquit = False;
             MCenvironmentactive = False;
             
+            dbglog("MCDispatch::startup: sending relaunch");
             send_relaunch();
+            dbglog("MCDispatch::startup: relaunch sent, converting MCresult to name");
             MCNewAutoNameRef t_name;
             if(!ctxt . ConvertToName(t_valueref, &t_name))
             {
+                dbglog("MCDispatch::startup: ConvertToName FAILED");
                 ctxt . Throw();
                 return IO_ERROR;
             }
@@ -412,8 +433,13 @@ IO_stat MCDispatch::startup(void)
             if (t_valueref2 != nil)
                 MCValueRelease(t_valueref2);
 
+            dbglog("MCDispatch::startup: loading relaunch stack");
             if (sptr == NULL && (stat = loadfile(MCNameGetString(*t_name), sptr)) != IO_NORMAL)
+            {
+                dbglog("MCDispatch::startup: relaunch stack load FAILED");
                 return stat;
+            }
+            dbglog("MCDispatch::startup: relaunch stack loaded");
         }
     }
     
@@ -424,11 +450,18 @@ IO_stat MCDispatch::startup(void)
 		MCallowinterrupts = true;
 		sptr -> setparent(this);
 		MCdefaultstackptr = MCstaticdefaultstackptr = stacks;
+		dbglog("MCDispatch::startup: sending startup_message(false)");
 		send_startup_message(false);
+		dbglog("MCDispatch::startup: startup_message returned");
 		if (!MCquit)
+		{
+			dbglog("MCDispatch::startup: opening IDE stack");
 			sptr -> open();
+			dbglog("MCDispatch::startup: IDE stack opened");
+		}
 	}
 
+	dbglog("MCDispatch::startup: returning IO_NORMAL");
 	return IO_NORMAL;
 }
 
@@ -1592,10 +1625,12 @@ void MCModePreMain(void)
 	}
 }
 
+#ifndef FEATURE_PLATFORM_PLAYER
 bool MCPlayer::mode_avi_closewindowonplaystop()
 {
 	return true;
 }
+#endif
 
 // IM-2014-08-08: [[ Bug 12372 ]] Allow IDE pixel scaling to be enabled / disabled
 // on startup depending on the usePixelScaling registry value

@@ -169,7 +169,6 @@ void MCPlatformSoundRecorder::SetConfiguration(const MCPlatformSoundRecorderConf
 //
 
 class MCQTSoundRecorder;
-extern MCQTSoundRecorder *MCQTSoundRecorderCreate();
 extern bool MCQTInit(void);
 
 void MCPlatformSoundRecorderCreate(MCPlatformSoundRecorderRef& r_recorder)
@@ -177,7 +176,7 @@ void MCPlatformSoundRecorderCreate(MCPlatformSoundRecorderRef& r_recorder)
     if (!MCQTInit() && MCmajorosversion >= 0x1080)
         MCresult -> sets("could not initialize quicktime");
     else
-        r_recorder = (MCPlatformSoundRecorderRef)MCQTSoundRecorderCreate();
+        MCresult -> sets("sound recording is not available on this platform");
 }
 
 void MCPlatformSoundRecorderRetain(MCPlatformSoundRecorderRef p_recorder)

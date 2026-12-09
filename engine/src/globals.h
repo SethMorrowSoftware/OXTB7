@@ -49,7 +49,7 @@ extern MCStringRef MCstackfiletype;
 
 extern Boolean MCuseXft ;
 extern Boolean MCuselibgnome ;
-extern Boolean MCuseESD ;
+extern Boolean MCusePulseAudio ;
 
 #ifdef TARGET_PLATFORM_LINUX
 class MCXImageCache;
@@ -59,6 +59,7 @@ extern Boolean MCutf8 ;
 extern Boolean MCXVideo ;
 
 extern Window MClastvideowindow ;
+extern pid_t MClastvideopid ;
 #endif
 
 extern MCStringRef *MCstacknames;
@@ -104,6 +105,7 @@ extern Boolean MCshmoff;
 extern Boolean MCshmon;
 extern uint4 MCvisualid;
 extern real8 MCgamma;
+extern real8 MCtextscale;
 
 extern MCColor MCzerocolor;
 extern MCColor MConecolor;
@@ -312,6 +314,7 @@ extern MCCursorRef MCdefaultcursor;
 extern uint4 MCdefaultcursorid;
 extern uint2 MCbusycount;
 extern uint2 MClockscreen;
+extern Boolean MCacceleratedrendering;
 extern Boolean MClockcolormap;
 extern Boolean MClockerrors;
 extern Boolean MClockmenus;

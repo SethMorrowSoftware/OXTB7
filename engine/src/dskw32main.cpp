@@ -30,12 +30,17 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #include "util.h"
 
 #include <msctf.h>
+#include "debuglog.h"
 
 ////////////////////////////////////////////////////////////////////////////////
 
 bool X_init(int argc, MCStringRef argv[], MCStringRef envp[]);
 void X_main_loop_iteration();
 int X_close();
+
+// Respring support — forward declarations (respring.cpp)
+extern Boolean MCRespringIsPending(void);
+extern Boolean MCRespringDoRespring(void);
 
 HINSTANCE MChInst;
 MCStringRef MCcmdline;
@@ -48,11 +53,23 @@ MCStringRef MCcmdline;
 
 void X_main_loop(void)
 {
-	while (!MCquit)
+	for(;;)
 	{
-		X_main_loop_iteration();
-		if (MCpendingstacklimit != MCstacklimit)
-			break;
+		while (!MCquit)
+		{
+			X_main_loop_iteration();
+			if (MCpendingstacklimit != MCstacklimit)
+				break;
+		}
+
+		// If a respring was requested, perform it and continue the loop
+		if (MCRespringIsPending())
+		{
+			MCRespringDoRespring();
+			continue;
+		}
+
+		break;
 	}
 }
 
@@ -121,6 +138,7 @@ static void CALLBACK LoopFiberRoutine(void *p_parameter)
 
 int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine, int nCmdShow)
 {
+	dbglog("WinMain: starting");
 	// MW-2010-05-09: Elevated process handling - if the cmd line begins with '-elevated-slave'
 	//   then we are running in the elevation bootstrap mode.
 	extern int MCS_windows_elevation_bootstrap_main(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine, int nCmdShow);
@@ -267,10 +285,15 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
 	DeleteFiber(t_init_fiber);
 
 	if (!t_init . success)
+	{
+		dbglog("WinMain: X_init failed, displaying error");
 		DisplayStartupErrorAndExit();
+	}
+	dbglog("WinMain: X_init succeeded, entering main loop");
 
 	// Now we loop continually until quit. If 'X_main_loop' returns without quitting
 	// it means a stack size change request has occured.
+	dbglog("WinMain: entering outer loop");
 	while(!MCquit)
 	{
 		// Create ourselves a new fiber with appropriate stack size
@@ -309,7 +332,9 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
 	MCstackbottom = (char *)&t_bottom;
 	
 	g_mainthread_errno = _errno();
+	dbglog("WinMain: calling X_close");
 	int r = X_close();
+	dbglog("WinMain: X_close done");
 
 	MCFinalize();
 

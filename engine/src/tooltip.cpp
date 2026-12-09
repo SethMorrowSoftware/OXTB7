@@ -34,6 +34,8 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 
 #include "context.h"
 
+#include "haiku-menus.h"
+
 MCTooltip::MCTooltip()
 {
 	setname_cstring("Tool Tip");
@@ -54,6 +56,9 @@ void MCTooltip::close(void)
 {
 	if (!MCModeMakeLocalWindows())
 		MCModeHideToolTip();
+#if defined(__HAIKU__) && !defined(MODE_SERVER)
+	MCHaikuTooltipHide();
+#endif
 	MCStack::close();
 }
 
@@ -90,6 +95,10 @@ void MCTooltip::clearmatch(MCCard *c)
 
 void MCTooltip::cleartip()
 {
+#if defined(__HAIKU__) && !defined(MODE_SERVER)
+	// Hide the native tooltip window (no-op when it isn't shown).
+	MCHaikuTooltipHide();
+#endif
 	if (!MCStringIsEmpty(tip))
 	{
 		state &= ~CS_NO_FOCUS;
@@ -152,6 +161,20 @@ void MCTooltip::opentip()
 		return;
 	}
 
+#if defined(__HAIKU__) && !defined(MODE_SERVER)
+	// On Haiku, tooltips are shown in a native borderless window - the
+	// engine-rendered tooltip stack window shows a black pre-fill frame
+	// before its first blit lands (window reveal vs first-update race in
+	// the app_server).  See haiku-menus.cpp / haiku_menu_bridge.cpp.
+	if (MCHaikuNativeMenusAvailable())
+	{
+		MCHaikuTooltipShow(trect.x, trect.y + 16, tip);
+		state |= CS_NO_FOCUS;
+		MCscreen->addtimer(this, MCM_internal2, MCtooltime);
+		return;
+	}
+#endif
+
 	minheight = minwidth = 1;
 	setsprop(P_BACK_COLOR, MCttbgcolor);
 
@@ -197,6 +220,10 @@ void MCTooltip::closetip()
 {
 	MCFontRelease(m_font);
 	m_font = nil;
+
+#if defined(__HAIKU__) && !defined(MODE_SERVER)
+	MCHaikuTooltipHide();
+#endif
 
 	MCscreen->cancelmessageobject(this, NULL);
 	if (opened)

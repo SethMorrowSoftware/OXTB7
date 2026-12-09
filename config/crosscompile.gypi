@@ -28,7 +28,7 @@
 				],
 				[
 					# Linux may or may not be cross-compiled
-					'OS == "linux"',
+					'OS == "linux" or OS == "freebsd"',
 					{
 						# Default to not cross-compiling
 						'cross_compile%': 0,

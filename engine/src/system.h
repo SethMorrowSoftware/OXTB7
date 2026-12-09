@@ -68,7 +68,7 @@ typedef bool (*MCSystemHostResolveCallback)(void *p_context, MCStringRef p_host)
 
 struct MCSystemFileHandle
 {
-    virtual void Close(void) = 0;
+    virtual IO_stat Close(void) = 0;
 
     // Returns true if an attempt has been made to read past the end of the
     // stream.
@@ -140,11 +140,12 @@ public:
         return (r_buffer != nil);
 	}
 	
-	void Close(void)
+	IO_stat Close(void)
 	{
 		if (m_capacity != 0)
 			free(m_buffer);
 		delete this;
+		return IO_NORMAL;
 	}
     
     virtual bool IsExhausted(void)
@@ -302,11 +303,16 @@ public:
         m_length = p_length;
     }
     
-    void Close(void)
+    IO_stat Close(void)
     {
-        munmap((char *)m_buffer, m_length);
-        close(m_fd);
-        MCMemoryFileHandle::Close();
+        IO_stat t_stat = IO_NORMAL;
+        if (munmap((char *)m_buffer, m_length) != 0)
+            t_stat = IO_ERROR;
+        if (close(m_fd) != 0)
+            t_stat = IO_ERROR;
+        if (MCMemoryFileHandle::Close() != IO_NORMAL)
+            t_stat = IO_ERROR;
+        return t_stat;
     }
     
 private:
@@ -327,10 +333,11 @@ public:
 		m_callbacks = p_callbacks;
 	}
 	
-	void Close(void)
+	IO_stat Close(void)
 	{
 		// MW-2011-06-12: Fix memory leak - Close() should delete the handle.
 		delete this;
+		return IO_NORMAL;
 	}
     
     virtual bool IsExhausted(void)

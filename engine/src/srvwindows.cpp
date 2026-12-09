@@ -177,10 +177,13 @@ public:
 		
 	}
 	
-	virtual void Close(void)
+	virtual IO_stat Close(void)
 	{
-		fclose(m_stream);
+		IO_stat t_stat = IO_NORMAL;
+		if (fclose(m_stream) != 0)
+			t_stat = IO_ERROR;
 		delete this;
+		return t_stat;
 	}
 	
 	virtual bool Read(void *p_buffer, uint32_t p_length, uint32_t& r_read)

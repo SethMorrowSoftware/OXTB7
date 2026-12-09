@@ -5,8 +5,8 @@ PLATFORMS=( mac linux win32 android ios )
 ARCHS_android=( armv6 )
 ARCHS_mac=( Universal )
 ARCHS_ios=( Universal )
-ARCHS_win32=( i386 )
-ARCHS_linux=( i386 x86_64 )
+ARCHS_win32=( i386 x86_64 )
+ARCHS_linux=( i386 x86_64 arm arm64 )
 LIBS_android=( OpenSSL ICU )
 LIBS_mac=( OpenSSL ICU CEF )
 LIBS_ios=( OpenSSL ICU )
@@ -29,6 +29,21 @@ mkdir -p "${EXTRACT_DIR}"
 # Override the fetch location via an environment variable
 if [ ! -z "${PREBUILT_CACHE_DIR}" ] ; then
     FETCH_DIR="${PREBUILT_CACHE_DIR}"
+fi
+# LOCAL-PATCH: skip-download-if-present
+# If libraries for the requested platforms are already present locally,
+# skip the download entirely (the online prebuilt URLs are no longer available).
+SKIP_ALL=1
+for PLATFORM_ARG in "$@"; do
+    PLATFORM_ARG=$(basename "$PLATFORM_ARG")
+    LIB_DIR="${EXTRACT_DIR}/lib/${PLATFORM_ARG}"
+    if [ ! -d "${LIB_DIR}" ] || [ -z "$(ls -A "${LIB_DIR}" 2>/dev/null)" ]; then
+        SKIP_ALL=0
+    fi
+done
+if [ "${SKIP_ALL}" -eq 1 ]; then
+    echo "All requested prebuilt libraries already present locally. Skipping fetch."
+    exit 0
 fi
 
 function fetchLibrary {

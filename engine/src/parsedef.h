@@ -233,6 +233,8 @@ enum Export_format {
 	EX_RAW_GRAY,
 	EX_RAW_INDEXED,
 	EX_BMP,
+	EX_WEBTALK,
+	EX_ODT,
 };
 
 enum Factor_rank {
@@ -590,6 +592,11 @@ enum Functions {
     F_NORMALIZE_TEXT,
     
     F_CODEPOINT_PROPERTY,
+
+    // OXT: [[ WebDownload ]] chunked downloader functions
+    F_WEB_DOWNLOAD_STATUS,
+    F_WEB_DOWNLOADS,
+    F_WEB_DOWNLOAD_CHILDREN,
 };
 
 enum Handler_type {
@@ -1579,6 +1586,9 @@ enum Properties {
 	P_USE_PIXEL_SCALING,
 	P_SCREEN_PIXEL_SCALE,
 	P_SCREEN_PIXEL_SCALES,
+
+	// Text scale factor for scaling font sizes globally
+	P_TEXT_SCALE,
 	
     // RTL/Bidirectional properties
     P_CURSORMOVEMENT,
@@ -1686,6 +1696,11 @@ enum Properties {
     P_LOCALIZED_DESCRIPTION,
     P_LOCALIZED_PRICE,
     
+    P_SYSTEM_APPEARANCE,
+
+    // Player: engine-drawn FPS overlay (Linux mplayer backend)
+    P_SHOW_FPS,
+
     __P_LAST,
 };
 
@@ -1698,7 +1713,8 @@ enum Look_and_feel {
     LF_WIN95,
     LF_NATIVEWIN,
     LF_NATIVEMAC,
-    LF_NATIVEGTK
+    LF_NATIVEGTK,
+    LF_DARK
 };
 
 enum Relayer_relation
@@ -2043,7 +2059,12 @@ enum Statements {
     S_UNMARK,
     S_VISUAL,
     S_WAIT,
-    S_WRITE
+    S_WRITE,
+	// OXT: [[ WebDownload ]] chunked downloader commands
+	S_WEB_DOWNLOAD,
+	S_WEB_DOWNLOAD_CANCEL,
+	S_WEB_DOWNLOAD_PAUSE,
+	S_WEB_DOWNLOAD_RESUME
 };
 
 // types of characters found by lex

@@ -55,8 +55,14 @@ The currently-supported PLATFORMs are:
   ios
   linux-x86
   linux-x86_64
+  linux-arm
+  linux-arm64
+  linux-riscv64
+  haiku-x86_64
   android-armv6
   win-x86
+  win-x86_64
+  freebsd-x86_64
 
 EOF
   exit $1
@@ -68,12 +74,18 @@ guess_platform () {
       echo "mac"
       return 0 ;;
     Linux)
-      case "$(uname -p)" in
+      case "$(uname -m)" in
         x86_64)
           echo "linux-x86_64"
           return 0 ;;
         i*86|x86)
           echo "linux-x86"
+          return 0 ;;
+        armv6l|armv7l|arm)
+          echo "linux-arm"
+          return 0 ;;
+        aarch64|arm64)
+          echo "linux-arm64"
           return 0 ;;
       esac;;
   esac
@@ -172,10 +184,16 @@ fi
 case ${PLATFORM} in
   linux-x86) ;;
   linux-x86_64) ;;
+  linux-arm) ;;
+  linux-arm64) ;;
+  linux-riscv64) ;;
+  haiku-x86_64) ;;
   android-armv6) ;;
   mac) ;;
   ios) ;;
   win-x86) ;;
+  win-x86_64) ;;
+  freebsd-x86_64) ;;
   *)
     echo "ERROR: Unrecognised platform: '${PLATFORM}'" >&2
     exit 1;;
@@ -194,10 +212,12 @@ fi
 if test -z "$OS"; then
   case ${PLATFORM} in
     linux*) OS="linux" ;;
+    haiku*) OS="haiku" ;;  # Haiku uses its own OS identifier (reuses Linux/X11 code paths)
     android*) OS="android" ;;
     mac*) OS="mac" ;;
     ios*) OS="ios" ;;
     win*) OS="win" ;;
+    freebsd*) OS="freebsd" ;;
   esac
 fi
 
@@ -206,7 +226,7 @@ if test -z "$FORMATS"; then
   case ${OS} in
     # Always use Linux-style makefiles for Android as the Android toolchain
     # is more Linux-y than Darwin-y
-    linux|android) FORMATS="make-linux" ;;
+    linux|android|freebsd) FORMATS="make-linux" ;;
     mac|ios)       FORMATS="xcode" ;;
     win)           FORMATS="msvs" ;;
   esac
@@ -225,7 +245,7 @@ fi
 # Default Xcode target SDK
 if test -z "$XCODE_TARGET_SDK"; then
  case ${OS} in
-   mac) XCODE_TARGET_SDK="macosx10.8" ;;
+   mac) XCODE_TARGET_SDK=$(xcrun --show-sdk-version 2>/dev/null | sed 's/^/macosx/') ;;
    ios) XCODE_TARGET_SDK="iphoneos" ;;
  esac
 fi
@@ -248,7 +268,15 @@ if test -z "$TARGET_ARCH"; then
 
     mac*|ios*)
       case ${XCODE_TARGET_SDK} in
-        macosx*)         		TARGET_ARCH="i386" ;;
+        macosx*)
+          			# Auto-detect archs based on host platform
+          			HOST_ARCH=$(uname -m)
+          			if [ "${HOST_ARCH}" == "arm64" ] ; then
+          				TARGET_ARCH="x86_64 arm64"
+          			else
+          				TARGET_ARCH="i386 x86_64"
+          			fi
+          			;;
         iphoneos5* | \
         iphoneos6* | \
         iphoneos7*)		 		TARGET_ARCH="armv7" ;;
@@ -259,6 +287,13 @@ if test -z "$TARGET_ARCH"; then
         iphonesimulator*)  	TARGET_ARCH="i386 x86_64" ;;
       esac
       ;;
+
+    linux-arm)   TARGET_ARCH="arm" ;;
+    linux-arm64) TARGET_ARCH="arm64" ;;
+    linux-riscv64) TARGET_ARCH="riscv64" ;;
+    haiku-x86_64) TARGET_ARCH="x86_64" ;;
+    win-x86_64)  TARGET_ARCH="x86_64" ;;
+    freebsd-x86_64) TARGET_ARCH="x86_64" ;;
 
     *)
       echo "Couldn't guess 'target_arch'"
@@ -358,6 +393,12 @@ case ${OS} in
   linux)
     invoke_gyp $basic_args "-DOS=${OS}" "-Dtarget_arch=${TARGET_ARCH}" "$@"
     ;;
+  freebsd)
+    invoke_gyp $basic_args "-DOS=${OS}" "-Dtarget_arch=${TARGET_ARCH}" "$@"
+    ;;
+  haiku)
+    invoke_gyp $basic_args "-DOS=${OS}" "-Dtarget_arch=${TARGET_ARCH}" "$@"
+    ;;
   android)
     export ANDROID_BUILD_TOOLS
     export ANDROID_NDK
@@ -379,7 +420,8 @@ case ${OS} in
     ;;
   win)
     invoke_gyp $basic_args "-Gmsvs_version=${WIN_MSVS_VERSION}" \
-                           "-Dperl=${WIN_PERL}" "$@"
+                           "-Dperl=${WIN_PERL}" \
+                           "-Dtarget_arch=${TARGET_ARCH}" "$@"
     ;;
   mac|ios)
     invoke_gyp $basic_args "-DOS=${OS}" \

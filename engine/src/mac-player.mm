@@ -114,8 +114,10 @@ void MCPlatformCreatePlayer(bool dontuseqt, MCPlatformPlayerRef& r_player)
         r_player = (MCPlatformPlayerRef)MCAVFoundationPlayerCreate();
     }
     else
-#endif
+        r_player = (MCPlatformPlayerRef)MCAVFoundationPlayerCreate();
+#else
         r_player = (MCPlatformPlayerRef)MCQTKitPlayerCreate();
+#endif
 }
 
 void MCPlatformPlayerRetain(MCPlatformPlayerRef player)

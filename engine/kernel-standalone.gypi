@@ -28,7 +28,7 @@
 			# Standalones do *not* contain error message strings
 			'sources!':
 			[
-				'<(INTERMEDIATE_DIR)/src/encodederrors.cpp',
+				'<(SHARED_INTERMEDIATE_DIR)/src/encodederrors.cpp',
 			],
 			
 			'conditions':

@@ -44,6 +44,10 @@
 #include "desktop-dc.h"
 #include "param.h"
 
+// Respring support — forward declarations (respring.cpp)
+extern Boolean MCRespringIsPending(void);
+extern Boolean MCRespringDoRespring(void);
+
 ////////////////////////////////////////////////////////////////////////////////
 
 bool X_init(int argc, MCStringRef argv[], MCStringRef envp[]);
@@ -52,8 +56,20 @@ int X_close();
 
 void X_main_loop(void)
 {
-	while(!MCquit)
-		X_main_loop_iteration();
+	for(;;)
+	{
+		while(!MCquit)
+			X_main_loop_iteration();
+
+		// If a respring was requested, perform it and continue the loop
+		if (MCRespringIsPending())
+		{
+			MCRespringDoRespring();
+			continue;
+		}
+
+		break;
+	}
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -116,6 +132,15 @@ void MCPlatformHandleApplicationResume(void)
 void MCPlatformHandleApplicationRun(bool& r_continue)
 {
 	X_main_loop_iteration();
+
+	// If a respring was requested, perform it and keep running
+	if (MCquit && MCRespringIsPending())
+	{
+		MCRespringDoRespring();
+		r_continue = true;
+		return;
+	}
+
     r_continue = !MCquit;
 }
 

@@ -361,7 +361,7 @@ static INLINE uint16_t long_scaled_divide(uint32_t n, uint8_t s, uint16_t d)
 
 static INLINE uint8_t sqrt(uint16_t n)
 {
-#ifdef __VISUALC__
+#if defined(__VISUALC__) && !defined(_M_X64) && !defined(_M_AMD64)
 	__asm
 	{
 		xor ebx, ebx

@@ -15,8 +15,8 @@
 			
 			'dependencies':
 			[
-				'../libcore/libcore.gyp:libCore',
-				'../libexternal/libexternal.gyp:libExternal',
+				'../libcore/libcore.gyp:libcore',
+				'../libexternal/libexternal.gyp:libexternal',
 			],
 			
 			'include_dirs':
@@ -73,6 +73,15 @@
 					},
 				],
 				[
+					'OS == "win"',
+					{
+						'sources/':
+						[
+							['exclude', '^src/.*\\.(mm|m)$'],
+						],
+					},
+				],
+				[
 					'OS == "mac"',
 					{
 						'libraries':
@@ -108,7 +117,6 @@
 							'-loleaut32',
 							'-lstrmiids',
 							'-lvfw32',
-							'-lQTMLClient'
 						],
 					},
 				],
@@ -118,9 +126,6 @@
 			{
 				'INFOPLIST_FILE': 'rsrc/revvideograbber-Info.plist',
 				'EXPORTED_SYMBOLS_FILE': 'revvideograbber.exports',
-				
-				# The QuickTime support we need was dropped after 10.6
-				'SDKROOT': 'macosx10.6',
 				
 				# Gyp adds "-x c++" to the build process, which is a problem as one of the .cpp files
 				# contains some Objective-C code. Changing it to .mm would be the obvious solution, but

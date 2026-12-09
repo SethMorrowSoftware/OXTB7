@@ -15,7 +15,7 @@
 			
 			'dependencies':
 			[
-				'../libexternal/libexternal.gyp:libExternal',
+				'../libexternal/libexternal.gyp:libexternal',
 			],
 			
 			'sources':

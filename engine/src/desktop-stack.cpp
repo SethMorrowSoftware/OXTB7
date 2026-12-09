@@ -265,6 +265,8 @@ void MCStack::stop_externals()
 		{
 			if (tptr->playstop())
 				tptr = MCplayers; // was removed, start search over
+			else
+				tptr = tptr->getnextplayer();
 		}
 		else
 			tptr = tptr->getnextplayer();
@@ -428,7 +430,11 @@ void MCDispatch::wredraw(Window p_window, MCPlatformSurfaceRef p_surface, MCGReg
 	MCStack *t_stack;
 	t_stack = findstackd(p_window);
 	if (t_stack == nil)
+	{
+		fprintf(stderr, "wredraw: stack not found for window %p\n", p_window);
 		return;
+	}
+	fprintf(stderr, "wredraw: stack found=%p\n", t_stack);
 	
 	// IM-2014-01-24: [[ HiRes ]] Update the view backing scale to match the surface
 	t_stack -> view_setbackingscale(MCPlatformSurfaceGetBackingScaleFactor(p_surface));

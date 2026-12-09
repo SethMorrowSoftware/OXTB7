@@ -10,12 +10,13 @@ if [ "${PLATFORM}" == "ios" -o "${PLATFORM}" == "android" ] ; then
 fi
 
 # Configuration flags
-CURL_CONFIG="--disable-debug \
+CURL_CONFIG="--disable-debug --disable-shared \
             --enable-http --enable-ftp --disable-file --disable-ldap --disable-ldaps --disable-rtsp --disable-dict --disable-telnet \
             --disable-tftp --disable-pop3 --disable-imap --disable-smtp \
             --disable-manual \
             --disable-sspi --disable-crypto-auth --disable-cookies \
-            --without-gnutls --without-polarssl --without-nss --without-libssh2 --without-librtmp --without-libidn"
+            --without-gnutls --without-polarssl --without-nss --without-libssh2 --without-librtmp --without-libidn \
+            --without-nghttp2 --without-brotli"
 
 # Grab the source for the library
 CURL_TGZ="curl-${Curl_VERSION}.tar.gz"
@@ -25,7 +26,7 @@ cd "${BUILDDIR}"
 if [ ! -d "$CURL_SRC" ] ; then
 	if [ ! -e "$CURL_TGZ" ] ; then
 		echo "Fetching Curl source"
-		curl https://curl.haxx.se/download/curl-${Curl_VERSION}.tar.gz -o ${CURL_TGZ}
+		curl -L https://curl.se/download/curl-${Curl_VERSION}.tar.gz -o ${CURL_TGZ}
 		if [ $? != 0 ] ; then
 			echo "    failed"
 			if [ -e "${CURL_TGZ}" ] ; then 
@@ -51,8 +52,16 @@ do
 		CURL_ARCH_CONFIG="${CURL_ARCH_CONFIG} --host i386"
 	fi
 
-	if [ "${PLATFORM}" == "linux" -a "${ARCH}" == "armv6-hf" ] ; then
-		CURL_ARCH_CONFIG="${CURL_ARCH_CONFIG} --host i386"
+	if [ "${PLATFORM}" == "mac" -a "${ARCH}" == "arm64" ] ; then
+		CURL_ARCH_CONFIG="${CURL_ARCH_CONFIG} --host arm64-apple-darwin"
+	fi
+
+	if [ "${PLATFORM}" == "linux" -a "${ARCH}" == "arm" ] ; then
+		CURL_ARCH_CONFIG="${CURL_ARCH_CONFIG} --host arm-linux-gnueabihf"
+	fi
+
+	if [ "${PLATFORM}" == "linux" -a "${ARCH}" == "arm64" ] ; then
+		CURL_ARCH_CONFIG="${CURL_ARCH_CONFIG} --host aarch64-linux-gnu"
 	fi
 	
 	if [ ! -d "${CURL_ARCH_SRC}" ] ; then
@@ -72,12 +81,36 @@ do
 		echo "Configuring and building Curl for ${PLATFORM}/${ARCH}"
 		setCCForArch "${ARCH}"
 		
-		if [ "${PLATFORM}" == "linux" ] ; then
-			export LDFLAGS="-Wl,-rpath,.,-rpath-link,${INSTALL_DIR}/${PLATFORM}/${ARCH}/lib"
-		fi
+		if [ "${PLATFORM}" == "win32" ] ; then
+			# Windows uses nmake with winbuild
+			# OpenSSL was installed to ${INSTALL_DIR}/${PLATFORM}/${ARCH}
+			# Curl's winbuild expects WITH_DEVEL pointing to the OpenSSL install
+			cd winbuild
+			unset MAKEFLAGS
+			export MSYS_NO_PATHCONV=1
+			WIN_DEVEL=$(cygpath -w "${INSTALL_DIR}/${PLATFORM}/${ARCH}" 2>/dev/null || echo "${INSTALL_DIR}/${PLATFORM}/${ARCH}")
+			nmake /f Makefile.vc MODE=static WITH_DEVEL="${WIN_DEVEL}" WITH_SSL=static DEBUG=no GEN_PDB=no RTLIBCFG=static ENABLE_IDN=no >> ${CURL_ARCH_LOG} 2>&1
+			unset MSYS_NO_PATHCONV
+			RESULT=$?
+			cd ..
+		else
+			# Reset flags for this arch — don't accumulate across iterations
+			unset LDFLAGS
+			unset CPPFLAGS
+			unset PKG_CONFIG_PATH
 		
-		./configure ${CURL_ARCH_CONFIG} > ${CURL_ARCH_LOG} 2>&1 && make clean >> ${CURL_ARCH_LOG} 2>&1 && make ${MAKEFLAGS} >> ${CURL_ARCH_LOG} 2>&1 && make install >> ${CURL_ARCH_LOG} 2>&1
-		RESULT=$?
+			if [ "${PLATFORM}" == "linux" ] ; then
+				export LDFLAGS="-Wl,-rpath,.,-rpath-link,${INSTALL_DIR}/${PLATFORM}/${ARCH}/lib"
+			fi
+		
+			# Help configure find OpenSSL
+			export PKG_CONFIG_PATH="${INSTALL_DIR}/${PLATFORM}/${ARCH}/lib/pkgconfig"
+			export LDFLAGS="${LDFLAGS:-} -L${INSTALL_DIR}/${PLATFORM}/${ARCH}/lib"
+			export CPPFLAGS="-I${INSTALL_DIR}/${PLATFORM}/${ARCH}/include"
+		
+			./configure ${CURL_ARCH_CONFIG} > ${CURL_ARCH_LOG} 2>&1 && make clean >> ${CURL_ARCH_LOG} 2>&1 && make ${MAKEFLAGS} >> ${CURL_ARCH_LOG} 2>&1 && make install >> ${CURL_ARCH_LOG} 2>&1
+			RESULT=$?
+		fi
 		cd ..
 		
 		if [ $RESULT == 0 ] ; then
@@ -92,7 +125,17 @@ do
 	
 	CURL_LIBS+="${INSTALL_DIR}/${PLATFORM}/${ARCH}/lib/libcurl.a "
 	
-	if [ ! "${PLATFORM}" == "mac" ] ; then
+	if [ "${PLATFORM}" == "win32" ] ; then
+		# winbuild output is in builds/ subfolder
+		CURL_BUILD_DIR=$(ls -d "${CURL_ARCH_SRC}/builds/libcurl-vc"*"-release-static-ssl-static"* 2>/dev/null | head -1)
+		if [ -n "${CURL_BUILD_DIR}" ] ; then
+			mkdir -p "${OUTPUT_DIR}/lib/${PLATFORM}/${ARCH}"
+			cp "${CURL_BUILD_DIR}/lib/libcurl_a.lib" "${OUTPUT_DIR}/lib/${PLATFORM}/${ARCH}/libcurl_a.lib"
+		else
+			echo "ERROR: Could not find curl winbuild output directory"
+			exit 1
+		fi
+	elif [ ! "${PLATFORM}" == "mac" ] ; then
 		mkdir -p "${OUTPUT_DIR}/lib/${PLATFORM}/${ARCH}"
 		cp "${INSTALL_DIR}/${PLATFORM}/${ARCH}/lib/libcurl.a" "${OUTPUT_DIR}/lib/${PLATFORM}/${ARCH}/libcurl.a"
 	fi

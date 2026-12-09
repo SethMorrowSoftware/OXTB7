@@ -33,6 +33,10 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #include "redraw.h"
 #include "player.h"
 
+#if defined(_LINUX_DESKTOP) && !defined(_SERVER)
+#include "lnxglx.h"
+#endif
+
 ////////////////////////////////////////////////////////////////////////////////
 
 struct MCStackFullscreenModeNames
@@ -642,7 +646,7 @@ void MCStack::view_setacceleratedrendering(bool p_value)
     // We don't have accelerated rendering on Server
     return;
 #endif
-    
+
 	// If we are turning accelerated rendering off, then destroy the tilecache.
 	if (!p_value)
 	{
@@ -660,7 +664,7 @@ void MCStack::view_setacceleratedrendering(bool p_value)
 	// cache, then do nothing.
 	if (m_view_tilecache != nil)
 		return;
-	
+
 	// Otherwise, we configure based on platform settings.
 	int32_t t_tile_size;
 	int32_t t_cache_limit;
@@ -669,7 +673,24 @@ void MCStack::view_setacceleratedrendering(bool p_value)
 	t_compositor_type = kMCTileCacheCompositorCoreGraphics;
 	t_tile_size = 32;
 	t_cache_limit = 32 * 1024 * 1024;
-#elif defined(_WINDOWS_DESKTOP) || defined(_LINUX_DESKTOP)
+#elif defined(_LINUX_DESKTOP)
+	// [[ OpenGL compositor ]] Use the hardware OpenGL compositor when a GLX
+	//   context is available, falling back to software compositing otherwise
+	//   (e.g. on Haiku, or where GLX initialization failed).
+#if !defined(__HAIKU__) && !defined(_SERVER)
+	t_compositor_type = MCLinuxGLXIsSupported() ? kMCTileCacheCompositorStaticOpenGL : kMCTileCacheCompositorSoftware;
+	// [[ OpenGL compositor ]] Temporary: LC_TILECACHE_COMPOSITOR=software|none
+	//   forces the compositor for artifact bisection while testing.
+	const char *t_force_compositor;
+	t_force_compositor = getenv("LC_TILECACHE_COMPOSITOR");
+	if (t_force_compositor != nil && strcmp(t_force_compositor, "software") == 0)
+		t_compositor_type = kMCTileCacheCompositorSoftware;
+#else
+	t_compositor_type = kMCTileCacheCompositorSoftware;
+#endif
+	t_tile_size = 32;
+	t_cache_limit = 32 * 1024 * 1024;
+#elif defined(_WINDOWS_DESKTOP)
 	t_compositor_type = kMCTileCacheCompositorSoftware;
 	t_tile_size = 32;
 	t_cache_limit = 32 * 1024 * 1024;
@@ -954,11 +975,19 @@ void MCStack::view_dirty_rect(const MCRectangle &p_rect)
 	t_view_rect = MCRectangleMake(0, 0, m_view_rect.width, m_view_rect.height);
 	
 	MCRectangle t_dirty_rect;
+#if defined(__HAIKU__)
+	// Inflate each dirty rect by one pixel. The render/blit path can
+	// leave a one-pixel fringe at the edges of the update bounds which
+	// accumulates as stale residue when dragging controls; covering an
+	// extra pixel on each side ensures the fringe is repainted.
+	t_dirty_rect = MCU_intersect_rect(MCU_reduce_rect(p_rect, -1), t_view_rect);
+#else
 	t_dirty_rect = MCU_intersect_rect(p_rect, t_view_rect);
-	
+#endif
+
 	if (t_dirty_rect.width == 0 || t_dirty_rect.height == 0)
 		return;
-	
+
 	// If there is no region yet, make one.
 	if (m_view_update_region == nil)
 		/* UNCHECKED */ MCRegionCreate(m_view_update_region);

@@ -441,7 +441,7 @@ private:
 ///////////////////////////////////////////////////////////////////////////////
 static MMRESULT tid;
 
-void CALLBACK MCS_tp(UINT id, UINT msg, DWORD user, DWORD dw1, DWORD dw2)
+void CALLBACK MCS_tp(UINT id, UINT msg, DWORD_PTR user, DWORD_PTR dw1, DWORD_PTR dw2)
 {
 	MCalarm = True;
 }
@@ -1194,7 +1194,7 @@ struct MCMemoryMappedFileHandle: public MCMemoryFileHandle
 		m_handle = p_handle;
 	}
 
-	virtual void Close()
+	virtual IO_stat Close()
 	{
 #ifdef /* MCS_close_dsk_w32 */ LEGACY_SYSTEM
 	if (stream->buffer != NULL)
@@ -1213,7 +1213,7 @@ struct MCMemoryMappedFileHandle: public MCMemoryFileHandle
 #endif /* MCS_close_dsk_w32 */
 		/* UNCHECKED */ UnmapViewOfFile(m_buffer);
 		CloseHandle((HANDLE)m_handle);
-		MCMemoryFileHandle::Close();
+		return MCMemoryFileHandle::Close();
 	}
 
 private:
@@ -1231,10 +1231,13 @@ struct MCStdioFileHandle: public MCSystemFileHandle
 		m_putback = -1;
 	}
 
-	virtual void Close(void)
+	virtual IO_stat Close(void)
 	{
-		CloseHandle(m_handle);
+		IO_stat t_stat = IO_NORMAL;
+		if (!CloseHandle(m_handle))
+			t_stat = IO_ERROR;
 		delete this;
+		return t_stat;
 	}
 	
     virtual bool IsExhausted(void)

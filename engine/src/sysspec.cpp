@@ -89,7 +89,7 @@ char *strndup(const char *s, size_t n)
 	return r;
 }
 
-#ifdef _LINUX_SERVER
+#if defined(_LINUX_SERVER) && !defined(__HAIKU__)
 #include <execinfo.h>
 #include <dlfcn.h>
 
@@ -585,6 +585,122 @@ void MCS_reset_time(void)
 bool MCS_getsystemversion(MCStringRef& r_string)
 {
 	return MCsystem->GetVersion(r_string);
+}
+
+bool MCS_getsystemappearance(MCStringRef& r_string)
+{
+#if defined(_LINUX) || defined(__linux__)
+	// Check GNOME color-scheme first (GNOME 42+ - explicit dark/light preference)
+	FILE *fp = popen("gsettings get org.gnome.desktop.interface color-scheme 2>/dev/null", "r");
+	if (fp != NULL)
+	{
+		char buffer[256];
+		if (fgets(buffer, sizeof(buffer), fp) != NULL)
+		{
+			pclose(fp);
+			char *start = buffer;
+			while (*start == '\'')
+				start++;
+			size_t len = strlen(start);
+			while (len > 0 && (start[len-1] == '\n' || start[len-1] == '\r' || start[len-1] == '\''))
+				start[--len] = '\0';
+			if (strcasestr(start, "dark") != NULL)
+				return MCStringCreateWithCString("dark", r_string);
+			if (strcasestr(start, "light") != NULL)
+				return MCStringCreateWithCString("light", r_string);
+		}
+		else
+			pclose(fp);
+	}
+	// Fast path: check theme names for explicit "dark" keyword
+	// Covers most dark themes (Skeuos-Orange-Dark, Adwaita-dark, etc.)
+	const char *t_theme_cmds[] = {
+		"gsettings get org.mate.interface gtk-theme 2>/dev/null",
+		"gsettings get org.gnome.desktop.interface gtk-theme 2>/dev/null",
+		NULL
+	};
+	for (int i = 0; t_theme_cmds[i] != NULL; i++)
+	{
+		fp = popen(t_theme_cmds[i], "r");
+		if (fp != NULL)
+		{
+			char buffer[256];
+			if (fgets(buffer, sizeof(buffer), fp) != NULL)
+			{
+				pclose(fp);
+				if (strcasestr(buffer, "dark") != NULL)
+					return MCStringCreateWithCString("dark", r_string);
+				if (strcasestr(buffer, "light") != NULL)
+					return MCStringCreateWithCString("light", r_string);
+			}
+			else
+				pclose(fp);
+		}
+	}
+	// Slow path: sample actual GTK background color for themes without
+	// "dark" in the name (e.g. "Dracula", "Nordic")
+	fp = popen("python3 -c \""
+		"import gi; gi.require_version('Gtk','3.0'); "
+		"from gi.repository import Gtk; "
+		"w=Gtk.Window(); c=w.get_style_context(); "
+		"bg=c.get_background_color(Gtk.StateFlags.NORMAL); "
+		"print(int(bg.red*255),int(bg.green*255),int(bg.blue*255))\" 2>/dev/null", "r");
+	if (fp != NULL)
+	{
+		char buffer[256];
+		if (fgets(buffer, sizeof(buffer), fp) != NULL)
+		{
+			pclose(fp);
+			int r = -1, g = -1, b = -1;
+			if (sscanf(buffer, "%d %d %d", &r, &g, &b) == 3)
+			{
+				if (r <= 128 && g <= 128 && b <= 128)
+					return MCStringCreateWithCString("dark", r_string);
+				return MCStringCreateWithCString("light", r_string);
+			}
+		}
+		else
+			pclose(fp);
+	}
+	return MCStringCreateWithCString("light", r_string);
+#elif defined(_DARWIN) || defined(__APPLE__)
+	FILE *fp = popen("defaults read -g AppleInterfaceStyle 2>/dev/null", "r");
+	if (fp != NULL)
+	{
+		char buffer[256];
+		if (fgets(buffer, sizeof(buffer), fp) != NULL)
+		{
+			pclose(fp);
+			size_t len = strlen(buffer);
+			while (len > 0 && (buffer[len-1] == '\n' || buffer[len-1] == '\r'))
+				buffer[--len] = '\0';
+			if (strstr(buffer, "Dark") != NULL)
+				return MCStringCreateWithCString("dark", r_string);
+		}
+		else
+			pclose(fp);
+	}
+	return MCStringCreateWithCString("light", r_string);
+#elif defined(_WIN32) || defined(_WINDOWS)
+	HKEY t_key;
+	if (RegOpenKeyExA(HKEY_CURRENT_USER,
+			"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+			0, KEY_READ, &t_key) == ERROR_SUCCESS)
+	{
+		DWORD t_value = 1;
+		DWORD t_value_len = sizeof(t_value);
+		if (RegQueryValueExA(t_key, "AppsUseLightTheme", NULL, NULL,
+				(LPBYTE)&t_value, &t_value_len) == ERROR_SUCCESS)
+		{
+			RegCloseKey(t_key);
+			return MCStringCreateWithCString(t_value == 0 ? "dark" : "light", r_string);
+		}
+		RegCloseKey(t_key);
+	}
+	return MCStringCreateWithCString("light", r_string);
+#else
+	return MCStringCreateWithCString("light", r_string);
+#endif
 }
 
 MCNameRef MCS_getprocessor(void)
@@ -1173,13 +1289,14 @@ IO_stat MCS_closetakingbuffer(IO_handle& p_stream, void*& r_buffer, size_t& r_le
     bool t_success;
 
     t_success = p_stream -> TakeBuffer(r_buffer, r_length);
-	
-	MCS_close(p_stream);
-	
+
+	IO_stat t_close_stat;
+	t_close_stat = MCS_close(p_stream);
+
     if (!t_success)
         return IO_ERROR;
-    
-	return IO_NORMAL;
+
+	return t_close_stat;
 }
 
 IO_stat MCS_closetakingbuffer_uint32(IO_handle& p_stream, void*& r_buffer, uint32_t& r_length)
@@ -1315,9 +1432,12 @@ IO_handle MCS_open(MCStringRef path, intenum_t p_mode, Boolean p_map, Boolean p_
 	return t_handle;
 }
 
-void MCS_close(IO_handle &x_stream)
+IO_stat MCS_close(IO_handle &x_stream)
 {
-	x_stream -> Close();
+	IO_stat t_stat;
+	t_stat = x_stream -> Close();
+	x_stream = NULL;
+	return t_stat;
 }
 
 // Inspects the BOM of a text file to retrieve its encoding

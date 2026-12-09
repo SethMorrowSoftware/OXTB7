@@ -100,6 +100,7 @@ extern bool MCS_getmachine(MCStringRef& r_string);
 extern MCNameRef MCS_getprocessor();
 extern real8 MCS_getfreediskspace(void);
 extern bool MCS_getsystemversion(MCStringRef& r_string);
+extern bool MCS_getsystemappearance(MCStringRef& r_string);
 extern bool MCS_loadtextfile(MCStringRef p_filename, MCStringRef& r_text);
 extern bool MCS_loadbinaryfile(MCStringRef p_filename, MCDataRef& r_data);
 

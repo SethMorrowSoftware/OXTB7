@@ -28,8 +28,8 @@
 			
 			'dependencies':
             [
-                '../libexternal/libexternal.gyp:libExternal',
-                '../libexternal/libexternal.gyp:libExternal-symbol-exports',
+                '../libexternal/libexternal.gyp:libexternal',
+                '../libexternal/libexternal.gyp:libexternal-symbol-exports',
 				'../thirdparty/libxml/libxml.gyp:libxml',
 				'../thirdparty/libxslt/libxslt.gyp:libxslt',
 				'../thirdparty/libz/libz.gyp:libz',
@@ -78,8 +78,8 @@
 			
 			'dependencies':
 			[
-				'../libexternal/libexternal.gyp:libExternal',
-                '../libexternal/libexternal.gyp:libExternal-symbol-exports',
+				'../libexternal/libexternal.gyp:libexternal',
+                '../libexternal/libexternal.gyp:libexternal-symbol-exports',
 				'../thirdparty/libxml/libxml.gyp:libxml',
 				'../thirdparty/libxslt/libxslt.gyp:libxslt',
 				'../thirdparty/libz/libz.gyp:libz',

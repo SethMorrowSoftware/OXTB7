@@ -39,6 +39,10 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 
 #include <locale.h>
 
+#if defined(__HAIKU__)
+#include <dlfcn.h>
+#endif
+
 #include <gtk/gtk.h>
 #include <gdk/gdk.h>
 #include <gdk/gdkx.h>
@@ -105,6 +109,16 @@ void gtk_init(void)
         gtk_init(NULL, NULL);
         gdk_event_handler_set(&gdk_event_fn, MCscreen, &gdk_event_fn_lost);
 		gdk_error_trap_push(); 		// Disable all x-error trapping ...
+
+#if defined(__HAIKU__)
+		// On Haiku, GTK often can't determine the default font size
+		// ("Default font does not have a positive size" warning),
+		// causing text to not be drawn in GTK dialogs.  Force a
+		// sensible default font.
+		GtkSettings *t_settings = gtk_settings_get_default();
+		if (t_settings != NULL)
+			g_object_set(t_settings, "gtk-font-name", "Sans 10", NULL);
+#endif
 		
 		
 		// These are free'd in gtk_file_tidy_up that is called from MCscreen::close()
@@ -541,6 +555,78 @@ int MCA_file(MCStringRef p_title, MCStringRef p_prompt, MCStringRef p_filter, MC
 int MCA_file_with_types(MCStringRef p_title, MCStringRef p_prompt, MCStringRef *p_types, uint4 p_type_count, MCStringRef p_initial, unsigned int p_options, MCStringRef &r_value, MCStringRef &r_result)
 
 {
+#if defined(__HAIKU__)
+    // On Haiku, use the native BFilePanel for "answer file" (open) too.
+    // See MCA_ask_file_with_types for full explanation of the ICU pre-loading.
+    typedef bool (*haiku_show_file_dialog_t)(const char *, const char *, bool, char **);
+    static haiku_show_file_dialog_t s_dialog = NULL;
+    static bool s_tried = false;
+    if (!s_tried)
+    {
+        s_tried = true;
+        const char *t_libdir = getenv("ADD_LIBRARY_PATH");
+        char t_libpath[1024];
+        if (t_libdir != NULL)
+            snprintf(t_libpath, sizeof(t_libpath), "%s/libhaiku_file_dialog.so", t_libdir);
+        else
+            snprintf(t_libpath, sizeof(t_libpath), "libhaiku_file_dialog.so");
+
+        // Pre-load ICU 74, libbe.so and libtracker.so (see MCA_ask_file_with_types)
+        static bool s_icu_preloaded = false;
+        if (!s_icu_preloaded)
+        {
+            s_icu_preloaded = true;
+            const char *icu_libs[] = {
+                "/boot/system/lib/libicudata.so.74",
+                "/boot/system/lib/libicuuc.so.74",
+                "/boot/system/lib/libicui18n.so.74",
+                "/boot/system/lib/libbe.so",
+                "/boot/system/lib/libtracker.so",
+                NULL
+            };
+            for (int i = 0; icu_libs[i] != NULL; i++)
+                dlopen(icu_libs[i], RTLD_NOW | RTLD_GLOBAL);
+        }
+
+        void *lib = dlopen(t_libpath, RTLD_NOW);
+        if (lib != NULL)
+            s_dialog = (haiku_show_file_dialog_t)dlsym(lib, "haiku_show_file_dialog");
+    }
+
+    if (s_dialog != NULL)
+    {
+        // "answer file" shows an open dialog (p_save = false)
+        bool t_save = false;
+
+        MCAutoStringRefAsSysString t_title_sys;
+        MCAutoStringRefAsSysString t_initial_sys;
+        const char *t_title = NULL;
+        if (p_title != nil && t_title_sys.Lock(p_title))
+            t_title = *t_title_sys;
+
+        const char *t_initial = NULL;
+        if (p_initial != nil && t_initial_sys.Lock(p_initial))
+            t_initial = *t_initial_sys;
+
+        char *t_path = NULL;
+        bool t_ok = s_dialog(t_title, t_initial, t_save, &t_path);
+
+        if (t_ok && t_path != NULL)
+        {
+            /* UNCHECKED */ MCStringCreateWithCString(t_path, r_value);
+            free(t_path);
+            /* UNCHECKED */ MCStringCreateWithCString("", r_result);
+        }
+        else
+        {
+            r_value = MCValueRetain(kMCEmptyString);
+            /* UNCHECKED */ MCStringCreateWithCString(MCcancelstring, r_result);
+        }
+        return 1;
+    }
+    // Fall through to GTK if native dialog not available
+#endif
+
 	if (!MCModeMakeLocalWindows())
 	{
 		bool t_plural = (p_options & MCA_OPTION_PLURAL) != 0;
@@ -612,6 +698,114 @@ int MCA_ask_file(MCStringRef p_title, MCStringRef p_prompt, MCStringRef p_filter
 
 int MCA_ask_file_with_types(MCStringRef p_title, MCStringRef p_prompt, MCStringRef *p_types, uint4 p_type_count, MCStringRef p_initial, unsigned int p_options, MCStringRef &r_value, MCStringRef &r_result)
 {
+#if defined(__HAIKU__)
+    // On Haiku, use the native BFilePanel instead of the GTK file
+    // chooser dialog.  The GTK dialog has multiple issues on Haiku's
+    // Xlibe (XKB, fonts, text rendering).  The native dialog is in a
+    // separate shared library (libhaiku_file_dialog.so) because the
+    // Haiku Application Kit headers conflict with the engine's prefix.h.
+    typedef bool (*haiku_show_file_dialog_t)(const char *, const char *, bool, char **);
+    static haiku_show_file_dialog_t s_dialog = NULL;
+    static bool s_tried = false;
+    if (!s_tried)
+    {
+        s_tried = true;
+        // On Haiku, dlopen with a short name doesn't search ADD_LIBRARY_PATH,
+        // so construct the full path from the ADD_LIBRARY_PATH env var.
+        const char *t_libdir = getenv("ADD_LIBRARY_PATH");
+        char t_libpath[1024];
+        if (t_libdir != NULL)
+            snprintf(t_libpath, sizeof(t_libpath), "%s/libhaiku_file_dialog.so", t_libdir);
+        else
+            snprintf(t_libpath, sizeof(t_libpath), "libhaiku_file_dialog.so");
+
+        // Pre-load Haiku's system ICU 74 libraries with RTLD_GLOBAL before
+        // loading libbe.so.  The engine has ICU 58 statically linked, and
+        // libbe.so needs ICU 74.  Pre-loading ICU 74 globally ensures
+        // libbe.so finds the correct ICU 74 symbols instead of conflicting
+        // with the engine's ICU 58.
+        static bool s_icu_preloaded = false;
+        if (!s_icu_preloaded)
+        {
+            s_icu_preloaded = true;
+            const char *icu_libs[] = {
+                "/boot/system/lib/libicudata.so.74",
+                "/boot/system/lib/libicuuc.so.74",
+                "/boot/system/lib/libicui18n.so.74",
+                "/boot/system/lib/libbe.so",
+                "/boot/system/lib/libtracker.so",
+                NULL
+            };
+            for (int i = 0; icu_libs[i] != NULL; i++)
+            {
+                void *h = dlopen(icu_libs[i], RTLD_NOW | RTLD_GLOBAL);
+                if (!h)
+                    fprintf(stderr, "[haiku] pre-load failed: %s\n", dlerror());
+            }
+        }
+
+        void *lib = dlopen(t_libpath, RTLD_NOW);
+        if (lib != NULL)
+        {
+            s_dialog = (haiku_show_file_dialog_t)dlsym(lib, "haiku_show_file_dialog");
+        }
+        else
+        {
+            fprintf(stderr, "[haiku] dlopen failed: %s\n", dlerror());
+        }
+    }
+
+    if (s_dialog != NULL)
+    {
+        // In LiveCode, "ask file" always shows a save dialog (the GTK
+        // code path always uses GTK_FILE_CHOOSER_ACTION_SAVE).
+        bool t_save = true;
+
+        MCAutoStringRefAsSysString t_title_sys;
+        MCAutoStringRefAsSysString t_initial_sys;
+        const char *t_title = NULL;
+        if (p_title != nil && t_title_sys.Lock(p_title))
+            t_title = *t_title_sys;
+
+        MCAutoStringRef t_resolved;
+        const char *t_initial = NULL;
+        if (p_initial != nil)
+        {
+            /* UNCHECKED */ MCS_resolvepath(p_initial, &t_resolved);
+            if (t_initial_sys.Lock(*t_resolved))
+                t_initial = *t_initial_sys;
+        }
+
+        char *t_path = NULL;
+        bool t_ok = s_dialog(t_title, t_initial, t_save, &t_path);
+
+        // The native BFilePanel blocks Xlibe's event loop while it's
+        // showing.  When it closes, the Xlibe windows need to be redrawn
+        // to avoid black squares/corruption.  Process pending GTK events
+        // and force a redraw of all windows.  We do this multiple times
+        // to ensure all expose events are processed.
+        for (int i = 0; i < 5; i++)
+        {
+            while (gtk_events_pending())
+                gtk_main_iteration();
+            gdk_window_process_all_updates();
+        }
+
+        if (t_ok && t_path != NULL)
+        {
+            MCStringCreateWithSysString(t_path, r_value);
+            free(t_path);
+            MCStringCreateWithCString("", r_result);
+            return 1;
+        }
+        if (t_path != NULL)
+            free(t_path);
+        MCStringCreateWithCString("Cancel", r_result);
+        return 1;
+    }
+    // If the native dialog library isn't available, fall through to GTK
+#endif
+
     if (!MCModeMakeLocalWindows())
     {
         bool t_plural = (p_options & MCA_OPTION_PLURAL) != 0;
@@ -713,6 +907,87 @@ int MCA_ask_file_with_types(MCStringRef p_title, MCStringRef p_prompt, MCStringR
 
 int MCA_folder(MCStringRef p_title, MCStringRef p_prompt, MCStringRef p_initial, unsigned int p_options, MCStringRef &r_value, MCStringRef &r_result)
 {
+#if defined(__HAIKU__)
+    // On Haiku, use the native BFilePanel for folder selection too.
+    typedef bool (*haiku_show_folder_dialog_t)(const char *, const char *, char **);
+    static haiku_show_folder_dialog_t s_dialog = NULL;
+    static bool s_tried = false;
+    if (!s_tried)
+    {
+        s_tried = true;
+        const char *t_libdir = getenv("ADD_LIBRARY_PATH");
+        char t_libpath[1024];
+        if (t_libdir != NULL)
+            snprintf(t_libpath, sizeof(t_libpath), "%s/libhaiku_file_dialog.so", t_libdir);
+        else
+            snprintf(t_libpath, sizeof(t_libpath), "libhaiku_file_dialog.so");
+
+        // Pre-load ICU 74 (see file dialog for explanation)
+        static bool s_icu_preloaded = false;
+        if (!s_icu_preloaded)
+        {
+            s_icu_preloaded = true;
+            const char *icu_libs[] = {
+                "/boot/system/lib/libicudata.so.74",
+                "/boot/system/lib/libicuuc.so.74",
+                "/boot/system/lib/libicui18n.so.74",
+                "/boot/system/lib/libbe.so",
+                "/boot/system/lib/libtracker.so",
+                NULL
+            };
+            for (int i = 0; icu_libs[i] != NULL; i++)
+                dlopen(icu_libs[i], RTLD_NOW | RTLD_GLOBAL);
+        }
+
+        void *lib = dlopen(t_libpath, RTLD_NOW);
+        if (lib != NULL)
+            s_dialog = (haiku_show_folder_dialog_t)dlsym(lib, "haiku_show_folder_dialog");
+    }
+
+    if (s_dialog != NULL)
+    {
+        MCAutoStringRef t_resolved;
+        if (p_initial != nil)
+            /* UNCHECKED */ MCS_resolvepath(p_initial, &t_resolved);
+        else
+            MCS_getcurdir(&t_resolved);
+
+        MCAutoStringRefAsSysString t_title_sys;
+        MCAutoStringRefAsSysString t_initial_sys;
+        const char *t_title = NULL;
+        if (p_title != nil && t_title_sys.Lock(p_title))
+            t_title = *t_title_sys;
+        const char *t_initial = NULL;
+        if (t_initial_sys.Lock(*t_resolved))
+            t_initial = *t_initial_sys;
+
+        char *t_path = NULL;
+        bool t_ok = s_dialog(t_title, t_initial, &t_path);
+
+        // Force a redraw after the native dialog closes to avoid
+        // black squares/corruption from the BFilePanel window.
+        for (int i = 0; i < 5; i++)
+        {
+            while (gtk_events_pending())
+                gtk_main_iteration();
+            gdk_window_process_all_updates();
+        }
+
+        if (t_ok && t_path != NULL)
+        {
+            MCStringCreateWithSysString(t_path, r_value);
+            free(t_path);
+            MCStringCreateWithCString("", r_result);
+            return 1;
+        }
+        if (t_path != NULL)
+            free(t_path);
+        MCStringCreateWithCString("Cancel", r_result);
+        return 1;
+    }
+    // If the native dialog library isn't available, fall through to GTK
+#endif
+
     MCAutoStringRef t_resolved;
     if (p_initial != nil)
         /* UNCHECKED */ MCS_resolvepath(p_initial, &t_resolved);
@@ -758,16 +1033,105 @@ int MCA_folder(MCStringRef p_title, MCStringRef p_prompt, MCStringRef p_initial,
 
 bool MCA_color(MCStringRef p_title, MCColor p_initial_color, bool p_as_sheet, bool& r_chosen, MCColor& r_chosen_color)
 {
-	GtkWidget * dialog ;
+#if defined(__HAIKU__)
+    // On Haiku, use the native BColorControl dialog instead of the GTK
+    // color selection dialog.  The GTK dialog has rendering issues on
+    // Haiku's Xlibe (missing text on buttons, half-drawn content).
+    // The native dialog is in libhaiku_color_dialog.so (compiled
+    // separately because Haiku Application Kit headers conflict with
+    // the engine's prefix.h).
+    typedef bool (*haiku_show_color_dialog_t)(const char *,
+        uint8_t, uint8_t, uint8_t,
+        bool *, uint8_t *, uint8_t *, uint8_t *);
+    static haiku_show_color_dialog_t s_dialog = NULL;
+    static bool s_tried = false;
+    if (!s_tried)
+    {
+        s_tried = true;
+        const char *t_libdir = getenv("ADD_LIBRARY_PATH");
+        char t_libpath[1024];
+        if (t_libdir != NULL)
+            snprintf(t_libpath, sizeof(t_libpath), "%s/libhaiku_color_dialog.so", t_libdir);
+        else
+            snprintf(t_libpath, sizeof(t_libpath), "libhaiku_color_dialog.so");
+
+        // Pre-load ICU 74 (see file dialog for explanation)
+        static bool s_icu_preloaded = false;
+        if (!s_icu_preloaded)
+        {
+            s_icu_preloaded = true;
+            const char *icu_libs[] = {
+                "/boot/system/lib/libicudata.so.74",
+                "/boot/system/lib/libicuuc.so.74",
+                "/boot/system/lib/libicui18n.so.74",
+                "/boot/system/lib/libbe.so",
+                "/boot/system/lib/libtracker.so",
+                NULL
+            };
+            for (int i = 0; icu_libs[i] != NULL; i++)
+                dlopen(icu_libs[i], RTLD_NOW | RTLD_GLOBAL);
+        }
+
+        void *lib = dlopen(t_libpath, RTLD_NOW);
+        if (lib != NULL)
+            s_dialog = (haiku_show_color_dialog_t)dlsym(lib,
+                "haiku_show_color_dialog");
+    }
+
+    if (s_dialog != NULL)
+    {
+        MCAutoStringRefAsSysString t_title;
+        const char *t_title_cstr = NULL;
+        if (p_title != nil && t_title.Lock(p_title))
+            t_title_cstr = *t_title;
+
+        // MCColor stores 16-bit components (0-65535), same as GdkColor.
+        // Convert to 8-bit for the Haiku dialog.
+        uint8_t t_r = p_initial_color.red >> 8;
+        uint8_t t_g = p_initial_color.green >> 8;
+        uint8_t t_b = p_initial_color.blue >> 8;
+
+        bool t_chosen = false;
+        uint8_t t_out_r, t_out_g, t_out_b;
+        s_dialog(t_title_cstr, t_r, t_g, t_b,
+            &t_chosen, &t_out_r, &t_out_g, &t_out_b);
+
+        // Process pending events to fix window corruption after the
+        // native dialog closes (same as the file dialog path).
+        for (int i = 0; i < 5; i++)
+        {
+            while (gtk_events_pending())
+                gtk_main_iteration();
+            gdk_window_process_all_updates();
+        }
+
+        if (t_chosen)
+        {
+            // Convert back to 16-bit
+            r_chosen_color.red = t_out_r << 8;
+            r_chosen_color.green = t_out_g << 8;
+            r_chosen_color.blue = t_out_b << 8;
+            r_chosen = true;
+        }
+        else
+        {
+            r_chosen = false;
+        }
+        return true;
+    }
+    // If the native dialog library isn't available, fall through to GTK
+#endif
+
+    GtkWidget * dialog ;
 	GtkColorSelection *colorsel;
     GdkColor gdk_color;
-	
+
 	gtk_init();
-	
+
     gdk_color . red = p_initial_color . red;
     gdk_color . green = p_initial_color . green;
     gdk_color . blue = p_initial_color . blue;
-		
+
     MCAutoStringRefAsSysString t_title;
     /* UNCHECKED */ t_title.Lock(p_title);
     dialog = gtk_color_selection_dialog_new  (*t_title);
@@ -777,7 +1141,7 @@ bool MCA_color(MCStringRef p_title, MCColor p_initial_color, bool p_as_sheet, bo
 	gtk_color_selection_set_current_color  ( colorsel, &gdk_color ) ;
 
 	g_timeout_add(100, gtk_idle_callback, NULL);
-	
+
 	if (gtk_dialog_run(GTK_DIALOG (dialog)) == GTK_RESPONSE_OK)
 	{
         gtk_color_selection_get_current_color(colorsel, &gdk_color);
@@ -791,13 +1155,13 @@ bool MCA_color(MCStringRef p_title, MCColor p_initial_color, bool p_as_sheet, bo
 	{
 		r_chosen = false;
 	}
-	
-	
+
+
 	gtk_widget_destroy(dialog);
 
 	while (gtk_events_pending())
 		gtk_main_iteration();
-	
+
 	return true;
 }
 

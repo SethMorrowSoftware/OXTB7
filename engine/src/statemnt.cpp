@@ -39,6 +39,7 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 
 #include "syntax.h"
 #include "redraw.h"
+#include "debuglog.h"
 
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -530,6 +531,9 @@ Exec_stat MCComref::exec(MCExecPoint &ep)
 
 void MCComref::exec_ctxt(MCExecContext& ctxt)
 {
+    MCAutoStringRefAsCString t_name_cstr;
+    if (t_name_cstr.Lock(MCNameGetString(name)))
+        dbglogf("MCComref::exec_ctxt: cmd='%s' line=%d", (const char*)*t_name_cstr, line);
     MCKeywordsExecCommandOrFunction(ctxt, resolved, handler, params, name, line, pos, global_handler, false);
 }
 

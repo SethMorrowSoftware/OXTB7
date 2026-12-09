@@ -46,6 +46,7 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #include "socket.h"
 
 #include "resolution.h"
+#include "debuglog.h"
 
 #define VK_LAST 0xDE   //last is 222
 #define LEAVE_CHECK_INTERVAL 500
@@ -137,7 +138,7 @@ void MCScreenDC::appendevent(MCEventnode *tptr)
 	tptr->appendto(pendingevents);
 }
 
-void CALLBACK mouseproc(UINT id, UINT msg, DWORD user, DWORD dw1, DWORD dw2)
+void CALLBACK mouseproc(UINT id, UINT msg, DWORD_PTR user, DWORD_PTR dw1, DWORD_PTR dw2)
 {
 	MCScreenDC *pms = (MCScreenDC *)MCscreen;
 	pms->setmousetimer(0);
@@ -267,6 +268,10 @@ extern HANDLE g_notify_wakeup;
 Boolean MCScreenDC::handle(real8 sleep, Boolean dispatch, Boolean anyevent,
                            Boolean &abort, Boolean &reset)
 {
+	static int s_handle_count = 0;
+	s_handle_count++;
+	if (s_handle_count <= 15)
+		dbglogf("handle: #%d sleep=%f dispatch=%d", s_handle_count, sleep, dispatch);
 	MSG msg, tmsg;
 	stateinfo oldinfo = *curinfo;
 	curinfo->abort = curinfo->reset = False;
@@ -498,6 +503,10 @@ extern void SeedSSL(UINT iMesg, WPARAM wParam, LPARAM lParam);
 LRESULT CALLBACK MCWindowProc(HWND hwnd, UINT msg, WPARAM wParam,
                               LPARAM lParam)
 {
+	static int s_proc_count = 0;
+	s_proc_count++;
+	if (s_proc_count <= 30)
+		dbglogf("MCWindowProc: #%d msg=0x%04X hwnd=%p", s_proc_count, msg, hwnd);
 	static Boolean isactive = True;
 	KeySym keysym;
 	MCStack *target;
@@ -637,6 +646,41 @@ LRESULT CALLBACK MCWindowProc(HWND hwnd, UINT msg, WPARAM wParam,
 	{
 		if (hwnd != ((MCScreenDC *)MCscreen) -> getinvisiblewindow())
 			break;
+
+		if (msg == WM_SETTINGCHANGE && lParam != NULL)
+		{
+			if (wcscmp((LPCWSTR)lParam, L"ImmersiveColorSet") == 0)
+			{
+				extern void MCWin32SetWindowDarkMode(HWND hwnd, bool dark_mode);
+				MCSystemAppearance t_appearance;
+				MCscreen->getsystemappearance(t_appearance);
+				bool t_dark_mode = (t_appearance == kMCSystemAppearanceDark);
+
+				MCStacknode *t_node = MCstacks->topnode();
+				if (t_node != NULL)
+				{
+					MCStacknode *t_start = t_node;
+					do
+					{
+						MCStack *t_stack = t_node->getstack();
+						if (t_stack != NULL && t_stack->getwindow() != NULL)
+						{
+							HWND t_hwnd = (HWND)t_stack->getwindow()->handle.window;
+							if (t_hwnd != NULL)
+							{
+								MCWin32SetWindowDarkMode(t_hwnd, t_dark_mode);
+								SetWindowPos(t_hwnd, NULL, 0, 0, 0, 0,
+									SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+								InvalidateRect(t_hwnd, NULL, TRUE);
+								t_stack->dirtyall();
+							}
+						}
+						t_node = t_node->next();
+					}
+					while (t_node != t_start);
+				}
+			}
+		}
 
 		((MCScreenDC *)MCscreen) -> processdesktopchanged(true);
 	}
@@ -1344,6 +1388,7 @@ LRESULT CALLBACK MCWindowProc(HWND hwnd, UINT msg, WPARAM wParam,
 	case MM_MCINOTIFY:
 		if (wParam == MCI_NOTIFY_SUCCESSFUL)
 		{
+#ifndef FEATURE_PLATFORM_PLAYER
 			MCPlayer *tptr = MCplayers;
 			while (tptr != NULL)
 			{
@@ -1357,6 +1402,7 @@ LRESULT CALLBACK MCWindowProc(HWND hwnd, UINT msg, WPARAM wParam,
 				}
 				tptr = tptr->getnextplayer();
 			}
+#endif
 			curinfo->handled = True;
 		}
 		break;

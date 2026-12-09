@@ -49,6 +49,7 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #include "menuparse.h"
 #include "objptr.h"
 #include "stacksecurity.h"
+#include "haiku-menus.h"
 
 #include "exec.h"
 
@@ -312,6 +313,9 @@ MCButton::MCButton()
 	menucontrol = MENUCONTROL_NONE;
 	menulines = DEFAULT_MENU_LINES;
 	menuhasitemtags = false;
+	m_haiku_accel_done = false;
+	m_haiku_items = NULL;
+	m_haiku_item_count = 0;
 	menu = NULL; //stack based menu
 	m_system_menu = NULL;
 	entry = NULL;
@@ -349,6 +353,11 @@ MCButton::MCButton(const MCButton &bref) : MCControl(bref)
 	menuname = MCValueRetain(bref.menuname);
 	menucontrol = bref.menucontrol;
 	menuhasitemtags = bref.menuhasitemtags;
+	// Native-menu accel registration is per-button - the copy must
+	// register its own on first findmenu.
+	m_haiku_accel_done = false;
+	m_haiku_items = NULL;
+	m_haiku_item_count = 0;
 	menustring = MCValueRetain(bref.menustring);
 	menu = NULL;
 	m_system_menu = NULL;
@@ -498,6 +507,25 @@ void MCButton::open()
 		}
 		if (accelkey != 0)
 			MCstacks->addaccelerator(this, getstack(), accelkey, accelmods);
+
+#ifdef _LINUX
+		// [[ HiDPI ]] Auto-resize menu buttons to fit their label text on open,
+		// since stored widths were designed for other platforms' fonts.
+		if (getstyleint(flags) == F_MENU)
+		{
+			uint2 t_fwidth = 0;
+			if (menumode == WM_TOP_LEVEL)
+				t_fwidth = (uint2)formattedtabwidth();
+			else
+			{
+				MCStringRef t_label = getlabeltext();
+				if (t_label != nil)
+					t_fwidth = leftmargin + rightmargin + MCFontMeasureText(m_font, t_label, getstack() -> getdevicetransform());
+			}
+			if (t_fwidth + 4 > rect.width)
+				rect.width = t_fwidth + 4;
+		}
+#endif
 	}
 }
 
@@ -922,7 +950,7 @@ Boolean MCButton::mfocus(int2 x, int2 y)
 			case WM_OPTION:
 				// OK-2007-08-07 : Bug 5287, a button with a menu name (stack panel) set will not have 
 				// an associated field to contain items, so should break here to avoid crash.
-				if ((MClook != LF_WIN95) || !MCNameIsEmpty(menuname))
+				if ((MClook != LF_WIN95 && MClook != LF_DARK) || !MCNameIsEmpty(menuname))
 					break;
 			case WM_COMBO:
 				// MW-2014-03-11: [[ Bug 11893 ]] Make sure we don't do anything to a stack panel.
@@ -1411,7 +1439,7 @@ Boolean MCButton::mup(uint2 which, bool p_release)
 	}
 	if (state & CS_GRAB)
 	{
-		if (flags && F_AUTO_HILITE)
+		if (flags & F_AUTO_HILITE)
 			if (starthilite)
 				state &= ~CS_HILITED;
 			else
@@ -1613,7 +1641,7 @@ uint2 MCButton::gettransient() const
 {
 	uint2 b = 0;
 	if (state & CS_SHOW_DEFAULT)
-		b += MClook == LF_WIN95 ? WIN95_DEFAULT_WIDTH : MOTIF_DEFAULT_WIDTH;
+		b += (MClook == LF_WIN95 || MClook == LF_DARK) ? WIN95_DEFAULT_WIDTH : MOTIF_DEFAULT_WIDTH;
 	if (needfocus())
 		b += MCfocuswidth;
 	if (MCaqua && IsMacLFAM()
@@ -2864,6 +2892,10 @@ void MCButton::activate(Boolean notify, KeySym p_key)
 		else if (m_system_menu != nil)
 			getmacmenuitemtextfromaccelerator(m_system_menu, p_key, MCmodifierstate, &t_pick, false);
 #endif
+#if defined(__HAIKU__) && !defined(MODE_SERVER)
+		else if (m_haiku_item_count != 0)
+			haikufindaccel(p_key, &t_pick, t_disabled);
+#endif
 		if (MCStringIsEmpty(*t_pick))
 		{
 			if (MCmodifierstate & MS_MOD1)
@@ -3494,7 +3526,7 @@ Boolean MCButton::findmenu(bool p_just_for_accel)
 		{
 			uint2 fheight;
 			fheight = gettextheight();
-			if ((!IsMacLFAM() || MCModeMakeLocalWindows()) && menumode == WM_COMBO || menumode == WM_OPTION && MClook == LF_WIN95)
+			if ((!IsMacLFAM() || MCModeMakeLocalWindows()) && menumode == WM_COMBO || menumode == WM_OPTION && (MClook == LF_WIN95 || MClook == LF_DARK))
 			{
 				uindex_t nlines = 1;
 				//major menustring
@@ -3525,6 +3557,14 @@ Boolean MCButton::findmenu(bool p_just_for_accel)
 			}
 			else
 			{
+#if defined(__HAIKU__) && !defined(MODE_SERVER)
+				// On Haiku, menustring-based menus are handled natively via
+				// BPopUpMenu (libhaiku_menus.so) to avoid the black pre-fill
+				// frame that xlibe menu windows show before their first blit.
+				if ((menumode == WM_OPTION || menumode == WM_POPUP || menumode == WM_PULLDOWN)
+				        && MCHaikuNativeMenusAvailable())
+					return haikufindmenu(p_just_for_accel);
+#endif
 				if (IsMacLFAM() && (!MCModeMakeLocalWindows() ||
 				         (menumode == WM_OPTION || menumode == WM_POPUP ||
 				            (menumode == WM_PULLDOWN && flags & F_SHOW_BORDER))))
@@ -3632,6 +3672,17 @@ void MCButton::openmenu(Boolean grab)
 		if (menu == NULL && !findmenu())
 			return;
 	}
+#if defined(__HAIKU__) && !defined(MODE_SERVER)
+	// Native Haiku menus for menustring-based menus (menuname stacks keep
+	// the engine-rendered path).  See haiku-menus.cpp.
+	if (MCNameIsEmpty(menuname) && !MCStringIsEmpty(menustring)
+	        && (menumode == WM_OPTION || menumode == WM_POPUP || menumode == WM_PULLDOWN)
+	        && MCHaikuNativeMenusAvailable())
+	{
+		haikuopenmenu();
+		return;
+	}
+#endif
 	if (IsMacLFAM() &&
 		(!MCModeMakeLocalWindows() ||
 		 (MCNameIsEmpty(menuname) && (menumode == WM_OPTION || menumode == WM_POPUP || (menumode == WM_PULLDOWN && flags & F_SHOW_BORDER)))))
@@ -3665,7 +3716,7 @@ void MCButton::openmenu(Boolean grab)
 			t_did_grab = true;
 		}
 		MCRectangle rel = MCU_recttoroot(sptr, rect);
-		if (MClook != LF_WIN95 && menumode == WM_OPTION)
+		if (MClook != LF_WIN95 && MClook != LF_DARK && menumode == WM_OPTION)
 		{
 			if (MClook == LF_MOTIF)
 			{
@@ -3727,6 +3778,16 @@ void MCButton::freemenu(Boolean force)
 {
 #ifdef _MAC_DESKTOP
 	macfreemenu();
+#endif
+#if defined(__HAIKU__) && !defined(MODE_SERVER)
+	// The native menu path registers accelerators without building a menu
+	// stack, so remove them here along with the cached item list.
+	if (m_haiku_accel_done)
+	{
+		m_haiku_accel_done = false;
+		MCstacks->deleteaccelerator(this, NULL);
+	}
+	haikuclearmenucache();
 #endif
 	if (menu != NULL && !(state & CS_SUBMENU))
 		if (!MCNameIsEmpty(menuname))

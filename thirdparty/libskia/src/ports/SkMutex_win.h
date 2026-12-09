@@ -37,10 +37,8 @@
 class SkNoncopyableMutex {
 public:
     SkNoncopyableMutex() { }
-
-private:
-    SkNoncopyableMutex(const SkNoncopyableMutex&);
-    SkNoncopyableMutex& operator=(const SkNoncopyableMutex&);
+    SkNoncopyableMutex(const SkNoncopyableMutex&) { }
+    SkNoncopyableMutex& operator=(const SkNoncopyableMutex&) { return *this; }
 };
 
 // On Windows, SkBaseMutex and SkMutex are the same thing,

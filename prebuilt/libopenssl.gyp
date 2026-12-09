@@ -66,6 +66,40 @@
 						},
 					],
 					[
+						'OS == "haiku"',
+						{
+							'library_dirs':
+							[
+								'<(src_top_dir_abs)/prebuilt/lib/haiku/<(target_arch)',
+							],
+							
+							'libraries':
+							[
+								'-Wl,-whole-archive',
+								'-lcustomcrypto',
+								'-lcustomssl',
+								'-Wl,-no-whole-archive',
+							],
+						},
+					],
+					[
+						'OS == "freebsd"',
+						{
+							'library_dirs':
+							[
+								'<(src_top_dir_abs)/prebuilt/lib/freebsd/<(target_arch)',
+							],
+							
+							'libraries':
+							[
+								'-Wl,-whole-archive',
+								'-lcustomcrypto',
+								'-lcustomssl',
+								'-Wl,-no-whole-archive',
+							],
+						},
+					],
+					[
 						'OS == "android"',
 						{
 							'library_dirs':

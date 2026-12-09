@@ -31,6 +31,10 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #include "graphicscontext.h"
 #include "graphics_util.h"
 
+#if defined(_LINUX_DESKTOP) && !defined(_SERVER)
+#include "lnxglx.h"
+#endif
+
 #ifdef _HAS_QSORT_R
 #define stdc_qsort(a, b, c, d, e) qsort_r(a, b, c, e, d)
 #elif defined(_HAS_QSORT_S)
@@ -508,8 +512,15 @@ bool MCTileCacheSupportsCompositor(MCTileCacheCompositorType p_type)
 #if defined(_IOS_MOBILE) || defined(TARGET_SUBPLATFORM_ANDROID)
 	if (p_type == kMCTileCacheCompositorStaticOpenGL)
 		return true;
+#elif defined(_LINUX_DESKTOP) && !defined(_SERVER)
+	// [[ OpenGL compositor ]] The OpenGL compositor is supported on the
+	//   Linux/FreeBSD desktop if a GLX context was successfully created when
+	//   the screen was opened. (On Haiku GLX is unavailable, so this always
+	//   returns false there.)
+	if (p_type == kMCTileCacheCompositorStaticOpenGL)
+		return MCLinuxGLXIsSupported();
 #endif
-	
+
 	return false;
 }
 
@@ -533,7 +544,7 @@ static void MCTileCacheConfigureCompositor(MCTileCacheRef self, MCTileCacheCompo
 			MCTileCacheCoreGraphicsCompositorConfigure(self, self -> compositor);
 			break;
 #endif
-#if defined(_IOS_MOBILE) || defined(TARGET_SUBPLATFORM_ANDROID)
+#if defined(_IOS_MOBILE) || defined(TARGET_SUBPLATFORM_ANDROID) || (defined(_LINUX_DESKTOP) && !defined(__HAIKU__) && !defined(_SERVER))
 		case kMCTileCacheCompositorStaticOpenGL:
 			MCTileCacheOpenGLCompositorConfigure(self, self -> compositor);
 			break;
@@ -941,6 +952,11 @@ static void MCTileCacheFillTile(MCTileCacheRef self, uint32_t p_index, MCImageBi
 	// The tile is transparent if the top byte of the or bits is 0.
 	// Note that there's no need to check for transparency as since we
 	// use premultiplied alpha, type byte == 0 ==> pixel == 0.
+	// [[ TileCache ]] Free any previous tile data before assigning new
+	//   contents - if the tile's index was re-used after a cache flush, an
+	//   old compositor allocation may still be attached to it.
+	MCTileCacheEmptyTile(self, p_index);
+
 	if (t_or_bits == t_and_bits)
 	{
 		t_tile -> constant = 1;
@@ -1376,7 +1392,7 @@ void MCTileCacheUpdateSprite(MCTileCacheRef self, uint32_t p_id, const MCRectang
 	// Get the sprite pointer.
 	MCTileCacheSprite *t_sprite;
 	t_sprite = MCTileCacheGetSprite(self, p_id);
-	
+
 	// The region passed in is in sprite layer co-ords, so first compute it
 	// in tile-coords.
 	MCRectangle32 t_tile_rect;
@@ -2185,7 +2201,7 @@ void MCTileCacheRenderScenery(MCTileCacheRef self, MCTileCacheLayer& x_layer)
 	// Fill in the renderer list.
 	self -> scenery_renderers[self -> scenery_renderers_frontier] . callback = x_layer . callback;
 	self -> scenery_renderers[self -> scenery_renderers_frontier] . context = x_layer . context;
-	
+
 	// Update the scenery mapping.
 	if (x_layer . id != 0)
 		self -> scenery_map[x_layer . id] = t_layer_id;
@@ -2307,7 +2323,7 @@ void MCTileCacheRenderSprite(MCTileCacheRef self, MCTileCacheLayer& x_layer)
 	if (x_layer . id == 0 &&
 		!MCTileCacheInsertSprite(self, x_layer . callback, x_layer . context, x_layer . id))
 		return;
-	
+
 	// Compute the visible region of the sprite in global co-ords.
 	MCRectangle32 t_visible;
 	t_visible = MCRectangle32Intersect(MCRectangle32FromMCRectangle(self -> viewport), MCRectangle32Intersect(x_layer . region, x_layer . clip));

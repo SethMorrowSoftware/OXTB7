@@ -37,6 +37,7 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #include "card.h"
 #include "field.h"
 #include "aclip.h"
+#include "vclip.h"
 #include "mcerror.h"
 #include "param.h"
 #include "globals.h"
@@ -50,12 +51,19 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #include "graphics_util.h"
 #include "exec-interface.h"
 
+#ifndef __has_include
+#define __has_include(x) 0
+#endif
+
+#if !defined(_WINDOWS_DESKTOP) || __has_include("QTML.h")
+
 #ifdef _WINDOWS_DESKTOP
 #include "w32prefix.h"
 #include "w32dc.h"
 #include "w32context.h"
 
 #include "digitalv.h"
+#if __has_include("QTML.h")
 #include "QTML.h"
 #include <Movies.h>
 #include <MediaHandlers.h>
@@ -66,6 +74,10 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #include <ImageCodec.h>
 
 #define PIXEL_FORMAT_32 k32BGRAPixelFormat
+
+#else
+// QuickTime SDK not available - stub out
+#endif
 
 #elif defined(_MAC_DESKTOP)
 #include "osxprefix.h"
@@ -85,7 +97,81 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #undef X11
 #ifdef TARGET_PLATFORM_LINUX
 #define X11
+#include <unistd.h>
 #endif
+
+#ifdef __HAIKU__
+#include <dlfcn.h>
+// Native video backend: libhaiku_video.so (haiku_video_player.cpp) wraps the
+// media kit's BMediaFile/BMediaTrack in a pull-based API driven from the
+// MCM_internal timer - same dlopen pattern as libhaiku_audio.so, and built
+// with exceptions enabled because the media kit throws.
+
+typedef void *(*hv_open_t)(const char *);
+typedef int (*hv_info_t)(void *, int32_t *, int32_t *, int64_t *);
+typedef int (*hv_next_t)(void *, void *, int64_t *);
+typedef double (*hv_fms_t)(void *);
+typedef int (*hv_seek_t)(void *, int64_t);
+typedef int (*hv_has_audio_t)(void *);
+typedef int (*hv_astart_t)(void *);
+typedef void (*hv_apause_t)(void *, int);
+typedef int64_t (*hv_atime_t)(void *);
+typedef void (*hv_close_t)(void *);
+
+static hv_open_t p_hv_open = NULL;
+static hv_info_t p_hv_info = NULL;
+static hv_next_t p_hv_next = NULL;
+static hv_fms_t p_hv_fms = NULL;
+static hv_seek_t p_hv_seek = NULL;
+static hv_has_audio_t p_hv_has_audio = NULL;
+static hv_astart_t p_ha_start = NULL;
+static hv_apause_t p_ha_pause = NULL;
+static hv_atime_t p_ha_time = NULL;
+static hv_close_t p_hv_close = NULL;
+static bool s_hvideo_loaded = false;
+
+static bool MCHaikuVideoEnsureLoaded(void)
+{
+	if (s_hvideo_loaded)
+		return p_hv_open != NULL;
+	s_hvideo_loaded = true;
+
+	const char *t_libdir = getenv("ADD_LIBRARY_PATH");
+	char t_libpath[1024];
+	if (t_libdir != NULL)
+		snprintf(t_libpath, sizeof(t_libpath), "%s/libhaiku_video.so", t_libdir);
+	else
+		snprintf(t_libpath, sizeof(t_libpath), "libhaiku_video.so");
+
+	void *t_lib = dlopen(t_libpath, RTLD_NOW);
+	if (t_lib == NULL)
+		t_lib = dlopen("libhaiku_video.so", RTLD_NOW);
+	if (t_lib == NULL)
+		return false;
+
+	p_hv_open = (hv_open_t)dlsym(t_lib, "haiku_video_open");
+	p_hv_info = (hv_info_t)dlsym(t_lib, "haiku_video_info");
+	p_hv_next = (hv_next_t)dlsym(t_lib, "haiku_video_next");
+	p_hv_fms = (hv_fms_t)dlsym(t_lib, "haiku_video_frame_ms");
+	p_hv_seek = (hv_seek_t)dlsym(t_lib, "haiku_video_seek");
+	p_hv_has_audio = (hv_has_audio_t)dlsym(t_lib, "haiku_video_has_audio");
+	p_ha_start = (hv_astart_t)dlsym(t_lib, "haiku_audio_start");
+	p_ha_pause = (hv_apause_t)dlsym(t_lib, "haiku_audio_pause");
+	p_ha_time = (hv_atime_t)dlsym(t_lib, "haiku_audio_time_ms");
+	p_hv_close = (hv_close_t)dlsym(t_lib, "haiku_video_close");
+	if (p_hv_open == NULL || p_hv_info == NULL || p_hv_next == NULL
+	    || p_hv_fms == NULL || p_hv_seek == NULL || p_hv_close == NULL)
+	{
+		p_hv_open = NULL;
+		return false;
+	}
+	return true;
+}
+#endif
+
+// Height in pixels of the engine-drawn controller bar used on Linux.
+// (Same height as the QuickTime controller.)
+#define X11_CONTROLLER_HEIGHT 16
 
 //// QUICKTIME PLAYER
 
@@ -210,8 +296,25 @@ MCPlayer::MCPlayer()
 #ifdef FEATURE_MPLAYER
 	command = NULL;
 	m_player = NULL ;
+	m_ctrl_drag = 0 ;
+	m_ctrl_seek_time = 0 ;
+	m_ctrl_last_cmd = 0 ;
+	m_fps_t0 = 0 ;
+	m_fps_prev_pos = 0 ;
+	m_fps_posadv = 0 ;
+	m_sigchld_died = 0 ;
+	m_clip_fd = -1 ;
+	m_clip_tempfile = NULL ;
+	m_prepare_failed = false ;
+	m_prepare_time = 0 ;
+	m_hvideo = NULL ;
+	m_hvideo_frame = NULL ;
+	m_hvideo_pos = 0 ;
+	m_hvideo_fms = 33.0 ;
+	m_hvideo_eof = false ;
+	m_haudio_muted = false ;
 #endif
-    
+
 #ifdef FEATURE_QUICKTIME
 	theMovie = NULL;
 	theMC = NULL;
@@ -220,7 +323,7 @@ MCPlayer::MCPlayer()
 	qtvrstate = QTVR_NOT_INITTED;
 	qtvrinstance = NULL;
 #endif
-    
+
 #ifdef _MACOSX
 	m_offscreen = nil;
 #elif defined _WINDOWS
@@ -252,6 +355,23 @@ MCPlayer::MCPlayer(const MCPlayer &sref) : MCControl(sref)
 #ifdef FEATURE_MPLAYER
 	command = NULL;
 	m_player = NULL ;
+	m_ctrl_drag = 0 ;
+	m_ctrl_seek_time = 0 ;
+	m_ctrl_last_cmd = 0 ;
+	m_fps_t0 = 0 ;
+	m_fps_prev_pos = 0 ;
+	m_fps_posadv = 0 ;
+	m_sigchld_died = 0 ;
+	m_clip_fd = -1 ;
+	m_clip_tempfile = NULL ;
+	m_prepare_failed = false ;
+	m_prepare_time = 0 ;
+	m_hvideo = NULL ;
+	m_hvideo_frame = NULL ;
+	m_hvideo_pos = 0 ;
+	m_hvideo_fms = 33.0 ;
+	m_hvideo_eof = false ;
+	m_haudio_muted = false ;
 #endif
     
 #ifdef FEATURE_QUICKTIME
@@ -308,6 +428,14 @@ MCPlayer::~MCPlayer()
 #ifdef FEATURE_MPLAYER
 	if ( m_player != NULL )
 		delete m_player ;
+	if ( m_clip_fd >= 0 )
+		::close(m_clip_fd) ;
+	if ( m_clip_tempfile != NULL )
+	{
+		MCS_unlink(m_clip_tempfile) ;
+		MCValueRelease(m_clip_tempfile) ;
+	}
+	haiku_closevideo() ;
 #endif
     
 	MCValueRelease(filename);
@@ -387,12 +515,26 @@ Boolean MCPlayer::mfocus(int2 x, int2 y)
 		qt_move(x, y);
 #endif
     
-	return MCControl::mfocus(x, y);
+	Boolean t_result;
+	t_result = MCControl::mfocus(x, y);
+#ifdef _LINUX_DESKTOP
+	if (m_ctrl_drag != 0)
+	{
+		x11_controllerdrag(x);
+		return True;
+	}
+#endif
+	return t_result;
 }
 
 void MCPlayer::munfocus()
 {
 	getstack()->resetcursor(True);
+#ifdef _LINUX_DESKTOP
+	// If the mouse was released outside the control, mup may never arrive -
+	// make sure a controller drag can't get stuck on.
+	m_ctrl_drag = 0;
+#endif
 	MCControl::munfocus();
 }
 
@@ -411,6 +553,24 @@ Boolean MCPlayer::mdown(uint2 which)
             switch (getstack()->gettool(this))
 		{
             case T_BROWSE:
+#ifdef _LINUX_DESKTOP
+                {
+                    uint2 t_hit;
+                    t_hit = x11_controllerhittest(mx, my);
+                    if (t_hit != 0)
+                    {
+                        // Clicks on the controller bar are consumed by the
+                        // controller - no mouseDown message is sent.
+                        m_ctrl_drag = t_hit;
+                        if (t_hit == 1)
+                            playpause(!x11_ispaused());
+                        else
+                            x11_controllerdrag(mx);
+                        layer_dirtyeffectiverect(x11_controllerrect(), true);
+                        return True;
+                    }
+                }
+#endif
 #ifdef FEATURE_QUICKTIME
                 if (usingQT())
                     qt_click(true, 1);
@@ -455,6 +615,13 @@ Boolean MCPlayer::mup(uint2 which, bool p_release) //mouse up
 	if (state & CS_MENU_ATTACHED)
 		return MCObject::mup(which, p_release);
 	state &= ~CS_MFOCUSED;
+#ifdef _LINUX_DESKTOP
+	// If a scrub was in progress, issue the final seek to the dropped position
+	// (drag seeks are throttled, so the last position may not have been sent).
+	if ( which == Button1 && m_ctrl_drag == 2 && m_player != NULL )
+		setcurtime(m_ctrl_seek_time, false);
+	m_ctrl_drag = 0;
+#endif
 	if (state & CS_GRAB)
 	{
 		ungrab(which);
@@ -612,6 +779,185 @@ void MCPlayer::timer(MCNameRef mptr, MCParameter *params)
             layer_redrawall();
         }
     }
+#ifdef _LINUX_DESKTOP
+    else if (MCNameIsEqualTo(mptr, MCM_internal, kMCCompareCaseless))
+    {
+#ifdef __HAIKU__
+        if (getstate(CS_PREPARED) && m_hvideo != NULL)
+        {
+            // Stack closed but still in memory: silence audio and stop
+            // pumping - the BSoundPlayer thread otherwise keeps consuming
+            // the audio track with nothing to show for it.
+            if (!getstack()->getopened())
+            {
+                if (p_ha_pause != NULL && !m_haudio_muted)
+                {
+                    p_ha_pause(m_hvideo, 1);
+                    m_haudio_muted = true;
+                }
+                MCscreen->addtimer(this, MCM_internal, 500);
+                return;
+            }
+            if (m_haudio_muted)
+            {
+                // Stack reopened - resume audio if we're mid-play.
+                m_haudio_muted = false;
+                if (!getstate(CS_PAUSED) && !m_hvideo_eof && p_ha_start != NULL)
+                    p_ha_start(m_hvideo);
+            }
+            // Stub players (from 'play videoClip') adopt the movie's size
+            // once known; the size is available immediately here.
+            if (rect.width <= 1 && rect.height <= 1 && formattedwidth > 0)
+            {
+                if (!(flags & F_LOCK_LOCATION))
+                {
+                    MCRectangle t_new;
+                    t_new = rect;
+                    t_new.width = (uint2)(formattedwidth * scale);
+                    t_new.height = (uint2)(formattedheight * scale);
+                    if (flags & F_SHOW_CONTROLLER)
+                        t_new.height += X11_CONTROLLER_HEIGHT;
+                    t_new.x = rect.x + (rect.width >> 1) - (t_new.width >> 1);
+                    t_new.y = rect.y + (rect.height >> 1) - (t_new.height >> 1);
+                    setrect(t_new);
+                }
+            }
+            // Pump due frames while playing; re-arm at ~50fps while active
+            // and fall back to the controller's 250ms heartbeat otherwise.
+            if (!getstate(CS_PAUSED) && !m_hvideo_eof && m_hvideo_frame != NULL)
+            {
+                // With live audio, chase its DAC clock (CurrentTime rebased
+                // through pauses/seeks in the lib) - that kills drift and the
+                // startup-latency offset. Without audio, present one frame
+                // per tick at the frame interval.
+                int64_t t_target = -1;
+                if (p_ha_time != NULL)
+                    t_target = p_ha_time(m_hvideo);
+                int t_budget = 6;
+                while (t_budget-- > 0)
+                {
+                    if (t_target >= 0
+                        && m_hvideo_pos + m_hvideo_fms > t_target + m_hvideo_fms * 0.5)
+                        break; // not due yet
+                    int64_t t_pts;
+                    int t_r;
+                    t_r = p_hv_next(m_hvideo, m_hvideo_frame->data, &t_pts);
+                    if (t_r != 1)
+                    {
+                        if (flags & F_LOOPING && p_hv_seek(m_hvideo, 0))
+                            m_hvideo_pos = 0;
+                        else
+                        {
+                            m_hvideo_eof = true;
+                            setstate(True, CS_PAUSED);
+                            // Silence audio at video EOF too - the audio
+                            // track may be longer than the video.
+                            if (p_ha_pause != NULL)
+                                p_ha_pause(m_hvideo, 1);
+                            MCscreen->delaymessage(this, MCM_play_stopped,
+                                                   NULL, NULL);
+                        }
+                        break;
+                    }
+                    m_hvideo_pos += m_hvideo_fms;
+                    layer_dirtyeffectiverect(x11_videorect(), true);
+                    if (t_target < 0)
+                        break; // no audio clock: one frame per tick
+                    t_target = p_ha_time(m_hvideo); // refresh
+                }
+            }
+            if (flags & F_SHOW_CONTROLLER)
+                layer_dirtyeffectiverect(x11_controllerrect(), true);
+            // Tick at the clip's frame interval while playing (pacing is by
+            // frame index, not pts - some clips carry ~2x-off timestamps);
+            // half-interval when chasing the audio clock so drops stay
+            // within a frame. 250ms heartbeat when paused/EOF.
+            bool t_playing;
+            t_playing = !getstate(CS_PAUSED) && !m_hvideo_eof;
+            uint4 t_next = 250;
+            if (t_playing)
+                t_next = (uint4)(p_ha_time != NULL && p_ha_time(m_hvideo) >= 0
+                    ? (m_hvideo_fms > 20 ? m_hvideo_fms * 0.5 : 10)
+                    : (m_hvideo_fms > 10 ? m_hvideo_fms : 20));
+            MCscreen->addtimer(this, MCM_internal, t_next);
+            return;
+        }
+#endif
+        if (getstate(CS_PREPARED) && m_player != NULL)
+        {
+            // Players created by 'play/prepare videoClip' start at a stub
+            // 1x1 rect and are meant to grow to the movie's natural size
+            // once known (as the QT backend does via GetMovieBox). mplayer
+            // only reports dimensions once the stream headers are parsed,
+            // so poll for them here and adopt when they first appear.
+            if (rect.width <= 1 && rect.height <= 1 && formattedwidth == 0)
+            {
+                MCRectangle t_movie;
+                t_movie = x11_getpreferredrect();
+                if (t_movie.width > 0 && t_movie.height > 0)
+                {
+                    formattedwidth = t_movie.width;
+                    formattedheight = t_movie.height;
+                    if (!(flags & F_LOCK_LOCATION))
+                    {
+                        MCRectangle t_new;
+                        t_new = rect;
+                        t_new.width = (uint2)(formattedwidth * scale);
+                        t_new.height = (uint2)(formattedheight * scale);
+                        if (flags & F_SHOW_CONTROLLER)
+                            t_new.height += X11_CONTROLLER_HEIGHT;
+                        t_new.x = rect.x + (rect.width >> 1) - (t_new.width >> 1);
+                        t_new.y = rect.y + (rect.height >> 1) - (t_new.height >> 1);
+                        setrect(t_new);
+                    }
+                }
+            }
+            // Periodically redraw the controller bar so the play/pause
+            // glyph, seek position and volume slider track the movie.
+            if (flags & F_SHOW_CONTROLLER)
+                layer_dirtyeffectiverect(x11_controllerrect(), true);
+            MCscreen->addtimer(this, MCM_internal, 250);
+        }
+        return;
+    }
+    else if (MCNameIsEqualTo(mptr, MCM_internal2, kMCCompareCaseless))
+    {
+        // FPS readout: accumulate how far the reported movie position has
+        // advanced, then scale by the clip's nominal frame rate once a
+        // second. The timer keeps re-arming while the player is prepared
+        // (even when the child is dead, e.g. at EOF) so the readout resumes
+        // automatically after a restart.
+        if ((flags & F_SHOW_FPS) && getstate(CS_PREPARED) && m_player != NULL)
+        {
+            uint4 t_pos;
+            t_pos = m_player->isrunning() ? m_player->getcurrenttime() : 0;
+            real8 t_now;
+            t_now = MCS_time();
+            // Accumulate forward advancement only; a backward jump (seek or
+            // a restart after EOF) just re-baselines, otherwise a fresh
+            // position near zero would never exceed the old end-of-file
+            // timestamp and the readout would stick at 0.
+            if (t_pos > m_fps_prev_pos && t_pos - m_fps_prev_pos <= 1000)
+                m_fps_posadv += t_pos - m_fps_prev_pos;
+            m_fps_prev_pos = t_pos;
+            if (t_now - m_fps_t0 >= 1.0)
+            {
+                real8 t_fps;
+                t_fps = 0;
+                real8 t_nominal;
+                t_nominal = m_player->getfps();
+                if (t_nominal > 0)
+                    t_fps = t_nominal * (real8)m_fps_posadv / (1000.0 * (t_now - m_fps_t0));
+                //fprintf(stderr, "FPS sampler: posadv=%u prev=%u dt=%f nominal=%f\n", m_fps_posadv, m_fps_prev_pos, t_now - m_fps_t0, t_nominal);
+                m_player->overlay_fps((uint2)(t_fps + 0.5));
+                m_fps_posadv = 0;
+                m_fps_t0 = t_now;
+            }
+            MCscreen->addtimer(this, MCM_internal2, 200);
+        }
+        return;
+    }
+#endif
 #ifdef FEATURE_QUICKTIME
     else if (MCNameIsEqualTo(mptr, MCM_internal, kMCCompareCaseless) && usingQT() && state & CS_PREPARED)
     {
@@ -819,6 +1165,9 @@ Exec_stat MCPlayer::setprop_legacy(uint4 parid, Properties p, MCExecPoint &ep, B
                 playstop();
                 starttime = MAXUINT4; //clears the selection
                 endtime = MAXUINT4;
+#ifdef FEATURE_MPLAYER
+                m_prepare_failed = false; // new file may succeed where the old failed
+#endif
                 if (data != MCnullmcstring)
                     filename = data.clone();
                 prepare(MCnullstring);
@@ -1485,12 +1834,19 @@ Boolean MCPlayer::prepare(MCStringRef options)
     
 	if (state & CS_PREPARED || MCStringIsEmpty(filename))
 		return True;
-	
+
 	if (!opened)
 		return False;
 
 #ifdef X11
+	// A failed prepare is not retried until the filename is changed -
+	// draw() calls prepare() on every repaint, so without this a child
+	// that dies instantly gets respawned in a tight loop.
+	if (m_prepare_failed)
+		return False;
 	ok = x11_prepare();
+	if (!ok)
+		m_prepare_failed = true;
 #elif defined FEATURE_QUICKTIME
 	initqt();
 	if (!dontuseqt && !MCdontuseQT && qtstate == QT_INITTED)
@@ -1522,8 +1878,13 @@ Boolean MCPlayer::prepare(MCStringRef options)
 		// If we get here and MClastvideowindow == DNULL it means that MClastvideowindow
 		// was set to DNULL and the video window destroyed in the SIGCHLD handler -- this
 		// means that the child process has terminated, which is most likly caused by
-		// mplayer not being available.
-		if (MClastvideowindow == DNULL)
+		// mplayer not being available. The Haiku native backend creates no child
+		// window, so it must not be counted as a launch failure.
+		if (MClastvideowindow == DNULL
+#ifdef __HAIKU__
+			&& m_hvideo == NULL
+#endif
+			)
 		{
 		}
 		else
@@ -1531,6 +1892,19 @@ Boolean MCPlayer::prepare(MCStringRef options)
 		{
 			nextplayer = MCplayers;
 			MCplayers = this;
+#ifdef _LINUX_DESKTOP
+			// Housekeeping timer runs for all prepared players: it redraws
+			// the controller when shown and adopts the movie's natural size
+			// once mplayer reports it (see timer()).
+			MCscreen->addtimer(this, MCM_internal, 250);
+			if (flags & F_SHOW_FPS)
+			{
+				m_fps_t0 = MCS_time();
+				m_fps_posadv = 0;
+				m_fps_prev_pos = 0;
+				MCscreen->addtimer(this, MCM_internal2, 200);
+			}
+#endif
 		}
 	}
     
@@ -1539,6 +1913,11 @@ Boolean MCPlayer::prepare(MCStringRef options)
 
 Boolean MCPlayer::playstart(MCStringRef options)
 {
+#ifdef FEATURE_MPLAYER
+	// An explicit start retries even after a failed prepare - one extra
+	// spawn attempt per user action, not the draw()-driven respawn loop.
+	m_prepare_failed = false;
+#endif
 	if (!prepare(options))
 		return False;
 	playpause(False);
@@ -1548,7 +1927,12 @@ Boolean MCPlayer::playstart(MCStringRef options)
 Boolean MCPlayer::playpause(Boolean on)
 {
 	if (!(state & CS_PREPARED))
-		return False;
+	{
+		// Not prepared yet (e.g. no scripted 'start player'): prepare now so
+		// the controller play button and pause/start commands work anyway.
+		if (!prepare(kMCEmptyString) || !(state & CS_PREPARED))
+			return False;
+	}
 	
 	Boolean ok;
 	ok = False;
@@ -2232,12 +2616,46 @@ void MCPlayer::draw(MCDC *dc, const MCRectangle& p_dirty, bool p_isolated, bool 
 		avi_draw(dc, dirty);
 #endif
 #else
+#ifdef _LINUX_DESKTOP
+	// Prepare on first draw so mplayer launches and renders frame 0 as the
+	// preview (no empty/transparent area), and the controller is live
+	// without a scripted 'start player'.
+	if (!(state & CS_CLOSING))
+		prepare(kMCEmptyString);
+#endif
 	setforeground(dc, DI_BACK, False);
 	dc->setbackground(MCscreen->getwhite());
 	dc->setfillstyle(FillOpaqueStippled, nil, 0, 0);
 	dc->fillrect(rect);
 	dc->setbackground(MCzerocolor);
 	dc->setfillstyle(FillSolid, nil, 0, 0);
+#ifdef __HAIKU__
+	// Native playback draws the last decoded frame scaled into the video
+	// rect - no child window is involved.
+	if (m_hvideo_frame != NULL)
+	{
+		MCRectangle t_vrect;
+		t_vrect = x11_videorect();
+		MCGImageRef t_img;
+		t_img = nil;
+		if (MCGImageCreateWithRasterNoCopy(
+		        MCImageBitmapGetMCGRaster(m_hvideo_frame, true), t_img))
+		{
+			MCImageDescriptor t_desc;
+			memset(&t_desc, 0, sizeof(t_desc));
+			t_desc.image = t_img;
+			t_desc.x_scale = (MCGFloat)m_hvideo_frame->width / t_vrect.width;
+			t_desc.y_scale = (MCGFloat)m_hvideo_frame->height / t_vrect.height;
+			dc->drawimage(t_desc, 0, 0, t_vrect.width, t_vrect.height,
+			              t_vrect.x, t_vrect.y);
+			MCGImageRelease(t_img);
+		}
+	}
+#endif
+#ifdef _LINUX_DESKTOP
+	if (flags & F_SHOW_CONTROLLER)
+		x11_drawcontroller(dc);
+#endif
 #endif
     
 	if (getflag(F_SHOW_BORDER))
@@ -4636,6 +5054,22 @@ bool MCPlayer::gethotspot(uindex_t index, uint2 &id, MCMultimediaQTVRHotSpotType
 // The MPlayer object (mplayer.cpp) fully encapulates and manages the mplayer process and provides
 // a nice, easy to use interface for controlling it.
 
+#ifdef _LINUX_DESKTOP
+void MCPlayer::haiku_closevideo(void)
+{
+#ifdef __HAIKU__
+	if (m_hvideo != NULL && p_hv_close != NULL)
+		p_hv_close(m_hvideo);
+	m_hvideo = NULL;
+#endif
+	if (m_hvideo_frame != NULL)
+	{
+		MCImageFreeBitmap(m_hvideo_frame);
+		m_hvideo_frame = NULL;
+	}
+}
+#endif
+
 #ifdef X11
 Boolean MCPlayer::x11_prepare(void)
 {
@@ -4647,16 +5081,131 @@ Boolean MCPlayer::x11_prepare(void)
     MCAutoStringRef t_filename;
     getstack() -> resolve_filename(filename, &t_filename);
     
+    // If the filename doesn't exist on disk, it may be the name of an
+    // embedded videoClip in this stack - play that clip's data inside this
+    // player object instead. The frames are already in memory; they are
+    // given to mplayer through a memfd (/proc/self/fd/N) so no temp file
+    // copy is needed.
+    if (!MCS_exists(*t_filename, True))
+    {
+        MCVideoClip *t_vclip;
+        MCNewAutoNameRef t_clipname;
+        /* UNCHECKED */ MCNameCreate(filename, &t_clipname);
+        t_vclip = (MCVideoClip *)getstack()->getobjname(CT_VIDEO_CLIP, *t_clipname);
+        if (t_vclip != NULL)
+        {
+            if (m_clip_fd >= 0)
+            {
+                ::close(m_clip_fd);
+                m_clip_fd = -1;
+            }
+            if (m_clip_tempfile != NULL)
+            {
+                MCS_unlink(m_clip_tempfile);
+                MCValueRelease(m_clip_tempfile);
+                m_clip_tempfile = NULL;
+            }
+            m_clip_fd = t_vclip->open_memfd();
+            if (m_clip_fd >= 0)
+            {
+                char t_fdpath[64];
+                sprintf(t_fdpath, "/proc/self/fd/%d", m_clip_fd);
+                /* UNCHECKED */ MCStringCreateWithCString(t_fdpath, &t_filename);
+            }
+            // No memfd on this platform (e.g. Haiku) - fall back to a
+            // temp file. It is unlinked on re-prepare or destruction.
+            else if (t_vclip->getfile(m_clip_tempfile))
+                /* UNCHECKED */ MCStringCopy(m_clip_tempfile, &t_filename);
+        }
+    }
+    
     Boolean t_success;
+    t_success = False;
+
     MCAutoStringRefAsCString t_filename_cstring;
     /* UNCHECKED */ t_filename_cstring . Lock(*t_filename);
-    t_success = (m_player -> init(*t_filename_cstring, getstack(), rect));
+
+#ifdef __HAIKU__
+    // Close any previous native session before opening a new one.
+    haiku_closevideo();
+    // Native backend first: media-kit decode with frames blitted into the
+    // player rect in draw(). mplayer stays the fallback for anything the
+    // media kit can't decode.
+    if (MCHaikuVideoEnsureLoaded())
+    {
+        m_hvideo = p_hv_open(*t_filename_cstring);
+        if (m_hvideo != NULL)
+        {
+            int32_t t_w = 0, t_h = 0;
+            p_hv_info(m_hvideo, &t_w, &t_h, NULL);
+            if (t_w > 0 && t_h > 0
+                && MCImageBitmapCreate((uindex_t)t_w, (uindex_t)t_h, m_hvideo_frame))
+            {
+                formattedwidth = t_w;
+                formattedheight = t_h;
+                m_hvideo_fms = p_hv_fms(m_hvideo);
+                m_hvideo_pos = 0;
+                m_hvideo_eof = false;
+                // Decode frame 0 now as the poster image.
+                int64_t t_pts;
+                if (p_hv_next(m_hvideo, m_hvideo_frame->data, &t_pts) == 1)
+                    m_hvideo_pos = t_pts;
+                else
+                    m_hvideo_eof = true;
+                t_success = True;
+            }
+            else
+                haiku_closevideo();
+        }
+    }
+#endif
+
+    if (!t_success)
+        t_success = (m_player -> init(*t_filename_cstring, getstack(), x11_videorect()));
+    
+    // Push any script-set properties into the freshly launched mplayer process;
+    // they are silently dropped if applied while no player is running.
+    if ( t_success )
+    {
+        m_prepare_time = MCS_time() ;
+        m_player -> setloudness ( loudness ) ;
+        if ( rate > 0 )
+            m_player -> setspeed ( rate ) ;
+        m_player -> setlooping ( (flags & F_LOOPING) != 0 ) ;
+        m_player -> set_showfps ( (flags & F_SHOW_FPS) != 0 ) ;
+        if ( starttime != MAXUINT4 )
+            m_player -> setcurtime ( starttime ) ;
+    }
     
     return t_success;
 }
 
 Boolean MCPlayer::x11_playpause(Boolean on)
 {
+#ifdef __HAIKU__
+    if (m_hvideo != NULL)
+    {
+        if (on) // pausing - silence audio
+        {
+            if (p_ha_pause != NULL)
+                p_ha_pause(m_hvideo, 1);
+        }
+        else // resuming - start/resume audio; revive at EOF
+        {
+            if (m_hvideo_eof)
+            {
+                p_hv_seek(m_hvideo, 0);
+                m_hvideo_pos = 0;
+                m_hvideo_eof = false;
+            }
+            if (p_ha_start != NULL)
+                p_ha_start(m_hvideo);
+            MCscreen->addtimer(this, MCM_internal,
+                (uint4)(m_hvideo_fms > 10 ? m_hvideo_fms : 20));
+        }
+        return True;
+    }
+#endif
     if ( m_player != NULL)
         m_player -> play(!on) ;
     return True;
@@ -4664,18 +5213,48 @@ Boolean MCPlayer::x11_playpause(Boolean on)
 
 void MCPlayer::x11_playstepforward(void)
 {
+#ifdef __HAIKU__
+    if (m_hvideo != NULL)
+    {
+        int64_t t_pos = m_hvideo_pos + 5000;
+        int64_t t_dur = x11_getduration();
+        if (t_pos > t_dur)
+            t_pos = t_dur > 0 ? t_dur - 1 : 0;
+        p_hv_seek(m_hvideo, t_pos);
+        m_hvideo_pos = t_pos;
+        m_hvideo_eof = false;
+        return;
+    }
+#endif
     if ( m_player != NULL)
         m_player -> seek() ;
 }
 
 void MCPlayer::x11_playstepback(void)
 {
+#ifdef __HAIKU__
+    if (m_hvideo != NULL)
+    {
+        int64_t t_pos = m_hvideo_pos - 5000;
+        if (t_pos < 0)
+            t_pos = 0;
+        p_hv_seek(m_hvideo, t_pos);
+        m_hvideo_pos = t_pos;
+        m_hvideo_eof = false;
+        return;
+    }
+#endif
     if ( m_player != NULL)
         m_player -> seek(-5) ;
 }
 
 Boolean MCPlayer::x11_playstop(void)
 {
+#ifdef __HAIKU__
+    if (m_hvideo != NULL && p_ha_pause != NULL)
+        p_ha_pause(m_hvideo, 1); // freeze audio
+    else
+#endif
     if ( m_player != NULL)
         m_player -> pause();
     return True;
@@ -4685,11 +5264,19 @@ void MCPlayer::x11_setrect(const MCRectangle& nrect)
 {
     rect = nrect;
     if ( m_player != NULL ) 
-        m_player -> resize(nrect);
+        m_player -> resize(x11_videorect());
 }
 
 uint4 MCPlayer::x11_getduration(void)
 {
+#ifdef __HAIKU__
+    if (m_hvideo != NULL)
+    {
+        int64_t t_dur = 0;
+        p_hv_info(m_hvideo, NULL, NULL, &t_dur);
+        return (uint4)t_dur;
+    }
+#endif
     if ( m_player != NULL)
         return ( m_player -> getduration() ) ;
     else 
@@ -4698,6 +5285,10 @@ uint4 MCPlayer::x11_getduration(void)
 
 uint4 MCPlayer::x11_gettimescale(void)
 {
+#ifdef __HAIKU__
+    if (m_hvideo != NULL)
+        return 1000; // positions are milliseconds
+#endif
     if ( m_player != NULL)
         return ( m_player -> gettimescale() ) ;
     else 
@@ -4706,6 +5297,16 @@ uint4 MCPlayer::x11_gettimescale(void)
 
 uint4 MCPlayer::x11_getmoviecurtime(void)
 {
+#ifdef __HAIKU__
+    if (m_hvideo != NULL)
+    {
+        int64_t t_pos = m_hvideo_pos;
+        int64_t t_dur = x11_getduration();
+        if (t_pos > t_dur)
+            t_pos = t_dur;
+        return t_pos < 0 ? 0 : (uint4)t_pos;
+    }
+#endif
     if ( m_player != NULL)
         return ( m_player -> getcurrenttime() ) ;
     else 
@@ -4726,10 +5327,16 @@ void MCPlayer::x11_setplayrate(void)
 
 Boolean MCPlayer::x11_ispaused(void)
 {
+#ifdef __HAIKU__
+    if (m_hvideo != NULL)
+        return getstate(CS_PAUSED) != 0;
+#endif
     if ( m_player != NULL)
         return ( m_player -> ispaused() ) ; 
     else 
-        return false ;
+        // An unprepared player is not playing - report paused so the
+        // controller draws the play button and a click starts playback.
+        return true ;
 }
 
 uint2 MCPlayer::x11_getloudness(void)
@@ -4744,6 +5351,284 @@ void MCPlayer::x11_setloudness(uint2 loudn)
 {
     if ( m_player != NULL)
         m_player -> setloudness ( loudn );
+}
+
+void MCPlayer::x11_setcurtime(uint4 newtime)
+{
+#ifdef __HAIKU__
+    if (m_hvideo != NULL)
+    {
+        p_hv_seek(m_hvideo, (int64_t)newtime);
+        m_hvideo_pos = newtime;
+        m_hvideo_eof = false;
+        // Grab a frame immediately so the scrub position shows.
+        if (m_hvideo_frame != NULL)
+        {
+            int64_t t_pts;
+            if (p_hv_next(m_hvideo, m_hvideo_frame->data, &t_pts) == 1)
+                m_hvideo_pos = t_pts;
+            layer_dirtyeffectiverect(x11_videorect(), true);
+        }
+        return;
+    }
+#endif
+    if ( m_player != NULL)
+        m_player -> setcurtime ( newtime );
+}
+
+void MCPlayer::x11_setselection(void)
+{
+    // mplayer has no concept of a selection range, but we can at least seek
+    // to the start time if one has been set.
+    if ( m_player != NULL && starttime != MAXUINT4)
+        m_player -> setcurtime ( starttime );
+}
+
+void MCPlayer::x11_showcontroller(Boolean show)
+{
+    // The controller is an engine-drawn bar at the bottom of the player rect;
+    // resize the video window to fit above it and redraw.
+    if ( m_player != NULL )
+        m_player -> resize ( x11_videorect() ) ;
+    layer_redrawall();
+}
+
+void MCPlayer::x11_showfps(Boolean show)
+{
+    if ( m_player != NULL )
+        m_player -> set_showfps ( show == True ) ;
+    if ( show && getstate(CS_PREPARED) )
+    {
+        m_fps_t0 = MCS_time();
+        m_fps_posadv = 0;
+        m_fps_prev_pos = 0;
+        MCscreen->addtimer(this, MCM_internal2, 200);
+    }
+}
+
+MCRectangle MCPlayer::x11_controllerrect(void)
+{
+    MCRectangle t_rect;
+    t_rect = rect;
+    if ( t_rect.height > X11_CONTROLLER_HEIGHT )
+    {
+        t_rect.y += t_rect.height - X11_CONTROLLER_HEIGHT;
+        t_rect.height = X11_CONTROLLER_HEIGHT;
+    }
+    return t_rect;
+}
+
+MCRectangle MCPlayer::x11_getpreferredrect(void)
+{
+    MCRectangle t_rect;
+    MCU_set_rect(t_rect, 0, 0, 0, 0);
+#ifdef __HAIKU__
+    if (m_hvideo != NULL)
+    {
+        int32_t t_w = 0, t_h = 0;
+        p_hv_info(m_hvideo, &t_w, &t_h, NULL);
+        t_rect.width = t_w;
+        t_rect.height = t_h;
+        return t_rect;
+    }
+#endif
+    if (m_player != NULL)
+    {
+        uint2 t_w, t_h;
+        if (m_player->getnaturalsize(t_w, t_h))
+        {
+            t_rect.width = t_w;
+            t_rect.height = t_h;
+        }
+    }
+    return t_rect;
+}
+
+MCRectangle MCPlayer::x11_videorect(void)
+{
+    MCRectangle t_rect;
+    t_rect = rect;
+    if ( (flags & F_SHOW_CONTROLLER) && t_rect.height > X11_CONTROLLER_HEIGHT )
+        t_rect.height -= X11_CONTROLLER_HEIGHT;
+    return t_rect;
+}
+
+// Controller layout, relative to rect.x:
+//   [0..24]     play/pause button
+//   [28..w-88]  seek track
+//   [w-78..w-10] volume slider
+uint2 MCPlayer::x11_controllerhittest(int2 x, int2 y)
+{
+    if ( !(flags & F_SHOW_CONTROLLER) || rect.height <= X11_CONTROLLER_HEIGHT )
+        return 0;
+    if ( y < rect.y + rect.height - X11_CONTROLLER_HEIGHT || y >= rect.y + rect.height )
+        return 0;
+    if ( x < rect.x + 24 )
+        return 1;
+    if ( x >= rect.x + rect.width - 78 )
+        return 3;
+    return 2;
+}
+
+void MCPlayer::x11_controllerdrag(int2 x)
+{
+    if ( m_ctrl_drag == 2 && m_player != NULL )
+    {
+        // Seek: map x position across the track onto the movie duration.
+        // Mouse motion arrives much faster than mplayer can seek, so record
+        // the target and only send a command every ~150ms (plus a final one
+        // on mouse-up); otherwise queued seeks keep processing long after
+        // the drag ends and playback stays choppy.
+        int4 t_x0, t_x1;
+        t_x0 = rect.x + 28;
+        t_x1 = rect.x + rect.width - 88;
+        if ( t_x1 > t_x0 )
+        {
+            uint4 t_dur;
+            t_dur = getduration();
+            if ( t_dur > 0 )
+            {
+                if ( x < t_x0 ) x = t_x0;
+                if ( x > t_x1 ) x = t_x1;
+                m_ctrl_seek_time = (uint4)((int64_t)(x - t_x0) * t_dur / (t_x1 - t_x0));
+                real8 t_now;
+                t_now = MCS_time();
+                if ( t_now - m_ctrl_last_cmd >= 0.15 )
+                {
+                    setcurtime(m_ctrl_seek_time, false);
+                    m_ctrl_last_cmd = t_now;
+                }
+            }
+        }
+    }
+    else if ( m_ctrl_drag == 3 && m_player != NULL )
+    {
+        // Volume: map x position across the slider onto 0..100
+        int4 t_x0, t_x1;
+        t_x0 = rect.x + rect.width - 78;
+        t_x1 = rect.x + rect.width - 10;
+        if ( t_x1 > t_x0 )
+        {
+            if ( x < t_x0 ) x = t_x0;
+            if ( x > t_x1 ) x = t_x1;
+            loudness = (uint2)((x - t_x0) * 100 / (t_x1 - t_x0));
+            setloudness();
+        }
+    }
+    layer_dirtyeffectiverect(x11_controllerrect(), true);
+}
+
+void MCPlayer::x11_drawcontroller(MCDC *dc)
+{
+    if ( rect.height <= X11_CONTROLLER_HEIGHT )
+        return;
+
+    MCRectangle t_bar;
+    t_bar = x11_controllerrect();
+    int2 t_mid;
+    t_mid = t_bar.y + X11_CONTROLLER_HEIGHT / 2;
+
+    // Bar background and top edge
+    setforeground(dc, DI_BACK, False);
+    dc->fillrect(t_bar);
+    setforeground(dc, DI_SHADOW, False);
+    dc->drawline(t_bar.x, t_bar.y, t_bar.x + t_bar.width - 1, t_bar.y);
+
+    // Play/pause button
+    MCRectangle t_btn;
+    t_btn.x = rect.x + 3;
+    t_btn.y = t_bar.y + 2;
+    t_btn.width = 20;
+    t_btn.height = X11_CONTROLLER_HEIGHT - 4;
+    setforeground(dc, DI_FORE, False);
+    dc->drawrect(t_btn);
+    if ( m_player == NULL || x11_ispaused() )
+    {
+        // Play triangle
+        MCPoint t_tri[3];
+        t_tri[0].x = t_btn.x + 6;
+        t_tri[0].y = t_btn.y + 2;
+        t_tri[1].x = t_btn.x + 6;
+        t_tri[1].y = t_btn.y + t_btn.height - 3;
+        t_tri[2].x = t_btn.x + 14;
+        t_tri[2].y = t_btn.y + t_btn.height / 2;
+        dc->fillpolygon(t_tri, 3);
+    }
+    else
+    {
+        // Pause bars
+        MCRectangle t_b1, t_b2;
+        t_b1.x = t_btn.x + 5;
+        t_b1.y = t_btn.y + 2;
+        t_b1.width = 3;
+        t_b1.height = t_btn.height - 5;
+        t_b2 = t_b1;
+        t_b2.x += 6;
+        dc->fillrect(t_b1);
+        dc->fillrect(t_b2);
+    }
+
+    int2 t_track_x0, t_track_x1, t_vol_x0, t_vol_x1;
+    t_track_x0 = rect.x + 28;
+    t_vol_x0 = rect.x + rect.width - 78;
+    t_vol_x1 = rect.x + rect.width - 10;
+    t_track_x1 = t_vol_x0 - 10;
+
+    // Seek track
+    if ( t_track_x1 > t_track_x0 )
+    {
+        setforeground(dc, DI_FORE, False);
+        dc->drawline(t_track_x0, t_mid, t_track_x1, t_mid);
+        uint4 t_dur;
+        t_dur = getduration();
+        if ( t_dur > 0 && m_player != NULL )
+        {
+            uint4 t_cur;
+            // While scrubbing, show the pending target rather than the
+            // (stale, throttled) position reported by mplayer.
+            if ( m_ctrl_drag == 2 )
+                t_cur = MCU_min(m_ctrl_seek_time, t_dur);
+            else
+                t_cur = MCU_min(getmoviecurtime(), t_dur);
+            int2 t_pos;
+            t_pos = t_track_x0 + (int2)((int64_t)t_cur * (t_track_x1 - t_track_x0) / t_dur);
+            setforeground(dc, DI_HILITE, False);
+            MCRectangle t_fill;
+            t_fill.x = t_track_x0;
+            t_fill.y = t_mid - 2;
+            t_fill.width = t_pos - t_track_x0;
+            t_fill.height = 4;
+            dc->fillrect(t_fill);
+            t_fill.x = t_pos - 2;
+            t_fill.y = t_mid - 5;
+            t_fill.width = 4;
+            t_fill.height = 10;
+            dc->fillrect(t_fill);
+        }
+    }
+
+    // Volume slider
+    if ( t_vol_x1 > t_vol_x0 )
+    {
+        setforeground(dc, DI_FORE, False);
+        dc->drawline(t_vol_x0, t_mid, t_vol_x1, t_mid);
+        uint2 t_vol;
+        t_vol = MCU_min(loudness, 100);
+        int2 t_pos;
+        t_pos = t_vol_x0 + (int2)((int64_t)t_vol * (t_vol_x1 - t_vol_x0) / 100);
+        setforeground(dc, DI_HILITE, False);
+        MCRectangle t_fill;
+        t_fill.x = t_vol_x0;
+        t_fill.y = t_mid - 2;
+        t_fill.width = t_pos - t_vol_x0;
+        t_fill.height = 4;
+        dc->fillrect(t_fill);
+        t_fill.x = t_pos - 2;
+        t_fill.y = t_mid - 5;
+        t_fill.width = 4;
+        t_fill.height = 10;
+        dc->fillrect(t_fill);
+    }
 }
 
 pid_t MCPlayer::getpid(void)
@@ -4762,5 +5647,7 @@ void MCPlayer::shutdown(void)
 //
 // X11 (using mplayer) Player Implementation
 //-----------------------------------------------------------------------------
+
+#endif // !defined(_WINDOWS_DESKTOP) || __has_include("QTML.h")
     
 #endif // ifndef FEATURE_PLATFORM_PLAYER

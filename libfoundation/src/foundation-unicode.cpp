@@ -28,6 +28,8 @@
 
 #include <limits>
 
+using namespace icu;
+
 
 // This array converts from the MCUnicodeProperty enumeration to the corresponding
 // UProperty value used by the ICU library.
@@ -712,7 +714,7 @@ bool MCUnicodeIsNormalisedNFC(const unichar_t *p_string, uindex_t p_length)
     
     // Check for normalisation
     UBool t_result;
-    t_result = unorm2_isNormalized(t_normalizer, p_string, p_length, &t_error);
+    t_result = unorm2_isNormalized(t_normalizer, (const UChar*)p_string, (int32_t)p_length, &t_error);
     if (U_FAILURE(t_error))
         return false;
     return !!t_result;
@@ -730,7 +732,7 @@ bool MCUnicodeIsNormalisedNFKC(const unichar_t *p_string, uindex_t p_length)
     
     // Check for normalisation
     UBool t_result;
-    t_result = unorm2_isNormalized(t_normalizer, p_string, p_length, &t_error);
+    t_result = unorm2_isNormalized(t_normalizer, (const UChar*)p_string, (int32_t)p_length, &t_error);
     if (U_FAILURE(t_error))
         return false;
     return !!t_result;
@@ -748,7 +750,7 @@ bool MCUnicodeIsNormalisedNFD(const unichar_t *p_string, uindex_t p_length)
     
     // Check for normalisation
     UBool t_result;
-    t_result = unorm2_isNormalized(t_normalizer, p_string, p_length, &t_error);
+    t_result = unorm2_isNormalized(t_normalizer, (const UChar*)p_string, (int32_t)p_length, &t_error);
     if (U_FAILURE(t_error))
         return false;
     return !!t_result;
@@ -766,7 +768,7 @@ bool MCUnicodeIsNormalisedNKD(const unichar_t *p_string, uindex_t p_length)
     
     // Check for normalisation
     UBool t_result;
-    t_result = unorm2_isNormalized(t_normalizer, p_string, p_length, &t_error);
+    t_result = unorm2_isNormalized(t_normalizer, (const UChar*)p_string, (int32_t)p_length, &t_error);
     if (U_FAILURE(t_error))
         return false;
     return !!t_result;

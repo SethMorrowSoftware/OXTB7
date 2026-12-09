@@ -52,6 +52,7 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 
 #include "syntax.h"
 #include "exec.h"
+#include "debuglog.h"
 
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -4227,11 +4228,16 @@ static MCPropertyInfo *lookup_object_property(const MCObjectPropertyTable *p_tab
 //  lookup, to ensure it is done the same way in MCChunk::getprop / setprop
 bool MCChunk::getsetprop(MCExecContext &ctxt, Properties which, MCNameRef index, Boolean effective, bool p_is_get_operation, MCExecValue &r_value)
 {
+    dbglogf("MCChunk::getsetprop: which=%d is_get=%d", (int)which, p_is_get_operation ? 1 : 0);
     MCObjectChunkPtr t_obj_chunk;
     // SN-2015-05-05: [[ Bug 13314 Reopen ]] We force the chunk delimiter
     //  existence when setting a string value.
     if (evalobjectchunk(ctxt, false, !p_is_get_operation, t_obj_chunk) != ES_NORMAL)
+    {
+        dbglogf("MCChunk::getsetprop: evalobjectchunk failed");
         return false;
+    }
+    dbglogf("MCChunk::getsetprop: evalobjectchunk ok, chunk=%d obj=%p", (int)t_obj_chunk.chunk, t_obj_chunk.object);
     
     MCPropertyInfo *t_info;
     
@@ -5617,8 +5623,14 @@ MCTextChunkIterator::MCTextChunkIterator(Chunk_term p_chunk_type, MCStringRef p_
         {
             MCRange t_range;
             uindex_t t_end;
-            /* UNCHECKED */ MCLocaleBreakIteratorCreate(kMCBasicLocale, p_chunk_type == CT_SENTENCE ? kMCBreakIteratorTypeSentence : kMCBreakIteratorTypeCharacter, break_iterator);
-            /* UNCHECKED */ MCLocaleBreakIteratorSetText(break_iterator, text);
+            if (!MCLocaleBreakIteratorCreate(kMCBasicLocale, p_chunk_type == CT_SENTENCE ? kMCBreakIteratorTypeSentence : kMCBreakIteratorTypeCharacter, break_iterator))
+                break;
+            if (!MCLocaleBreakIteratorSetText(break_iterator, text))
+            {
+                MCLocaleBreakIteratorRelease(break_iterator);
+                break_iterator = nil;
+                break;
+            }
             t_range . length = 0;
             t_range . offset = 0;
             
@@ -5633,8 +5645,14 @@ MCTextChunkIterator::MCTextChunkIterator(Chunk_term p_chunk_type, MCStringRef p_
         case CT_TRUEWORD:
         {
             MCAutoArray<uindex_t> t_breaks;
-            /* UNCHECKED */ MCLocaleBreakIteratorCreate(kMCBasicLocale, kMCBreakIteratorTypeWord, break_iterator);
-            /* UNCHECKED */ MCLocaleBreakIteratorSetText(break_iterator, text);
+            if (!MCLocaleBreakIteratorCreate(kMCBasicLocale, kMCBreakIteratorTypeWord, break_iterator))
+                break;
+            if (!MCLocaleBreakIteratorSetText(break_iterator, text))
+            {
+                MCLocaleBreakIteratorRelease(break_iterator);
+                break_iterator = nil;
+                break;
+            }
             MCRange t_range = MCRangeMake(0, 0);
 
             while (MCLocaleWordBreakIteratorAdvance(text, break_iterator, t_range)
@@ -5695,8 +5713,14 @@ MCTextChunkIterator::MCTextChunkIterator(Chunk_term p_chunk_type, MCStringRef p_
             MCStringCopySubstring(text, p_restriction, &t_substring);
             MCRange t_range;
             uindex_t t_end;
-            /* UNCHECKED */ MCLocaleBreakIteratorCreate(kMCBasicLocale, p_chunk_type == CT_SENTENCE ? kMCBreakIteratorTypeSentence : kMCBreakIteratorTypeCharacter, break_iterator);
-            /* UNCHECKED */ MCLocaleBreakIteratorSetText(break_iterator, *t_substring);
+            if (!MCLocaleBreakIteratorCreate(kMCBasicLocale, p_chunk_type == CT_SENTENCE ? kMCBreakIteratorTypeSentence : kMCBreakIteratorTypeCharacter, break_iterator))
+                break;
+            if (!MCLocaleBreakIteratorSetText(break_iterator, *t_substring))
+            {
+                MCLocaleBreakIteratorRelease(break_iterator);
+                break_iterator = nil;
+                break;
+            }
             t_range . length = p_restriction . length;
             t_range . offset = p_restriction . offset;
             
@@ -5713,8 +5737,14 @@ MCTextChunkIterator::MCTextChunkIterator(Chunk_term p_chunk_type, MCStringRef p_
             MCAutoStringRef t_substring;
             MCStringCopySubstring(text, p_restriction, &t_substring);
             MCAutoArray<uindex_t> t_breaks;
-            /* UNCHECKED */ MCLocaleBreakIteratorCreate(kMCBasicLocale, kMCBreakIteratorTypeWord, break_iterator);
-            /* UNCHECKED */ MCLocaleBreakIteratorSetText(break_iterator, *t_substring);
+            if (!MCLocaleBreakIteratorCreate(kMCBasicLocale, kMCBreakIteratorTypeWord, break_iterator))
+                break;
+            if (!MCLocaleBreakIteratorSetText(break_iterator, *t_substring))
+            {
+                MCLocaleBreakIteratorRelease(break_iterator);
+                break_iterator = nil;
+                break;
+            }
             MCRange t_range;
             // PM-2015-05-26: [[ Bug 15422 ]] Start with zero length to make sure the first trueWord is counted
             t_range . length = 0;

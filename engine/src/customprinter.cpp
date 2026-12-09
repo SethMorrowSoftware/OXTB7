@@ -185,7 +185,7 @@ bool MCCustomPrinterImageFromMCGImage(MCGImageRef p_image, MCCustomPrinterImage 
 	t_alpha = t_mask && MCGImageHasPartialTransparency(p_image);
 	// IM-2014-06-26: [[ Bug 12699 ]] Set image type appropriately.
 	r_image . type = t_alpha ? kMCCustomPrinterImageRawARGB : (t_mask ? kMCCustomPrinterImageRawMRGB : kMCCustomPrinterImageRawXRGB);
-	r_image . id = (uint32_t)(intptr_t)p_image;
+	r_image . id = (uintptr_t)p_image;
 	r_image . data = t_pixels;
 	r_image . data_size = t_raster.stride * t_raster.height;
 	
@@ -576,7 +576,7 @@ void MCCustomMetaContext::doimagemark(MCMark *p_mark)
 		else
 		{
 			t_image . type = t_image_type;
-			t_image . id = (uint32_t)(intptr_t)p_mark -> image . descriptor . data_bits;
+			t_image . id = (uintptr_t)p_mark -> image . descriptor . data_bits;
 			t_image . data = p_mark -> image . descriptor . data_bits;
 			t_image . data_size = p_mark -> image . descriptor . data_size;
 			t_image . width = MCGImageGetWidth(p_mark -> image . descriptor . image);

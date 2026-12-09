@@ -75,7 +75,7 @@ static MCExecEnumTypeElementInfo _kMCInterfaceFieldCursorMovementElementInfo[] =
 
 static MCExecEnumTypeElementInfo _kMCInterfaceTextDirectionElementInfo[] =
 {
-    { "auto", kMCTextDirectionAuto, false },
+    { "auto", (uindex_t)kMCTextDirectionAuto, false },
     { "rtl", kMCTextDirectionRTL, false },
     { "ltr", kMCTextDirectionLTR, false },
 };

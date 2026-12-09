@@ -230,7 +230,21 @@ void MCS_init(void)
 
 typedef const char *(*MCUrlExecuteCallback)(void *state, CURL *curl_handle);
 
+// OSX 10.6 does not contain an implementation for strndup so use our own
+// when targeting it (as osxfiles.cpp does), otherwise it comes from
+// libSystem on 10.7+ or sysspec.cpp on other platforms.
+#if defined(__ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__) && __ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__ <= 1060
+static char *strndup(const char *s, uint32_t n)
+{
+	char *r;
+	r = (char *)malloc(n + 1);
+	strncpy(r, s, n);
+	r[n] = '\0';
+	return r;
+}
+#else
 extern char *strndup(const char *, size_t);
+#endif
 
 static bool url_build_header_list(const char *p_list, curl_slist*& r_headers)
 {

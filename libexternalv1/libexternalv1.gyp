@@ -7,7 +7,7 @@
 	'targets':
 	[
 		{
-			'target_name': 'libExternalV1',
+			'target_name': 'libexternalv1',
 			'type': 'static_library',
 			
 			'variables':

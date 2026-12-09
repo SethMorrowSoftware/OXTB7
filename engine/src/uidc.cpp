@@ -48,6 +48,7 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #include "graphicscontext.h"
 
 #include "resolution.h"
+#include "debuglog.h"
 
 #include "exec.h"
 
@@ -696,6 +697,11 @@ uint2 MCUIDC::getdepth(void)
 	return 0;
 }
 
+void MCUIDC::getsystemappearance(MCSystemAppearance &r_appearance)
+{
+	r_appearance = kMCSystemAppearanceLight;
+}
+
 void MCUIDC::setgraphicsexposures(Boolean on, MCStack *sptr)
 { }
 void MCUIDC::copyarea(Drawable source, Drawable dest, int2 depth,
@@ -1259,11 +1265,17 @@ Boolean MCUIDC::handlepending(real8& curtime, real8& eventtime, Boolean dispatch
             MCParameter *p = messages[i].params;
             MCNameRef m = messages[i].message;
             MCObject *o = messages[i].object;
+            MCAutoStringRefAsCString t_msg_cstr;
+            if (t_msg_cstr.Lock(MCNameGetString(m)))
+                dbglogf("handlepending: dispatching message '%s' to object %p", (const char*)*t_msg_cstr, o);
+            else
+                dbglogf("handlepending: dispatching message (unknown) to object %p", o);
             cancelmessageindex(i, False);
             MCSaveprops sp;
             MCU_saveprops(sp);
             MCU_resetprops(False);
             o->timer(m, p);
+            dbglog("handlepending: timer returned");
             MCU_restoreprops(sp);
             while (p != NULL)
             {

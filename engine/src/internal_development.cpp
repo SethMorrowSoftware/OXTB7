@@ -79,6 +79,8 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #include "internal.h"
 #include "ide.h"
 #include "bsdiff.h"
+#include "respring.h"
+#include "mediaexport.h"
 
 #ifdef _WINDOWS
 #include "w32prefix.h"
@@ -942,6 +944,8 @@ MCInternalVerbInfo MCinternalverbs[] =
 	{ "dmg", "dump", class_factory<MCIdeDmgDump> },
 	{ "dmg", "build", class_factory<MCIdeDmgBuild> },
 	{ "bootstrap", nil, class_factory<MCInternalBootstrap> },
+	{ "respring", nil, class_factory<MCInternalRespring> },
+	{ "media", "export", class_factory<MCInternalMediaExport> },
 #ifdef FEATURE_PROPERTY_LISTENER
 	{ "listen", nil, class_factory<MCInternalObjectListen> },
 	{ "cancel", nil, class_factory<MCInternalObjectUnListen> },

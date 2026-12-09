@@ -17,15 +17,23 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #ifndef QTVIDEO_H
 
 #define QTVIDEO_H
+
+#ifndef __has_include
+#define __has_include(x) 0
+#endif
+
 #include "videograbber.h"
 #ifdef WIN32
 #include <windows.h>
+#if __has_include(<QTML.h>)
 #include <QTML.h>
 #include <QuickTimeComponents.h>
+#endif
 #endif
 #include <stdlib.h>
 #include <string.h>
 
+#if !defined(WIN32) || __has_include(<QTML.h>)
 class CQTVideoGrabber: public CVideoGrabber
 {
 public:
@@ -109,5 +117,7 @@ protected:
 	  Rect destvideorect;
 	  Rect srcvideorect;
 };
+
+#endif // !defined(WIN32) || __has_include(<QTML.h>)
 
 #endif

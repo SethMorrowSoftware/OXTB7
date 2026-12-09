@@ -943,7 +943,34 @@ const char *MCS_getsystemversion()
 	static Meta::static_ptr_t<char> buffer;
 	if (buffer == NULL)
 		buffer = new char[9 + 2 * I4L];
-	sprintf(buffer, "NT %d.%d", (MCmajorosversion >> 8) & 0xFF, MCmajorosversion & 0xFF);
+
+	uint4 t_major = (MCmajorosversion >> 8) & 0xFF;
+	uint4 t_minor = MCmajorosversion & 0xFF;
+
+	if (t_major == 10)
+	{
+		HKEY t_key;
+		if (RegOpenKeyExA(HKEY_LOCAL_MACHINE,
+				"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion",
+				0, KEY_READ, &t_key) == ERROR_SUCCESS)
+		{
+			char t_build_str[32];
+			DWORD t_build_len = sizeof(t_build_str);
+			if (RegQueryValueExA(t_key, "CurrentBuild", NULL, NULL,
+					(LPBYTE)t_build_str, &t_build_len) == ERROR_SUCCESS)
+			{
+				DWORD t_build = atoi(t_build_str);
+				if (t_build >= 22000)
+				{
+					t_major = 11;
+					t_minor = 0;
+				}
+			}
+			RegCloseKey(t_key);
+		}
+	}
+
+	sprintf(buffer, "NT %d.%d", t_major, t_minor);
 	return buffer;
 }
 

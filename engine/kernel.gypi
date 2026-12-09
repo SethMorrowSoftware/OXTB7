@@ -7,9 +7,9 @@
 			
 			'dependencies':
 			[
-				'../libfoundation/libfoundation.gyp:libFoundation',
-				#'../libexternal/libexternal.gyp:libExternal',
-				'../libgraphics/libgraphics.gyp:libGraphics',
+				'../libfoundation/libfoundation.gyp:libfoundation',
+				#'../libexternal/libexternal.gyp:libexternal',
+				'../libgraphics/libgraphics.gyp:libgraphics',
 				
 				'../thirdparty/libgif/libgif.gyp:libgif',
 				'../thirdparty/libjpeg/libjpeg.gyp:libjpeg',
@@ -38,7 +38,7 @@
 			'conditions':
 			[
 				[
-					'OS == "linux"',
+					'OS == "linux" or OS == "freebsd" or OS == "haiku"',
 					{
 						'include_dirs':
 						[
@@ -50,6 +50,50 @@
 							# We use some features that are behind config macros in old versions of Pango
 							'PANGO_ENABLE_BACKEND',
 							'PANGO_ENABLE_ENGINE',
+						],
+					},
+				],
+				[
+					'OS == "haiku"',
+					{
+						'libraries':
+						[
+							# Haiku system libraries
+							'-lroot',
+							'-lnetwork',
+							'-lbe',
+							
+							# X11 (via Xlibe compatibility layer)
+							'-lX11',
+							'-lXext',
+							
+							# Pango/Cairo/FreeType/fontconfig (from HaikuPorts)
+							'-lpango-1.0',
+							'-lpangoft2-1.0',
+							'-lpangocairo-1.0',
+							'-lcairo',
+							'-lfreetype',
+							'-lfontconfig',
+							
+							# GLib/GObject (from HaikuPorts)
+							'-lglib-2.0',
+							'-lgobject-2.0',
+							'-lgmodule-2.0',
+							'-lgio-2.0',
+							'-lgdk_pixbuf-2.0',
+							
+							# GTK2/GDK2 - loaded via weak-linked stubs at runtime
+							# (bundled in lib/ directory next to standalone)
+							# No direct linking needed - stubs use dlopen()
+							
+							# pthread
+							'-lpthread',
+						],
+						
+						'ldflags':
+						[
+							# Allow unresolved symbols for lcms2/esd/gnome which aren't available on Haiku
+							'-Wl,--unresolved-symbols=ignore-all',
 						],
 					},
 				],
@@ -170,7 +214,7 @@
 						},
 					],
 					[
-						'OS == "linux"',
+						'OS == "linux" or OS == "freebsd" or OS == "haiku"',
 						{
 							'dependencies':
 							[
@@ -188,6 +232,18 @@
 								'-lpthread',
 								'-lX11',
 								'-lXext',
+							],
+						},
+					],
+					[
+						'OS == "freebsd"',
+						{
+							'libraries':
+							[
+								'<(src_top_dir_abs)/prebuilt/lib/freebsd/<(target_arch)/libiconv_compat.a',
+								'-lc',
+								'-lm',
+								'-lrt',
 							],
 						},
 					],
@@ -232,9 +288,6 @@
 								'-lwinmm',
 								'-lwinspool',
 								'-lws2_32',
-								
-								'-lQTMLClient',
-								'-lQTVR',
 							],
 						},
 					],

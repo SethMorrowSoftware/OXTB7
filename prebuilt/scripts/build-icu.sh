@@ -14,13 +14,15 @@ ICU_TGZ="icu-${ICU_VERSION}.tar.gz"
 ICU_SRC="icu-${ICU_VERSION}"
 cd "${BUILDDIR}"
 
-# Needed for cross-compiles
+# Needed for cross-compiles — build a host-native ICU first
 case $(uname) in
 	Linux*)
-		HOST_ICU_DIR="${BUILDDIR}/icu-${ICU_VERSION}-linux-x86_64"
+		HOST_ARCH=$(uname -m)
+		HOST_ICU_DIR="${BUILDDIR}/icu-${ICU_VERSION}-linux-${HOST_ARCH}"
 		;;
 	Darwin*)
-		HOST_ICU_DIR="${BUILDDIR}/icu-${ICU_VERSION}-mac-i386"
+		HOST_ARCH=$(uname -m)
+		HOST_ICU_DIR="${BUILDDIR}/icu-${ICU_VERSION}-mac-${HOST_ARCH}"
 		;;
 	CYGWIN*)
 		HOST_ICU_DIR="${BUILDDIR}/icu-${ICU_VERSION}-win32-i386"
@@ -30,7 +32,7 @@ esac
 if [ ! -d "$ICU_SRC" ] ; then
 	if [ ! -e "$ICU_TGZ" ] ; then
 		echo "Fetching ICU source"
-		curl http://download.icu-project.org/files/icu4c/${ICU_VERSION}/icu4c-${ICU_VERSION_ALT}-src.tgz -o "${ICU_TGZ}"
+		curl -L https://github.com/unicode-org/icu/releases/download/release-${ICU_VERSION_ALT}/icu4c-${ICU_VERSION_ALT}-src.tgz -o "${ICU_TGZ}"
 		if [ $? != 0 ] ; then
 			echo "    failed"
 			if [ -e "${ICU_TGZ}" ] ; then 
@@ -42,7 +44,12 @@ if [ ! -d "$ICU_SRC" ] ; then
 	
 	echo "Unpacking ICU source"
 	tar -xf "${ICU_TGZ}"
-	mv icu "${ICU_SRC}"
+	# Release tgz extracts to icu/, GitHub archive to icu-release-XX-X/icu4c/
+	if [ -d "icu-release-${ICU_VERSION_ALT}/icu4c" ] ; then
+		mv "icu-release-${ICU_VERSION_ALT}/icu4c" "${ICU_SRC}"
+	elif [ -d "icu" ] ; then
+		mv icu "${ICU_SRC}"
+	fi
 fi
 
 
@@ -59,13 +66,17 @@ function buildICU {
 				if [ "${ARCH}" == "ppc" -o "${ARCH}" == "ppc64" ] ; then
 					echo "WARNING: cross-compiled ICU data for PPC does not work"
 					CONFIG_TYPE+=" --host=${ARCH}-apple-darwin --with-cross-build=${HOST_ICU_DIR}"
+				elif [ "${ARCH}" == "arm64" -a "${HOST_ARCH}" != "arm64" ] ; then
+					CONFIG_TYPE+=" --host=arm64-apple-darwin --with-cross-build=${HOST_ICU_DIR}"
 				fi
 				;;
 			linux)
 				CONFIG_TYPE="Linux"
 				if [ "${ARCH}" == "x86_64" ] ; then
 					CONFIG_TYPE+=" --with-library-bits=64"
-				elif [ "${ARCH}" == "armv6-hf" ] ; then
+				elif [ "${ARCH}" == "arm64" -o "${ARCH}" == "aarch64" ] ; then
+					CONFIG_TYPE+=" --host=aarch64-linux-gnu --with-cross-build=${HOST_ICU_DIR}"
+				elif [ "${ARCH}" == "arm" ] ; then
 					CONFIG_TYPE+=" --host=arm-linux-gnueabihf --with-cross-build=${HOST_ICU_DIR}"
 				else
 					CONFIG_TYPE+=" --with-library-bits=32"
@@ -152,27 +163,25 @@ function buildICU {
 		fi
 	
 		# Generate the minimal data library
+		# NOTE: The minimal icudata from downloads.livecode.com is no longer
+		# available. The full libicudata.a built by make install is used instead.
 		ORIGINAL_DIR=`pwd`
-		if [ ! -e "${ICU_ARCH_SRC}/custom-data/icudt${ICU_VERSION_MAJOR}l.dat" ] ; then
-			mkdir -p "${ICU_ARCH_SRC}/custom-data"
+		if [ -e "${ICU_ARCH_SRC}/custom-data/icudt${ICU_VERSION_MAJOR}l.dat" ] ; then
 			cd "${ICU_ARCH_SRC}/custom-data"
-			curl http://downloads.livecode.com/prebuilts/icudata/minimal/icudt${ICU_VERSION_MAJOR}l.dat -o "icudt${ICU_VERSION_MAJOR}l.dat"
-		else
-			cd "${ICU_ARCH_SRC}/custom-data"
-		fi
-		if [ ! -d "extracted" ] ; then
-			mkdir -p "extracted"
-			"${HOST_ICU_DIR}/bin/icupkg" --list --outlist "icudt${ICU_VERSION_MAJOR}.lst" "icudt${ICU_VERSION_MAJOR}l.dat"
-			"${HOST_ICU_DIR}/bin/icupkg" --extract "icudt${ICU_VERSION_MAJOR}.lst" --destdir "./extracted" "icudt${ICU_VERSION_MAJOR}l.dat"
-		fi
-		if [ ! -d "out-${PLATFORM}-${ARCH}" ] ; then
-			mkdir -p "temp"
-			mkdir -p "out-${PLATFORM}-${ARCH}"
-			"${HOST_ICU_DIR}/bin/pkgdata" --bldopt "../../${ICU_ARCH_SRC}/data/icupkg.inc" --quiet --copyright --sourcedir "./extracted" --destdir "./out-${PLATFORM}-${ARCH}" --entrypoint icudt${ICU_VERSION_MAJOR} --tempdir "./temp" --name "icudt${ICU_VERSION_MAJOR}l" --mode static --revision "${ICU_VERSION}" --libname icudata "icudt${ICU_VERSION_MAJOR}.lst"
+			if [ ! -d "extracted" ] ; then
+				mkdir -p "extracted"
+				"${HOST_ICU_DIR}/bin/icupkg" --list --outlist "icudt${ICU_VERSION_MAJOR}.lst" "icudt${ICU_VERSION_MAJOR}l.dat"
+				"${HOST_ICU_DIR}/bin/icupkg" --extract "icudt${ICU_VERSION_MAJOR}.lst" --destdir "./extracted" "icudt${ICU_VERSION_MAJOR}l.dat"
+			fi
+			if [ ! -d "out-${PLATFORM}-${ARCH}" ] ; then
+				mkdir -p "temp"
+				mkdir -p "out-${PLATFORM}-${ARCH}"
+				"${HOST_ICU_DIR}/bin/pkgdata" --bldopt "../../${ICU_ARCH_SRC}/data/icupkg.inc" --quiet --copyright --sourcedir "./extracted" --destdir "./out-${PLATFORM}-${ARCH}" --entrypoint icudt${ICU_VERSION_MAJOR} --tempdir "./temp" --name "icudt${ICU_VERSION_MAJOR}l" --mode static --revision "${ICU_VERSION}" --libname icudata "icudt${ICU_VERSION_MAJOR}.lst"
 
-			# Copy the data
-			rm -r "${INSTALL_DIR}/${NAME}/lib/libicudata.a"
-			cp -v "out-${PLATFORM}-${ARCH}/libicudata.a" "${INSTALL_DIR}/${NAME}/lib/libicudata.a"
+				# Copy the data
+				rm -r "${INSTALL_DIR}/${NAME}/lib/libicudata.a"
+				cp -v "out-${PLATFORM}-${ARCH}/libicudata.a" "${INSTALL_DIR}/${NAME}/lib/libicudata.a"
+			fi
 		fi
 		cd "${ORIGINAL_DIR}"
 

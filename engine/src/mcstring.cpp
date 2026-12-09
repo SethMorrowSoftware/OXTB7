@@ -159,6 +159,7 @@ const char *MClnfamstring = "Appearance Manager";
 const char *MClnfmacstring = "Macintosh";
 const char *MClnfmotifstring = "Motif";
 const char *MClnfwinstring = "Windows 95";
+const char *MClnfdarkstring = "Dark";
 const char *MCuntitledstring = "Untitled";
 // MW-2012-08-29: [[ Bug 10309 ]] Update 'applicationstring' to be 'LiveCode'.
 const char *MCapplicationstring = "livecode";
@@ -256,6 +257,8 @@ MCNameRef MCN_i386;
 MCNameRef MCN_arm;
 // SN-2015-01-07: [[ iOS-64bit ]] ARM64 added
 MCNameRef MCN_arm64;
+// RISC-V 64-bit
+MCNameRef MCN_riscv64;
 
 MCNameRef MCN_local_mac;
 MCNameRef MCN_local_win32;
@@ -698,6 +701,7 @@ void MCU_initialize_names(void)
 	/* UNCHECKED */ MCNameCreateWithCString("ARM", MCN_arm);
     // SN-2015-01-07: [[ iOS-64bit ]] ARM64 added
     /* UNCHECKED */ MCNameCreateWithCString("arm64", MCN_arm64);
+    /* UNCHECKED */ MCNameCreateWithCString("riscv64", MCN_riscv64);
 
 	/* UNCHECKED */ MCNameCreateWithCString("local Mac", MCN_local_mac);
 	/* UNCHECKED */ MCNameCreateWithCString("local Win32", MCN_local_win32);
@@ -1138,6 +1142,7 @@ void MCU_finalize_names(void)
     MCNameDelete(MCN_arm);
     // SN-2015-01-07: [[ iOS-64bit ]] ARM64 added
     MCNameDelete(MCN_arm64);
+    MCNameDelete(MCN_riscv64);
 
 	MCNameDelete(MCN_local_mac);
 	MCNameDelete(MCN_local_win32);

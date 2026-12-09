@@ -215,46 +215,103 @@ MCBlock* MCParagraph::AppendText(MCStringRef p_string)
 
 findex_t MCParagraph::NextChar(findex_t p_in)
 {
+	if (m_text == nil)
+		return p_in;
     MCBreakIteratorRef t_iter;
-    /* UNCHECKED */ MCLocaleBreakIteratorCreate(kMCLocaleBasic, kMCBreakIteratorTypeCharacter, t_iter);
-    /* UNCHECKED */ MCLocaleBreakIteratorSetText(t_iter, m_text);
-    uindex_t t_index;
-    t_index = MCLocaleBreakIteratorAfter(t_iter, p_in);
-    MCLocaleBreakIteratorRelease(t_iter);
-    return (t_index == kMCLocaleBreakIteratorDone) ? MCStringGetLength(m_text) : t_index;
+    if (MCLocaleBreakIteratorCreate(kMCLocaleBasic, kMCBreakIteratorTypeCharacter, t_iter) &&
+        MCLocaleBreakIteratorSetText(t_iter, m_text))
+    {
+        uindex_t t_index;
+        t_index = MCLocaleBreakIteratorAfter(t_iter, p_in);
+        MCLocaleBreakIteratorRelease(t_iter);
+        return (t_index == kMCLocaleBreakIteratorDone) ? MCStringGetLength(m_text) : t_index;
+    }
+    
+    // Fallback: advance by one UTF-16 code unit, skipping surrogate pairs
+    uindex_t t_length = MCStringGetLength(m_text);
+    if (p_in >= t_length)
+        return t_length;
+    findex_t t_next = p_in + 1;
+    if (t_next < t_length && MCUnicodeCodepointIsHighSurrogate(MCStringGetCharAtIndex(m_text, p_in)))
+        t_next++;
+    return t_next;
 }
 
 findex_t MCParagraph::PrevChar(findex_t p_in)
 {
     MCBreakIteratorRef t_iter;
-    /* UNCHECKED */ MCLocaleBreakIteratorCreate(kMCLocaleBasic, kMCBreakIteratorTypeCharacter, t_iter);
-    /* UNCHECKED */ MCLocaleBreakIteratorSetText(t_iter, m_text);
-    uindex_t t_index;
-    t_index = MCLocaleBreakIteratorBefore(t_iter, p_in);
-    MCLocaleBreakIteratorRelease(t_iter);
-    return (t_index == kMCLocaleBreakIteratorDone) ? 0 : t_index;
+	if (m_text == nil)
+		return p_in;
+    if (MCLocaleBreakIteratorCreate(kMCLocaleBasic, kMCBreakIteratorTypeCharacter, t_iter) &&
+        MCLocaleBreakIteratorSetText(t_iter, m_text))
+    {
+        uindex_t t_index;
+        t_index = MCLocaleBreakIteratorBefore(t_iter, p_in);
+        MCLocaleBreakIteratorRelease(t_iter);
+        return (t_index == kMCLocaleBreakIteratorDone) ? 0 : t_index;
+    }
+    
+    // Fallback: go back one UTF-16 code unit, skipping surrogate pairs
+    if (p_in <= 0)
+        return 0;
+    findex_t t_prev = p_in - 1;
+    if (t_prev > 0 && MCUnicodeCodepointIsLowSurrogate(MCStringGetCharAtIndex(m_text, t_prev)))
+        t_prev--;
+    return t_prev;
 }
 
 findex_t MCParagraph::NextWord(findex_t p_in)
 {
     MCBreakIteratorRef t_iter;
-    /* UNCHECKED */ MCLocaleBreakIteratorCreate(kMCLocaleBasic, kMCBreakIteratorTypeWord, t_iter);
-    /* UNCHECKED */ MCLocaleBreakIteratorSetText(t_iter, m_text);
-    uindex_t t_index;
-    t_index = MCLocaleBreakIteratorAfter(t_iter, p_in);
-    MCLocaleBreakIteratorRelease(t_iter);
-    return (t_index == kMCLocaleBreakIteratorDone) ? MCStringGetLength(m_text) : t_index;
+	if (m_text == nil)
+		return p_in;
+    if (MCLocaleBreakIteratorCreate(kMCLocaleBasic, kMCBreakIteratorTypeWord, t_iter) &&
+        MCLocaleBreakIteratorSetText(t_iter, m_text))
+    {
+        uindex_t t_index;
+        t_index = MCLocaleBreakIteratorAfter(t_iter, p_in);
+        MCLocaleBreakIteratorRelease(t_iter);
+        return (t_index == kMCLocaleBreakIteratorDone) ? MCStringGetLength(m_text) : t_index;
+    }
+    
+    // Fallback: scan forward to next word boundary
+    uindex_t t_length = MCStringGetLength(m_text);
+    if (p_in >= t_length)
+        return t_length;
+    findex_t i = p_in;
+    // Skip current word
+    while (i < t_length && !MCUnicodeCodepointIsBase(MCStringGetCharAtIndex(m_text, i)))
+        i++;
+    while (i < t_length && MCUnicodeCodepointIsBase(MCStringGetCharAtIndex(m_text, i)))
+        i++;
+    return i;
 }
 
 findex_t MCParagraph::PrevWord(findex_t p_in)
 {
     MCBreakIteratorRef t_iter;
-    /* UNCHECKED */ MCLocaleBreakIteratorCreate(kMCLocaleBasic, kMCBreakIteratorTypeWord, t_iter);
-    /* UNCHECKED */ MCLocaleBreakIteratorSetText(t_iter, m_text);
-    uindex_t t_index;
-    t_index = MCLocaleBreakIteratorBefore(t_iter, p_in);
-    MCLocaleBreakIteratorRelease(t_iter);
-    return (t_index == kMCLocaleBreakIteratorDone) ? 0 : t_index;
+	if (m_text == nil)
+		return p_in;
+    if (MCLocaleBreakIteratorCreate(kMCLocaleBasic, kMCBreakIteratorTypeWord, t_iter) &&
+        MCLocaleBreakIteratorSetText(t_iter, m_text))
+    {
+        uindex_t t_index;
+        t_index = MCLocaleBreakIteratorBefore(t_iter, p_in);
+        MCLocaleBreakIteratorRelease(t_iter);
+        return (t_index == kMCLocaleBreakIteratorDone) ? 0 : t_index;
+    }
+    
+    // Fallback: scan backward to previous word boundary
+    if (p_in <= 0)
+        return 0;
+    findex_t i = p_in;
+    // Skip whitespace before current position
+    while (i > 0 && !MCUnicodeCodepointIsBase(MCStringGetCharAtIndex(m_text, i - 1)))
+        i--;
+    // Skip word characters
+    while (i > 0 && MCUnicodeCodepointIsBase(MCStringGetCharAtIndex(m_text, i - 1)))
+        i--;
+    return i;
 }
 
 bool MCParagraph::TextIsWordBreak(codepoint_t p_codepoint)
@@ -4041,9 +4098,16 @@ static codepoint_t GetCodepointAtRelativeIndex(MCBlock *p_block, findex_t p_inde
 findex_t MCParagraph::findwordbreakbefore(MCBlock *p_block, findex_t p_index)
 {    
 	// Create the word break iterator
+	if (m_text == nil)
+		return 0;
     MCBreakIteratorRef t_breaker;
-    MCLocaleBreakIteratorCreate(kMCBasicLocale, kMCBreakIteratorTypeWord, t_breaker);
-    MCLocaleBreakIteratorSetText(t_breaker, m_text);
+    if (!MCLocaleBreakIteratorCreate(kMCBasicLocale, kMCBreakIteratorTypeWord, t_breaker))
+        return 0;
+    if (!MCLocaleBreakIteratorSetText(t_breaker, m_text))
+    {
+        MCLocaleBreakIteratorRelease(t_breaker);
+        return 0;
+    }
     
     // Find the preceding word break
     findex_t t_break;
@@ -4057,8 +4121,15 @@ findex_t MCParagraph::findwordbreakafter(MCBlock *p_block, findex_t p_index)
 {
 	// Create the word break iterator
     MCBreakIteratorRef t_breaker;
-    MCLocaleBreakIteratorCreate(kMCBasicLocale, kMCBreakIteratorTypeWord, t_breaker);
-    MCLocaleBreakIteratorSetText(t_breaker, m_text);
+	if (m_text == nil)
+		return 0;
+    if (!MCLocaleBreakIteratorCreate(kMCBasicLocale, kMCBreakIteratorTypeWord, t_breaker))
+        return MCStringGetLength(m_text);
+    if (!MCLocaleBreakIteratorSetText(t_breaker, m_text))
+    {
+        MCLocaleBreakIteratorRelease(t_breaker);
+        return MCStringGetLength(m_text);
+    }
     
     // Find the succeeding word break
     findex_t t_break;

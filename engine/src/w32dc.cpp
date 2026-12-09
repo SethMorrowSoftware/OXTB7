@@ -437,4 +437,27 @@ MCRectangle MCScreenDC::screentologicalrect(const MCRectangle &p_rect)
 	return MCRectangleGetScaledCeilingRect(p_rect, 1 / MCWin32GetLogicalToScreenScale());
 }
 
+void MCScreenDC::getsystemappearance(MCSystemAppearance &r_appearance)
+{
+	bool t_is_dark = false;
+	HKEY hKey;
+
+	if (RegOpenKeyExA(HKEY_CURRENT_USER,
+		"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+		0, KEY_READ, &hKey) == ERROR_SUCCESS)
+	{
+		DWORD value = 1;
+		DWORD size = sizeof(DWORD);
+
+		if (RegQueryValueExA(hKey, "AppsUseLightTheme", NULL, NULL, (LPBYTE)&value, &size) == ERROR_SUCCESS)
+		{
+			t_is_dark = (value == 0);
+		}
+
+		RegCloseKey(hKey);
+	}
+
+	r_appearance = t_is_dark ? kMCSystemAppearanceDark : kMCSystemAppearanceLight;
+}
+
 ///////////////////////////////////////////////////////////////////////////////

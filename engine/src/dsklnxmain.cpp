@@ -32,19 +32,43 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 
 #include <locale.h>
 #include <langinfo.h>
+#if defined(__HAIKU__)
+#include <signal.h>
+#include <unistd.h>
+#include <stdlib.h>
+#endif
 
 ////////////////////////////////////////////////////////////////////////////////
 
 bool X_init(int argc, MCStringRef argv[], MCStringRef envp[]);
 void X_main_loop_iteration();
 int X_close();
+#if defined(__HAIKU__)
+void haiku_force_exit(int);
+#endif
+
+// Respring support — forward declarations (respring.cpp)
+extern Boolean MCRespringIsPending(void);
+extern Boolean MCRespringDoRespring(void);
 
 ////////////////////////////////////////////////////////////////////////////////
 
 void X_main_loop(void)
 {
-	while(!MCquit)
-		X_main_loop_iteration();
+	for(;;)
+	{
+		while(!MCquit)
+			X_main_loop_iteration();
+
+		// If a respring was requested, perform it and continue the loop
+		if (MCRespringIsPending())
+		{
+			MCRespringDoRespring();
+			continue;
+		}
+
+		break;
+	}
 }
 
 int main(int argc, char *argv[], char *envp[])
@@ -100,6 +124,7 @@ int main(int argc, char *argv[], char *envp[])
 		exit(-1);
 	}
 	
+
 	// Clean up the created argv/envp StringRefs
 	for (int i = 0; i < argc; i++)
 		MCValueRelease(t_argv[i]);
@@ -109,10 +134,28 @@ int main(int argc, char *argv[], char *envp[])
 	MCMemoryDeleteArray(t_envp);
 	
 	X_main_loop();
-	
+
+#if defined(__HAIKU__)
+	// On Haiku, X_close() crashes during GTK/GDK finalization because
+	// the GDK internals are in a fragile state due to our XKB stubs.
+	// The OS reclaims all resources on exit, so skip the full cleanup
+	// and just exit cleanly.
+	MCFinalize();
+	_exit(0);
+#else
 	int t_exit_code = X_close();
 
 	MCFinalize();
 
 	exit(t_exit_code);
+#endif
 }
+
+#if defined(__HAIKU__)
+#include <signal.h>
+void haiku_force_exit(int)
+{
+	fprintf(stderr, "[haiku] X_close() timed out, force-exiting\n");
+	_exit(0);
+}
+#endif

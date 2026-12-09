@@ -515,7 +515,7 @@ public:
 	// If there are no known data types published by the object, true will
 	// be returned, but r_type_count will be zero.
 	//
-	bool Query(MCTransferType*& r_types, unsigned int& r_type_count);
+	bool Query(MCTransferType*& r_types, size_t& r_type_count);
 
 	// Fetch the given type that is published. This method should only be
 	// called for types returned by query.

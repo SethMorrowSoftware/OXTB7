@@ -82,11 +82,20 @@ union ft64 {
   __int64 i64;
 };
 
+#if !defined(_MSC_VER) || _MSC_VER < 1800
 struct timespec {
   union ft64 tv;
   /* The max timeout value in millisecond for pthread_cond_timedwait */
   long max_timeout_msec;
 };
+#else
+// UCRT already defines struct timespec; use a wrapper struct for MySQL's custom fields
+struct mysql_timespec {
+  union ft64 tv;
+  long max_timeout_msec;
+};
+#define timespec mysql_timespec
+#endif
 
 #define set_timespec_time_nsec(ABSTIME,TIME,NSEC) do {          \
   (ABSTIME).tv.i64= (TIME)+(__int64)(NSEC)/100;                 \

@@ -878,6 +878,9 @@ void MCIdeDiet::exec_ctxt(MCExecContext& ctxt)
 	if (!ctxt . HasError())
 		if (!ctxt.CopyOptElementAsBoolean(*t_array, MCNAME("keep_arm"), false, t_params.keep_arm))
 			ctxt . Throw();
+	if (!ctxt . HasError())
+		if (!ctxt.CopyOptElementAsBoolean(*t_array, MCNAME("keep_arm64"), false, t_params.keep_arm64))
+			ctxt . Throw();
 
 	if (!ctxt . HasError())
 		if (!ctxt.CopyOptElementAsBoolean(*t_array, MCNAME("keep_debug_symbols"), false, t_params.keep_debug_symbols))

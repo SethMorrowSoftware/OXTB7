@@ -300,6 +300,8 @@ public:
 	virtual void SetShowBadge(MCExecContext& ctxt, bool setting);
 	virtual void GetShowController(MCExecContext& ctxt, bool& r_setting);
 	virtual void SetShowController(MCExecContext& ctxt, bool setting);
+	virtual void GetShowFPS(MCExecContext& ctxt, bool& r_setting);
+	virtual void SetShowFPS(MCExecContext& ctxt, bool setting);
 	virtual void GetPlaySelection(MCExecContext& ctxt, bool& r_setting);
 	virtual void SetPlaySelection(MCExecContext& ctxt, bool setting);
 	virtual void GetShowSelection(MCExecContext& ctxt, bool& r_setting);

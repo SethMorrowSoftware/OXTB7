@@ -128,7 +128,7 @@ void MCButton::draw(MCDC *dc, const MCRectangle& p_dirty, bool p_isolated, bool 
 		                && (style == F_MENU && (menumode == WM_OPTION || menumode == WM_COMBO)
 		                    || flags & F_AUTO_ARM && state & CS_ARMED
 		                    && !(flags & F_SHOW_BORDER));
-		if (flags & F_3D && MClook == LF_WIN95
+		if (flags & F_3D && (MClook == LF_WIN95 || MClook == LF_DARK)
 		        && state & CS_HILITED && (style == F_STANDARD
 		                                  || indicator && flags & F_SHOW_ICON))
 			loff = 1;
@@ -198,7 +198,10 @@ void MCButton::draw(MCDC *dc, const MCRectangle& p_dirty, bool p_isolated, bool 
 							else
 								dc->setforeground(dc->getgray());
 						}
-						dc->fillrect(trect);
+						if (MClook == LF_DARK)
+							dc->fillroundrect(trect, STANDARD_RADIUS);
+						else
+							dc->fillrect(trect);
 					}
 					else
 					{
@@ -208,7 +211,10 @@ void MCButton::draw(MCDC *dc, const MCRectangle& p_dirty, bool p_isolated, bool 
 							trect.y += theight;
 							trect.height -= theight;
 						}
-						dc->fillrect(trect);
+						if (MClook == LF_DARK)
+							dc->fillroundrect(trect, STANDARD_RADIUS);
+						else
+							dc->fillrect(trect);
 					}
 					}
 				break;
@@ -232,6 +238,7 @@ void MCButton::draw(MCDC *dc, const MCRectangle& p_dirty, bool p_isolated, bool 
 				drawmacdefault(dc, MCU_reduce_rect(shadowrect, -3));
 				break;
 			case LF_WIN95:
+			case LF_DARK:
 				drawborder(dc, MCU_reduce_rect(shadowrect, -WIN95_DEFAULT_WIDTH), WIN95_DEFAULT_WIDTH);
 			default:
 				break;
@@ -265,7 +272,14 @@ void MCButton::draw(MCDC *dc, const MCRectangle& p_dirty, bool p_isolated, bool 
 		case F_STANDARD:
 			if (flags & F_SHADOW)
 				drawshadow(dc, rect, shadowoffset);
-			if (flags & F_3D)
+			if (MClook == LF_DARK && (flags & F_SHOW_BORDER || state & (CS_ARMED | CS_KFOCUSED) && flags & F_ARM_BORDER))
+			{
+				setforeground(dc, DI_FORE, False);
+				dc->setlineatts(borderwidth - 1, LineSolid, CapButt, JoinBevel);
+				dc->drawroundrect(shadowrect, STANDARD_RADIUS, true);
+				dc->setlineatts(0, LineSolid, CapButt, JoinBevel);
+			}
+			else if (flags & F_3D)
 			{
 				if (state & CS_HILITED && flags & F_HILITE_BORDER
 				        || flags & F_AUTO_ARM && state & CS_ARMED && flags & F_ARM_BORDER
@@ -352,6 +366,21 @@ void MCButton::draw(MCDC *dc, const MCRectangle& p_dirty, bool p_isolated, bool 
 				dc->setforeground(dc->getgray());
 				dc->setfillstyle(FillSolid, nil, 0, 0);
 			}
+			else if (IsNativeGTK() && (style == F_MENU || menucontrol != MENUCONTROL_NONE))
+			{
+				// Linux GTK: disabled menu items use 30% opacity instead of
+				// the etched shadow effect. Keep the normal foreground color
+				// and let the opacity make it appear dimmed.
+				// Opacity is applied after dc->save() so it gets restored.
+				setforeground(dc, DI_FORE, False);
+			}
+			else if (MClook == LF_DARK)
+			{
+				// Dark theme: disabled items use 30% opacity instead of
+				// the etched shadow effect. Keep the normal foreground color
+				// and let the opacity make it appear dimmed.
+				setforeground(dc, DI_FORE, False);
+			}
 			else
 				setforeground(dc, DI_TOP, False);
 		else
@@ -361,7 +390,7 @@ void MCButton::draw(MCDC *dc, const MCRectangle& p_dirty, bool p_isolated, bool 
 				setforeground(dc, DI_BACK, False, True);
 			else
 				setforeground(dc, DI_FORE, (state & CS_HILITED && flags & F_HILITE_FILL
-				                            || state & CS_ARMED && flags & F_ARM_FILL) && flags & F_OPAQUE && (MClook != LF_WIN95 && !MCaqua
+				                            || state & CS_ARMED && flags & F_ARM_FILL) && flags & F_OPAQUE && (MClook != LF_WIN95 && MClook != LF_DARK && !MCaqua
 				                            || style != F_STANDARD), False);
 		}
 
@@ -451,6 +480,14 @@ void MCButton::draw(MCDC *dc, const MCRectangle& p_dirty, bool p_isolated, bool 
 			
 			dc->save();
 			dc->cliprect(t_content_rect);
+
+			// Linux GTK / Dark theme: apply 30% opacity for disabled items so the
+			// text appears dimmed instead of using the etched shadow effect.
+			// Set after save() so restore() will reset it to 100%.
+			if ((flags & F_DISABLED) != 0
+				&& ((IsNativeGTK() && (style == F_MENU || menucontrol != MENUCONTROL_NONE))
+					|| MClook == LF_DARK))
+				dc->setopacity(77); // ~30% of 255
 			
 			uindex_t t_totallen = 0;
 			for (i = 0 ; i < nlines ; i++)
@@ -477,7 +514,7 @@ void MCButton::draw(MCDC *dc, const MCRectangle& p_dirty, bool p_isolated, bool 
 						if (indicator && !(flags & F_SHOW_ICON))
 						{
 							sx += CHECK_SIZE + leftmargin;
-							if (MClook == LF_WIN95)
+							if (MClook == LF_WIN95 || MClook == LF_DARK)
 							{
 								sy++;
 								sx--;
@@ -494,7 +531,7 @@ void MCButton::draw(MCDC *dc, const MCRectangle& p_dirty, bool p_isolated, bool 
 					if (menumode == WM_OPTION || menumode == WM_COMBO)
 						sx -= optionrect.width;
 					// MH-2007-03-16 [[ Bug 3598 ]] Centering of the label did not work correctly on mac os classic and non vista windows option buttons.
-					if (menumode == WM_OPTION && (MClook == LF_WIN95 && !t_themed_menu || MClook == LF_MAC))
+					if (menumode == WM_OPTION && ((MClook == LF_WIN95 || MClook == LF_DARK) && !t_themed_menu || MClook == LF_MAC))
 						sx = t_content_rect . x + (t_content_rect . width - leftmargin) / 2 - twidth / 2;
 					if (menumode == WM_CASCADE)
 						sx -= rect.height >> 1;
@@ -510,7 +547,8 @@ void MCButton::draw(MCDC *dc, const MCRectangle& p_dirty, bool p_isolated, bool 
 				}
 				uint2 fontstyle;
 				fontstyle = gettextstyle();
-				if ((flags & F_DISABLED) != 0 && !t_themed_menu && MClook == LF_WIN95)
+				if ((flags & F_DISABLED) != 0 && !t_themed_menu && MClook == LF_WIN95
+					&& !(IsNativeGTK() && (style == F_MENU || menucontrol != MENUCONTROL_NONE)))
 				{
 					drawlabel(dc, sx + 1 + loff, sy + 1 + loff, twidth, shadowrect, line, fontstyle, t_mnemonic);
 					if (getstyleint(flags) == F_MENU && menumode == WM_CASCADE)
@@ -555,7 +593,7 @@ void MCButton::draw(MCDC *dc, const MCRectangle& p_dirty, bool p_isolated, bool 
 
 			// MW-2012-01-27: [[ Bug 9432 ]] Native GTK handles focus borders itself
 			//   so don't render the win95-style one.
-			if (MClook == LF_WIN95 && !IsNativeGTK() && state & CS_KFOCUSED && !(flags & F_AUTO_ARM) && !white)
+			if ((MClook == LF_WIN95 || MClook == LF_DARK) && !IsNativeGTK() && state & CS_KFOCUSED && !(flags & F_AUTO_ARM) && !white)
 			{
 				MCRectangle trect;
 				if (indicator && nlines == 1)
@@ -629,7 +667,7 @@ void MCButton::draw(MCDC *dc, const MCRectangle& p_dirty, bool p_isolated, bool 
 void MCButton::drawlabel(MCDC *dc, int2 sx, int sy, uint2 twidth, const MCRectangle &srect, MCStringRef p_label, uint2 fstyle, uindex_t p_mnemonic)
 {
 	if (getstyleint(flags) == F_MENU && menumode == WM_OPTION
-	        && MClook != LF_WIN95)
+	        && MClook != LF_WIN95 && MClook != LF_DARK)
 		sx += 2;
 	if (MCaqua && IsMacLFAM()
 	        && (getstyleint(flags) == F_STANDARD  || getstyleint(flags) == F_MENU
@@ -758,6 +796,7 @@ void MCButton::drawcheck(MCDC *dc, MCRectangle &srect, Boolean white)
 		}
 		// fall through
 	case LF_WIN95:
+	case LF_DARK:
 		if (flags & F_AUTO_ARM)
 			trect = MCU_reduce_rect(trect, 2);
 		else
@@ -880,6 +919,7 @@ void MCButton::drawradio(MCDC *dc, MCRectangle &srect, Boolean white)
 		}
 		// fall through
 	case LF_WIN95:
+	case LF_DARK:
 		if (!(flags & F_AUTO_ARM))
 		{
 			p[0].x = p[1].x = p[4].x = p[5].x = lx + 1;
@@ -1140,6 +1180,7 @@ void MCButton::drawoption(MCDC *dc, MCRectangle &srect, MCRectangle& r_content_r
 		r_content_rect . width -= rect . height;
 		break;
 	case LF_WIN95:
+	case LF_DARK:
 		drawcombo(dc, srect);
 		
 		// MW-2008-02-27: [[ Bug 5854 ]] Adjust for border appropriately to stop text
@@ -1236,6 +1277,7 @@ void MCButton::drawcombo(MCDC *dc, MCRectangle &srect)
 		}
 		break;
 	case LF_WIN95:
+	case LF_DARK:
 		drawarrow(dc, srect.x + srect.width - srect.height + borderwidth,
 		          srect.y + borderwidth, srect.height - borderwidth * 2,
 		          AD_DOWN, True, (state & CS_HILITED) != 0);

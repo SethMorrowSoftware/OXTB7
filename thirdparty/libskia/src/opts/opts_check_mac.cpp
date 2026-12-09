@@ -8,6 +8,17 @@
 #include "SkUtils_opts_none.cpp"
 #include "SkXfermode_opts_none.cpp"
 
+#elif defined(__arm64__) || defined(__arm__)
+
+#include "opts_check_arm.cpp"
+#include "SkBitmapProcState_opts_arm.cpp"
+#include "SkBlitMask_opts_arm.cpp"
+#include "SkBlitRow_opts_arm.cpp"
+#include "SkBlurImage_opts_none.cpp"
+#include "SkMorphology_opts_none.cpp"
+#include "SkUtils_opts_none.cpp"
+#include "SkXfermode_opts_none.cpp"
+
 #else
 
 #include "opts_check_SSE2.cpp"

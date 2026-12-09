@@ -104,6 +104,7 @@ extern const char *MClnfamstring;
 extern const char *MClnfmacstring;
 extern const char *MClnfmotifstring;
 extern const char *MClnfwinstring;
+extern const char *MClnfdarkstring;
 extern const char *MCuntitledstring;
 extern const char *MCapplicationstring;
 extern const char *MCasknamestring;
@@ -203,6 +204,8 @@ extern MCNameRef MCN_i386;
 extern MCNameRef MCN_arm;
 // SN-2015-01-07: [[ iOS-64bit ]] ARM64 added
 extern MCNameRef MCN_arm64;
+// RISC-V 64-bit
+extern MCNameRef MCN_riscv64;
 
 extern MCNameRef MCN_local_mac;
 extern MCNameRef MCN_local_win32;

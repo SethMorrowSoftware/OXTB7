@@ -24,6 +24,7 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 
 class MCVideoClip : public MCObject
 {
+	friend class MCInternalMediaExport;
 	real8 scale;
 	uint2 framerate;
 	uint1 *frames;
@@ -51,6 +52,10 @@ public:
 
 	MCVideoClip *clone();
 	bool getfile(MCStringRef& r_file);
+	// Returns an fd holding the clip's frames in kernel memory (memfd) that
+	// a child process can open as /proc/self/fd/N, or -1 on failure. The
+	// caller owns the fd. No disk copy is involved.
+	int open_memfd(void);
 	real8 getscale()
 	{
 		return scale;

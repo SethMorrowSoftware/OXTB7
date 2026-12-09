@@ -1258,11 +1258,14 @@ static void msort(MCSortnode *b, uint4 n, MCSortnode *t, Sort_type form, Boolean
                 // AL-2013-14-07 [[ Bug 10445 ]] Sort international on Android
 #if defined(_MAC_DESKTOP) || defined(_IOS_MOBILE) || defined(_ANDROID_MOBILE)
 				int result = MCSystemCompareInternational(b1->svalue, b2->svalue);
+#elif defined(__HAIKU__)
+				// On Haiku, strcoll() crashes. Use simple comparison.
+				int result = strcasecmp(s1, s2);
 #else
 				int result = strcoll(s1, s2);
 #endif
-				delete t1;
-                delete t2;
+				MCMemoryDeleteArray(t1);
+				MCMemoryDeleteArray(t2);
 				first = reverse ? result >= 0 : result <= 0;
 				break;
 			}

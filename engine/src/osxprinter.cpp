@@ -16,6 +16,8 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 
 #include "osxprefix.h"
 
+#define _MACOSX_NOCARBON 1
+
 #include "globdefs.h"
 #include "objdefs.h"
 #include "parsedef.h"
@@ -186,12 +188,12 @@ bool MCMacOSXPrinter::DoResetSettings(MCDataRef p_settings)
 	t_settings = NULL;
 	if (t_success)
 	{
-		Handle t_handle;
-		if (PtrToHand(t_settings_data . getstring(), &t_handle, t_settings_data . getlength()) == noErr)
+		CFDataRef t_data = CFDataCreate(kCFAllocatorDefault, (const UInt8 *)t_settings_data . getstring(), t_settings_data . getlength());
+		if (t_data != NULL)
 		{
-			if (PMUnflattenPrintSettings(t_handle, &t_settings) != noErr)
+			if (PMPrintSettingsCreateWithDataRepresentation(t_data, &t_settings) != noErr)
 				t_success = false;
-			DisposeHandle(t_handle);
+			CFRelease(t_data);
 		}
 		else
 			t_success = false;
@@ -201,12 +203,12 @@ bool MCMacOSXPrinter::DoResetSettings(MCDataRef p_settings)
 	t_page_format = NULL;
 	if (t_success)
 	{
-		Handle t_handle;
-		if (PtrToHand(t_settings_data . getstring(), &t_handle, t_settings_data . getlength()) == noErr)
+		CFDataRef t_data = CFDataCreate(kCFAllocatorDefault, (const UInt8 *)t_page_format_data . getstring(), t_page_format_data . getlength());
+		if (t_data != NULL)
 		{
-			if (PMUnflattenPageFormat(t_handle, &t_page_format) != noErr)
+			if (PMPageFormatCreateWithDataRepresentation(t_data, &t_page_format) != noErr)
 				t_success = false;
-			DisposeHandle(t_handle);
+			CFRelease(t_data);
 		}
 		else
 			t_success = false;
@@ -238,14 +240,12 @@ void MCMacOSXPrinter::DoFetchSettings(void*& r_buffer, uint4& r_length)
 
 	if (t_success)
 	{
-		Handle t_handle;
-		t_handle = NULL;
-		if (PMFlattenPageFormat(m_page_format, &t_handle) == noErr)
+		CFDataRef t_data;
+		t_data = NULL;
+		if (PMPageFormatCreateDataRepresentation(m_page_format, &t_data, kPMDataFormatXMLDefault) == noErr)
 		{
-			HLock(t_handle);
-			t_dictionary . Set('OSXP', MCString((char *)*t_handle, GetHandleSize(t_handle)));
-			HUnlock(t_handle);
-			DisposeHandle(t_handle);
+			t_dictionary . Set('OSXP', MCString((char *)CFDataGetBytePtr(t_data), CFDataGetLength(t_data)));
+			CFRelease(t_data);
 		}
 		else
 			t_success = false;
@@ -253,14 +253,12 @@ void MCMacOSXPrinter::DoFetchSettings(void*& r_buffer, uint4& r_length)
 
 	if (t_success)
 	{
-		Handle t_handle;
-		t_handle = NULL;
-		if (PMFlattenPrintSettings(m_settings, &t_handle) == noErr)
+		CFDataRef t_data;
+		t_data = NULL;
+		if (PMPrintSettingsCreateDataRepresentation(m_settings, &t_data, kPMDataFormatXMLDefault) == noErr)
 		{
-			HLock(t_handle);
-			t_dictionary . Set('OSXS', MCString((char *)*t_handle, GetHandleSize(t_handle)));
-			HUnlock(t_handle);
-			DisposeHandle(t_handle);
+			t_dictionary . Set('OSXS', MCString((char *)CFDataGetBytePtr(t_data), CFDataGetLength(t_data)));
+			CFRelease(t_data);
 		}
 		else
 			t_success = false;
@@ -766,10 +764,10 @@ void MCMacOSXPrinter::SetDerivedProperties(void)
 	MCPrinterFeatureSet t_features;
 	t_features = PRINTER_FEATURE_COPIES | PRINTER_FEATURE_COLLATE;
 	
-	PDEBUG(stderr, "SetProperties: PMPrinterGetDescriptionURL\n");
+	PDEBUG(stderr, "SetProperties: PMPrinterCopyDescriptionURL\n");
 	CFURLRef t_ppd_url;
 	t_ppd_url = NULL;
-	if (PMPrinterGetDescriptionURL(m_printer, kPMPPDDescriptionType, &t_ppd_url) == noErr)
+	if (PMPrinterCopyDescriptionURL(m_printer, kPMPPDDescriptionType, &t_ppd_url) == noErr)
 	{
 		char *t_ppd_file;
 		t_ppd_file = osx_cfstring_to_cstring(CFURLCopyFileSystemPath(t_ppd_url, kCFURLPOSIXPathStyle), true);
@@ -878,7 +876,7 @@ void MCMacOSXPrinter::GetProperties(bool p_include_output)
 			t_margins . right = 0.0;
 			t_margins . bottom = 0.0;
 					
-			PMPaperCreate(m_printer, CFSTR("LiveCode"), CFSTR("LiveCode Custom Paper"), GetPageWidth(), GetPageHeight(), &t_margins, &t_paper);
+			PMPaperCreateCustom(m_printer, CFSTR("LiveCode"), CFSTR("LiveCode Custom Paper"), GetPageWidth(), GetPageHeight(), &t_margins, &t_paper);
 		}
 		
 		PMCreatePageFormatWithPMPaper(&m_page_format, t_paper);
@@ -886,12 +884,18 @@ void MCMacOSXPrinter::GetProperties(bool p_include_output)
 	}
 	else
 	{
-		PMRect t_paper_rect;
-		t_paper_rect . left = 0.0;
-		t_paper_rect . top = 0.0;
-		t_paper_rect . right = GetPageWidth();
-		t_paper_rect . bottom = GetPageHeight();
-		t_err = PMSetPhysicalPaperSize(m_page_format, &t_paper_rect);
+		PMPaperMargins t_margins;
+		t_margins . left = 0.0;
+		t_margins . top = 0.0;
+		t_margins . right = 0.0;
+		t_margins . bottom = 0.0;
+		PMPaper t_paper;
+		t_err = PMPaperCreateCustom(m_printer, CFSTR("LiveCode"), CFSTR("LiveCode Custom Paper"), GetPageWidth(), GetPageHeight(), &t_margins, &t_paper);
+		if (t_err == noErr)
+		{
+			PMCreatePageFormatWithPMPaper(&m_page_format, t_paper);
+			PMRelease(t_paper);
+		}
 	}
 	
 	t_err = PMSetScale(m_page_format, GetPageScale() * 100.0);
@@ -952,7 +956,7 @@ void MCMacOSXPrinter::GetProperties(bool p_include_output)
 	CFStringRef t_cf_document;
 	if (MCStringConvertToCFStringRef(*t_document_name_str, t_cf_document))
 	{
-		PMSetJobNameCFString(m_settings, t_cf_document);
+		PMPrintSettingsSetJobName(m_settings, t_cf_document);
 		CFRelease(t_cf_document);
 	}
 	
@@ -1161,28 +1165,24 @@ static void FreeData(void *info, const void *data, size_t size)
 
 static CGColorSpaceRef OSX_CGColorSpaceCreateWithProfile(const char *p_profile_path)
 {
-	OSStatus t_err;
-	t_err = noErr;
+	CGColorSpaceRef t_colorspace;
+	t_colorspace = NULL;
 
-	CMProfileLocation t_location;
-	t_location . locType = cmPathBasedProfile;
-	strcpy(t_location . u . pathLoc . path, p_profile_path);
-	
-	CMProfileRef t_profile;
-	t_profile = NULL;
-	
-	t_err = CMOpenProfile(&t_profile, &t_location);
-	if (t_err == noErr)
+	CFURLRef t_url;
+	t_url = CFURLCreateFromFileSystemRepresentation(kCFAllocatorDefault, (const UInt8 *)p_profile_path, strlen(p_profile_path), false);
+	if (t_url != NULL)
 	{
-		CGColorSpaceRef t_colorspace;
-		t_colorspace = CGColorSpaceCreateWithPlatformColorSpace(t_profile);
-		
-		CMCloseProfile(t_profile);
-		
-		return t_colorspace;
+		CFDataRef t_icc_data;
+		t_icc_data = NULL;
+		if (CFURLCreateDataAndPropertiesFromResource(kCFAllocatorDefault, t_url, &t_icc_data, NULL, NULL, NULL) && t_icc_data != NULL)
+		{
+			t_colorspace = CGColorSpaceCreateWithICCProfile(t_icc_data);
+			CFRelease(t_icc_data);
+		}
+		CFRelease(t_url);
 	}
-	
-	return NULL;
+
+	return t_colorspace;
 }
 
 static CGColorSpaceRef OSX_CGColorSpaceCreateGenericGray(void)
@@ -1236,10 +1236,7 @@ bool MCGImageToCGImage(MCGImageRef p_src, CGImageRef &r_image)
 
 static OSStatus OSX_PMSessionGetCGGraphicsContext(PMPrintSession p_session, CGContextRef* r_context)
 {
-	if (&PMSessionGetCGGraphicsContext != NULL)
-		return PMSessionGetCGGraphicsContext(p_session, r_context);
-		
-	return PMSessionGetGraphicsContext(p_session, kPMGraphicsContextCoreGraphics, reinterpret_cast<void **>(r_context));
+	return PMSessionGetCGGraphicsContext(p_session, r_context);
 }
 
 static OSStatus OSX_PMSessionBeginCGDocument(PMPrintSession p_session, PMPrintSettings p_settings, PMPageFormat p_format)
@@ -1247,10 +1244,7 @@ static OSStatus OSX_PMSessionBeginCGDocument(PMPrintSession p_session, PMPrintSe
     // AL-2014-01-15: [[ Bug 9940 ]] The dialog that opens here is modal, thereby preventing
     // further action in the debugger. So if we are debugging, use the NoDialog version.
     
-    if (MCtrace || MCnbreakpoints)
-        return PMSessionBeginCGDocumentNoDialog(p_session, p_settings, p_format);
-    else
-        return PMSessionBeginCGDocument(p_session, p_settings, p_format);
+    return PMSessionBeginCGDocumentNoDialog(p_session, p_settings, p_format);
 }
 
 static void OSX_CGContextAddRoundedRect(CGContextRef p_context, CGRect p_rect, float p_radius)
@@ -1570,8 +1564,8 @@ void MCQuartzMetaContext::domark(MCMark *p_mark)
 		
 		if (p_mark -> stroke -> dash . length > 1)
 		{
-			float *t_lengths;
-			t_lengths = new float[p_mark -> stroke -> dash . length];
+			CGFloat *t_lengths;
+			t_lengths = new CGFloat[p_mark -> stroke -> dash . length];
 			for(uint4 i = 0; i < p_mark -> stroke -> dash . length; i++)
 				t_lengths[i] = p_mark -> stroke -> dash . data[i];
 			CGContextSetLineDash(m_context, p_mark -> stroke -> dash . offset, t_lengths, p_mark -> stroke -> dash . length);
@@ -1627,7 +1621,7 @@ void MCQuartzMetaContext::domark(MCMark *p_mark)
 			CGColorSpaceRef t_pattern_space;
 			t_pattern_space = CGColorSpaceCreatePattern(NULL);
 			
-			float t_components[1];
+			CGFloat t_components[1];
 			t_components[0] = 1.0f;
 			
 			if (t_is_stroke)
@@ -1735,83 +1729,20 @@ void MCQuartzMetaContext::domark(MCMark *p_mark)
 				CGContextRestoreGState(m_context);
 			}
 			
-			OSStatus t_err;
-			ATSUTextLayout t_layout;
-			ATSUStyle t_style;
-			
-			ATSUFontID t_font_id;
-			Fixed t_font_size;
-			Boolean t_font_is_bold;
-			Boolean t_font_is_italic;
-			Boolean t_font_is_underline;
-			Boolean t_font_is_condensed;
-			Boolean t_font_is_extended;
-			
-			// MW-2013-11-15: [[ Bug 11444 ]] It seems setting these makes things *less* like QuickDraw!
-			/* ATSLineLayoutOptions t_layout_options; */
-			
-			ATSUAttributeTag t_tags[] =
-			{
-				kATSUFontTag,
-				kATSUSizeTag
-			};
-			ByteCount t_sizes[] =
-			{
-				sizeof(ATSUFontID),
-				sizeof(Fixed)
-			};
-			ATSUAttributeValuePtr t_attrs[] =
-			{
-				&t_font_id,
-				&t_font_size
-			};
-			
-			ATSUAttributeTag t_layout_tags[] =
-			{
-				kATSUCGContextTag,
-				/*kATSULineLayoutOptionsTag,*/
-			};
-			ByteCount t_layout_sizes[] =
-			{
-				sizeof(CGContextRef),
-				/*sizeof(ATSLineLayoutOptions)*/
-			};
-			ATSUAttributeValuePtr t_layout_attrs[] =
-			{
-				&m_context,
-				/*&t_layout_options*/
-			};
-			
-			UniCharCount t_run = MCStringGetLength(*t_text);
-			Rect t_bounds;
-			         
-            FMFontStyle t_intrinsic_style;
-            
-            // MM-2014-06-04: [[ CoreText ]] Fonts are now coretext font refs. Make sure we convert to ATSUFontIDs.
-            t_font_id = coretext_font_to_atsufontid(f -> fid);
-
-			t_font_size = f -> size << 16;
-			t_err = ATSUCreateStyle(&t_style);
-			t_err = ATSUSetAttributes(t_style, sizeof(t_tags) / sizeof(ATSUAttributeTag), t_tags, t_sizes, t_attrs);
-			t_err = ATSUCreateTextLayout(&t_layout);
-			t_err = ATSUSetTransientFontMatching(t_layout, true);
-
-			/*t_layout_options = kATSLineFractDisable;*/
-			
-			t_err = ATSUSetLayoutControls(t_layout, sizeof(t_layout_tags) / sizeof(ATSUAttributeTag), t_layout_tags, t_layout_sizes, t_layout_attrs);
-			
+			// Draw text using Core Text
 			CGContextSaveGState(m_context);
 			CGContextConcatCTM(m_context, CGAffineTransformMake(1, 0, 0, -1, 0, m_page_height));
-	
-            t_err = ATSUSetTextPointerLocation(t_layout, MCStringGetCharPtr(*t_text), 0, t_run, t_run);
-            t_err = ATSUSetRunStyle(t_layout, t_style, 0, t_run);
-            t_err = ATSUSetTransientFontMatching(t_layout, true);
-            t_err = ATSUDrawText(t_layout, 0, t_run, x << 16, (m_page_height - y) << 16);
 
+			CFAttributedStringRef t_attr_str = CFAttributedStringCreate(kCFAllocatorDefault,
+				(CFStringRef)*t_text, NULL);
+			CTLineRef t_line = CTLineCreateWithAttributedString(t_attr_str);
+
+			CGContextSetTextPosition(m_context, x, m_page_height - y);
+			CTLineDraw(t_line, m_context);
+
+			CFRelease(t_line);
+			CFRelease(t_attr_str);
 			CGContextRestoreGState(m_context);
-			
-			t_err = ATSUDisposeTextLayout(t_layout);
-			t_err = ATSUDisposeStyle(t_style);
 		}
 		break;
 		
@@ -2040,13 +1971,13 @@ MCPrinterResult MCMacOSXPrinterDevice::Finish(void)
 	if (m_page_started)
 	{
 		OSErr t_err;
-		t_err = PMSessionEndPage(m_session);
+		t_err = PMSessionEndPageNoDialog(m_session);
 		if (t_err != noErr)
 			return HandleError(t_err, "unable to end page");
 	}
 
 	OSErr t_err;
-	t_err = PMSessionEndDocument(m_session);
+	t_err = PMSessionEndDocumentNoDialog(m_session);
 	if (t_err != noErr)
 		return HandleError(t_err, "unable to end document");
 
@@ -2069,13 +2000,13 @@ MCPrinterResult MCMacOSXPrinterDevice::Show(void)
 	if (!m_page_started)
 	{
 		OSErr t_err;
-		t_err = PMSessionBeginPage(m_session, m_page_format, NULL);
+		t_err = PMSessionBeginPageNoDialog(m_session, m_page_format, NULL);
 		if (t_err != noErr)
 			return HandleError(t_err, "unable to begin page");
 	}
 
 	OSErr t_err;
-	t_err = PMSessionEndPage(m_session);
+	t_err = PMSessionEndPageNoDialog(m_session);
 	if (t_err != noErr)
 		return HandleError(t_err, "unable to end page");
 
@@ -2092,7 +2023,7 @@ MCPrinterResult MCMacOSXPrinterDevice::Begin(const MCPrinterRectangle& p_src_rec
 	if (!m_page_started)
 	{
 		OSErr t_err;
-		t_err = PMSessionBeginPage(m_session, m_page_format, NULL);
+		t_err = PMSessionBeginPageNoDialog(m_session, m_page_format, NULL);
 		if (t_err != noErr)
 			return HandleError(t_err, "unable to begin page");
 
@@ -2167,7 +2098,7 @@ MCPrinterResult MCMacOSXPrinterDevice::HandleError(OSErr p_error, const char *p_
 		if (p_error == kPMCancel)
 			PMSessionSetError(m_session, p_error);
 
-		PMSessionEndDocument(m_session);
+		PMSessionEndDocumentNoDialog(m_session);
 
 		m_session = NULL;
 		m_page_format = NULL;

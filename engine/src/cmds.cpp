@@ -67,6 +67,7 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #endif
 
 #include "exec.h"
+#include "debuglog.h"
 
 MCChoose::~MCChoose()
 {
@@ -906,6 +907,7 @@ Parse_stat MCGet::parse(MCScriptPoint &sp)
 
 void MCGet::exec_ctxt(MCExecContext& ctxt)
 {
+	dbglogf("MCGet::exec_ctxt: line=%d", line);
 #ifdef /* MCGet */ LEGACY_EXEC
 	if (value->eval(ep) != ES_NORMAL)
 	{
@@ -2033,6 +2035,7 @@ Parse_stat MCSet::parse(MCScriptPoint &sp)
 
 void MCSet::exec_ctxt(MCExecContext& ctxt)
 {
+	dbglogf("MCSet::exec_ctxt: line=%d", line);
 #ifdef /* MCSet */ LEGACY_EXEC
 	if (value->eval(ep) != ES_NORMAL)
 	{

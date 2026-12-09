@@ -24,7 +24,9 @@
 
 #include "mac-internal.h"
 
+#ifdef FEATURE_QUICKTIME
 #include <QuickTime/QuickTime.h>
+#endif
 
 ////////////////////////////////////////////////////////////////////////////////
 

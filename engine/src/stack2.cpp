@@ -57,6 +57,7 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #include "resolution.h"
 
 #include "stacktile.h"
+#include "debuglog.h"
 
 void MCStack::external_idle()
 {
@@ -714,7 +715,7 @@ IO_stat MCStack::saveas(const MCStringRef p_fname)
 		MCStack *sptr = this;
 		if (!MCdispatcher->ismainstack(sptr))
 			sptr = (MCStack *)sptr->parent;
-		MCdispatcher->savestack(sptr, p_fname);
+		IO_stat t_save_stat = MCdispatcher->savestack(sptr, p_fname);
 	}
 	return IO_NORMAL;
 }
@@ -2081,46 +2082,61 @@ void MCStack::setwindowname()
 
 void MCStack::reopenwindow()
 {
+	dbglogf("reopenwindow: starting, window=%p", window);
 	// PM-2016-02-09: [[ Bug 16889 ]] Exit if window is NULL
 	if (state & CS_FOREIGN_WINDOW || window == NULL)
+	{
+		dbglogf("reopenwindow: early exit (foreign or null window)");
 		return;
+	}
 
+	dbglogf("reopenwindow: stop_externals");
 	stop_externals();
 
 	// MW-2006-05-23: Only close and open the window if it is visible
 	if (getflag(F_VISIBLE))
+	{
+		dbglogf("reopenwindow: closewindow");
 		MCscreen->closewindow(window);
+	}
 
+	dbglogf("reopenwindow: destroywindow");
 	MCscreen->destroywindow(window);
 	MCValueAssign(titlestring, kMCEmptyString);
 	if (getstyleint(flags) != 0)
 		mode = (Window_mode)(getstyleint(flags) + WM_TOP_LEVEL_LOCKED);
 
-	// IM-2014-05-27: [[ Bug 12321 ]] Updating the view transform here after changing the fullscreen
-	// allows the stack rect to be correctly restored in sync with the window reopening
+	dbglogf("reopenwindow: view_update_transform");
 	view_update_transform();
 
-	// IM-2014-05-27: [[ Bug 12321 ]] Move font purging here to avoid second redraw after fullscreen change
 	if (m_purge_fonts)
 	{
+		dbglogf("reopenwindow: purgefonts");
 		purgefonts();
 		m_purge_fonts = false;
 	}
 
-	// MW-2011-08-18: [[ Redraw ]] Use global screen lock
+	dbglogf("reopenwindow: realize");
 	MCRedrawLockScreen();
 	realize();
+	dbglogf("reopenwindow: sethints");
 	sethints();
-	
-	// IM-2014-01-16: [[ StackScale ]] Call configure to update the stack rect after fullscreen change
+
+	dbglogf("reopenwindow: configure");
 	configure(True);
-	
+
 	MCRedrawUnlockScreen();
 
+	dbglogf("reopenwindow: dirtywindowname");
 	dirtywindowname();
 
 	if (getflag(F_VISIBLE))
+	{
+		dbglogf("reopenwindow: openwindow");
 		openwindow(mode >= WM_PULLDOWN);
+		dbglogf("reopenwindow: openwindow returned");
+	}
+	dbglogf("reopenwindow: done");
 }
 
 Exec_stat MCStack::openrect(const MCRectangle &rel, Window_mode wm, MCStack *parentptr, Window_position wpos,  Object_pos walign)
@@ -2236,6 +2252,17 @@ Exec_stat MCStack::openrect(const MCRectangle &rel, Window_mode wm, MCStack *par
 	
 	if (window == NULL)
 		realize();
+	
+	// [[ AccelRender ]] If the global acceleratedRendering property is set,
+	//   enable the tilecache for this stack. This is done after realize() so
+	//   that the GL compositor (if selected) can bind to the stack window.
+	//   Tooltip and popup windows (MCTooltip, MCPlayerVolumePopup,
+	//   MCPlayerRatePopup) draw their content in a MCStack::render() override,
+	//   which the tilecache path bypasses - it renders curcard->render()
+	//   directly - so accelerating them would render them blank.
+	if (MCacceleratedrendering && !view_getacceleratedrendering()
+			&& wm != WM_TOOLTIP && wm != WM_POPUP)
+		view_setacceleratedrendering(True);
 
 	if (substacks != NULL)
 		opened++;
@@ -2302,7 +2329,7 @@ Exec_stat MCStack::openrect(const MCRectangle &rel, Window_mode wm, MCStack *par
 			break;
 		}
 	case WM_OPTION:
-		if (MClook != LF_WIN95)
+		if (MClook != LF_WIN95 && MClook != LF_DARK)
 		{
 			trect = rel;
 			trect.y -= lasty - (trect.height >> 1);
@@ -2451,7 +2478,7 @@ Exec_stat MCStack::openrect(const MCRectangle &rel, Window_mode wm, MCStack *par
         if (t_player -> getstack() == curcard -> getstack())
             t_player -> attachplayer();
 #endif
-	if (mode == WM_PULLDOWN || mode == WM_POPUP || mode == WM_CASCADE || (mode == WM_OPTION && MClook != LF_WIN95))
+	if (mode == WM_PULLDOWN || mode == WM_POPUP || mode == WM_CASCADE || (mode == WM_OPTION && MClook != LF_WIN95 && MClook != LF_DARK))
 	{
 		// MW-2014-03-12: [[ Bug 11914 ]] Only fiddle with scrolling and such
 		//   if this is an engine menu.

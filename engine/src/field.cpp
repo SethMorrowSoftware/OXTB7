@@ -1357,7 +1357,7 @@ void MCField::select()
 
 uint2 MCField::gettransient() const
 {
-	if (state & CS_KFOCUSED && MClook != LF_WIN95
+	if (state & CS_KFOCUSED && MClook != LF_WIN95 && MClook != LF_DARK
 	        && borderwidth != 0 && !(extraflags & EF_NO_FOCUS_BORDER))
 		return MCfocuswidth;
 	return 0;
@@ -2746,7 +2746,7 @@ void MCField::setsbrects()
 {
 	if (flags & F_HSCROLLBAR)
 	{
-		hscrollbar->setborderwidth(MClook == LF_WIN95 ? 0 : DEFAULT_BORDER);
+		hscrollbar->setborderwidth((MClook == LF_WIN95 || MClook == LF_DARK) ? 0 : DEFAULT_BORDER);
 		if ((scrollbarwidth == DEFAULT_SB_WIDTH || scrollbarwidth == MAC_SB_WIDTH)
 		        && (hscrollbar->getrect().height == DEFAULT_SB_WIDTH
 		            || hscrollbar->getrect().height == MAC_SB_WIDTH))
@@ -2773,7 +2773,7 @@ void MCField::setsbrects()
 	}
 	if (flags & F_VSCROLLBAR)
 	{
-		vscrollbar->setborderwidth(MClook == LF_WIN95 ? 0 : DEFAULT_BORDER);
+		vscrollbar->setborderwidth((MClook == LF_WIN95 || MClook == LF_DARK) ? 0 : DEFAULT_BORDER);
 		if ((scrollbarwidth == DEFAULT_SB_WIDTH || scrollbarwidth == MAC_SB_WIDTH)
 		        && (vscrollbar->getrect().width == DEFAULT_SB_WIDTH
 		            || vscrollbar->getrect().width == MAC_SB_WIDTH))

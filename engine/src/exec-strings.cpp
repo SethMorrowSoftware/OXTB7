@@ -2704,6 +2704,35 @@ void MCStringsExecSort(MCExecContext& ctxt, Sort_type p_dir, Sort_type p_form, M
             
         case ST_INTERNATIONAL:
         {
+#if defined(__HAIKU__)
+            // On Haiku, the statically-linked ICU 58 collator crashes when
+            // creating sort keys. Fall back to the ST_TEXT path which uses
+            // simple string comparison without ICU.
+            MCStringOptions t_options;
+            t_options = ctxt . GetStringComparisonType();
+            if (t_options == kMCStringOptionCompareExact &&
+                t_all_strings)
+            {
+                t_sort_keys = t_items;
+                t_sort_compare = p_dir == ST_ASCENDING ? string_comparator_fwd : string_comparator_rev;
+                t_sort_freer = nil;
+            }
+            else
+            {
+                MCStringRef *t_strings;
+                t_strings = new MCStringRef[p_count];
+                for(uindex_t i = 0; i < p_count; i++)
+                {
+                    if (!ctxt . ConvertToString(t_items[i], t_strings[i]) ||
+                        !MCStringCopyFoldedAndRelease(t_strings[i], t_options, t_strings[i]))
+                        t_strings[i] = MCValueRetain(kMCEmptyString);
+                }
+                
+                t_sort_keys = t_strings;
+                t_sort_compare = p_dir == ST_ASCENDING ? string_comparator_fwd : string_comparator_rev;
+                t_sort_freer = valueref_freer;
+            }
+#else
             MCUnicodeCollateOption t_options;
             t_options = MCUnicodeCollateOptionFromCompareOption((MCUnicodeCompareOption)ctxt . GetStringComparisonType());
             
@@ -2742,6 +2771,7 @@ void MCStringsExecSort(MCExecContext& ctxt, Sort_type p_dir, Sort_type p_form, M
             t_sort_keys = t_datas;
             t_sort_compare = p_dir == ST_ASCENDING ? data_comparator_fwd : data_comparator_rev;
             t_sort_freer = valueref_freer;
+#endif
         }
         break;
             

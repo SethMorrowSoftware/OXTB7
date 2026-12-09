@@ -40,6 +40,18 @@
 					},
 				],
 				[
+					'uname_m == "arm" or uname_m == "armv6l" or uname_m == "armv7l" or uname_m == "armv7hl"',
+					{
+						'host_arch': 'arm',
+					},
+				],
+				[
+					'uname_m == "aarch64" or uname_m == "arm64"',
+					{
+						'host_arch': 'arm64',
+					},
+				],
+				[
 					'OS == "mac" or OS == "ios" or uname_s == "Darwin"',
 					{
 						'host_os': 'mac',

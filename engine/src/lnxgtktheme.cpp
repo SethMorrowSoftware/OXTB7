@@ -317,6 +317,7 @@ Boolean MCNativeTheme::load()
 		moz_gtk_get_widget_color(GTK_STATE_SELECTED, thilitecolor.red, thilitecolor.green, thilitecolor.blue);
 		MCscreen -> alloccolor(thilitecolor);
 		MChilitecolor = thilitecolor;
+		MCaccentcolor = MChilitecolor;
 	}
 
 	return true;
@@ -1505,7 +1506,16 @@ Boolean MCNativeTheme::drawwidget(MCDC *dc, const MCWidgetInfo & winfo,
 
 MCTheme *MCThemeCreateNative(void)
 {
-	return new MCNativeTheme;
+#if defined(__HAIKU__)
+    // On Haiku, the GTK theme engine renders widgets using server-side
+    // GDK pixmaps (gdk_pixmap_new + moz_gtk_widget_paint).  Haiku's Xlibe
+    // doesn't handle these correctly, producing black output.  Return
+    // NULL to fall back to the built-in Motif look, which draws buttons
+    // and other widgets directly without the GTK theme engine.
+    return NULL;
+#else
+    return new MCNativeTheme;
+#endif
 }
 
 ////////////////////////////////////////////////////////////////////////////////

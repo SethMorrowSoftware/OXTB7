@@ -203,6 +203,7 @@ static char * _strrev(char * str)
 	return str;
 	}
 
+#if !defined(__HAIKU__)
 static char *strlwr(char *str)
 {
     while (*str)
@@ -212,6 +213,7 @@ static char *strlwr(char *str)
     }
     return str;
 }
+#endif
 
 void REVDB_Init(char *args[], int nargs, char **retstring,
 		   Bool *pass, Bool *error)

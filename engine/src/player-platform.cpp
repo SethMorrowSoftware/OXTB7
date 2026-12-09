@@ -953,7 +953,7 @@ void MCPlayer::open()
     
     if (m_platform_player != nil && !m_is_attached && m_should_attach)
     {
-        MCPlatformAttachPlayer(m_platform_player, getstack() -> getwindow());
+        MCPlatformAttachPlayer(m_platform_player, (MCPlatformWindowRef)(getstack() -> getwindow()));
         m_is_attached = true;
         m_should_attach = false;
     }
@@ -1432,7 +1432,7 @@ Exec_stat MCPlayer::setprop(uint4 parid, Properties p, MCExecPoint &ep, Boolean 
                 // PM-2014-10-21: [[ Bug 13710 ]] Check if the player is already attached
                 if (m_platform_player != nil && !m_is_attached && m_should_attach)
                 {
-                    MCPlatformAttachPlayer(m_platform_player, getstack() -> getwindow());
+                    MCPlatformAttachPlayer(m_platform_player, (MCPlatformWindowRef)(getstack() -> getwindow()));
                     m_is_attached = true;
                     m_should_attach = false;
                 }
@@ -2228,7 +2228,7 @@ void MCPlayer::attachplayer()
     // Make sure we attach the player only if it was previously detached by detachplayer().
     if (!m_is_attached && m_should_attach)
     {
-        MCPlatformAttachPlayer(m_platform_player, getstack() -> getwindow());
+        MCPlatformAttachPlayer(m_platform_player, (MCPlatformWindowRef)(getstack() -> getwindow()));
         m_is_attached = true;
         m_should_attach = false;
     }
@@ -2256,7 +2256,7 @@ Boolean MCPlayer::playstart(MCStringRef options)
     // PM-2014-10-21: [[ Bug 13710 ]] Attach the player if not already attached
     if (m_platform_player != nil && !m_is_attached)
     {
-        MCPlatformAttachPlayer(m_platform_player, getstack() -> getwindow());
+        MCPlatformAttachPlayer(m_platform_player, (MCPlatformWindowRef)(getstack() -> getwindow()));
         m_is_attached = true;
     }
 	playpause(False);

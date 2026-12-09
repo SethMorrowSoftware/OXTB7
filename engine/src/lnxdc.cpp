@@ -30,6 +30,7 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #include "dispatch.h"
 #include "image.h"
 #include "stack.h"
+#include "stacklst.h"
 #include "util.h"
 #include "variable.h"
 
@@ -48,6 +49,7 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 //#include <X11/extensions/Xinerama.h>
 
 #include "graphics_util.h"
+#include "resolution.h"
 
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -354,7 +356,7 @@ bool MCScreenDC::device_getdisplays(bool p_effective, MCDisplay * &r_displays, u
         t_mc_rect = MCRectangleMake(t_rect.x, t_rect.y, t_rect.width, t_rect.height);
         
         t_displays[i].index = i;
-        t_displays[i].pixel_scale = 1.0;
+        t_displays[i].pixel_scale = MCResGetPixelScale();
         t_displays[i].viewport = t_displays[i].workarea = t_mc_rect;
     }
     
@@ -401,28 +403,30 @@ MCPrinter *MCScreenDC::createprinter(void)
 
 ////////////////////////////////////////////////////////////////////////////////
 
-// IM-2014-01-29: [[ HiDPI ]] Placeholder method for Linux HiDPI support
+// [[ HiDPI ]] Scale logical to screen coordinates using pixel scale
 MCPoint MCScreenDC::logicaltoscreenpoint(const MCPoint &p_point)
 {
-	return p_point;
+	MCGFloat t_scale = MCResGetPixelScale();
+	return MCPointTransform(p_point, MCGAffineTransformMakeScale(t_scale, t_scale));
 }
 
-// IM-2014-01-29: [[ HiDPI ]] Placeholder method for Linux HiDPI support
+// [[ HiDPI ]] Scale screen to logical coordinates using pixel scale
 MCPoint MCScreenDC::screentologicalpoint(const MCPoint &p_point)
 {
-	return p_point;
+	MCGFloat t_scale = 1.0 / MCResGetPixelScale();
+	return MCPointTransform(p_point, MCGAffineTransformMakeScale(t_scale, t_scale));
 }
 
-// IM-2014-01-29: [[ HiDPI ]] Placeholder method for Linux HiDPI support
+// [[ HiDPI ]] Scale logical to screen rect using pixel scale
 MCRectangle MCScreenDC::logicaltoscreenrect(const MCRectangle &p_rect)
 {
-	return p_rect;
+	return MCRectangleGetScaledFloorRect(p_rect, MCResGetPixelScale());
 }
 
-// IM-2014-01-29: [[ HiDPI ]] Placeholder method for Linux HiDPI support
+// [[ HiDPI ]] Scale screen to logical rect using pixel scale
 MCRectangle MCScreenDC::screentologicalrect(const MCRectangle &p_rect)
 {
-	return p_rect;
+	return MCRectangleGetScaledCeilingRect(p_rect, 1.0 / MCResGetPixelScale());
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -431,39 +435,60 @@ void MCResPlatformInitPixelScaling(void)
 {
 }
 
-// IM-2014-01-29: [[ HiDPI ]] Pixel scaling not supported on Linux
+// [[ HiDPI ]] Pixel scaling is supported on Linux via GDK DPI
 bool MCResPlatformSupportsPixelScaling(void)
 {
-	return false;
+	return true;
 }
 
-// IM-2014-01-29: [[ HiDPI ]] Pixel scaling not supported on Linux
+// [[ HiDPI ]] Pixel scaling can be toggled at runtime on Linux
 bool MCResPlatformCanChangePixelScaling(void)
 {
-	return false;
+	return true;
 }
 
-// IM-2014-01-30: [[ HiDPI ]] Pixel scaling not supported on Linux
+// [[ HiDPI ]] Pixel scale can be set on Linux
 bool MCResPlatformCanSetPixelScale(void)
 {
-	return false;
+	return true;
 }
 
-// IM-2014-01-30: [[ HiDPI ]] Pixel scale is 1.0 on Linux
+// [[ HiDPI ]] Return default pixel scale computed from GDK screen physical dimensions
 MCGFloat MCResPlatformGetDefaultPixelScale(void)
 {
-	return 1.0;
+	// In no-UI mode MCscreen is an MCUIDC, not an MCScreenDC, and the GDK
+	// stubs are never weak-linked - there is no display to query.
+	if (MCnoui || MCscreen == nil)
+		return 1.0;
+
+	GdkScreen *t_screen;
+	t_screen = gdk_display_get_default_screen(((MCScreenDC *)MCscreen)->getDisplay());
+	if (t_screen == nil)
+		return 1.0;
+
+	gint t_width_px = gdk_screen_get_width(t_screen);
+	gint t_width_mm = gdk_screen_get_width_mm(t_screen);
+
+	if (t_width_px <= 0 || t_width_mm <= 0)
+		return 1.0;
+
+	gdouble t_dpi = (gdouble)t_width_px / ((gdouble)t_width_mm / 25.4);
+	if (t_dpi <= 0.0)
+		return 1.0;
+
+	return t_dpi / 96.0;
 }
 
-// IM-2014-03-14: [[ HiDPI ]] UI scale is 1.0 on Linux
+// [[ HiDPI ]] UI scale is 1.0 on Linux
 MCGFloat MCResPlatformGetUIDeviceScale(void)
 {
 	return 1.0;
 }
 
-// IM-2014-01-30: [[ HiDPI ]] Pixel scaling not supported on Linux
+// [[ HiDPI ]] Reopen all stack windows when pixel scale changes
 void MCResPlatformHandleScaleChange(void)
 {
+	MCstacks->reopenallstackwindows();
 }
 
 ////////////////////////////////////////////////////////////////////////////////

@@ -810,6 +810,17 @@ typedef HRESULT (CALLBACK *DwmIsCompositionEnabledPtr)(BOOL *p_enabled);
 static HMODULE s_dwmapi_library = NULL;
 static DwmIsCompositionEnabledPtr s_dwm_is_composition_enabled = NULL;
 
+#ifndef DWMWA_USE_IMMERSIVE_DARK_MODE
+#define DWMWA_USE_IMMERSIVE_DARK_MODE 20
+#endif
+
+#ifndef DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1
+#define DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1 19
+#endif
+
+typedef HRESULT (WINAPI *DwmSetWindowAttributePtr)(HWND hwnd, DWORD dwAttribute, LPCVOID pvAttribute, DWORD cbAttribute);
+static DwmSetWindowAttributePtr s_dwm_set_window_attribute = NULL;
+
 static bool WindowsIsCompositionEnabled(void)
 {
 	if (MCmajorosversion < 0x0600)
@@ -822,6 +833,8 @@ static bool WindowsIsCompositionEnabled(void)
 			return false;
 
 		s_dwm_is_composition_enabled = (DwmIsCompositionEnabledPtr)GetProcAddress(s_dwmapi_library, "DwmIsCompositionEnabled");
+
+		s_dwm_set_window_attribute = (DwmSetWindowAttributePtr)GetProcAddress(s_dwmapi_library, "DwmSetWindowAttribute");
 
 		if (s_dwm_is_composition_enabled == NULL)
 		{
@@ -836,6 +849,29 @@ static bool WindowsIsCompositionEnabled(void)
 		return false;
 
 	return t_enabled != FALSE;
+}
+
+void MCWin32SetWindowDarkMode(HWND hwnd, bool dark_mode)
+{
+	if (s_dwmapi_library == NULL)
+	{
+		s_dwmapi_library = LoadLibraryA("dwmapi.dll");
+		if (s_dwmapi_library != NULL)
+		{
+			s_dwm_set_window_attribute = (DwmSetWindowAttributePtr)GetProcAddress(s_dwmapi_library, "DwmSetWindowAttribute");
+		}
+	}
+
+	if (s_dwm_set_window_attribute == NULL)
+		return;
+
+	BOOL value = dark_mode ? TRUE : FALSE;
+	HRESULT hr = s_dwm_set_window_attribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &value, sizeof(value));
+
+	if (FAILED(hr))
+	{
+		s_dwm_set_window_attribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1, &value, sizeof(value));
+	}
 }
 
 // MW-2014-02-20: [[ Bug 11811 ]] Updated to scale snapshot to requested size.

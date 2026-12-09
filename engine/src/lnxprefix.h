@@ -16,6 +16,12 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 
 #include "globdefs.h"
 
+// On FreeBSD, system headers like <unistd.h> require <sys/types.h> to be
+// included first for types like gid_t, useconds_t, etc.
+#if defined(BSD)
+#include <sys/types.h>
+#endif
+
 #include <gdk/gdk.h>
 #include <gdk-pixbuf/gdk-pixbuf.h>
 

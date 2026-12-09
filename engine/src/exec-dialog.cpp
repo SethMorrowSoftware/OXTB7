@@ -16,6 +16,10 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 
 #include "prefix.h"
 
+#if defined(__HAIKU__)
+#include <stdio.h>
+#endif
+
 #include "globdefs.h"
 #include "filedefs.h"
 #include "objdefs.h"

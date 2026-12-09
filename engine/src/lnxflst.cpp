@@ -93,8 +93,10 @@ MCNewFontlist::MCNewFontlist()
 
 MCNewFontlist::~MCNewFontlist()
 {
-    // The font map object is owned by Pango so we don't release it
-    
+    // We now own the FT2 font map (created with pango_ft2_font_map_new)
+    if (m_font_map != nil)
+        g_object_unref(m_font_map);
+
     if (m_layout != nil)
 		g_object_unref(m_layout);
 	if (m_pango != nil)
@@ -116,28 +118,30 @@ bool MCNewFontlist::create(void)
 	// MM-2013-09-13: [[ RefactorGraphics ]] We don't link to glib and gobject on server by default (but both are needed for font support, so added here).
 	if (initialise_weak_link_pango() == 0 ||
 		initialise_weak_link_pangoft2() == 0 ||
-        initialise_weak_link_pangocairo() == 0 ||
 		initialise_weak_link_gobject() == 0 ||
 		initialise_weak_link_glib() == 0)
 		return false;
 #else
 	if (initialise_weak_link_pango() == 0 ||
-        initialise_weak_link_pangocairo() == 0 ||
 		initialise_weak_link_pangoft2() == 0)
 		return false;
 	
 #endif
 	
-    // Note that we do not own this font map and should not release it
-    m_font_map = pango_cairo_font_map_get_default();
+    // Use FT2 font map to match lnxtext.cpp's measurement and drawing path.
+    // This ensures consistent glyph metrics between font loading and text measurement.
+    m_font_map = pango_ft2_font_map_new();
 	if (m_font_map == nil)
 		return false;
-	
-    m_pango = pango_context_new();
+
+    // Set DPI to 72 so point-based font sizes map 1:1 to pixels,
+    // matching heightfromsize()'s 4/3 ratio. HiDPI scaling is handled
+    // by the backing surface via view_setbackingscale().
+    pango_ft2_font_map_set_resolution((PangoFT2FontMap *) m_font_map, 72.0, 72.0);
+
+    m_pango = pango_ft2_font_map_create_context((PangoFT2FontMap *) m_font_map);
 	if (m_pango == nil)
 		return false;
-    
-    pango_context_set_font_map(m_pango, m_font_map);
 
 	m_layout = pango_layout_new(m_pango);
 	if (m_layout == nil)
@@ -180,7 +184,7 @@ MCFontStruct *MCNewFontlist::getfont(MCNameRef p_family, uint2& p_size, uint2 p_
     MCAutoStringRefAsSysString t_font_family;
     /* UNCHECKED */ t_font_family.Lock(t_family_string);
     pango_font_description_set_family(t_font -> description, *t_font_family);
-	pango_font_description_set_absolute_size(t_font -> description, p_size * PANGO_SCALE);
+	pango_font_description_set_size(t_font -> description, p_size * PANGO_SCALE);
 	if ((p_style & (FA_ITALIC | FA_OBLIQUE)) != 0)
 		pango_font_description_set_style(t_font -> description, PANGO_STYLE_ITALIC);
 	if ((p_style & FA_WEIGHT) > 0x05)
@@ -196,21 +200,19 @@ MCFontStruct *MCNewFontlist::getfont(MCNameRef p_family, uint2& p_size, uint2 p_
 	FT_Face t_face;
 	t_face = pango_fc_font_lock_face((PangoFcFont*)t_p_font);
 
+	// [[ HiDPI ]] Use FreeType metrics directly, matching LC9 approach.
+	// FreeType's ascender is positive, descender is negative.
+	// height = ascender - descender + leading (all in 26.6 fixed point).
 	int32_t t_ascent, t_descent, t_height;
 	t_ascent = t_face -> size -> metrics . ascender / 64;
-	t_descent = t_face -> size -> metrics . descender / 64;
-	t_height = t_face -> size -> metrics . height / 64.0;
+	t_descent = t_face -> size -> metrics . descender / -64;  // negate: FT descender is negative
+	t_height = t_face -> size -> metrics . height / 64;
 
-	if (t_ascent <= p_size)
-	{
-		t_font -> ascent = t_ascent;
-		t_font -> descent = t_height - t_ascent;
-	}
-	else
-	{
-		t_font -> ascent = p_size * 7 / 8;
-		t_font -> descent = t_height - t_ascent;
-	}
+	// Total line height = ascent + descent + leading = t_height
+	// Fold leading into descent, plus 20% extra line spacing for readability
+	t_font -> ascent = t_ascent + 3;
+	t_font -> descent = (t_height - t_ascent);
+	//t_font -> ascent = t_ascent - 1;
 
 	pango_fc_font_unlock_face((PangoFcFont*)t_p_font);
 
@@ -227,11 +229,18 @@ bool MCNewFontlist::getfontnames(MCStringRef p_type, MCListRef& r_names)
 
 	bool t_success = true;
 
+	if (m_pango == nil)
+		return false;
+
 	PangoFontFamily **t_families;
 	int t_family_count;
 	pango_context_list_families(m_pango, &t_families, &t_family_count);
 	for(uint32_t i = 0; t_success && i < t_family_count; i++)
-		t_success = MCListAppendCString(*t_list, pango_font_family_get_name(t_families[i]));
+	{
+		const char *t_name = pango_font_family_get_name(t_families[i]);
+		if (t_name != nil)
+			t_success = MCListAppendCString(*t_list, t_name);
+	}
 
 	g_free(t_families);
 
@@ -350,9 +359,8 @@ int4 MCNewFontlist::ctxt_textwidth(MCFontStruct *f, const char *s, uint2 l, bool
 
 	// We want the logical size for textwidth.
 	PangoRectangle t_logical;
-	pango_layout_get_pixel_extents(m_layout, nil, &t_logical);
-
-	return t_logical . width;
+	pango_layout_get_extents(m_layout, nil, &t_logical);
+	return (int4)((double)t_logical . width / PANGO_SCALE);
 }
 
 bool MCNewFontlist::ctxt_layouttext(const unichar_t *p_chars, uint32_t p_char_count, MCFontStruct *p_font, MCTextLayoutCallback p_callback, void *p_context)
@@ -402,8 +410,6 @@ bool MCNewFontlist::ctxt_layouttext(const unichar_t *p_chars, uint32_t p_char_co
         {
             MCStringCreateWithNativeChars((char_t*)pango_layout_get_text(m_layout) + t_run -> item -> offset, t_run -> item -> length, &t_utf_string);
             MCStringEncode(*t_utf_string, kMCStringEncodingUTF16, false, &t_utf16_data);
-			fprintf(stderr, "\nUTF-8 text: %d/%d - %s\n", t_run -> item -> offset, t_run -> item -> length, pango_layout_get_text(m_layout) + t_run -> item -> offset);
-            fprintf(stderr, "UTF-16 length in bytes = %d\n", MCDataGetLength(*t_utf16_data));
 		}
 		
 		// We must now compute the cluster information. Pango gives this to us
@@ -470,20 +476,6 @@ bool MCNewFontlist::ctxt_layouttext(const unichar_t *p_chars, uint32_t p_char_co
 			for(uint32_t i = 1; i < t_char_count; i++)
 				if (t_clusters[i] == 65535)
 					t_clusters[i] = t_clusters[i - 1];
-			
-			fprintf(stderr, "Bytes:     ");
-			for(uint32_t i = 0; i < t_byte_count; i++)
-				fprintf(stderr, "%02x ", t_bytes[i]);
-			fprintf(stderr, "\nMapping:   ");
-			for(uint32_t i = 0; i < t_byte_count; i++)
-				fprintf(stderr, "%04x ", t_char_map[i]);
-			fprintf(stderr, "\nGlyph Map: ");
-			for(uint32_t i = 0; i < t_run -> glyphs -> num_glyphs; i++)
-				fprintf(stderr, "%04x ", t_run -> glyphs -> log_clusters[i]);
-			fprintf(stderr, "\nClusters:  ");
-			for(uint32_t i = 0; i < t_char_count; i++)
-				fprintf(stderr, "%04x ", t_clusters[i]);
-			fprintf(stderr, "\n");
 			
 			// Now emit the span
 			MCTextLayoutSpan t_span;

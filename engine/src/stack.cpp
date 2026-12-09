@@ -63,6 +63,11 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #endif
 
 #include "resolution.h"
+#include "debuglog.h"
+
+#if defined(__HAIKU__) && !defined(MODE_SERVER)
+extern "C" void haiku_apply_window_shape(void *p_window, void *p_shape);
+#endif
 
 static int4 s_last_stack_time = 0;
 static int4 s_last_stack_index = 0;
@@ -2475,6 +2480,11 @@ Exec_stat MCStack::setprop_legacy(uint4 parid, Properties which, MCExecPoint &ep
 			externalfiles = data.clone();
 		else
 			externalfiles = NULL;
+		// Reload externals if the stack is already open and externals
+		// haven't been loaded yet (e.g. when revInternal__SetupExternals
+		// sets the externals after the stack has already opened).
+		if (opened && m_externals == NULL && !MCStringIsEmpty(externalfiles))
+			loadexternals();
 		break;
 	case P_WM_PLACE:
 		if (!MCU_matchflags(data, flags, F_WM_PLACE, dirty))
@@ -2668,7 +2678,23 @@ Exec_stat MCStack::setprop_legacy(uint4 parid, Properties which, MCExecPoint &ep
 			
 			if (opened)
 			{
+#if defined(__HAIKU__) && !defined(MODE_SERVER)
+				// Save the rect before reopenwindow, because Haiku's WM
+				// resizes the window to 76x76 when it's re-shown, which
+				// clobbers the stack's rect.
+				MCRectangle t_saved_rect = rect;
+#endif
 				reopenwindow();
+#if defined(__HAIKU__) && !defined(MODE_SERVER)
+				// After reopenwindow, Haiku's WM may have resized to 76x76.
+				// Restore the correct size and force the window to it.
+				if (window != nil && (rect.width != t_saved_rect.width || rect.height != t_saved_rect.height))
+				{
+					rect.width = t_saved_rect.width;
+					rect.height = t_saved_rect.height;
+					setgeom();
+				}
+#endif
 				
 #if defined(_DESKTOP)
 				// MW-2011-08-17: [[ Redraw ]] Tell the stack to dirty all of itself.
@@ -3059,6 +3085,8 @@ void MCStack::loadexternals(void)
 	if (MCStringIsEmpty(externalfiles) || m_externals != NULL || !MCSecureModeCanAccessExternal())
 		return;
 
+	dbglogf("MCStack::loadexternals: loading externals for stack %p: '%s'", this, MCNameGetString(getname()) ? "" : "");
+
 	m_externals = new MCExternalHandlerList;
 
 	MCAutoArrayRef t_array;
@@ -3336,8 +3364,15 @@ bool MCStack::getuseideallayout(void)
 // MW-2014-06-11: [[ Bug 12495 ]] Non-platform API version of updating windowshape.
 void MCStack::updatewindowshape(MCWindowShape *p_shape)
 {
+#if defined(__HAIKU__) && !defined(MODE_SERVER)
+#endif
     destroywindowshape();
     m_window_shape = p_shape;
+#if defined(__HAIKU__) && !defined(MODE_SERVER)
+    // Apply the X11 shape mask if the window is already open
+    if (window != nil && m_window_shape != nil)
+        haiku_apply_window_shape(window, m_window_shape);
+#endif
     // MW-2011-08-17: [[ Redraw ]] Tell the stack to dirty all of itself.
     dirtyall();
 }

@@ -75,9 +75,7 @@ enum
         if (s_moving_window != nil &&
             [event window] == ((MCMacPlatformWindow *)s_moving_window) -> GetHandle())
         {
-            if ([event type] == NSLeftMouseDragged)
-                [t_window com_runrev_livecode_windowMoved: s_moving_window];
-            else if ([event type] == NSLeftMouseUp)
+            if ([event type] == NSLeftMouseUp)
                 [self windowStoppedMoving: s_moving_window];
         }
         
@@ -216,9 +214,12 @@ enum
 
 //////////
 
-static OSErr preDispatchAppleEvent(const AppleEvent *p_event, AppleEvent *p_reply, long p_context)
+static OSErr preDispatchAppleEvent(const AppleEvent *p_event, AppleEvent *p_reply, SRefCon p_context)
 {
-    return [[NSApp delegate] preDispatchAppleEvent: p_event withReply: p_reply];
+    id t_delegate = [NSApp delegate];
+    if ([t_delegate respondsToSelector:@selector(preDispatchAppleEvent:withReply:)])
+        return (OSErr)[t_delegate preDispatchAppleEvent: p_event withReply: p_reply];
+    return noErr;
 }
 
 - (OSErr)preDispatchAppleEvent: (const AppleEvent *)p_event withReply: (AppleEvent *)p_reply
@@ -273,7 +274,7 @@ static OSErr preDispatchAppleEvent(const AppleEvent *p_event, AppleEvent *p_repl
 
 - (void)applicationWillFinishLaunching: (NSNotification *)notification
 {
-    AEInstallSpecialHandler(keyPreDispatch, preDispatchAppleEvent, False);
+    AEInstallSpecialHandler(keyPreDispatch, NewAEEventHandlerUPP(preDispatchAppleEvent), False);
 }
 
 - (void)applicationDidFinishLaunching: (NSNotification *)notification
@@ -550,11 +551,11 @@ void MCPlatformGetSystemProperty(MCPlatformSystemProperty p_property, MCPlatform
 	switch(p_property)
 	{
 		case kMCPlatformSystemPropertyDoubleClickInterval:
-			*(uint16_t *)r_value = GetDblTime() * 1000.0 / 60.0;
+			*(uint16_t *)r_value = (uint16_t)([NSEvent doubleClickInterval] * 1000.0);
 			break;
 			
 		case kMCPlatformSystemPropertyCaretBlinkInterval:
-			*(uint16_t *)r_value = GetCaretTime() * 1000.0 / 60.0;
+			*(uint16_t *)r_value = 560;
 			break;
 			
 		case kMCPlatformSystemPropertyHiliteColor:
@@ -568,9 +569,38 @@ void MCPlatformGetSystemProperty(MCPlatformSystemProperty p_property, MCPlatform
 		break;
 			
 		case kMCPlatformSystemPropertyAccentColor:
-			((MCColor *)r_value) -> red = 0x0000;
-			((MCColor *)r_value) -> green = 0x0000;
-			((MCColor *)r_value) -> blue = 0x8080;
+		{
+			//-- tperry 18th October 2025
+			// Get the actual system accent color from NSColor
+			// controlAccentColor is only available on macOS 10.14+; use a
+			// runtime selector check rather than @available (GCC 4.2 compat)
+			if ([NSColor respondsToSelector: @selector(controlAccentColor)])
+			{
+				NSColor *t_accent = ((id(*)(id, SEL))objc_msgSend)((id)[NSColor class], sel_registerName("controlAccentColor"));
+				// Convert to RGB color space
+				NSColor *t_rgb = [t_accent colorUsingColorSpace:[NSColorSpace sRGBColorSpace]];
+				if (t_rgb != nil)
+				{
+					((MCColor *)r_value) -> red = [t_rgb redComponent] * 65535;
+					((MCColor *)r_value) -> green = [t_rgb greenComponent] * 65535;
+					((MCColor *)r_value) -> blue = [t_rgb blueComponent] * 65535;
+				}
+				else
+				{
+					// Fallback to blue if conversion fails
+					((MCColor *)r_value) -> red = 0x0000;
+					((MCColor *)r_value) -> green = 0x0000;
+					((MCColor *)r_value) -> blue = 0x8080;
+				}
+			}
+			else
+			{
+				// Pre-Mojave: always blue
+				((MCColor *)r_value) -> red = 0x0000;
+				((MCColor *)r_value) -> green = 0x0000;
+				((MCColor *)r_value) -> blue = 0x8080;
+			}
+		}
 			break;
 			
 		case kMCPlatformSystemPropertyMaximumCursorSize:
@@ -1155,7 +1185,7 @@ void MCPlatformGetScreenPixelScale(uindex_t p_index, MCGFloat& r_scale)
 	NSScreen *t_screen;
 	t_screen = [[NSScreen screens] objectAtIndex: p_index];
 	if ([t_screen respondsToSelector: @selector(backingScaleFactor)])
-		r_scale = objc_msgSend_fpret(t_screen, @selector(backingScaleFactor));
+		r_scale = ((CGFloat(*)(id, SEL))objc_msgSend)(t_screen, @selector(backingScaleFactor));
 	else
 		r_scale = 1.0f;
 }

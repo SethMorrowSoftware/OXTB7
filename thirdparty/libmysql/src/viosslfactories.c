@@ -17,6 +17,30 @@
 
 #ifdef HAVE_OPENSSL
 
+#if OPENSSL_VERSION_NUMBER < 0x10100000L
+static int DH_set0_pqg(DH *dh, BIGNUM *p, BIGNUM *q, BIGNUM *g)
+{
+  if ((dh->p == NULL && p == NULL) || (dh->g == NULL && g == NULL))
+    return 0;
+  if (p != NULL)
+  {
+    BN_free(dh->p);
+    dh->p = p;
+  }
+  if (q != NULL)
+  {
+    BN_free(dh->q);
+    dh->q = q;
+  }
+  if (g != NULL)
+  {
+    BN_free(dh->g);
+    dh->g = g;
+  }
+  return 1;
+}
+#endif
+
 static my_bool     ssl_algorithms_added    = FALSE;
 static my_bool     ssl_error_strings_loaded= FALSE;
 static int      verify_depth = 0;
@@ -40,11 +64,13 @@ static DH *get_dh512(void)
   DH *dh;
   if ((dh=DH_new()))
   {
-    dh->p=BN_bin2bn(dh512_p,sizeof(dh512_p),NULL);
-    dh->g=BN_bin2bn(dh512_g,sizeof(dh512_g),NULL);
-    if (! dh->p || ! dh->g)
+    BIGNUM *p=BN_bin2bn(dh512_p,sizeof(dh512_p),NULL);
+    BIGNUM *g=BN_bin2bn(dh512_g,sizeof(dh512_g),NULL);
+    if (!p || !g || !DH_set0_pqg(dh, p, NULL, g))
     {
       DH_free(dh);
+      BN_free(p);
+      BN_free(g);
       dh=0;
     }
   }
@@ -152,21 +178,21 @@ vio_verify_callback(int ok, X509_STORE_CTX *ctx)
     if (verify_depth >= depth)
       ok= 1;
   }
-  switch (ctx->error)
+  switch (X509_STORE_CTX_get_error(ctx))
   {
   case X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT:
-    X509_NAME_oneline(X509_get_issuer_name(ctx->current_cert), buf, 256);
+    X509_NAME_oneline(X509_get_issuer_name(X509_STORE_CTX_get_current_cert(ctx)), buf, 256);
     DBUG_PRINT("info",("issuer= %s\n", buf));
     break;
   case X509_V_ERR_CERT_NOT_YET_VALID:
   case X509_V_ERR_ERROR_IN_CERT_NOT_BEFORE_FIELD:
     DBUG_PRINT("error", ("notBefore"));
-    /*ASN1_TIME_print_fp(stderr,X509_get_notBefore(ctx->current_cert));*/
+    /*ASN1_TIME_print_fp(stderr,X509_get_notBefore(X509_STORE_CTX_get_current_cert(ctx)));*/
     break;
   case X509_V_ERR_CERT_HAS_EXPIRED:
   case X509_V_ERR_ERROR_IN_CERT_NOT_AFTER_FIELD:
     DBUG_PRINT("error", ("notAfter error"));
-    /*ASN1_TIME_print_fp(stderr,X509_get_notAfter(ctx->current_cert));*/
+    /*ASN1_TIME_print_fp(stderr,X509_get_notAfter(X509_STORE_CTX_get_current_cert(ctx)));*/
     break;
   }
   DBUG_PRINT("exit", ("%d", ok));

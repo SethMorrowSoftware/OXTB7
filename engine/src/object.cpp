@@ -65,6 +65,7 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #include "graphicscontext.h"
 
 #include "resolution.h"
+#include "debuglog.h"
 
 // PM-2014-11-11: [[ Bug 13970 ]] Added for the MCplayers' syncbuffering call
 #ifdef FEATURE_PLATFORM_PLAYER
@@ -1113,6 +1114,15 @@ Exec_stat MCObject::handleself(Handler_type p_handler_type, MCNameRef p_message,
 
 Exec_stat MCObject::handle(Handler_type htype, MCNameRef mess, MCParameter *params, MCObject *pass_from)
 {
+	static int s_handle_depth = 0;
+	s_handle_depth++;
+	bool t_log = s_handle_depth <= 50;
+	if (t_log)
+	{
+		MCAutoStringRefAsCString t_mess_cstr;
+		if (t_mess_cstr.Lock(MCNameGetString(mess)))
+			dbglogf("handle: depth=%d msg='%s' obj=%p", s_handle_depth, (const char*)*t_mess_cstr, this);
+	}
 	// MW-2009-01-28: [[ Bug ]] Card and stack parentScripts don't work.
 	// First attempt to handle the message with the script and parentScript of this
 	// object.
@@ -1133,6 +1143,9 @@ Exec_stat MCObject::handle(Handler_type htype, MCNameRef mess, MCParameter *para
 	if (stat == ES_ERROR && MCerrorptr == NULL)
 		MCerrorptr = this;
 
+	if (t_log)
+		dbglogf("handle: depth=%d returning stat=%d", s_handle_depth, stat);
+	s_handle_depth--;
 	return stat;
 }
 
@@ -1363,16 +1376,20 @@ Boolean MCObject::getforecolor(uint2 di, Boolean rev, Boolean hilite,
 					c = dc->getgray();
 					return True;
 				}
-				if (MClook != LF_MOTIF && hilite && flags & F_OPAQUE
+				if (MClook != LF_MOTIF && MClook != LF_DARK && hilite && flags & F_OPAQUE
 				        && !(flags & F_DISABLED))
 				{
 					if (di == DI_BACK)
-						c = dc->getwhite();
+					{
+						if (parent && parent != MCdispatcher)
+							return parent->getforecolor(di, rev, False, c, r_pattern, x, y, dc, o);
+						c = dc->getbg();
+					}
 					else
 						parent->getforecolor(di, rev, False, c, r_pattern, x, y, dc, o);
 					return True;
 				}
-				if (parent && parent != MCdispatcher)
+				if ((MClook != LF_DARK || di == DI_BACK) && parent && parent != MCdispatcher)
 					return parent->getforecolor(di, rev, False, c, r_pattern, x, y, dc, o);
 			}
 	}
@@ -1384,7 +1401,12 @@ Boolean MCObject::getforecolor(uint2 di, Boolean rev, Boolean hilite,
 		rev = !rev;
 	case DI_BOTTOM:
 	case DI_FORE:
-		if (rev)
+		if (MClook == LF_DARK)
+		{
+			// Dark theme: white text, white frame edges (single-line border appearance)
+			c.pixel = 0; c.red = 0xFFFF; c.green = 0xFFFF; c.blue = 0xFFFF; c.flags = 0; c.pad = 0;
+		}
+		else if (rev)
 			c = dc->getwhite();
 		else
 			c = dc->getblack();
@@ -1404,9 +1426,21 @@ Boolean MCObject::getforecolor(uint2 di, Boolean rev, Boolean hilite,
 		c = dc->getbg();
 		break;
 	case DI_HILITE:
-		c = o->gettype() == CT_BUTTON ? MCaccentcolor : MChilitecolor;
+			if (MClook == LF_DARK)
+		{
+			// White highlight
+			c.pixel = 0; c.red = 0xFFFF; c.green = 0xFFFF; c.blue = 0xFFFF; c.flags = 0; c.pad = 0;
+		}
+		else
+			c = o->gettype() == CT_BUTTON ? MCaccentcolor : MChilitecolor;
 		break;
 	case DI_FOCUS:
+		if (MClook == LF_DARK)
+		{
+			// White focus ring
+			c.pixel = 0; c.red = 0xFFFF; c.green = 0xFFFF; c.blue = 0xFFFF; c.flags = 0; c.pad = 0;
+		}
+		else
 		{
 			MCColor *syscolors = MCscreen->getaccentcolors();
 			if (syscolors != NULL)
@@ -1416,7 +1450,13 @@ Boolean MCObject::getforecolor(uint2 di, Boolean rev, Boolean hilite,
 		}
 		break;
 	default:
-		c = dc->getblack();
+		if (MClook == LF_DARK)
+		{
+			// White for other elements (borders, shadows)
+			c.pixel = 0; c.red = 0xFFFF; c.green = 0xFFFF; c.blue = 0xFFFF; c.flags = 0; c.pad = 0;
+		}
+		else
+			c = dc->getblack();
 		break;
 	}
 	return True;
@@ -1874,7 +1914,21 @@ uint2 MCObject::gettextstyle(void)
 uint2 MCObject::gettextheight(void)
 {
 	if (fontheight == 0)
+	{
+#ifdef _LINUX
+		// [[ HiDPI ]] Use actual font metrics for line height on Linux
+		// instead of the 4/3 heuristic, which doesn't account for
+		// font-specific ascent/descent ratios (e.g. DejaVu Sans is taller
+		// than Helvetica). Falls back to heuristic if font not loaded yet.
+		if (m_font != nil)
+		{
+			int32_t t_metrics_height = MCFontGetAscent(m_font) + MCFontGetDescent(m_font);
+			if (t_metrics_height > 0)
+				return (uint2)(t_metrics_height * 11 / 10);
+		}
+#endif
 		return heightfromsize(gettextsize());
+	}
 	return fontheight;
 }
 
@@ -2451,10 +2505,19 @@ void MCObject::draw3d(MCDC *dc, const MCRectangle &drect,
 	// MW-2013-10-29: [[ Bug 11324 ]] If the border width is zero, then don't render.
 	if (bwidth == 0)
 		return;
-	
+
 	bwidth = MCU_min(bwidth, drect.height >> 1);
 	if (bwidth == 0)
 		return;
+
+	// In dark lookAndFeel, 3D borders/shadows use a 30% alpha blend instead
+	// of hard-set white lines. Save/restore ensures opacity is reset after.
+	if (MClook == LF_DARK)
+	{
+		dc->save();
+		dc->setopacity(77); // ~30% of 255
+	}
+
 	MCLineSegment tb[DEFAULT_BORDER * 2];
 	MCLineSegment bb[DEFAULT_BORDER * 2];
 	MCLineSegment *t = tb;
@@ -2476,6 +2539,7 @@ void MCObject::draw3d(MCDC *dc, const MCRectangle &drect,
 	case LF_AM:
 	case LF_MAC:
 	case LF_WIN95:
+	case LF_DARK:
 		if (bwidth == DEFAULT_BORDER)
 		{
 			MCPoint t_points[6];
@@ -2541,6 +2605,9 @@ void MCObject::draw3d(MCDC *dc, const MCRectangle &drect,
 		delete t;
 		delete b;
 	}
+
+	if (MClook == LF_DARK)
+		dc->restore();
 }
 
 void MCObject::drawborder(MCDC *dc, const MCRectangle &drect, uint2 bwidth)
@@ -3516,7 +3583,7 @@ IO_stat MCObject::save(IO_handle stream, uint4 p_part, bool p_force_ext)
 				uint4 t_length;
 				t_length = MCSwapInt32HostToNetwork(t_cur_offset - t_length_offset - 4);
 
-				MCS_writeat(&t_length, sizeof(uint4), t_length_offset, stream);
+				stat = MCS_writeat(&t_length, sizeof(uint4), t_length_offset, stream);
 			}
 			if (stat != IO_NORMAL)
 				return stat;
@@ -3557,7 +3624,7 @@ IO_stat MCObject::save(IO_handle stream, uint4 p_part, bool p_force_ext)
 				uint4 t_length;
 				t_length = MCSwapInt32HostToNetwork(t_cur_offset - t_length_offset - 4);
 				
-				MCS_writeat(&t_length, sizeof(uint4), t_length_offset, stream);
+				stat = MCS_writeat(&t_length, sizeof(uint4), t_length_offset, stream);
 			}
 			if (stat != IO_NORMAL)
 				return stat;

@@ -15,8 +15,8 @@
 			
 			'dependencies':
 			[
-				'../libcore/libcore.gyp:libCore',
-				'../libexternal/libexternal.gyp:libExternal',
+				'../libcore/libcore.gyp:libcore',
+				'../libexternal/libexternal.gyp:libexternal',
 			],
 			
 			'include_dirs':

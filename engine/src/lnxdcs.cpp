@@ -39,7 +39,9 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #include "mctheme.h"
 
 #include "lnxdc.h"
+#include "lnxglx.h"
 #include "lnximagecache.h"
+#include "resolution.h"
 
 #include "license.h"
 #include "revbuild.h"
@@ -90,6 +92,11 @@ extern "C" int initialise_weak_link_libgnome ( void ) ;
 extern "C" int initialise_weak_link_libxv ( void ) ;
 extern "C" int initialise_weak_link_gdk_pixbuf(void);
 extern "C" int initialise_weak_link_cairo(void);
+extern "C" int initialise_weak_link_pango(void);
+extern "C" int initialise_weak_link_pangoft2(void);
+extern "C" int initialise_weak_link_pangocairo(void);
+extern "C" int initialise_weak_link_pangoxft(void);
+extern "C" int initialise_weak_link_xft(void);
 
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -203,14 +210,103 @@ Boolean MCScreenDC::open()
 	// We require GDK in order to do any windowing at all
     bool t_has_gdk;
     t_has_gdk = initialise_weak_link_X11() != 0
+        && initialise_weak_link_glib() != 0
         && initialise_weak_link_gobject() != 0
         && initialise_weak_link_gdk() != 0
         && initialise_weak_link_gdk_pixbuf() != 0
-        && initialise_weak_link_cairo() != 0;
+        && initialise_weak_link_gtk() != 0
+        && initialise_weak_link_cairo() != 0
+        && initialise_weak_link_pango() != 0
+        && initialise_weak_link_pangoft2() != 0
+        && initialise_weak_link_pangocairo() != 0
+#if !defined(__HAIKU__)
+        && initialise_weak_link_pangoxft() != 0
+        && initialise_weak_link_xft() != 0
+#endif
+        ;
     
     if (!t_has_gdk)
     {
-        // TODO: implement
+        char t_missing[2048];
+        t_missing[0] = '\0';
+        if (initialise_weak_link_X11() == 0)
+            strcat(t_missing, "  - libX11.so.6 (X11)\n");
+        if (initialise_weak_link_glib() == 0)
+            strcat(t_missing, "  - libglib-2.0.so.0 (GLib)\n");
+        if (initialise_weak_link_gobject() == 0)
+            strcat(t_missing, "  - libgobject-2.0.so.0 (GLib GObject)\n");
+        if (initialise_weak_link_gdk() == 0)
+            strcat(t_missing, "  - libgdk-x11-2.0.so.0 (GDK)\n");
+        if (initialise_weak_link_gdk_pixbuf() == 0)
+            strcat(t_missing, "  - libgdk_pixbuf-2.0.so.0 (GDK Pixbuf)\n");
+        if (initialise_weak_link_gtk() == 0)
+            strcat(t_missing, "  - libgtk-x11-2.0.so.0 (GTK)\n");
+        if (initialise_weak_link_cairo() == 0)
+            strcat(t_missing, "  - libcairo.so.2 (Cairo)\n");
+        if (initialise_weak_link_pango() == 0)
+            strcat(t_missing, "  - libpango-1.0.so.0 (Pango)\n");
+        if (initialise_weak_link_pangoft2() == 0)
+            strcat(t_missing, "  - libpangoft2-1.0.so.0 (Pango/FreeType)\n");
+        if (initialise_weak_link_pangocairo() == 0)
+            strcat(t_missing, "  - libpangocairo-1.0.so.0 (Pango/Cairo)\n");
+        if (initialise_weak_link_pangoxft() == 0)
+            strcat(t_missing, "  - libpangoxft-1.0.so.0 (Pango/Xft)\n");
+        if (initialise_weak_link_xft() == 0)
+            strcat(t_missing, "  - libXft.so.2 (Xft)\n");
+
+        char t_message[4096];
+        snprintf(t_message, sizeof(t_message),
+            "This application could not start because one or more\n"
+            "required system libraries were not found:\n\n"
+            "%s\n"
+            "To install the required libraries (Debian/Ubuntu):\n\n"
+            "  If this is the 64-bit build:\n"
+            "    sudo apt install libgtk2.0-0 libgdk-pixbuf2.0-0 libpango-1.0-0\n"
+            "        libpangoft2-1.0-0 libpangoxft-1.0-0 libcairo2 libx11-6\n"
+            "        libxext6 libxft2 libfreetype6 libfontconfig1\n\n"
+            "  If this is the 32-bit build on a 64-bit system:\n"
+            "    sudo dpkg --add-architecture i386\n"
+            "    sudo apt update\n"
+            "    sudo apt install libgtk2.0-0:i386 libgdk-pixbuf2.0-0:i386\n"
+            "        libpango-1.0-0:i386 libpangoft2-1.0-0:i386 libpangoxft-1.0-0:i386\n"
+            "        libcairo2:i386 libx11-6:i386 libxext6:i386 libxft2:i386\n"
+            "        libfreetype6:i386 libfontconfig1:i386 libglib2.0-0:i386\n\n"
+            "  On a 32-bit system:\n"
+            "    sudo apt install libgtk2.0-0 libgdk-pixbuf2.0-0 libpango-1.0-0\n"
+            "        libpangoft2-1.0-0 libpangoxft-1.0-0 libcairo2 libx11-6\n"
+            "        libxext6 libxft2 libfreetype6 libfontconfig1",
+            t_missing);
+
+        char t_cmd[4600];
+        bool t_showed_dialog = false;
+
+        if (!t_showed_dialog)
+        {
+            snprintf(t_cmd, sizeof(t_cmd),
+                "zenity --error --title=\"Missing Libraries\" --text=\"%s\" 2>/dev/null",
+                t_message);
+            if (system(t_cmd) == 0)
+                t_showed_dialog = true;
+        }
+
+        if (!t_showed_dialog)
+        {
+            snprintf(t_cmd, sizeof(t_cmd),
+                "xmessage -center -buttons OK -default OK -title \"Missing Libraries\" \"%s\" 2>/dev/null",
+                t_message);
+            if (system(t_cmd) == 0)
+                t_showed_dialog = true;
+        }
+
+        if (!t_showed_dialog)
+        {
+            fprintf(stderr, "\n========================================\n");
+            fprintf(stderr, "  Missing required libraries\n");
+            fprintf(stderr, "========================================\n\n");
+            fprintf(stderr, "%s\n\n", t_message);
+            fprintf(stderr, "\n");
+        }
+
         exit(1);
     }
     
@@ -230,8 +326,54 @@ Boolean MCScreenDC::open()
 	{
         MCAutoStringRefAsSysString t_cmd;
         t_cmd.Lock(MCcmd);
-        fprintf(stderr, "%s: Can't open display %s\n",
-                *t_cmd, MCdisplayname);
+
+        // Build a helpful message for when X11 is not available
+        char t_message[1024];
+        const char *t_display_env = getenv("DISPLAY");
+        if (t_display_env == NULL || t_display_env[0] == '\0')
+        {
+            snprintf(t_message, sizeof(t_message),
+                "LiveCode could not start because the X11 display is not set.\n\n"
+                "The DISPLAY environment variable is not set, which means\n"
+                "X11 (the graphical desktop) is not running.\n\n"
+                "To start X11 on Raspberry Pi, run:\n"
+                "  startx\n\n"
+                "Or, if using Raspberry Pi OS Lite, install a desktop:\n"
+                "  sudo apt install xserver-xorg xinit raspberrypi-ui-mods\n\n"
+                "Then run this application again from the desktop.");
+        }
+        else
+        {
+            snprintf(t_message, sizeof(t_message),
+                "LiveCode could not start because it cannot connect to\n"
+                "the X11 display: %s\n\n"
+                "This usually means the X server is not running.\n\n"
+                "To start X11 on Raspberry Pi, run:\n"
+                "  startx\n\n"
+                "Then run this application again from the desktop.",
+                t_display_env);
+        }
+
+        // Try whiptail (pre-installed on Raspberry Pi OS, works in console)
+        char t_whiptail_cmd[1400];
+        snprintf(t_whiptail_cmd, sizeof(t_whiptail_cmd),
+            "whiptail --title 'LiveCode: X11 Not Available' "
+            "--msgbox '%s' 20 70 2>/dev/null",
+            t_message);
+        bool t_showed_dialog = (system(t_whiptail_cmd) == 0);
+
+        // Fall back to stderr
+        if (!t_showed_dialog)
+        {
+            fprintf(stderr, "\n========================================\n");
+            fprintf(stderr, "  LiveCode: Cannot open X11 display\n");
+            fprintf(stderr, "========================================\n\n");
+            fprintf(stderr, "%s: Can't open display %s\n\n",
+                    *t_cmd, MCdisplayname ? MCdisplayname : "(none)");
+            fprintf(stderr, "%s\n", t_message);
+            fprintf(stderr, "\n");
+        }
+
 		return False;
 	}
 
@@ -433,7 +575,13 @@ Boolean MCScreenDC::open()
 			setupcolors();
 		}
 	}
-	
+
+	// [[ OpenGL compositor ]] Initialize the shared GLX context used by the
+	//   OpenGL tilecache compositor. If GLX is unavailable, stacks will fall
+	//   back to the software compositor.
+	if (vis != NULL)
+		MCLinuxGLXInitialize(XDisplay, t_screen, vis);
+
     // Temporarily create a window so we can get a GC for vis
     GdkWindowAttr gdkwa;
     gdkwa.event_mask = GDK_ALL_EVENTS_MASK & ~GDK_POINTER_MOTION_HINT_MASK;
@@ -583,7 +731,11 @@ void shutdown_xdnd(void) ;
 Boolean MCScreenDC::close(Boolean force)
 {
 	// TODO - We may need to do clipboard persistance here
-	
+
+	// [[ OpenGL compositor ]] Release the shared GLX context before the
+	//   display connection is closed.
+	MCLinuxGLXFinalize();
+
 	destroybackdrop();
     gdk_window_destroy(NULLWindow);
     
@@ -629,6 +781,9 @@ uint2 MCScreenDC::getdepth(void)
 
 void MCScreenDC::grabpointer(Window w)
 {
+#if defined(__HAIKU__)
+    fprintf(stderr, "[oxtdbg] GRAB pointer window=%p\n", w); fflush(stderr);
+#endif
     gdk_pointer_grab(w, False,
                      GdkEventMask(GDK_POINTER_MOTION_MASK|GDK_BUTTON_PRESS_MASK|GDK_BUTTON_RELEASE_MASK),
                      NULL, NULL, MCeventtime);
@@ -636,13 +791,16 @@ void MCScreenDC::grabpointer(Window w)
 
 void MCScreenDC::ungrabpointer()
 {
+#if defined(__HAIKU__)
+    fprintf(stderr, "[oxtdbg] UNGRAB pointer\n"); fflush(stderr);
+#endif
 	gdk_display_pointer_ungrab(dpy, MCeventtime);
 }
 
-// IM-2014-01-29: [[ HiDPI ]] Placeholder method for Linux HiDPI support
+// [[ HiDPI ]] Return logical width (device width divided by pixel scale)
 uint16_t MCScreenDC::platform_getwidth(void)
 {
-	return device_getwidth();
+	return (uint16_t)(device_getwidth() / MCResGetPixelScale());
 }
 
 uint16_t MCScreenDC::device_getwidth(void)
@@ -650,10 +808,10 @@ uint16_t MCScreenDC::device_getwidth(void)
 	return gdk_screen_get_width(getscreen());
 }
 
-// IM-2014-01-29: [[ HiDPI ]] Placeholder method for Linux HiDPI support
+// [[ HiDPI ]] Return logical height (device height divided by pixel scale)
 uint16_t MCScreenDC::platform_getheight(void)
 {
-	return device_getheight();
+	return (uint16_t)(device_getheight() / MCResGetPixelScale());
 }
 
 uint16_t MCScreenDC::device_getheight(void)
@@ -706,10 +864,81 @@ uint2 MCScreenDC::getvclass()
     }
 }
 
+#if defined(__HAIKU__)
+// (Haiku window size is forced in openwindow() via min=max hints)
+#endif
+
 void MCScreenDC::openwindow(Window window, Boolean override)
 {
 	MCStack *target = MCdispatcher->findstackd(window);
+#if defined(__HAIKU__)
+    // Haiku's window manager (app_server) resizes newly-mapped windows
+    // to a default size (76x76), ignoring the geometry hints that were
+    // set before mapping.  Force the WM to respect the window size by
+    // setting min=max=size before mapping.  After show, restore the
+    // stack's normal hints so resizable windows/dialogs can resize to
+    // fit their content.
+    //
+    // Use the STACK'S rect (not gdk_window_get_width) because preOpenStack
+    // may have already resized the stack, but gdk_window_resize on an
+    // unmapped window may not take effect on Haiku.
+    if (target != nil)
+    {
+        MCRectangle t_rect = target->getrect();
+        if (t_rect.width > 0 && t_rect.height > 0)
+        {
+            // Store intended size for the configure handler's 76x76 sentinel
+            extern void haiku_store_intended(GdkWindow*, gint, gint);
+            haiku_store_intended(window, t_rect.width, t_rect.height);
+            
+            GdkGeometry t_geom;
+            t_geom.min_width = t_rect.width;
+            t_geom.max_width = t_rect.width;
+            t_geom.min_height = t_rect.height;
+            t_geom.max_height = t_rect.height;
+            gdk_window_set_geometry_hints(window, &t_geom,
+                GdkWindowHints(GDK_HINT_MIN_SIZE | GDK_HINT_MAX_SIZE));
+        }
+    }
+#endif
+#if defined(__HAIKU__)
+    // Menus, popups and tooltips (override-redirect windows) briefly
+    // display an unpainted black rectangle on Haiku: the app_server shows
+    // the window's zeroed backing before the expose-driven repaint
+    // arrives. Render and blit the content while the window is still
+    // hidden so the first visible frame already has content.
+    if (override && target != nil)
+    {
+        target->view_dirty_all();
+        target->view_apply_updates();
+    }
+#endif
     gdk_window_show(window);
+#if defined(__HAIKU__)
+    // After show, restore the stack's normal geometry hints so
+    // resizable windows can resize to fit content (e.g. dialogs).
+    // Non-resizable windows keep the min=max lock.
+    if (target != nil && target->getflag(F_RESIZABLE))
+    {
+        GdkGeometry t_geom;
+        t_geom.win_gravity = GDK_GRAVITY_STATIC;
+        guint t_flags = GDK_HINT_MIN_SIZE | GDK_HINT_MAX_SIZE | GDK_HINT_WIN_GRAVITY;
+        t_geom.min_width = target->getminwidth();
+        t_geom.max_width = target->getmaxwidth();
+        t_geom.min_height = target->getminheight();
+        t_geom.max_height = target->getmaxheight();
+        // Haiku's GDK interprets 0 as "size is 0" (not "no limit")
+        if (t_geom.min_width == 0)
+            t_geom.min_width = 1;
+        if (t_geom.min_height == 0)
+            t_geom.min_height = 1;
+        if (t_geom.max_width == 0)
+            t_geom.max_width = 32767;
+        if (t_geom.max_height == 0)
+            t_geom.max_height = 32767;
+        gdk_window_set_geometry_hints(window, &t_geom, GdkWindowHints(t_flags));
+    }
+#endif
 	MCstacks -> enableformodal(window, False);
 }
 
@@ -775,6 +1004,18 @@ void MCScreenDC::beep()
 
 void MCScreenDC::setinputfocus(Window window)
 {
+	// On Haiku, skip setting input focus to prevent crashes in
+	// gdk_x11_set_input_focus.  Haiku's Xlibe has a different internal
+	// Display structure layout than GDK expects, causing SIGSEGV in
+	// _gdk_x11_set_input_focus_safe when it accesses Display fields.
+	// The Xlibe window manager handles focus automatically on click.
+#if defined(__HAIKU__)
+	return;
+#endif
+	// On other platforms, skip setting input focus during shutdown to prevent
+	// crashes in gdk_x11_set_input_focus when closing windows.
+	if (MCexitall || MCquit)
+		return;
 	gdk_window_focus(window, MCeventtime);
 }
 
@@ -1424,7 +1665,7 @@ void MCScreenDC::enablebackdrop(bool p_hard)
 	
 	t_error = (backdrop == DNULL) ;
 	
-	if (!t_error)	
+	if (!t_error)
 	{
         MCstacks -> refresh();
         gdk_window_set_functions(backdrop, GdkWMFunction(0));
@@ -1432,7 +1673,11 @@ void MCScreenDC::enablebackdrop(bool p_hard)
         gdk_window_set_skip_taskbar_hint(backdrop, TRUE);
         gdk_window_set_skip_pager_hint(backdrop, TRUE);
         gdk_window_fullscreen(backdrop);
+        // Keep the backdrop below IDE windows so palettes and stacks
+        // appear in front of it.
+        gdk_window_set_keep_below(backdrop, TRUE);
         gdk_window_show_unraised(backdrop);
+        gdk_window_lower(backdrop);
 	}
 	else
 	{

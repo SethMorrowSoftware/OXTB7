@@ -106,6 +106,8 @@
 			'src/literal.cpp',
 			'src/keywords.cpp',
 			'src/newobj.cpp',
+			'src/webdownload.h',
+			'src/webdownload.cpp',
 			'src/operator.cpp',
 			'src/param.cpp',
 			'src/property.cpp',
@@ -202,6 +204,7 @@
 			'src/object.h',
 			'src/objectstream.h',
 			'src/objptr.h',
+			'src/odt.h',
 			'src/paragraf.h',
 			'src/parentscript.h',
 			'src/player.h',
@@ -267,6 +270,7 @@
 			'src/objectpropsets.cpp',
 			'src/objectstream.cpp',
 			'src/objptr.cpp',
+			'src/odt.cpp',
 			'src/paragraf.cpp',
 			'src/paragrafattr.cpp',
 			'src/parentscript.cpp',
@@ -291,6 +295,7 @@
 			'src/tooltip.cpp',
 			'src/undolst.cpp',
 			'src/vclip.cpp',
+			'src/webtalk.cpp',
 			
 			# Group "Desktop"
 			'src/dskmac.cpp',
@@ -525,10 +530,18 @@
 		[
 			# Group "Desktop"
 			'src/desktop-dc.h',
+			# Haiku-native menus/tooltips (compiled on all platforms; the
+			# implementation is entirely inside "#if defined(__HAIKU__)").
+			'src/haiku-menus.h',
+			'src/haiku-menus.cpp',
 			'src/dsklnxmain.cpp',
 			'src/dskmain.cpp',
 			'src/dskw32main.cpp',
 			'src/dskspec.cpp',
+			'src/respring.h',
+			'src/respring.cpp',
+			'src/mediaexport.h',
+			'src/mediaexport.cpp',
 			'src/desktop.cpp',
 			'src/desktop-dc.cpp',
 			'src/desktop-stack.cpp',
@@ -545,6 +558,7 @@
 			'src/platform-recorder.cpp',
 			'src/platform-surface.cpp',
 			'src/platform-window.cpp',
+			'src/w32platform-stubs.cpp',
 			
 			# Group "Desktop - Linux"
 			'src/lnxans.h',
@@ -552,6 +566,7 @@
 			'src/lnxdc.h',
 			'src/lnxdnd.h',
 			'src/lnxflst.h',
+			'src/lnxglx.h',
 			'src/lnxgtkthemedrawing.h',
 			'src/lnximagecache.h',
 			'src/lnxmplayer.h',
@@ -571,6 +586,7 @@
 			'src/lnxdcs.cpp',
 			'src/lnxdnd.cpp',
 			'src/lnxflstold.cpp',
+			'src/lnxglx.cpp',
 			'src/lnxgtktheme.cpp',
 			'src/lnxgtkthemedrawing.cpp',
 			'src/lnximage.cpp',
@@ -664,8 +680,8 @@
 		'engine_mode_dependent_files':
 		[
 			'src/lextable.cpp',
-			'<(INTERMEDIATE_DIR)/src/encodederrors.cpp',
-			#'<(INTERMEDIATE_DIR)/src/hashedstrings.cpp',
+			'<(SHARED_INTERMEDIATE_DIR)/src/encodederrors.cpp',
+			#'<(SHARED_INTERMEDIATE_DIR)/src/hashedstrings.cpp',
 		],
 		
 		# Sources for the Community security module
@@ -697,6 +713,7 @@
 			'src/internal.cpp',
 			'src/internal_development.cpp',
 			'src/mode_development.cpp',
+			'src/w32deploy-stubs.cpp',
 		],
 		
 		# Sources for the installer engine
@@ -706,6 +723,7 @@
 			'src/bsdiff_apply.cpp',
 			'src/internal.cpp',
 			'src/minizip.cpp',
+			'src/w32deploy-stubs.cpp',
 			'src/mode_installer.cpp',
 			'src/mode_installer_lnx.cpp',
 			'src/mode_installer_osx.cpp',
@@ -820,6 +838,7 @@
 		[
 			'src/player-platform.cpp',
 			'src/stacke.cpp',
+			'src/tilecachegl.cpp',
 		],
 	},
 	
@@ -862,7 +881,7 @@
 				},
 			],
 			[
-				'OS != "linux"',
+				'OS != "linux" and OS != "freebsd" and OS != "haiku"',
 				{
 					'sources/':
 					[
@@ -944,6 +963,17 @@
                     ],
                 },
             ],
+            [
+                'OS == "mac" and target_sdk != "macosx10.6"',
+                {
+                    'sources!':
+                    [
+                        'src/mac-qt-player.mm',
+                        'src/mac-qt-recorder.mm',
+                        'src/osxtextlayout.cpp',
+                    ],
+                },
+            ],
 			[
 				'OS != "mac" and OS != "ios"',
 				{
@@ -957,11 +987,21 @@
 				},
 			],
 			[
-				'OS == "linux"',
+				'OS == "linux" or OS == "freebsd" or OS == "haiku"',
 				{
 					'sources!':
 					[
 						'src/player-platform.cpp',
+					]
+				},
+			],
+			[
+				# Haiku's X11 compatibility layer does not provide GLX, so the
+				# OpenGL tilecache compositor is not built there.
+				'OS == "haiku"',
+				{
+					'sources!':
+					[
 						'src/tilecachegl.cpp',
 					]
 				},
@@ -991,7 +1031,7 @@
 				},
 			],
 			[
-				'OS != "linux" and OS != "mac"',
+				'OS != "linux" and OS != "mac" and OS != "haiku"',
 				{
 					'sources!':
 					[

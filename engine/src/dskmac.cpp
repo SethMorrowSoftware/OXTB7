@@ -50,6 +50,11 @@
 #include <sys/ioctl.h>
 #include <sys/sysctl.h>
 
+// kern.osproductversion is unavailable before macOS 10.13, so older systems
+//   need Gestalt for the OS version. Gestalt is unavailable on arm64, but
+//   arm64 only ever runs macOS versions new enough to have the sysctl.
+#include <CoreServices/CoreServices.h>
+
 // SN-2014-12-09: [[ Bug 14001 ]] Update the module loading for Mac server
 #include <dlfcn.h>
 
@@ -207,7 +212,7 @@ OSErr MCAppleEventHandlerDoSpecial(const AppleEvent *ae, AppleEvent *reply, long
 		AEDisposeDesc(&senderDesc);
 	}
 	else
-		p3val = '\0';
+		p3val[0] = '\0';
     
 	aePtr = ae; //saving the current AE pointer for use in mcs_request_ae()
 	MCParameter p1, p2, p3;
@@ -237,7 +242,7 @@ OSErr MCAppleEventHandlerDoSpecial(const AppleEvent *ae, AppleEvent *reply, long
 			if (reply->dataHandle != NULL)
 			{
 				short e = err;
-				AEPutParamPtr(reply, keyReplyErr, typeShortInteger, (Ptr)&e, sizeof(short));
+				AEPutParamPtr(reply, keyReplyErr, typeSInt16, (Ptr)&e, sizeof(short));
 			}
 		}
 		else
@@ -254,7 +259,7 @@ OSErr MCAppleEventHandlerDoSpecial(const AppleEvent *ae, AppleEvent *reply, long
 					if (err != noErr)
 					{
 						short e = err;
-						AEPutParamPtr(reply, keyReplyErr, typeShortInteger, (Ptr)&e, sizeof(short));
+						AEPutParamPtr(reply, keyReplyErr, typeSInt16, (Ptr)&e, sizeof(short));
 					}
 				}
 			}
@@ -386,7 +391,7 @@ OSErr MCAppleEventHandlerDoAEAnswer(const AppleEvent *ae, AppleEvent *reply, lon
 	else
 	{
 		short e;
-		if (AEGetParamPtr(ae, keyErrorNumber, typeSMInt, &rType, (Ptr)&e, sizeof(short), &rSize) == noErr
+		if (AEGetParamPtr(ae, keyErrorNumber, typeSInt16, &rType, (Ptr)&e, sizeof(short), &rSize) == noErr
             && e != noErr)
 		{
 			/* UNCHECKED */ MCStringFormat(AEAnswerErr, "Got error %d when sending Apple event", e);
@@ -517,7 +522,7 @@ typedef struct
 {
 	MCNameRef *token;
 	unsigned long macfolder;
-	OSType domain;
+	short domain;
 	unsigned long mactag;
 }
 sysfolders;
@@ -527,21 +532,21 @@ sysfolders;
 // http://lists.apple.com/archives/carbon-development/2003/Oct/msg00318.html
 
 static sysfolders sysfolderlist[] = {
-    {&MCN_desktop, 'desk', kOnAppropriateDisk, 'desk'},
-    {&MCN_fonts,'font', kOnAppropriateDisk, 'font'},
-    {&MCN_preferences,'pref', kUserDomain, 'pref'},
-    {&MCN_temporary,'temp', kUserDomain, 'temp'},
-    {&MCN_system, 'macs', kOnAppropriateDisk, 'macs'},
+    {&MCN_desktop, 0x6465736b, kOnAppropriateDisk, 0x6465736b}, // 'desk'
+    {&MCN_fonts, 0x666f6e74, kOnAppropriateDisk, 0x666f6e74}, // 'font'
+    {&MCN_preferences, 0x70726566, kUserDomain, 0x70726566}, // 'pref'
+    {&MCN_temporary, 0x74656d70, kUserDomain, 0x74656d70}, // 'temp'
+    {&MCN_system, 0x6d616373, kOnAppropriateDisk, 0x6d616373}, // 'macs'
     // TS-2007-08-20: Added to allow a common notion of "home" between all platforms
-    {&MCN_home, 'cusr', kUserDomain, 'cusr'},
+    {&MCN_home, 0x63757372, kUserDomain, 0x63757372}, // 'cusr'
     // MW-2007-09-11: Added for uniformity across platforms
-    {&MCN_documents, 'docs', kUserDomain, 'docs'},
+    {&MCN_documents, 0x646f6373, kUserDomain, 0x646f6373}, // 'docs'
     // MW-2007-10-08: [[ Bug 10277 ] Add support for the 'application support' at user level.
     // FG-2014-09-26: [[ Bug 13523 ]] This entry must not match a request for "asup"
-    {&MCN_support, 0, kUserDomain, 'asup'},
+    {&MCN_support, 0, kUserDomain, 0x61737570}, // 'asup'
 };
 
-static bool MCS_mac_specialfolder_to_mac_folder(MCStringRef p_type, uint32_t& r_folder, OSType& r_domain)
+static bool MCS_mac_specialfolder_to_mac_folder(MCStringRef p_type, uint32_t& r_folder, short& r_domain)
 {
 	for (uindex_t i = 0; i < ELEMENTS(sysfolderlist); i++)
 	{
@@ -967,9 +972,19 @@ static void handle_signal(int sig)
         case SIGBUS:
         case SIGSEGV:
         {
+            static volatile sig_atomic_t s_fatal_signal_in_progress = 0;
             MCAutoStringRefAsUTF8String t_utf8_MCcmd;
             /* UNCHECKED */ t_utf8_MCcmd.Lock(MCcmd);
             fprintf(stderr, "%s exiting on signal %d\n", *t_utf8_MCcmd, sig);
+            // If MCS_killall faults again we re-enter this handler - rather
+            // than recursing forever, restore the default handler and re-raise
+            // so the process dies cleanly (and CrashReporter can act).
+            if (s_fatal_signal_in_progress++)
+            {
+                signal(sig, SIG_DFL);
+                raise(sig);
+                _exit(128 + sig);
+            }
             MCS_killall();
             return;
         }
@@ -1319,7 +1334,9 @@ static OSErr MCS_mac_pathtoref_and_leaf(MCStringRef p_path, FSRef& r_ref, UniCha
 
 static OSErr MCS_mac_fsspec_to_fsref(const FSSpec *p_fsspec, FSRef *r_fsref)
 {
-	return FSpMakeFSRef(p_fsspec, r_fsref);
+	// FSSpec is opaque on 64-bit, FSpMakeFSRef is removed
+	// Use FSGetCatalogInfo as a bridge where possible, but FSSpec fields are inaccessible
+	return fnfErr;
 }
 
 static OSErr MCS_mac_fsref_to_fsspec(const FSRef *p_fsref, FSSpec *r_fsspec)
@@ -1348,117 +1365,14 @@ bool MCS_mac_fsref_to_path(FSRef& p_ref, MCStringRef& r_path)
 
 bool MCS_mac_FSSpec2path(FSSpec *fSpec, MCStringRef& r_path)
 {
-#ifdef /* MCS_mac_FSSpec2path_dsk_mac */ LEGACY_SYSTEM
-	char *path = new char[PATH_MAX + 1];
-    
-    
-	char *fname = new char[PATH_MAX + 1];
-    
-	CopyPascalStringToC(fSpec->name, fname);
-	MCU_path2std(fname);
-    
-	char oldchar = fSpec->name[0];
-	Boolean dontappendname = False;
-	fSpec->name[0] = '\0';
-    
-	FSRef ref;
-    
-	// MW-2005-01-21: Removed the following two lines - function would not work if file did not already exist
-    
-	/* fSpec->name[0] = oldchar;
-     dontappendname = True;*/
-    
-	if ((errno = FSpMakeFSRef(fSpec, &ref)) != noErr)
-	{
-		if (errno == nsvErr)
-		{
-			fSpec->name[0] = oldchar;
-			if ((errno = FSpMakeFSRef(fSpec, &ref)) == noErr)
-			{
-				errno = FSRefMakePath(&ref, (unsigned char *)path, PATH_MAX);
-				dontappendname = True;
-			}
-			else
-				path[0] = '\0';
-		}
-		else
-			path[0] = '\0';
-	}
-	else
-		errno = FSRefMakePath(&ref, (unsigned char *)path, PATH_MAX);
-	uint4 destlen;
-	char *tutfpath = new char[PATH_MAX + 1];
-	destlen = PATH_MAX;
-	MCS_utf8tonative(path, strlen(path), tutfpath, destlen);
-	tutfpath[destlen] = '\0';
-	if (!dontappendname)
-	{
-		if (tutfpath[destlen - 1] != '/')
-			strcat(tutfpath, "/");
-		strcat(tutfpath, fname);
-	}
-	delete fname;
-	delete path;
-	return tutfpath;
-#endif /* MCS_mac_FSSpec2path_dsk_mac */
-    MCAutoNativeCharArray t_path, t_name;
-    MCAutoStringRef t_filename;
-    MCAutoStringRef t_filename_std;
-    char *t_char_ptr;
-    
-    t_path.New(PATH_MAX + 1);
-    t_name.New(PATH_MAX + 1);
-    
-    t_char_ptr = (char*)t_path.Chars();
-    
-	CopyPascalStringToC(fSpec->name, (char*)t_name.Chars());
-    
-    /* UNCHECKED */ t_name . Shrink(MCCStringLength((const char *)t_name . Chars()));
-    /* UNCHECKED */ t_name.CreateStringAndRelease(&t_filename_std);
-	/* UNCHECKED */ MCS_pathfromnative(*t_filename_std, &t_filename);
-
-	char oldchar = fSpec->name[0];
-	Boolean dontappendname = False;
-	fSpec->name[0] = '\0';
-    
-	FSRef ref;
-    
-	// MW-2005-01-21: Removed the following two lines - function would not work if file did not already exist
-    
-	/* fSpec->name[0] = oldchar;
-     dontappendname = True;*/
-    
-	if ((errno = FSpMakeFSRef(fSpec, &ref)) != noErr)
-	{
-		if (errno == nsvErr)
-		{
-			fSpec->name[0] = oldchar;
-			if ((errno = FSpMakeFSRef(fSpec, &ref)) == noErr)
-			{
-				errno = FSRefMakePath(&ref, (unsigned char *)t_char_ptr, PATH_MAX);
-				dontappendname = True;
-			}
-			else
-				t_char_ptr[0] = '\0';
-		}
-		else
-			t_char_ptr[0] = '\0';
-	}
-	else
-		errno = FSRefMakePath(&ref, (unsigned char *)t_char_ptr, PATH_MAX);
-    
-    MCAutoStringRef t_path_str;
-    /* UNCHECKED */ MCStringCreateWithBytes((const byte_t*)t_char_ptr, strlen(t_char_ptr), kMCStringEncodingUTF8, false, &t_path_str);
-    
-	if (!dontappendname)
-	{
-		/* UNCHECKED */ MCStringFormat(r_path, "%@/%@", *t_path_str, *t_filename);
-	}
-    else
-    {
-        r_path = MCValueRetain(*t_path_str);
-    }
-	return true;
+    // FSSpec is opaque on 64-bit - we cannot access its fields directly.
+    // Use FSGetCatalogInfo to get the name and parent FSRef.
+    // First, try to get an FSRef from the FSSpec's parent.
+    // Since FSSpec is opaque, we use a different approach: get the FSRef via
+    // FSGetCatalogInfo which can accept an FSSpec through the catalog info.
+    // However, on 64-bit, we can't use FSSpec at all, so return an error.
+    r_path = MCValueRetain(kMCEmptyString);
+    return false;
 }
 
 static void MCS_openresourcefork_with_fsref(FSRef *p_ref, SInt8 p_permission, bool p_create, SInt16 *r_fork_ref, MCStringRef& r_error)
@@ -1491,7 +1405,7 @@ static void MCS_openresourcefork_with_fsref(FSRef *p_ref, SInt8 p_permission, bo
 	}
 	
 	// Open it..
-	SInt16 t_fork_ref;
+	FSIORefNum t_fork_ref;
 	bool t_fork_opened;
 	t_fork_opened = false;
 	if (t_success)
@@ -1508,7 +1422,7 @@ static void MCS_openresourcefork_with_fsref(FSRef *p_ref, SInt8 p_permission, bo
 	}
 	
     if (t_success)
-        *r_fork_ref = t_fork_ref;
+        *r_fork_ref = (SInt16)t_fork_ref;
 }
 
 static void MCS_mac_openresourcefork_with_path(MCStringRef p_path, SInt8 p_permission, bool p_create, SInt16*r_fork_ref, MCStringRef& r_error)
@@ -1527,43 +1441,56 @@ static void MCS_mac_openresourcefork_with_path(MCStringRef p_path, SInt8 p_permi
 
 static bool MCS_mac_openresourcefile_with_fsref(FSRef& p_ref, SInt8 p_permissions, bool p_create, SInt16& r_fileref_num, MCStringRef& r_error)
 {
-	FSSpec fspec;
+	HFSUniStr255 t_resource_fork_name;
+	if (FSGetResourceForkName(&t_resource_fork_name) != noErr)
+		return MCStringCreateWithCString("couldn't get resource fork name", r_error);
 	
-	if (FSGetCatalogInfo(&p_ref, 0, NULL, NULL, &fspec, NULL) != noErr)
-		return MCStringCreateWithCString("file not found", r_error);
-	
-	r_fileref_num = FSOpenResFile(&p_ref, p_permissions);
-	if (p_create && r_fileref_num < 0)
+	FSIORefNum t_ref_num = -1;
+	OSErr t_open_err = FSOpenResourceFile(&p_ref, t_resource_fork_name.length, t_resource_fork_name.unicode, p_permissions, &t_ref_num);
+	if (p_create && t_open_err != noErr)
 	{
 		OSType t_creator, t_ftype;
-		CInfoPBRec t_cpb;
-		MCMemoryClear(&t_cpb, sizeof(t_cpb));
-		t_cpb.hFileInfo.ioNamePtr = fspec.name;
-		t_cpb.hFileInfo.ioVRefNum = fspec.vRefNum;
-		t_cpb.hFileInfo.ioDirID = fspec.parID;
-		/* DEPRECATED */ if (PBGetCatInfoSync(&t_cpb) == noErr)
+		FSCatalogInfo t_catalog_info;
+		if (FSGetCatalogInfo(&p_ref, kFSCatInfoFinderInfo, &t_catalog_info, NULL, NULL, NULL) == noErr)
 		{
-			t_creator = t_cpb.hFileInfo.ioFlFndrInfo.fdCreator;
-			t_ftype = t_cpb.hFileInfo.ioFlFndrInfo.fdType;
+			FInfo *t_finfo = (FInfo *)t_catalog_info.finderInfo;
+			memcpy(&t_creator, &t_finfo->fdCreator, 4);
+			memcpy(&t_ftype, &t_finfo->fdType, 4);
 		}
 		else
 		{
-            FourCharCodeFromString(MCfiletype, 0, (uint32_t&)t_creator);
-            FourCharCodeFromString(MCfiletype, 4, (uint32_t&)t_ftype);
+			FourCharCodeFromString(MCfiletype, 0, (uint32_t&)t_creator);
+			FourCharCodeFromString(MCfiletype, 4, (uint32_t&)t_ftype);
 		}
-		/* DEPRECATED */ FSpCreateResFile(&fspec, t_creator, t_ftype, smRoman);
+		
+		FSCatalogInfo t_new_info;
+		MCMemoryClear(&t_new_info, sizeof(t_new_info));
+		FInfo *t_new_finfo = (FInfo *)t_new_info.finderInfo;
+		memcpy(&t_new_finfo->fdCreator, &t_creator, 4);
+		memcpy(&t_new_finfo->fdType, &t_ftype, 4);
+		
+		FSRef t_parent_ref;
+		HFSUniStr255 t_file_name;
+		if (FSGetCatalogInfo(&p_ref, kFSCatInfoNone, NULL, &t_file_name, NULL, &t_parent_ref) == noErr)
+		{
+			FSCreateResourceFile(&t_parent_ref, t_file_name.length, t_file_name.unicode,
+				kFSCatInfoFinderInfo, &t_new_info,
+				t_resource_fork_name.length, t_resource_fork_name.unicode,
+				NULL, NULL);
+		}
 		
 		if ((errno = ResError()) != noErr)
 			return MCStringCreateWithCString("can't create resource fork", r_error);
 		
-		/* DEPRECATED */ r_fileref_num = FSpOpenResFile(&fspec, p_permissions);
+		t_open_err = FSOpenResourceFile(&p_ref, t_resource_fork_name.length, t_resource_fork_name.unicode, p_permissions, &t_ref_num);
 	}
 	
-	if (r_fileref_num < 0)
+	if (t_open_err != noErr || t_ref_num < 0)
 	{
 		errno = fnfErr;
 		return MCStringCreateWithCString("Can't open resource fork", r_error);
 	}
+	r_fileref_num = (SInt16)t_ref_num;
 	
 	if ((errno = ResError()) != noErr)
 		return MCStringCreateWithCString("Error opening resource fork", r_error);
@@ -1589,40 +1516,53 @@ bool MCS_mac_openresourcefile_with_path(MCStringRef p_path, SInt8 p_permission, 
 
 static const char *MCS_mac_openresourcefile_with_fsref(FSRef *p_ref, SInt8 permission, bool create, SInt16 *fileRefNum)
 {
-	FSSpec fspec;
+	HFSUniStr255 t_resource_fork_name;
+	if (FSGetResourceForkName(&t_resource_fork_name) != noErr)
+		return "couldn't get resource fork name";
 	
-	if (FSGetCatalogInfo(p_ref, 0, NULL, NULL, &fspec, NULL) != noErr)
-		return "file not found";
-	
-	if ((*fileRefNum = FSpOpenResFile(&fspec, permission)) < 0)
+	FSIORefNum t_ref_num = -1;
+	OSErr t_open_err = FSOpenResourceFile(p_ref, t_resource_fork_name.length, t_resource_fork_name.unicode, permission, &t_ref_num);
+	if (t_open_err != noErr)
 	{
 		if (create)
 		{
 			OSType creator, ftype;
-			CInfoPBRec cpb;
-			memset(&cpb, 0, sizeof(CInfoPBRec));
-			cpb.hFileInfo.ioNamePtr = fspec.name;
-			cpb.hFileInfo.ioVRefNum = fspec.vRefNum;
-			cpb.hFileInfo.ioDirID = fspec.parID;
-			if (PBGetCatInfoSync(&cpb) == noErr)
+			FSCatalogInfo t_catalog_info;
+			if (FSGetCatalogInfo(p_ref, kFSCatInfoFinderInfo, &t_catalog_info, NULL, NULL, NULL) == noErr)
 			{
-				memcpy(&creator, &cpb.hFileInfo.ioFlFndrInfo.fdCreator, 4);
-				memcpy(&ftype, &cpb.hFileInfo.ioFlFndrInfo.fdType, 4);
+				FInfo *t_finfo = (FInfo *)t_catalog_info.finderInfo;
+				memcpy(&creator, &t_finfo->fdCreator, 4);
+				memcpy(&ftype, &t_finfo->fdType, 4);
 			}
 			else
 			{
-                FourCharCodeFromString(MCfiletype, 0, (uint32_t&)creator);
-                FourCharCodeFromString(MCfiletype, 4, (uint32_t&)ftype);
+				FourCharCodeFromString(MCfiletype, 0, (uint32_t&)creator);
+				FourCharCodeFromString(MCfiletype, 4, (uint32_t&)ftype);
 			}
-			FSpCreateResFile(&fspec, creator, ftype, smRoman);
+			
+			FSCatalogInfo t_new_info;
+			MCMemoryClear(&t_new_info, sizeof(t_new_info));
+			FInfo *t_new_finfo = (FInfo *)t_new_info.finderInfo;
+			memcpy(&t_new_finfo->fdCreator, &creator, 4);
+			memcpy(&t_new_finfo->fdType, &ftype, 4);
+			
+			FSRef t_parent_ref;
+			HFSUniStr255 t_file_name;
+			if (FSGetCatalogInfo(p_ref, kFSCatInfoNone, NULL, &t_file_name, NULL, &t_parent_ref) == noErr)
+			{
+				FSCreateResourceFile(&t_parent_ref, t_file_name.length, t_file_name.unicode,
+					kFSCatInfoFinderInfo, &t_new_info,
+					t_resource_fork_name.length, t_resource_fork_name.unicode,
+					NULL, NULL);
+			}
 			
 			if ((errno = ResError()) != noErr)
 				return "can't create resource fork";
             
-			*fileRefNum = FSpOpenResFile(&fspec, permission);
+			t_open_err = FSOpenResourceFile(p_ref, t_resource_fork_name.length, t_resource_fork_name.unicode, permission, &t_ref_num);
 		}
 		
-		if (*fileRefNum < 0)
+		if (t_open_err != noErr || t_ref_num < 0)
 		{
 			errno = fnfErr;
 			return "Can't open resource fork";
@@ -1631,6 +1571,7 @@ static const char *MCS_mac_openresourcefile_with_fsref(FSRef *p_ref, SInt8 permi
 		if ((errno = ResError()) != noErr)
 			return "Error opening resource fork";
 	}
+	*fileRefNum = (SInt16)t_ref_num;
 	
 	return NULL;
 }
@@ -1703,22 +1644,7 @@ OSErr MCS_path2FSSpec(MCStringRef p_filename, FSSpec *fspec)
 	FSRef ref;
 	if ((errno = FSPathMakeRef((unsigned char*)*t_utf_path, &ref, NULL)) == noErr)
 	{
-		if ((errno = FSGetCatalogInfo(&ref, kFSCatInfoNone,
-		                              NULL, NULL, fspec, NULL)) == noErr)
-		{
-			CInfoPBRec cpb;
-			memset(&cpb, 0, sizeof(CInfoPBRec));
-			cpb.dirInfo.ioNamePtr = fspec->name;
-			cpb.dirInfo.ioVRefNum = fspec->vRefNum;
-			cpb.dirInfo.ioDrDirID = fspec->parID;
-			if ((errno = PBGetCatInfoSync(&cpb)) != noErr)
-			{
-				return errno;
-			}
-			c2pstr((char *)fspecname);
-			errno = FSMakeFSSpec(cpb.dirInfo.ioVRefNum, cpb.dirInfo.ioDrDirID,
-			                     (unsigned char *)fspecname, fspec);
-		}
+		errno = FSGetCatalogInfo(&ref, kFSCatInfoNone, NULL, NULL, fspec, NULL);
 	}
 	delete fspecname;
 	return errno;
@@ -1843,7 +1769,7 @@ public:
         m_is_serial_port = p_is_serial_port;
     }
 	
-	virtual void Close(void)
+	virtual IO_stat Close(void)
 	{
 #ifdef /* MCS_close_dsk_mac */ LEGACY_SYSTEM
 	IO_stat stat = IO_NORMAL;
@@ -1863,10 +1789,13 @@ public:
 	stream = NULL;
 	return stat;
 #endif /* MCS_close_dsk_mac */
+       IO_stat t_stat = IO_NORMAL;
        if (m_stream != NULL)
-            fclose(m_stream);
+            if (fclose(m_stream) != 0)
+                t_stat = IO_ERROR;
         
         delete this;
+        return t_stat;
 	}
 	
 	virtual bool Read(void *p_ptr, uint32_t p_length, uint32_t& r_read)
@@ -2237,10 +2166,11 @@ public:
         m_is_eof = false;
     }
     
-	virtual void Close(void)
+	virtual IO_stat Close(void)
     {
         close(m_serial_port);
         delete this;
+        return IO_NORMAL;
     }
     
     // Returns true if an attempt has been made to read past the end of the
@@ -2254,8 +2184,10 @@ public:
     {
         SInt32 sint_toread = (SInt32) p_length;
         
-        if ((errno = FSRead(m_serial_port, &sint_toread, p_buffer)) != noErr)
+        ssize_t t_bytes_read = read(m_serial_port, p_buffer, sint_toread);
+        if (t_bytes_read < 0)
             return false;
+        sint_toread = (SInt32)t_bytes_read;
         
         if (sint_toread < p_length)
         {
@@ -2263,7 +2195,7 @@ public:
         }
         
         r_read = sint_toread;
-        return stat;
+        return true;
 #if 0
         // FSRead is deprecated since OSX 10.4, FSReaFork since OSX 10.8, update to read(int fd, size_t size, void* ptr) on the same fashion
         // it was done for MCStdioFileHandle? This would allow interruption handling and such as well
@@ -2315,15 +2247,8 @@ public:
 	virtual bool Write(const void *p_buffer, uint32_t p_length)
     {
         uint4 t_count = p_length;
-        errno = FSWrite(m_serial_port, (long*)&t_count, p_buffer);
-        
-#if 0
-        // Same here, FSWrite is deprecated since OSX 10.4, FSWriteFork deprecated since OSX 10.8, update to write() as suggested on developer.apple.com?
-        uint32_t t_count;
-        t_count = write(m_serial_port, p_buffer, p_length);
-#endif // 0
-        
-        if (errno != noErr || t_count != p_length)
+        ssize_t t_written = write(m_serial_port, p_buffer, t_count);
+        if (t_written < 0 || (uint4)t_written != t_count)
             return false;
         
         m_cur_pos += t_count;
@@ -2374,11 +2299,11 @@ public:
     
 	virtual int64_t GetFileSize(void)
     {
-        struct stat64 t_stat;
-        
-        if (fstat64(m_serial_port, &t_stat) != 0)
+        struct stat t_stat;
+
+        if (fstat(m_serial_port, &t_stat) != 0)
             return 0;
-        
+
         return t_stat.st_size;
     }
     
@@ -3332,18 +3257,21 @@ struct MCMacSystemService: public MCMacSystemServiceInterface//, public MCMacDes
 		
         //file mark should be pointing to 0 which is the begining of the file
         //let's get the end of file mark to determine the file size
-        long fsize, toread;
-        if ((errno = GetEOF(fRefNum, &fsize)) != noErr)
+        SInt64 fsize;
+        long toread;
+        if ((errno = FSGetForkSize(fRefNum, &fsize)) != noErr)
             MCresult->sets("can't get file size");
         else
         {
-            toread = fsize;
+            toread = (long)fsize;
             char *buffer = ep.getbuffer(fsize);
             if (buffer == NULL)
                 MCresult->sets("can't create data buffer");
             else
             {
-                errno = FSRead(fRefNum, &toread, buffer);
+                ByteCount t_actual_read;
+                errno = FSReadFork(fRefNum, fsFromStart, 0, toread, buffer, &t_actual_read);
+                toread = t_actual_read;
                 if (toread != fsize) //did not read bytes as specified
                     MCresult->sets("error reading file");
                 else
@@ -3383,19 +3311,22 @@ struct MCMacSystemService: public MCMacSystemServiceInterface//, public MCMacDes
         		
         //file mark should be pointing to 0 which is the begining of the file
         //let's get the end of file mark to determine the file size
-        long fsize, toread;
-        if ((errno = GetEOF(fRefNum, &fsize)) != noErr)
+        SInt64 fsize;
+        long toread;
+        if ((errno = FSGetForkSize(fRefNum, &fsize)) != noErr)
             MCresult->sets("can't get file size");
         else
         {
-            toread = fsize;
+            toread = (long)fsize;
             char *buffer;
             buffer = new char[fsize];
             if (buffer == NULL)
                 MCresult->sets("can't create data buffer");
             else
             {
-                errno = FSRead(fRefNum, &toread, buffer);
+                ByteCount t_actual_read;
+                errno = FSReadFork(fRefNum, fsFromStart, 0, toread, buffer, &t_actual_read);
+                toread = t_actual_read;
                 if (toread != fsize) //did not read bytes as specified
                     MCresult->sets("error reading file");
                 else
@@ -3529,10 +3460,10 @@ struct MCMacSystemService: public MCMacSystemServiceInterface//, public MCMacDes
             FSRef t_fsref;
             
             char *doc = message.clone();
-            if (MCS_pathtoref(doc, &t_fsref) == noErr && MCS_fsref_to_fsspec(&t_fsref, &fspec) == noErr)
+            if (MCS_pathtoref(doc, &t_fsref) == noErr)
             {
                 AECreateList(NULL, 0, false, &files_list);
-                NewAlias(NULL, &fspec, &the_alias);
+                FSNewAlias(NULL, &t_fsref, &the_alias);
                 HLock((Handle)the_alias);
                 AECreateDesc(typeAlias, (Ptr)(*the_alias),
                              GetHandleSize((Handle)the_alias), &file_desc);
@@ -3647,10 +3578,10 @@ struct MCMacSystemService: public MCMacSystemServiceInterface//, public MCMacDes
             FSSpec fspec;
             FSRef t_fsref;
             
-            if (MCS_mac_pathtoref(p_message, t_fsref) == noErr && MCS_mac_fsref_to_fsspec(&t_fsref, &fspec) == noErr)
+            if (MCS_mac_pathtoref(p_message, t_fsref) == noErr)
             {
                 AECreateList(NULL, 0, false, &files_list);
-                NewAlias(NULL, &fspec, &the_alias);
+                FSNewAlias(NULL, &t_fsref, &the_alias);
                 HLock((Handle)the_alias);
                 AECreateDesc(typeAlias, (Ptr)(*the_alias),
                              GetHandleSize((Handle)the_alias), &file_desc);
@@ -4275,6 +4206,29 @@ static bool MCS_getentries_for_folder(MCStringRef p_folder, MCSystemListFolderEn
     return true;
 }
 
+// kern.osproductversion only exists on macOS 10.13.2 and later. On older
+//   systems fall back to Gestalt, which is unavailable on arm64 (where the
+//   sysctl always works).
+static void MCMacGetOSVersion(long &r_major, long &r_minor, long &r_bugfix)
+{
+    r_major = r_minor = r_bugfix = 0;
+
+    char t_os_version[32] = {0};
+    size_t t_ver_len = sizeof(t_os_version);
+    if (sysctlbyname("kern.osproductversion", t_os_version, &t_ver_len, NULL, 0) == 0
+            && t_os_version[0] != 0)
+    {
+        sscanf(t_os_version, "%ld.%ld.%ld", &r_major, &r_minor, &r_bugfix);
+        return;
+    }
+
+#if !defined(__arm64__)
+    Gestalt(gestaltSystemVersionMajor, &r_major);
+    Gestalt(gestaltSystemVersionMinor, &r_minor);
+    Gestalt(gestaltSystemVersionBugFix, &r_bugfix);
+#endif
+}
+
 struct MCMacDesktop: public MCSystemInterface, public MCMacSystemService
 {
 	virtual bool Initialize(void)
@@ -4320,13 +4274,11 @@ struct MCMacDesktop: public MCSystemInterface, public MCMacSystemService
         
         MCuppercasingtable = new uint1[256];
         for(uint4 i = 0; i < 256; ++i)
-            MCuppercasingtable[i] = (uint1)i;
-        UppercaseText((char *)MCuppercasingtable, 256, smRoman);
+            MCuppercasingtable[i] = (uint1)toupper((int)i);
         
         MClowercasingtable = new uint1[256];
         for(uint4 i = 0; i < 256; ++i)
-            MClowercasingtable[i] = (uint1)i;
-        LowercaseText((char *)MClowercasingtable, 256, smRoman);
+            MClowercasingtable[i] = (uint1)tolower((int)i);
         
         //
         
@@ -4471,13 +4423,11 @@ struct MCMacDesktop: public MCSystemInterface, public MCMacSystemService
         
         MCuppercasingtable = new uint1[256];
         for(uint4 i = 0; i < 256; ++i)
-            MCuppercasingtable[i] = (uint1)i;
-        UppercaseText((char *)MCuppercasingtable, 256, smRoman);
+            MCuppercasingtable[i] = (uint1)toupper((int)i);
         
         MClowercasingtable = new uint1[256];
         for(uint4 i = 0; i < 256; ++i)
-            MClowercasingtable[i] = (uint1)i;
-        LowercaseText((char *)MClowercasingtable, 256, smRoman);
+            MClowercasingtable[i] = (uint1)tolower((int)i);
         
         //
         
@@ -4489,9 +4439,7 @@ struct MCMacDesktop: public MCSystemInterface, public MCMacSystemService
         //     - m  reads the hexadecimal minor version number
         //     - b  reads the hexadecimal bugfix number.
         long t_major, t_minor, t_bugfix;
-        if (Gestalt(gestaltSystemVersionMajor, &t_major) == noErr &&
-            Gestalt(gestaltSystemVersionMinor, &t_minor) == noErr &&
-            Gestalt(gestaltSystemVersionBugFix, &t_bugfix) == noErr)
+        MCMacGetOSVersion(t_major, t_minor, t_bugfix);
         {
             if (t_major < 10)
                 MCmajorosversion = t_major * 0x100;
@@ -4510,48 +4458,21 @@ struct MCMacDesktop: public MCSystemInterface, public MCMacSystemService
         /* UNCHECKED */ GetCurrentFolder(&dptr);
         if (MCStringGetLength(*dptr) <= 1)
         { // if root, then started from Finder
-            SInt16 vRefNum;
-            SInt32 dirID;
-            HGetVol(NULL, &vRefNum, &dirID);
-            FSSpec fspec;
-            FSMakeFSSpec(vRefNum, dirID, NULL, &fspec);
-            MCAutoStringRef t_path;
-            MCAutoStringRef t_new_path;
-            /* UNCHECKED */ MCS_mac_FSSpec2path(&fspec, &t_path);
-            /* UNCHECKED */ MCStringFormat(&t_new_path, "%@%s", *t_path, "/../../../");
-            /* UNCHECKED */ SetCurrentFolder(*t_new_path);
+            char t_cwd[PATH_MAX];
+            if (getcwd(t_cwd, sizeof(t_cwd)) != NULL)
+            {
+                MCAutoStringRef t_path;
+                MCAutoStringRef t_new_path;
+                /* UNCHECKED */ MCStringCreateWithCString(t_cwd, &t_path);
+                /* UNCHECKED */ MCStringFormat(&t_new_path, "%@%s", *t_path, "/../../../");
+                /* UNCHECKED */ SetCurrentFolder(*t_new_path);
+            }
         }
         
         MCS_reset_time();
         // END HERE
         
-        long response;
-        if (Gestalt('ICAp', &response) == noErr)
-        {
-            OSErr err;
-            ICInstance icinst;
-            ICAttr icattr;
-            err = ICStart(&icinst, 'MCRD');
-            if (err == noErr)
-            {
-                Str255 proxystr;
-                Boolean useproxy;
-                
-                long icsize = sizeof(useproxy);
-                err = ICGetPref(icinst,  kICUseHTTPProxy, &icattr, &useproxy, &icsize);
-                if (err == noErr && useproxy == True)
-                {
-                    icsize = sizeof(proxystr);
-                    err = ICGetPref(icinst, kICHTTPProxyHost ,&icattr, proxystr, &icsize);
-                    if (err == noErr)
-                    {
-                        p2cstr(proxystr);
-                        /* UNCHECKED */ MCStringCreateWithCString((char *)proxystr, MChttpproxy);
-                    }
-                }
-                ICStop(icinst);
-            }
-        }
+        // Internet Config (Gestalt/ICStart) removed on 64-bit - proxy detection skipped
         
         // MW-2005-04-04: [[CoreImage]] Load in CoreImage extension
         extern void MCCoreImageRegister(void);
@@ -4689,11 +4610,9 @@ struct MCMacDesktop: public MCSystemInterface, public MCMacSystemService
         
         return NULL;
 #endif /* MCS_getsystemversion_dsk_mac */
-        long t_major, t_minor, t_bugfix;
-        Gestalt(gestaltSystemVersionMajor, &t_major);
-        Gestalt(gestaltSystemVersionMinor, &t_minor);
-        Gestalt(gestaltSystemVersionBugFix, &t_bugfix);
-        return MCStringFormat(r_version, "%d.%d.%d", t_major, t_minor, t_bugfix);
+        long t_major = 0, t_minor = 0, t_bugfix = 0;
+        MCMacGetOSVersion(t_major, t_minor, t_bugfix);
+        return MCStringFormat(r_version, "%d.%d.%d", (int)t_major, (int)t_minor, (int)t_bugfix);
     }
 	virtual bool GetMachine(MCStringRef& r_string)
     {
@@ -5657,7 +5576,7 @@ struct MCMacDesktop: public MCSystemInterface, public MCMacSystemService
         delete t_folder_path;
 #endif /* MCS_getspecialfolder_dsk_mac */
         uint32_t t_mac_folder = 0;
-        OSType t_domain = kOnAppropriateDisk;
+        short t_domain = kOnAppropriateDisk;
         bool t_found_folder = false;
         
         
@@ -6591,8 +6510,8 @@ struct MCMacDesktop: public MCSystemInterface, public MCMacSystemService
         if (p_map && MCmmap && p_mode == kMCOpenFileModeRead)
         {
             int t_fd = open(*t_path_utf, O_RDONLY);
-            struct stat64 t_buf;
-            if (t_fd != -1 && !fstat64(t_fd, &t_buf))
+            struct stat t_buf;
+            if (t_fd != -1 && !fstat(t_fd, &t_buf))
             {
 				// The length of a file could be > 32-bit, so we have to check that
 				// the file size fits into a 32-bit integer as that is what mmap expects.
@@ -8182,7 +8101,8 @@ static bool fetch_ae_as_fsref_list(MCListRef &r_list)
 
 OSErr MCS_fsspec_to_fsref(const FSSpec *p_fsspec, FSRef *r_fsref)
 {
-	return FSpMakeFSRef(p_fsspec, r_fsref);
+	// FSpMakeFSRef removed on 64-bit, FSSpec is opaque
+	return fnfErr;
 }
 
 OSErr MCS_fsref_to_fsspec(const FSRef *p_fsref, FSSpec *r_fsspec)
@@ -8246,17 +8166,27 @@ static OSErr getDesc(short locKind, StringPtr zone, StringPtr machine,
 	 * to store the process name */
 	pInfoRec.processInfoLength = sizeof(ProcessInfoRec);
 	pInfoRec.processName = pname;
+#if __LP64__
+	pInfoRec.processAppRef = NULL;
+#else
 	pInfoRec.processAppSpec = NULL;
+#endif
 	Boolean processFound = False;
     
 	while (GetNextProcess(&psn) == noErr)
 	{
 		if (GetProcessInformation(&psn, &pInfoRec) == noErr)
-			if (EqualString(pInfoRec.processName, app, False, True))
+		{
+			char t_proc_name[256];
+			p2cstrcpy(t_proc_name, pInfoRec.processName);
+			char t_app_name[256];
+			p2cstrcpy(t_app_name, app);
+			if (strcasecmp(t_proc_name, t_app_name) == 0)
 			{
 				processFound = True;
 				break;
 			}
+		}
 	}
 	if (processFound)
 		return AECreateDesc(typeProcessSerialNumber, (Ptr)&pInfoRec.processNumber,
@@ -8309,7 +8239,7 @@ static OSErr getAEAttributes(const AppleEvent *ae, AEKeyword key, MCStringRef &r
                 delete[] result;
 			}
                 break;
-            case typeShortInteger:
+            case typeSInt16:
 			{
 				int2 i;
 				AEGetAttributePtr(ae, key, dt, &rType, &i, s, &rSize);
@@ -8346,13 +8276,6 @@ static OSErr getAEAttributes(const AppleEvent *ae, AEKeyword key, MCStringRef &r
 			}
             case typeNull:
                 r_result = MCValueRetain(kMCEmptyString);
-                break;
-            case typeFSS:
-			{
-				FSSpec fs;
-				errno = AEGetAttributePtr(ae, key, dt, &rType, &fs, s, &rSize);
-				/* UNCHECKED */ MCS_mac_FSSpec2path(&fs, r_result);
-			}
                 break;
             case typeFSRef:
 			{
@@ -8412,7 +8335,7 @@ static OSErr getAEParams(const AppleEvent *ae, AEKeyword key, MCStringRef &r_res
                 delete[] result;
 			}
                 break;
-            case typeShortInteger:
+            case typeSInt16:
 			{
 				int2 i;
 				AEGetParamPtr(ae, key, dt, &rType, &i, s, &rSize);
@@ -8449,13 +8372,6 @@ static OSErr getAEParams(const AppleEvent *ae, AEKeyword key, MCStringRef &r_res
 			}
             case typeNull:
                 r_result = MCValueRetain(kMCEmptyString);
-                break;
-            case typeFSS:
-			{
-				FSSpec fs;
-				errno = AEGetParamPtr(ae, key, dt, &rType, &fs, s, &rSize);
-				/* UNCHECKED */ MCS_mac_FSSpec2path(&fs, r_result);
-			}
                 break;
             case typeFSRef:
 			{
@@ -8868,11 +8784,13 @@ static void MCS_startprocess_launch(MCNameRef name, MCStringRef docname, Open_mo
 		if (i == MCnprocesses)
 		{
 			FInfo fndrInfo;
-			if ((errno = FSpGetFInfo(&t_app_fsspec, &fndrInfo)) != noErr)
+			FSCatalogInfo t_cat_info;
+			if ((errno = FSGetCatalogInfo(&t_app_fsref, kFSCatInfoFinderInfo, &t_cat_info, NULL, NULL, NULL)) != noErr)
 			{
 				MCresult->sets("no such program");
 				return;
 			}
+			memcpy(&fndrInfo, t_cat_info.finderInfo, sizeof(FInfo));
 			OSType creator = fndrInfo.fdCreator;
 			AECreateDesc(typeApplSignature, (Ptr)&creator, sizeof(OSType), &target);
 		}
@@ -8883,10 +8801,10 @@ static void MCS_startprocess_launch(MCNameRef name, MCStringRef docname, Open_mo
 		                   kAnyTransactionID, &ae);
 		FSSpec fspec;
 		FSRef t_tmp_fsref;
-		if (MCS_mac_pathtoref(docname, t_tmp_fsref) == noErr && MCS_mac_fsref_to_fsspec(&t_tmp_fsref, &fspec) == noErr)
+		if (MCS_mac_pathtoref(docname, t_tmp_fsref) == noErr)
 		{
 			AECreateList(NULL, 0, false, &files_list);
-			NewAlias(NULL, &fspec, &the_alias);
+			FSNewAlias(NULL, &t_tmp_fsref, &the_alias);
 			HLock((Handle)the_alias);
 			AECreateDesc(typeAlias, (Ptr)(*the_alias),
 			             GetHandleSize((Handle)the_alias), &file_desc);
@@ -8907,7 +8825,11 @@ static void MCS_startprocess_launch(MCNameRef name, MCStringRef docname, Open_mo
 	
 	if (errno != noErr)
 	{
+#if __LP64__
+		launchParms.launchAppRef = &t_app_fsref;
+#else
 		launchParms.launchAppSpec = &t_app_fsspec;
+#endif
 		errno = LaunchApplication(&launchParms);
 		if (errno != noErr)
 		{

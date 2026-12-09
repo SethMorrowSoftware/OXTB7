@@ -95,6 +95,8 @@ struct MCInterfaceButtonIcon;
 #define MENUCONTROL_SEPARATOR 2
 
 class ButtonMenuCallback;
+class MCHaikuMenuBuilderCallback;
+struct MCMenuItem;
 
 class MCButton : public MCControl
 {
@@ -125,6 +127,14 @@ class MCButton : public MCControl
 	// A 5-bit signed int is enough though to handle the 12 values of the MCGravity enum.
 	MCGravity m_icon_gravity : 5;
 	bool menuhasitemtags : 1;
+	// Whether native Haiku menu accelerators have been registered for
+	// this button's menustring (see haiku-menus.cpp).
+	bool m_haiku_accel_done : 1;
+	// Cached parsed menustring items for the native Haiku menu path -
+	// used by haikufindaccel() to resolve accelerator keys (the stack
+	// menu is never built, so MCStack::findaccel has nothing to search).
+	MCMenuItem **m_haiku_items;
+	uindex_t m_haiku_item_count;
 
 	Boolean ishovering;
 	static uint2 focusedtab;
@@ -323,6 +333,13 @@ public:
     static void getmacmenuitemtextfromaccelerator(MCPlatformMenuRef menu, KeySym key, uint1 mods, MCStringRef &r_string, bool issubmenu);
 #endif
 
+#if defined(__HAIKU__)
+	Bool haikufindmenu(bool p_just_for_accel);
+	void haikuopenmenu(void);
+	bool haikufindaccel(uint2 p_key, MCStringRef &r_pick, bool &r_disabled);
+	void haikuclearmenucache(void);
+#endif
+
 	MCCdata *getcdata(void) {return bdata;}
 
 	MCButton *next()
@@ -475,5 +492,6 @@ private:
 	void trytochangetonative(void);
 
 	friend class ButtonMenuCallback;
+	friend class MCHaikuMenuBuilderCallback;
 };
 #endif

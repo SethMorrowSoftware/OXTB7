@@ -39,6 +39,7 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 
 #include "exec.h"
 #include "util.h"
+#include "debuglog.h"
 
 #include "express.h"
 #include "variable.h"
@@ -154,6 +155,7 @@ MC_EXEC_DEFINE_SET_METHOD(Engine, RecursionLimit, 1)
 MC_EXEC_DEFINE_GET_METHOD(Engine, Address, 1)
 MC_EXEC_DEFINE_GET_METHOD(Engine, StacksInUse, 1)
 MC_EXEC_DEFINE_GET_METHOD(Engine, EditionType, 1)
+MC_EXEC_DEFINE_GET_METHOD(Engine, SystemAppearance, 1)
 
 MC_EXEC_DEFINE_EVAL_METHOD(Engine, ValueAsObject, 2)
 MC_EXEC_DEFINE_EVAL_METHOD(Engine, OwnerAsObject, 2)
@@ -978,6 +980,7 @@ void MCEngineExecRemoveScriptOfObjectFrom(MCExecContext& ctxt, MCObject *p_scrip
 
 void MCEngineExecWaitFor(MCExecContext& ctxt, double p_delay, int p_units, bool p_messages)
 {
+	dbglogf("MCEngineExecWaitFor: delay=%f units=%d messages=%d", p_delay, p_units, p_messages);
 	MCU_play();
 	if (p_units == F_UNDEFINED)
 	{
@@ -1008,6 +1011,7 @@ void MCEngineExecWaitFor(MCExecContext& ctxt, double p_delay, int p_units, bool 
 
 void MCEngineExecWaitUntil(MCExecContext& ctxt, MCExpression *p_condition, bool p_messages)
 {
+	dbglogf("MCEngineExecWaitUntil: messages=%d", p_messages);
 	while(True)
 	{
         bool t_stop;
@@ -1030,6 +1034,7 @@ void MCEngineExecWaitUntil(MCExecContext& ctxt, MCExpression *p_condition, bool 
 
 void MCEngineExecWaitWhile(MCExecContext& ctxt, MCExpression *p_condition, bool p_messages)
 {
+	dbglogf("MCEngineExecWaitWhile: messages=%d", p_messages);
 	while(True)
 	{
         bool t_continue;
@@ -2013,6 +2018,14 @@ void MCEngineGetEditionType(MCExecContext& ctxt, MCStringRef& r_edition)
     }
     
     if (t_success)
+        return;
+    
+    ctxt . Throw();
+}
+
+void MCEngineGetSystemAppearance(MCExecContext& ctxt, MCStringRef& r_appearance)
+{
+    if (MCS_getsystemappearance(r_appearance))
         return;
     
     ctxt . Throw();

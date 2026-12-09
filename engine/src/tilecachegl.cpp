@@ -26,11 +26,11 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #include "region.h"
 #include "tilecache.h"
 #include "packed.h"
-#include "mbldc.h"
 
 #include <pthread.h>
 
 #if defined(_IOS_MOBILE)
+#include "mbldc.h"
 #include <CoreGraphics/CoreGraphics.h>
 #import <OpenGLES/ES1/gl.h>
 #import <OpenGLES/ES1/glext.h>
@@ -38,10 +38,65 @@ extern void MCIPhoneSwitchToUIKit(void);
 extern void MCIPhoneSwitchToOpenGL(void);
 #elif defined(TARGET_SUBPLATFORM_ANDROID)
 #define GL_GLEXT_PROTOTYPES
+#include "mbldc.h"
 #include <GLES/gl.h>
 #include <GLES/glext.h>
 extern void MCAndroidEnableOpenGLMode(void);
 extern void MCAndroidDisableOpenGLMode(void);
+#elif defined(_LINUX_DESKTOP) && !defined(__HAIKU__) && !defined(_SERVER)
+// [[ OpenGL compositor ]] Desktop Linux/FreeBSD OpenGL compositor using GLX.
+//   Note that <GL/glx.h> cannot be included here - it pulls in the global
+//   X11 headers whose Window/Drawable/Atom typedefs conflict with the
+//   engine's own. GLX work happens in lnxglx.cpp; only <GL/gl.h> and
+//   <GL/glext.h> (which are window-system agnostic) are needed here.
+#define MC_TILECACHE_GL_DESKTOP 1
+#include <GL/gl.h>
+#include <GL/glext.h>
+#include "lnxglx.h"
+
+// Framebuffer objects are an extension on desktop GL < 3.0 - the entry
+// points are resolved lazily via glXGetProcAddress the first time a snapshot
+// is requested.
+static PFNGLGENFRAMEBUFFERSEXTPROC glGenFramebuffersOES;
+static PFNGLBINDFRAMEBUFFEREXTPROC glBindFramebufferOES;
+static PFNGLGENRENDERBUFFERSEXTPROC glGenRenderbuffersOES;
+static PFNGLBINDRENDERBUFFEREXTPROC glBindRenderbufferOES;
+static PFNGLRENDERBUFFERSTORAGEEXTPROC glRenderbufferStorageOES;
+static PFNGLFRAMEBUFFERRENDERBUFFEREXTPROC glFramebufferRenderbufferOES;
+static PFNGLCHECKFRAMEBUFFERSTATUSEXTPROC glCheckFramebufferStatusOES;
+static PFNGLDELETEFRAMEBUFFERSEXTPROC glDeleteFramebuffersOES;
+static PFNGLDELETERENDERBUFFERSEXTPROC glDeleteRenderbuffersOES;
+static bool s_fbo_resolved = false;
+
+#define GL_FRAMEBUFFER_OES GL_FRAMEBUFFER_EXT
+#define GL_RENDERBUFFER_OES GL_RENDERBUFFER_EXT
+#define GL_FRAMEBUFFER_BINDING_OES GL_FRAMEBUFFER_BINDING_EXT
+#define GL_COLOR_ATTACHMENT0_OES GL_COLOR_ATTACHMENT0_EXT
+#define GL_FRAMEBUFFER_COMPLETE_OES GL_FRAMEBUFFER_COMPLETE_EXT
+#define GL_RGBA8_OES GL_RGBA8
+
+static bool MCTileCacheGLXResolveFBO(void)
+{
+	if (!s_fbo_resolved)
+	{
+		s_fbo_resolved = true;
+		glGenFramebuffersOES = (PFNGLGENFRAMEBUFFERSEXTPROC)MCLinuxGLXGetProcAddress("glGenFramebuffersEXT");
+		glBindFramebufferOES = (PFNGLBINDFRAMEBUFFEREXTPROC)MCLinuxGLXGetProcAddress("glBindFramebufferEXT");
+		glGenRenderbuffersOES = (PFNGLGENRENDERBUFFERSEXTPROC)MCLinuxGLXGetProcAddress("glGenRenderbuffersEXT");
+		glBindRenderbufferOES = (PFNGLBINDRENDERBUFFEREXTPROC)MCLinuxGLXGetProcAddress("glBindRenderbufferEXT");
+		glRenderbufferStorageOES = (PFNGLRENDERBUFFERSTORAGEEXTPROC)MCLinuxGLXGetProcAddress("glRenderbufferStorageEXT");
+		glFramebufferRenderbufferOES = (PFNGLFRAMEBUFFERRENDERBUFFEREXTPROC)MCLinuxGLXGetProcAddress("glFramebufferRenderbufferEXT");
+		glCheckFramebufferStatusOES = (PFNGLCHECKFRAMEBUFFERSTATUSEXTPROC)MCLinuxGLXGetProcAddress("glCheckFramebufferStatusEXT");
+		glDeleteFramebuffersOES = (PFNGLDELETEFRAMEBUFFERSEXTPROC)MCLinuxGLXGetProcAddress("glDeleteFramebuffersEXT");
+		glDeleteRenderbuffersOES = (PFNGLDELETERENDERBUFFERSEXTPROC)MCLinuxGLXGetProcAddress("glDeleteRenderbuffersEXT");
+	}
+
+	return glGenFramebuffersOES != nil && glBindFramebufferOES != nil &&
+		glGenRenderbuffersOES != nil && glBindRenderbufferOES != nil &&
+		glRenderbufferStorageOES != nil && glFramebufferRenderbufferOES != nil &&
+		glCheckFramebufferStatusOES != nil && glDeleteFramebuffersOES != nil &&
+		glDeleteRenderbuffersOES != nil;
+}
 #endif
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -233,7 +288,10 @@ static void MCTileCacheOpenGLCompositorDestroyTile(MCTileCacheOpenGLCompositorCo
 	// at the next 'endtiling' point since we may not be in a OpenGL call safe
 	// environment at the moment. (DestroyTile occurs whenever layer mutation occurs
 	// not when processing frames).
-	t_super_tile -> free_list[t_super_tile -> free_count++] = t_sub_tile_index;
+	// [[ TileCache ]] Guard the free list against overflow - a tile destroyed
+	//   twice would otherwise write past the end of the allocation.
+	if (t_super_tile -> free_count < self -> super_tile_arity)
+		t_super_tile -> free_list[t_super_tile -> free_count++] = t_sub_tile_index;
 }
 
 static void MCTileCacheOpenGLCompositorFlushSuperTiles(MCTileCacheOpenGLCompositorContext *self, bool p_force)
@@ -261,7 +319,14 @@ bool MCTileCacheOpenGLCompositor_BeginTiling(void *p_context)
 {
 	MCTileCacheOpenGLCompositorContext *self;
 	self = (MCTileCacheOpenGLCompositorContext *)p_context;
-	
+
+#if defined(MC_TILECACHE_GL_DESKTOP)
+	// [[ OpenGL compositor ]] Texture uploads happen outside of frame
+	//   rendering - bind the shared context to the offscreen surface.
+	if (!MCLinuxGLXBindOffscreen())
+		return false;
+#endif
+
 	// Reset the current texture.
 	self -> current_texture = 0;
 	
@@ -296,19 +361,24 @@ bool MCTileCacheOpenGLCompositor_EndTiling(void *p_context)
 {
 	MCTileCacheOpenGLCompositorContext *self;
 	self = (MCTileCacheOpenGLCompositorContext *)p_context;
-	
+
 	// Flush any empty textures.
 	MCTileCacheOpenGLCompositorFlushSuperTiles(self, false);
-	
+
 	// If an OpenGL error occured, then return false.
 	GLenum t_error;
 	t_error = glGetError();
+
+#if defined(MC_TILECACHE_GL_DESKTOP)
+	MCLinuxGLXUnbind();
+#endif
+
 	if (t_error != GL_NO_ERROR)
 	{
 		MCLog("EndTiling - glError() == %d", t_error);
 		return false;
 	}
-	
+
 	return true;
 }
 
@@ -406,6 +476,23 @@ static void MCTileCacheOpenGLCompositor_PrepareFrame(MCTileCacheOpenGLCompositor
 			self -> opengl_version = kMCTileCacheOpenGLVersion1_0;
 	}
 	
+#if defined(MC_TILECACHE_GL_DESKTOP)
+	// [[ OpenGL compositor ]] Set up the viewport and projection explicitly -
+	//   the mobile surfaces do this when the GL context is locked. We map
+	//   content coordinates 1:1 to device pixels (y-up); the modelview matrix
+	//   below performs the y-flip for LiveCode's top-left origin.
+	int32_t t_viewport_width;
+	t_viewport_width = MCTileCacheGetViewport(self -> tilecache) . width;
+	glViewport(0, 0, t_viewport_width, self -> viewport_height);
+	glMatrixMode(GL_PROJECTION);
+	glLoadIdentity();
+	glOrtho(0, t_viewport_width, 0, self -> viewport_height, -1.0, 1.0);
+
+	// Enable the client-side vertex arrays used for tile quads.
+	glEnableClientState(GL_VERTEX_ARRAY);
+	glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+#endif
+
     // Set the texture matrix.
     glMatrixMode(GL_TEXTURE);
     glLoadIdentity();
@@ -422,7 +509,20 @@ static void MCTileCacheOpenGLCompositor_PrepareFrame(MCTileCacheOpenGLCompositor
 	
 	// We start off with texturing on.
 	glEnable(GL_TEXTURE_2D);
-	
+
+#if defined(MC_TILECACHE_GL_DESKTOP)
+	// [[ OpenGL compositor ]] The tilecache draws pixel-exact adjacent quads;
+	//   any antialiasing/smoothing coverage produces edge slivers. Make sure
+	//   it is all off (GL_MULTISAMPLE defaults on if the drawable has a
+	//   multisample buffer, and dithering can mangle flat texels on
+	//   lower-depth visuals).
+	glDisable(GL_MULTISAMPLE);
+	glDisable(GL_LINE_SMOOTH);
+	glDisable(GL_POLYGON_SMOOTH);
+	glDisable(GL_POINT_SMOOTH);
+	glDisable(GL_DITHER);
+#endif
+
 	// We start off with 255,255,255,255 as the color.
 	glvColor4ub(self -> opengl_version, 255, 255, 255, 255);
     
@@ -441,8 +541,13 @@ bool MCTileCacheOpenGLCompositor_BeginFrame(void *p_context, MCStackSurface *p_s
 	self = (MCTileCacheOpenGLCompositorContext *)p_context;
 	
 	void *t_target;
+#if defined(MC_TILECACHE_GL_DESKTOP)
+	if (!p_surface -> LockTarget(kMCStackSurfaceTargetGLXContext, t_target))
+		return false;
+#else
 	if (!p_surface -> LockTarget(kMCStackSurfaceTargetEAGLContext, t_target))
 		return false;
+#endif
 	
 	// MW-2013-03-12: [[ Bug 10705 ]] Reset the origin to 0.
 	self -> flip_y = false;
@@ -450,7 +555,7 @@ bool MCTileCacheOpenGLCompositor_BeginFrame(void *p_context, MCStackSurface *p_s
 	self -> origin_y = 0;
 	
 	MCTileCacheOpenGLCompositor_PrepareFrame(self);
-	
+
 	return true;
 }
 
@@ -458,7 +563,7 @@ bool MCTileCacheOpenGLCompositor_EndFrame(void *p_context, MCStackSurface *p_sur
 {
 	MCTileCacheOpenGLCompositorContext *self;
 	self = (MCTileCacheOpenGLCompositorContext *)p_context;
-	
+
 	p_surface -> UnlockTarget();
 	
 	GLenum t_error;
@@ -476,7 +581,16 @@ bool MCTileCacheOpenGLCompositor_BeginSnapshot(void *p_context, MCRectangle p_ar
 {
 	MCTileCacheOpenGLCompositorContext *self;
 	self = (MCTileCacheOpenGLCompositorContext *)p_context;
-	
+
+#if defined(MC_TILECACHE_GL_DESKTOP)
+	// [[ OpenGL compositor ]] Snapshot renders into an offscreen FBO - make
+	//   sure the EXT functions are resolved and the context is bound.
+	if (!MCTileCacheGLXResolveFBO())
+		return false;
+	if (!MCLinuxGLXBindOffscreen())
+		return false;
+#endif
+
 	glGetIntegerv(GL_FRAMEBUFFER_BINDING_OES, (GLint *)&self -> original_framebuffer);
 	
 	glGenFramebuffersOES(1, &self -> snapshot_framebuffer);
@@ -525,7 +639,11 @@ bool MCTileCacheOpenGLCompositor_EndSnapshot(void *p_context, MCRectangle p_area
 
 	glDeleteRenderbuffersOES(1, &self -> snapshot_renderbuffer);
 	glDeleteFramebuffersOES(1, &self -> snapshot_framebuffer);
-	
+
+#if defined(MC_TILECACHE_GL_DESKTOP)
+	MCLinuxGLXUnbind();
+#endif
+
 	return true;
 }
 
@@ -535,7 +653,7 @@ bool MCTileCacheOpenGLCompositor_BeginLayer(void *p_context, const MCRectangle& 
 	self = (MCTileCacheOpenGLCompositorContext *)p_context;
 
 	glEnable(GL_SCISSOR_TEST);
-	
+
 	// MW-2012-09-18: [[ Bug 10202 ]] If the ink is no-op then ensure nothing happens.
 	if (p_ink == GXnoop)
 		glScissor(0, 0, 0, 0);
@@ -553,9 +671,9 @@ bool MCTileCacheOpenGLCompositor_BeginLayer(void *p_context, const MCRectangle& 
         self -> is_blending = true;
         glEnable(GL_BLEND);
     }
-		
+
 	self -> current_opacity = p_opacity;
-	
+
 	return true;
 }
 
@@ -576,9 +694,15 @@ bool MCTileCacheOpenGLCompositor_CompositeTile(void *p_context, int32_t p_x, int
 	MCTileCacheOpenGLCompositorContext *self;
 	self = (MCTileCacheOpenGLCompositorContext *)p_context;
 
+	// A non-constant tile can have no data if it was emptied by cache
+	// eviction after being placed on the display list - skip it rather than
+	// decoding a nil id (which would sample supertile 0 : subtile 0).
+	if (p_tile == nil)
+		return false;
+
 	uint32_t t_super_tile_index, t_sub_tile_index;
 	MCTileCacheOpenGLCompositorDecodeTile(self, (uintptr_t)p_tile, t_super_tile_index, t_sub_tile_index);
-	
+
 	GLuint t_texture;
 	t_texture = self -> super_tiles[t_super_tile_index] -> texture;
 	if (t_texture != self -> current_texture)
@@ -620,9 +744,9 @@ bool MCTileCacheOpenGLCompositor_CompositeTile(void *p_context, int32_t p_x, int
     *v++ = t_tile_x, *v++ = t_tile_y;
     *v++ = p_x + self -> tile_size, *v++ = p_y;
     *v++ = t_tile_x + 1, *v++ = t_tile_y;
-	
+
 	glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-	
+
 	return true;
 }
 
@@ -630,7 +754,7 @@ bool MCTileCacheOpenGLCompositor_CompositeRect(void *p_context, int32_t p_x, int
 {
 	MCTileCacheOpenGLCompositorContext *self;
 	self = (MCTileCacheOpenGLCompositorContext *)p_context;
-	
+
     if (!self -> is_filling)
     {
         self -> is_filling = true;
@@ -671,15 +795,22 @@ void MCTileCacheOpenGLCompositor_Cleanup(void *p_context)
 {
 	MCTileCacheOpenGLCompositorContext *self;
 	self = (MCTileCacheOpenGLCompositorContext *)p_context;
-	
+
+#if defined(MC_TILECACHE_GL_DESKTOP)
+	// [[ OpenGL compositor ]] Texture deletion needs a current context.
+	MCLinuxGLXBindOffscreen();
+#endif
+
 	MCTileCacheOpenGLCompositorFlushSuperTiles(self, true);
 	MCMemoryDeleteArray(self -> super_tiles);
 	MCMemoryDelete(self);
-	
+
 #ifdef _IOS_MOBILE
 	MCIPhoneSwitchToUIKit();
-#else
+#elif defined(TARGET_SUBPLATFORM_ANDROID)
 	MCAndroidDisableOpenGLMode();
+#elif defined(MC_TILECACHE_GL_DESKTOP)
+	MCLinuxGLXUnbind();
 #endif
 }
 
@@ -719,10 +850,10 @@ bool MCTileCacheOpenGLCompositorConfigure(MCTileCacheRef p_tilecache, MCTileCach
 	
 #ifdef _IOS_MOBILE
 	MCIPhoneSwitchToOpenGL();
-#else
+#elif defined(TARGET_SUBPLATFORM_ANDROID)
 	MCAndroidEnableOpenGLMode();
 #endif
-	
+
 	return true;
 }
 

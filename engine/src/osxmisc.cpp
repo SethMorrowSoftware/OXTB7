@@ -16,6 +16,11 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 
 #include "osxprefix.h"
 
+#if MAC_OS_X_VERSION_MAX_ALLOWED > MAC_OS_X_VERSION_10_9
+extern "C" void NSDisableScreenUpdates(void);
+extern "C" void NSEnableScreenUpdates(void);
+#endif
+
 #include "globdefs.h"
 #include "filedefs.h"
 #include "objdefs.h"
@@ -159,12 +164,12 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 
 void MCMacDisableScreenUpdates(void)
 {
-	DisableScreenUpdates();
+	NSDisableScreenUpdates();
 }
 
 void MCMacEnableScreenUpdates(void)
 {
-	EnableScreenUpdates();
+	NSEnableScreenUpdates();
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -176,7 +181,8 @@ char *MCSystemLowercaseInternational(const MCString& p_string)
 {
 	char *t_lc_string;
 	t_lc_string = p_string . clone();
-	LowercaseText(t_lc_string, p_string . getlength(), smSystemScript);
+	for (uint32_t i = 0; i < p_string . getlength(); i++)
+		t_lc_string[i] = tolower((unsigned char)t_lc_string[i]);
 	return t_lc_string;
 }
 

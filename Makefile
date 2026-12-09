@@ -69,12 +69,15 @@ all: all-$(guess_platform)
 # Linux rules
 ################################################################
 
-LINUX_ARCHS = x86_64 x86
+LINUX_ARCHS = x86_64 x86 arm arm64
 
 guess_linux_arch_script := \
-	case `uname -p` in \
+	case `uname -m` in \
 		x86_64) echo x86_64 ;; \
 		x86|i*86) echo x86 ;; \
+		armv6l|armv7l|arm) echo arm ;; \
+		aarch64|arm64) echo arm64 ;; \
+		*) echo x86_64 ;; \
 	esac
 
 guess_linux_arch := $(shell $(guess_linux_arch_script))
@@ -153,6 +156,14 @@ compile-ios: $(addprefix compile-ios-,$(IOS_SDKS))
 # Windows rules
 ################################################################
 
+guess_win_arch_script := \
+	case `uname -m` in \
+		x86_64|amd64) echo x86_64 ;; \
+		*) echo x86 ;; \
+	esac
+
+guess_win_arch := $(shell $(guess_win_arch_script))
+
 config-win-%:
 	./config.sh --platform win-$*
 
@@ -164,8 +175,7 @@ all-win-%:
 	$(MAKE) config-win-$*
 	$(MAKE) compile-win-$*
 
-$(addsuffix -win,all config compile): %: %-x86
-
+$(addsuffix -win,all config compile): %: %-$(guess_win_arch)
 ################################################################
 # Emscripten rules
 ################################################################

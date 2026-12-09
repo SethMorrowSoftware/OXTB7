@@ -3495,15 +3495,12 @@ Exec_stat MCGroup::opencontrols(bool p_is_preopen)
 		MCControl *cptr = controls;
 		do
 		{
+			if (cptr -> conditionalmessage(p_is_preopen ? HH_PREOPEN_CONTROL : HH_OPEN_CONTROL, p_is_preopen ? MCM_preopen_control : MCM_open_control) == ES_ERROR)
+				return ES_ERROR;
+		
 			if (cptr -> gettype() == CT_GROUP)
-			{
-				if (cptr -> conditionalmessage(p_is_preopen ? HH_PREOPEN_CONTROL : HH_OPEN_CONTROL, p_is_preopen ? MCM_preopen_control : MCM_open_control) == ES_ERROR)
+				if (static_cast<MCGroup *>(cptr) -> opencontrols(p_is_preopen) == ES_ERROR)
 					return ES_ERROR;
-			
-				if (cptr -> gettype() == CT_GROUP)
-					if (static_cast<MCGroup *>(cptr) -> opencontrols(p_is_preopen) == ES_ERROR)
-						return ES_ERROR;
-			}
 				
 			cptr = cptr->next();
 		}

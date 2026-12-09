@@ -18,8 +18,16 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 static bool s_ssl_loaded = false;
 
 #if !defined(_SERVER)
+// On Windows and Apple targets dbmysql links OpenSSL statically
+// (-lcustomcrypto/-lcustomssl), so the weak-link initializers generated for
+// dynamically-loaded revsecurity are unnecessary — return success directly.
+#if defined(_WINDOWS) || defined(__APPLE__)
+extern "C" int initialise_weak_link_crypto(void) { return 1; }
+extern "C" int initialise_weak_link_ssl(void) { return 1; }
+#else
 extern "C" int initialise_weak_link_crypto(void);
 extern "C" int initialise_weak_link_ssl(void);
+#endif
 bool load_ssl_library()
 {
 	if (s_ssl_loaded)

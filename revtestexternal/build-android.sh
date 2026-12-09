@@ -13,7 +13,7 @@ SRCROOT=$PROJECT
 JAVA_SDK=`/usr/libexec/java_home`
 JCOUNT=4
 
-ENGINE_CLASSPATH=$PROJECT/../_build/android/$MODE/LiveCode-Community.jar
+ENGINE_CLASSPATH=$PROJECT/../_build/android/$MODE/oxtl7.jar
 
 CLASSPATH="$ENGINE_CLASSPATH:$ANDROID_SDK/platforms/android-8/android.jar"
 NDKBUILD=$ANDROID_NDK/ndk-build
@@ -37,7 +37,7 @@ if [ $? != 0 ]; then
 	exit $?
 fi
 
-echo "Building java classes components… $PROJECT/../_build/android/$MODE/LiveCode-Community.jar"
+echo "Building java classes components… $PROJECT/../_build/android/$MODE/oxtl7.jar"
 mkdir -p "$DSTROOT/classes"
 "$JAVAC" -d "$DSTROOT/classes" -cp "$CLASSPATH" -sourcepath "$SRCROOT/src" "$SRCROOT/src/$NAME.java" "$PROJECT/derived_src/LC.java"
 if [ $? != 0 ]; then

@@ -1,4 +1,4 @@
-﻿script "revSaveAsStandalone"
+script "revSaveAsStandalone"
 
 #####################################################################
 #  Standalone Application Builder
@@ -22,7 +22,6 @@
 
 private function revListFolders pPath
    local tOldFolder, tFolders
-  
    put the folder into tOldFolder
    
    set the folder to pPath
@@ -51,14 +50,26 @@ local sResetA               -- stored info for resetting to the pre-build state
 local sGenericNumber        -- a simple counter for the generic file naming
 local sStandaloneSettingsA  -- a copy of the cRevStandaloneSettings of stack pFolder
 local sIconA                -- array for icons
+local tRuntimeFolder
+local tAppBundlePath
+
 
 # OK-2007-08-09 : Temporary storage for list of user script libraries. This is required to support building for ialiMac OS Classic
 local sUserScriptLibraries
 
+# The output folder suffix resolved by revOutputDirectories, shared between the mobile
+# and desktop build phases so all selected targets are placed in the same output folder.
+local sOutputFolderCount
+
 -- MW-2013-11-06: [[ LinuxX64 ]] Add Linux x64 to the list of supported platforms.
--- MM-2014-03-21: [[ PPC Support Dropped ]] Remove Mac PPC and Mac Universal from supported platforms.
 -- FG-2014-08-19: [[ RPi ]] Add Linux ARMv6-HF to the list of supported platforms
-constant kPlatforms = "Windows,MacOSX x86-32,Linux,Linux x64,Linux armv6-hf"
+-- Add Linux arm64 (aarch64) for Raspberry Pi 4/5 and other ARM64 SBCs
+-- Add Linux armv7-hf (ARMv7 hard-float) for Raspberry Pi 2/3 and other 32-bit ARM SBCs
+-- Add FreeBSD x64 for FreeBSD x86-64
+-- Add SteamOS x64 and SteamOS arm64 for Steam Deck and ARM64 Steam devices
+-- Add Linux riscv64 for RISC-V 64-bit Linux (SiFive, VisionFive, etc.)
+-- Add Haiku x86_64 for Haiku OS x86-64 (BeOS-compatible open source OS)
+constant kPlatforms = "Windows,Windows x86-64,MacOSX PowerPC-32,MacOSX x86-32,MacOSX x86-64,MacOSX arm64,Linux,Linux x64,Linux armv6-hf,Linux armv7-hf,Linux arm64,Linux riscv64,FreeBSD x64,SteamOS x64,SteamOS arm64,Haiku x86_64"
 
 -- list of info fields for the windows engine
 constant kVersionFlds = "Comments,CompanyName,FileDescription,FileVersion,InternalName,LegalCopyright,LegalTrademarks,OriginalFilename,PrivateBuild,ProductName,ProductVersion,SpecialBuild"
@@ -205,16 +216,6 @@ on revSaveAsStandalone pStack, pFolder, pPreview
    # as that is the stack that has its cRevStandaloneSettings custom property set. This explains the line "the mainstack of pStack" here.
    put the customProperties["cRevStandaloneSettings"] of stack (the mainstack of stack pStack) into sStandaloneSettingsA
    
-   -- MM-2014-03-21: [[ PPC Support Dropped ]] Assume all mac builds to now be Intel.
-   if sStandaloneSettingsA["MacOSX"] then
-      delete variable sStandaloneSettingsA["MacOSX"]
-      put true into sStandaloneSettingsA["MacOSX x86-32"]
-   end if
-   if sStandaloneSettingsA["MacOSX PowerPC-32"] then
-      delete variable sStandaloneSettingsA["MacOSX PowerPC-32"]
-      put true into sStandaloneSettingsA["MacOSX x86-32"]
-   end if
-   
    -- Make sure there is actually something to build..
    # Check if any platforms have actually been selected..
    local tCanBuild
@@ -242,7 +243,7 @@ on revSaveAsStandalone pStack, pFolder, pPreview
    put false into tEdited
    
    # Find out if the stack or any substack has been edited
-   global gREVStackStatus
+   --global gREVStackStatus
    if gREVStackStatus[the short name of stack pStack] is "edited" then
       put true into tEdited
    else
@@ -290,7 +291,10 @@ on revSaveAsStandalone pStack, pFolder, pPreview
       
       put the mainStack of stack pStack into pStack
       set the defaultStack to pStack
+      put "unresolved" into sOutputFolderCount
       try
+         # The mobile targets are built first as revCreateStandalone removes the
+         # build stacks from memory until the build is finished.
          if sStandaloneSettingsA["ios"] or sStandaloneSettingsA["android"] then
             local tOutputMobileFolder
             revOutputDirectories tFolder & slash
@@ -321,7 +325,19 @@ on revSaveAsStandalone pStack, pFolder, pPreview
                dispatch "revSaveAsMobileStandalone" to stack "revSaveAsAndroidStandalone" with \
                      pStack, tOutputMobileFolder & slash & sStandaloneSettingsA["name"] & ".apk", "Build"
             end if
-         else
+         end if
+         
+         # Mobile selections are not mutually exclusive with the desktop platform
+         # checkboxes, so build every selected desktop target as well.
+         local tDesktopSelected
+         put false into tDesktopSelected
+         repeat for each item tPlatform in kPlatforms
+            if sStandaloneSettingsA[tPlatform] = true then
+               put true into tDesktopSelected
+               exit repeat
+            end if
+         end repeat
+         if tDesktopSelected then
             revCreateStandalone pStack,pFolder
          end if
       catch tError
@@ -378,19 +394,35 @@ private function revStandalonePlatformDetails pPlatform
    local tArchFolder
    switch
       case pPlatform contains "MacOSX"
-         -- MM-2014-03-21: [[ PPC Support Dropped ]] We now only support intel Mac builds. Assume all mac builds to be intel.
          -- MW-2013-06-13: [[ CloneAndRun ]] If not installated type, then take from the binaries folder.
-         put "Mac OS X/x86-32" into tArchFolder
+         if pPlatform is "MacOSX x86-64" then
+            put "Mac OS X/x86-64" into tArchFolder
+            put "x86-64" into tDetailsA["architecture"]
+         else if pPlatform is "MacOSX arm64" then
+            put "Mac OS X/arm64" into tArchFolder
+            put "arm64" into tDetailsA["architecture"]
+         else if pPlatform is "MacOSX PowerPC-32" then
+            put "Mac OS X/PowerPC-32" into tArchFolder
+            put "ppc" into tDetailsA["architecture"]
+         else
+            put "Mac OS X/x86-32" into tArchFolder
+            put "x86-32" into tDetailsA["architecture"]
+         end if
          put ".bundle" into tDetailsA["loadable_extension"]
          put ".dylib" into tDetailsA["shared_extension"]
          put "MacOSX" into  tDetailsA["platform"]
-         put "x86-32" into tDetailsA["architecture"]
          break
       case pPlatform = "Windows"
          put "Windows/x86-32" into tArchFolder
          put ".dll" into tDetailsA["loadable_extension"]
          put "Windows" into tDetailsA["platform"]
          put "x86-32" into tDetailsA["architecture"]
+         break
+      case pPlatform = "Windows x86-64"
+         put "Windows/x86-64" into tArchFolder
+         put ".dll" into tDetailsA["loadable_extension"]
+         put "Windows" into tDetailsA["platform"]
+         put "x86-64" into tDetailsA["architecture"]
          break
       default
          if pPlatform is "Linux" then
@@ -400,13 +432,50 @@ private function revStandalonePlatformDetails pPlatform
             -- MW-2013-11-06: [[ LinuxX64 ]] Compute the correct path for 64-bit linux.
             put "Linux/x86-64" into tArchFolder
             put "x86-64" into tDetailsA["architecture"]
-         else -- if pPlatform is "Linux armv6-hf" then
-            -- FG-2014-08-19: [[ RPi ]] Compute the correct path for 64-bit Linux
+         else if pPlatform is "Linux armv6-hf" then
+            -- FG-2014-08-19: [[ RPi ]] Compute the correct path for ARMv6 Linux
             put "Linux/armv6-hf" into tArchFolder
             put "armv6-hf" into tDetailsA["architecture"]
+         else if pPlatform is "Linux armv7-hf" then
+            -- Linux armv7-hf (ARMv7 hard-float) for Raspberry Pi 2/3 and other 32-bit ARM SBCs
+            put "Linux/armv7-hf" into tArchFolder
+            put "armv7-hf" into tDetailsA["architecture"]
+         else if pPlatform is "Linux arm64" then
+            -- Linux arm64 (aarch64) for Raspberry Pi 4/5 and other ARM64 SBCs
+            put "Linux/arm64" into tArchFolder
+            put "arm64" into tDetailsA["architecture"]
+         else if pPlatform is "Linux riscv64" then
+            -- Linux riscv64 for RISC-V 64-bit (SiFive, VisionFive, etc.)
+            put "Linux/riscv64" into tArchFolder
+            put "riscv64" into tDetailsA["architecture"]
+         else if pPlatform is "FreeBSD x64" then
+            -- FreeBSD x86-64
+            put "FreeBSD/x86-64" into tArchFolder
+            put "x86-64" into tDetailsA["architecture"]
+            put ".so" into tDetailsA["loadable_extension"]
+            put "FreeBSD" into tDetailsA["platform"]
+         else if pPlatform is "SteamOS x64" then
+            -- SteamOS x86-64 (Steam Deck)
+            put "SteamOS/x86-64" into tArchFolder
+            put "x86-64" into tDetailsA["architecture"]
+            put ".so" into tDetailsA["loadable_extension"]
+            put "Linux" into tDetailsA["platform"]
+         else if pPlatform is "SteamOS arm64" then
+            -- SteamOS arm64 (ARM64 Steam devices)
+            put "SteamOS/arm64" into tArchFolder
+            put "arm64" into tDetailsA["architecture"]
+            put ".so" into tDetailsA["loadable_extension"]
+            put "Linux" into tDetailsA["platform"]
+         else if pPlatform is "Haiku x86_64" then
+            -- Haiku x86-64 (BeOS-compatible open source OS)
+            put "Haiku/x86_64" into tArchFolder
+            put "x86_64" into tDetailsA["architecture"]
+            put ".so" into tDetailsA["loadable_extension"]
+            put "Haiku" into tDetailsA["platform"]
+         else
+            put ".so" into tDetailsA["loadable_extension"]
+            put "Linux" into tDetailsA["platform"]
          end if
-         put ".so" into tDetailsA["loadable_extension"]
-         put "Linux" into tDetailsA["platform"]
    end switch
 
    -- SN-2015-03-04: [[ CloneAndRun ]] Refactor the setting of externals / support location
@@ -537,7 +606,7 @@ private command revCreateStandalone pStack, pFolder
    revCloseOpenStacks tStackFileList, pStack
    
    put item -1 of the effective filename of stack tStackFileName into tStackName
-   if not (tStackName ends with ".livecode" or tStackName ends with ".rev") then 
+   if not (tStackName ends with ".oxtstack" or tStackName ends with ".livecode" or tStackName ends with ".rev") then 
       put ".rev" after tStackName
    end if
    
@@ -568,11 +637,9 @@ private command revCreateStandalone pStack, pFolder
       if revEnvironmentIsInstalled() then
          # MW-2009-06-24: For Mac OS X, engine source is two lines, first is PPC (if any), second
          #   is x86 (if any). Both implies universal build.
-         -- MM-2014-03-21: [[ PPC Support Dropped ]] We now only support intel Mac builds. Assume all mac builds to be intel.
          get revEnvironmentRuntimePath() --into tEngineSourceFile[tPlatform]
          switch tPlatform
             case "MacOSX"
-            case "MacOSX PowerPC-32"
             case "MacOSX x86-32"
                // SN-2015-07-09: [[ StandaloneDeployment ]] Gypified Standalone-<edition>.app building does not
                //  allow to create broken applications, so that the executable file in it bears the edition.
@@ -585,8 +652,38 @@ private command revCreateStandalone pStack, pFolder
                end if
                put it & "/Mac OS X/x86-32/Standalone.app/Contents/MacOS/Standalone-" & tEdition into line 1 of tEngineSourceFile[tPlatform]
                break
+            case "MacOSX PowerPC-32"
+               put the editionType into tEdition
+               if tEdition is "professional" then
+                  put "Commercial" into tEdition
+               else
+                  put the upper of char 1 of tEdition into char 1 of tEdition
+               end if
+               put it & "/Mac OS X/PowerPC-32/Standalone.app/Contents/MacOS/Standalone-" & tEdition into line 1 of tEngineSourceFile[tPlatform]
+               break
+            case "MacOSX x86-64"
+               put the editionType into tEdition
+               if tEdition is "professional" then
+                  put "Commercial" into tEdition
+               else
+                  put the upper of char 1 of tEdition into char 1 of tEdition
+               end if
+               put it & "/Mac OS X/x86-64/Standalone.app/Contents/MacOS/Standalone-" & tEdition into line 1 of tEngineSourceFile[tPlatform]
+               break
+            case "MacOSX arm64"
+               put the editionType into tEdition
+               if tEdition is "professional" then
+                  put "Commercial" into tEdition
+               else
+                  put the upper of char 1 of tEdition into char 1 of tEdition
+               end if
+               put it & "/Mac OS X/arm64/Standalone.app/Contents/MacOS/Standalone-" & tEdition into line 1 of tEngineSourceFile[tPlatform]
+               break
             case "Windows"
                put it & "/Windows/x86-32/Standalone" into tEngineSourceFile[tPlatform]
+               break
+            case "Windows x86-64"
+               put it & "/Windows/x86-64/Standalone.exe" into tEngineSourceFile[tPlatform]
                break
             case "Linux"
                put it & "/Linux/x86-32/Standalone" into tEngineSourceFile[tPlatform]
@@ -598,6 +695,34 @@ private command revCreateStandalone pStack, pFolder
                -- FG-2014-08-19: [[ RPi ]] Compute the correct path for ARMv6 Linux
             case "Linux armv6-hf"
                put it & "/Linux/armv6-hf/Standalone" into tEngineSourceFile[tPlatform]
+               break
+               -- Linux armv7-hf (ARMv7 hard-float) for Raspberry Pi 2/3 and other 32-bit ARM SBCs
+            case "Linux armv7-hf"
+               put it & "/Linux/armv7-hf/Standalone" into tEngineSourceFile[tPlatform]
+               break
+               -- Linux arm64 (aarch64) for Raspberry Pi 4/5 and other ARM64 SBCs
+            case "Linux arm64"
+               put it & "/Linux/arm64/Standalone" into tEngineSourceFile[tPlatform]
+               break
+               -- Linux riscv64 for RISC-V 64-bit (SiFive, VisionFive, etc.)
+            case "Linux riscv64"
+               put it & "/Linux/riscv64/Standalone" into tEngineSourceFile[tPlatform]
+               break
+               -- FreeBSD x86-64
+            case "FreeBSD x64"
+               put it & "/FreeBSD/x86-64/Standalone" into tEngineSourceFile[tPlatform]
+               break
+               -- SteamOS x86-64 (Steam Deck)
+            case "SteamOS x64"
+               put it & "/SteamOS/x86-64/Standalone" into tEngineSourceFile[tPlatform]
+               break
+               -- SteamOS arm64 (ARM64 Steam devices)
+            case "SteamOS arm64"
+               put it & "/SteamOS/arm64/Standalone" into tEngineSourceFile[tPlatform]
+               break
+               -- Haiku x86-64 (BeOS-compatible open source OS)
+            case "Haiku x86_64"
+               put it & "/Haiku/x86_64/Standalone" into tEngineSourceFile[tPlatform]
                break
             default
                put "error" into tEngineSourceFile[tPlatform]
@@ -611,6 +736,7 @@ private command revCreateStandalone pStack, pFolder
          
          if tPlatform contains "MacOSX" and the platform is not "macos" or \
                tPlatform contains "Linux" and the platform is not "linux" or \
+               tPlatform contains "Haiku" and the platform is not "linux" or \
                tPlatform is "Windows" and the platform is not "win32" then
             put revEnvironmentNonNativeBinariesPath(tPlatform) into tBinariesPath
          else
@@ -639,6 +765,20 @@ private command revCreateStandalone pStack, pFolder
                   put tBinariesPath & slash & "standalone-commercial" into tEngineSourceFile[tPlatform]
                end if
                break
+            case "FreeBSD x64"
+               if revLicenseType() is "community" then
+                  put tBinariesPath & slash & "standalone-community" into tEngineSourceFile[tPlatform]
+               else
+                  put tBinariesPath & slash & "standalone-commercial" into tEngineSourceFile[tPlatform]
+               end if
+               break
+            case "Haiku x86_64"
+               if revLicenseType() is "community" then
+                  put tBinariesPath & slash & "standalone-community" into tEngineSourceFile[tPlatform]
+               else
+                  put tBinariesPath & slash & "standalone-commercial" into tEngineSourceFile[tPlatform]
+               end if
+               break
             default
                put empty into tEngineSourceFile[tPlatform]
                break
@@ -651,7 +791,7 @@ private command revCreateStandalone pStack, pFolder
          throw "Standalone: Ensure that you have not renamed the main LiveCode executable file: " &cr& tEngineSourceFile[tPlatform]
       end if
       put tDirectory & sStandaloneSettingsA["name"] into tStandalonePath[tPlatform]
-      if tPlatform is "Windows" then
+      if tPlatform is "Windows" or tPlatform is "Windows x86-64" then
          put ".exe" after tStandalonePath[tPlatform]
       end if
       put tDirectory & tStackName into tStackSourceFile[tPlatform]
@@ -815,11 +955,16 @@ end restoreStackToMessagePath
 private command revOutputDirectories pFolder
    local tPlatform,tDirectory,tPlatforms,tCount
    revStandaloneProgress "Checking directories..."
-   if there is a folder (pFolder & sStandaloneSettingsA["name"]) then
-      put 1 into tCount
-      repeat while there is a folder (pFolder & sStandaloneSettingsA["name"]&tCount)
-         add 1 to tCount
-      end repeat
+   if sOutputFolderCount is "unresolved" then
+      if there is a folder (pFolder & sStandaloneSettingsA["name"]) then
+         put 1 into tCount
+         repeat while there is a folder (pFolder & sStandaloneSettingsA["name"]&tCount)
+            add 1 to tCount
+         end repeat
+      end if
+      put tCount into sOutputFolderCount
+   else
+      put sOutputFolderCount into tCount
    end if
    put 0 into tPlatforms
    repeat for each item tPlatform in kPlatforms
@@ -838,7 +983,7 @@ private command revOutputDirectories pFolder
          # because the folder created doesn't match the name passed to create folder command.
          local tFolderName
          put sStandaloneSettingsA["name"] & tCount into tFolderName
-         if the platform is "Win32" or tPlatform is "Windows" then
+         if the platform is "Win32" or tPlatform is "Windows" or tPlatform is "Windows x86-64" then
             put replaceText(tFolderName, "[ \t]+$", empty) into tFolderName
          end if
          
@@ -1344,6 +1489,7 @@ command revReset
    delete variable sGenericNumber        -- a simple counter for the generic file naming
    delete variable sStandaloneSettingsA  -- a copy of the cRevStandaloneSettings of stack pFolder
    delete variable sIconA                -- array for icons
+   delete variable sOutputFolderCount    -- the resolved output folder suffix
    set the directory to sResetA["Directory"]
    set the fileType to sResetA["fileType"]
    unlock messages
@@ -1445,7 +1591,15 @@ private command revSetMacOS pWhatFile, pPlatformCode, pEnginePath
       
       -- MM-2014-03-21: [[ PPC Support Dropped ]] We no longer include universal builds so set icon prefix to intel standalone.
       local tIconPrefix
-      put  revEnvironmentRuntimePath() & "/Mac OS X/x86-32/Standalone.app/Contents/Resources/Standalone" into tIconPrefix
+      if pPlatformCode is "MacOSX x86-64" then
+         put revEnvironmentRuntimePath() & "/Mac OS X/x86-64/Standalone.app/Contents/Resources/Standalone" into tIconPrefix
+      else if pPlatformCode is "MacOSX arm64" then
+         put revEnvironmentRuntimePath() & "/Mac OS X/arm64/Standalone.app/Contents/Resources/Standalone" into tIconPrefix
+      else if pPlatformCode is "MacOSX PowerPC-32" then
+         put revEnvironmentRuntimePath() & "/Mac OS X/PowerPC-32/Standalone.app/Contents/Resources/Standalone" into tIconPrefix
+      else
+         put revEnvironmentRuntimePath() & "/Mac OS X/x86-32/Standalone.app/Contents/Resources/Standalone" into tIconPrefix
+      end if
       
       if sStandaloneSettingsA["OSX,iconFile"] is not empty then
          revSBCopyFile sStandaloneSettingsA["OSX,iconFile"], item 1 to -3 of pWhatFile & "/Resources/Standalone.icns", "revStandaloneProgressCallback", the long id of me
@@ -1720,7 +1874,7 @@ private function revSaveToFolder pFolder, pStack, pGeneric
    # already contain ".rev". In this case, the stack ends up being called something.rev.rev,
    # and the standalone builder breaks further along because it makes assumptions about 
    # the stack's filename. I'm not 100% sure that this fix is correct...
-   if not (tFileName ends with ".livecode" or tFileName ends with ".rev") then 
+   if not (tFileName ends with ".oxtstack" or tFileName ends with ".livecode" or tFileName ends with ".rev") then 
       put ".rev" after tFileName
    end if
    lock screen
@@ -1944,6 +2098,111 @@ private command revCopyModule pPlatform, pModuleName, pSourceFile, pSourceFolder
    revAddMapping pPlatform, pModuleName, tTargetModule
 end revCopyModule
 
+private command revCopySteamOSLibs pPlatform, pStandalonePath, pEnginePath
+   -- Copy bundled GTK2 libraries from the SteamOS runtime's lib/ directory
+   -- to the standalone output directory, then wrap the binary in a launcher
+   -- script that resolves the engine's weak-linked GTK2 stack from the
+   -- bundled lib/ directory (SteamOS 3 ships no libgtk2). The app runs
+   -- directly on the host: the Steam Linux Runtime containers (sniper and
+   -- soldier ship glibc 2.31/2.28) are older than this build's glibc
+   -- requirement, so they cannot be used.
+   local tRuntimeLibDir, tStandaloneDir, tStandaloneLibDir, tBinaryName, tRealBinary, tWrapperPath
+   
+   -- Get the runtime directory (parent of the Standalone binary)
+   set the itemDelimiter to slash
+   put item 1 to -2 of pEnginePath into tRuntimeLibDir
+   put tRuntimeLibDir & slash & "lib" into tRuntimeLibDir
+   
+   -- Get the standalone output directory (parent of the standalone binary)
+   -- and the lib/ subdirectory inside it
+   put item 1 to -2 of pStandalonePath into tStandaloneDir
+   put tStandaloneDir & slash & "lib" into tStandaloneLibDir
+   
+   if there is a folder tRuntimeLibDir then
+      revStandaloneProgress "Copying SteamOS libraries..."
+      -- Copy the entire lib directory recursively (includes .so files and
+      -- gdk-pixbuf loader subdirectories)
+      get shell("cp -r '" & tRuntimeLibDir & "' '" & tStandaloneLibDir & "'")
+      -- Ensure the copied libraries are readable by any user account the
+      -- standalone folder may be transferred to (Steam Deck, etc.)
+      get shell("chmod -R a+rX '" & tStandaloneLibDir & "'")
+      -- Never bundle glibc itself: with LD_LIBRARY_PATH set these would be
+      -- picked up in preference to the host's libc and cause a fatal
+      -- ld.so/libc version mismatch at startup
+      get shell("rm -f '" & tStandaloneLibDir & "/libc.so.6' '" & tStandaloneLibDir & "/libm.so.6' '" & tStandaloneLibDir & "/ld-linux-x86-64.so.2' '" & tStandaloneLibDir & "/ld-linux.so.2'")
+      -- The gdk-pixbuf loaders cache is generated with absolute paths; make
+      -- them relative to the standalone root (the launcher cds there first)
+      get shell("sed -i 's|/usr/lib/x86_64-linux-gnu/gdk-pixbuf|lib/gdk-pixbuf|g; s|/usr/lib/gdk-pixbuf|lib/gdk-pixbuf|g' '" & tStandaloneLibDir & "/gdk-pixbuf-2.0/2.10.0/loaders.cache'")
+   end if
+   
+   -- Create a launcher script that resolves the engine's weak-linked GTK2
+   -- stack from the bundled lib/ directory. LD_LIBRARY_PATH makes the
+   -- bundled libraries' dependencies resolve from the bundle itself, so no
+   -- host GTK2 (which SteamOS 3 lacks) is required. The Steam Linux Runtime
+   -- is deliberately NOT used (its containers ship an older glibc than this
+   -- build requires).
+   revStandaloneProgress "Creating SteamOS launch wrapper..."
+   put item -1 of pStandalonePath into tBinaryName
+   put tStandaloneDir & slash & tBinaryName & ".bin" into tRealBinary
+   put tStandaloneDir & slash & tBinaryName into tWrapperPath
+
+   -- Rename the real binary to <name>.bin
+   get shell("mv '" & tWrapperPath & "' '" & tRealBinary & "'")
+
+   -- Build the launcher script content. Uses lf for Unix line endings
+   -- and the quote constant for double quotes (avoids shell escaping issues).
+   local tWrapperScript
+   put "#!/bin/bash" into tWrapperScript
+   put lf & "DIR=$(cd " & quote & "$(dirname " & quote & "$0" & quote & ")" & quote & " && pwd)" after tWrapperScript
+   put lf & "BIN=" & quote & "$DIR/" & tBinaryName & ".bin" & quote after tWrapperScript
+   put lf after tWrapperScript
+   put lf & "# SteamOS 3 ships no GTK2: the engine's weak-linked GTK2 stack and" after tWrapperScript
+   put lf & "# all transitive dependencies are bundled in lib/. The app runs" after tWrapperScript
+   put lf & "# directly on the host - the Steam Linux Runtime containers (sniper/" after tWrapperScript
+   put lf & "# soldier, glibc 2.31/2.28) are older than this build's glibc" after tWrapperScript
+   put lf & "# requirement, so they cannot be used." after tWrapperScript
+   put lf & "cd " & quote & "$DIR" & quote after tWrapperScript
+   put lf & "export LD_LIBRARY_PATH=" & quote & "$DIR/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" & quote after tWrapperScript
+   put lf & "export GDK_PIXBUF_MODULE_FILE=" & quote & "$DIR/lib/gdk-pixbuf-2.0/2.10.0/loaders.cache" & quote after tWrapperScript
+   put lf & "export GDK_PIXBUF_MODULEDIR=" & quote & "$DIR/lib/gdk-pixbuf-2.0/2.10.0/loaders" & quote after tWrapperScript
+   put lf & "exec " & quote & "$BIN" & quote & " " & quote & "$@" & quote after tWrapperScript
+   put lf after tWrapperScript
+
+   put tWrapperScript into url ("binfile:" & tWrapperPath)
+   get shell("chmod +x '" & tWrapperPath & "'")
+   
+   set the itemDelimiter to comma
+end revCopySteamOSLibs
+
+private command revCopyHaikuLibs pPlatform, pStandalonePath, pEnginePath
+   -- Copy bundled GTK2/GDK2/ATK libraries from the Haiku runtime's lib/
+   -- directory to the standalone output directory. The engine's weak-linked
+   -- stubs use get_relative_lib_path() to find libraries in a lib/ subdir
+   -- next to the executable, so the bundled .so files are loaded at runtime
+   -- without requiring them to be installed system-wide on Haiku (HaikuPorts
+   -- only provides GTK3, not GTK2).
+   local tRuntimeLibDir, tStandaloneDir, tStandaloneLibDir
+   
+   -- Get the runtime directory (parent of the Standalone binary)
+   set the itemDelimiter to slash
+   put item 1 to -2 of pEnginePath into tRuntimeLibDir
+   put tRuntimeLibDir & slash & "lib" into tRuntimeLibDir
+   
+   -- Get the standalone output directory (parent of the standalone binary)
+   -- and the lib/ subdirectory inside it
+   put item 1 to -2 of pStandalonePath into tStandaloneDir
+   put tStandaloneDir & slash & "lib" into tStandaloneLibDir
+   
+   if there is a folder tRuntimeLibDir then
+      revStandaloneProgress "Copying Haiku libraries..."
+      -- Copy the entire lib directory recursively (includes .so files and
+      -- symlinks)
+      get shell("cp -r '" & tRuntimeLibDir & "' '" & tStandaloneLibDir & "'")
+   end if
+   
+   set the itemDelimiter to comma
+end revCopyHaikuLibs
+
 private command revCopyExternals pPlatform, pStackFilePath, pEnginePath, pStandalonePath
    local tExternalRes, tColors, tCursorName, tCurrentLocation, tExternalPath, tExternals, tExternalLibrary
    local tCopyFiles, tOrigVisible, tPath, tExternalFile, x, tColor, tPattern, tExternalName
@@ -2006,7 +2265,7 @@ private command revCopyExternals pPlatform, pStackFilePath, pEnginePath, pStanda
       case pPlatform contains "MacOSX"
          if sStandaloneSettingsA["cursors"] then put "revMacCursors" & return after tCopyFiles
          break
-      case pPlatform = "Windows"
+      case pPlatform = "Windows" or pPlatform = "Windows x86-64"
          if sStandaloneSettingsA["cursors"] then put "revCursors" & return after tCopyFiles
          break
       default
@@ -2138,7 +2397,7 @@ private command revCopyExternals pPlatform, pStackFilePath, pEnginePath, pStanda
                revStandaloneAddWarning "MacOS, external failed to copy:" && quote & tCefResources & "/revbrowser-cefprocess NP.app" & quote
             end if
             break
-         case pPlatform = "Windows"
+         case pPlatform = "Windows" or pPlatform = "Windows x86-64"
             put (item 1 to -2 of tExternalPath) & "/CEF" into tCEFResources
             put tCurrentLocation & slash & "Externals/CEF" into tCEFDest
             
@@ -2162,6 +2421,8 @@ private command revCopyExternals pPlatform, pStackFilePath, pEnginePath, pStanda
             break
             # We don't support CEF on Linux yet
          case pPlatform contains "Linux"
+         case pPlatform contains "FreeBSD"
+         case pPlatform contains "Haiku"
          default
             break
       end switch
@@ -2169,6 +2430,12 @@ private command revCopyExternals pPlatform, pStackFilePath, pEnginePath, pStanda
    // SN-2015-07-01: [[ Bug 15259 ]] We don't want the saving to be trapped by
    //  a saveStackRequest handler in the standalone stack
    lock messages
+   // Save in 5.5 format for PowerPC compatibility with older engines (e.g. 6.5.2)
+   if pPlatform is "MacOSX PowerPC-32" then
+      set the stackFileVersion to "5.5"
+   else
+      set the stackFileVersion to "7.0"
+   end if
    save stack pStackFilePath
    unlock messages
    
@@ -2272,8 +2539,11 @@ private command revBuildStandaloneDeploy pPlatform, pStackFilePath, pEnginePath,
       -- MW-2013-06-13: [[ CloneAndRun ]] If installed do things in the usual way, otherwise pass
       --    through in 'engine' (so it builds using archs present there).
       if revEnvironmentIsInstalled() then
-         -- MM-2014-03-21: [[ PPC Support Dropped ]] We now only pass a single Intel engine path.
-         put pEnginePath into tDeployInfo["engine_x86"]
+         if pPlatform is "MacOSX PowerPC-32" then
+            put pEnginePath into tDeployInfo["engine_ppc"]
+         else
+            put pEnginePath into tDeployInfo["engine_x86"]
+         end if
       else
          put pEnginePath into tDeployInfo["engine"]
       end if
@@ -2317,7 +2587,11 @@ private command revBuildStandaloneDeploy pPlatform, pStackFilePath, pEnginePath,
       put empty into tManifestData
       put false into tManifestNeeded
       
-      put revEnvironmentRuntimePath() &  "/Windows/x86-32/w32-manifest-template.xml" into tManifestPath
+      if tPlatformDetailsA["architecture"] is "x86-64" then
+         put revEnvironmentRuntimePath() &  "/Windows/" & tPlatformDetailsA["architecture"] & "/w64-manifest-template.xml" into tManifestPath
+      else
+         put revEnvironmentRuntimePath() &  "/Windows/" & tPlatformDetailsA["architecture"] & "/w32-manifest-template.xml" into tManifestPath
+      end if
       if there is not a file tManifestPath then
          revStandaloneAddWarning "Windows, manifest template not found: " & quote & tManifestPath & quote
       else
@@ -2331,7 +2605,7 @@ private command revBuildStandaloneDeploy pPlatform, pStackFilePath, pEnginePath,
       
       if sStandaloneSettingsA["Windows,uacExecutionLevel"] is not empty and sStandaloneSettingsA["Windows,uacExecutionLevel"] is not "default" then
          local tManifestTrustInfoPath
-         put revEnvironmentRuntimePath() & "/Windows/x86-32/w32-manifest-template-trustinfo.xml" into tManifestTrustInfoPath
+         put revEnvironmentRuntimePath() & "/Windows/" & tPlatformDetailsA["architecture"] & "/w32-manifest-template-trustinfo.xml" into tManifestTrustInfoPath
          
          if there is not a file tManifestTrustInfoPath then
             revStandaloneAddWarning "Windows, manifest trustinfo template not found: " & quote & tManifestTrustInfoPath & quote
@@ -2347,7 +2621,7 @@ private command revBuildStandaloneDeploy pPlatform, pStackFilePath, pEnginePath,
       // IM-2014-08-15: [[ Bug 13118 ]] Pull in dpiAware section if set.
       if sStandaloneSettingsA["Windows,usePixelScaling"] is empty or sStandaloneSettingsA["Windows,usePixelScaling"] is true then
          local tManifestApplicationPath
-         put revEnvironmentRuntimePath() & "/Windows/x86-32/w32-manifest-template-dpiaware.xml" into tManifestApplicationPath
+         put revEnvironmentRuntimePath() & "/Windows/" & tPlatformDetailsA["architecture"] & "/w32-manifest-template-dpiaware.xml" into tManifestApplicationPath
          
          if there is not a file tManifestApplicationPath then
             revStandaloneAddWarning "Windows, manifest dpiaware template not found: " & quote & tManifestApplicationPath & quote
@@ -2375,6 +2649,12 @@ private command revBuildStandaloneDeploy pPlatform, pStackFilePath, pEnginePath,
    wait 0 ticks with messages
    lock messages
    lock screen
+   // Save in 5.5 format for PowerPC compatibility with older engines (e.g. 6.5.2)
+   if pPlatform is "MacOSX PowerPC-32" then
+      set the stackFileVersion to "5.5"
+   else
+      set the stackFileVersion to "7.0"
+   end if
    save stack pStackFilePath
    -- MM-2013-04-05: [[ Bug 10756 ]] Make sure we're allowed to delete the stack before deleteing.
    set the cantDelete of stack pStackFilePath to false
@@ -2393,6 +2673,15 @@ private command revBuildStandaloneDeploy pPlatform, pStackFilePath, pEnginePath,
       case "Linux"
          _internal deploy linux tDeployInfo
          break
+      case "FreeBSD"
+         _internal deploy linux tDeployInfo
+         break
+      case "SteamOS"
+         _internal deploy linux tDeployInfo
+         break
+      case "Haiku"
+         _internal deploy linux tDeployInfo
+         break
       case "MacOSX"
          _internal deploy macosx tDeployInfo
          break
@@ -2401,16 +2690,58 @@ private command revBuildStandaloneDeploy pPlatform, pStackFilePath, pEnginePath,
       throw "Build failed for " & pPlatform & ":" && the result
    end if
    
+   -- SteamOS: copy bundled GTK2 libraries from runtime to standalone output
+   if pPlatform contains "SteamOS" then
+      revCopySteamOSLibs pPlatform, pStandalonePath, pEnginePath
+   end if
+
+   -- Haiku: copy bundled GTK2/GDK2/ATK libraries from runtime to standalone output
+   if pPlatform contains "Haiku" then
+      revCopyHaikuLibs pPlatform, pStandalonePath, pEnginePath
+   end if
+   
    -- Again, present in the original, this will remove the stackfile we saved
    -- above.
    revDeleteFile pStackFilePath
    
    -- Make sure we finish off the bundle contents
-   if pPlatform contains "MacOSX" then
+   if pPlatform contains "MacOS" then
       -- MM-2014-03-21: [[ PPC Support Dropped ]] Engine path should now only contain a single line (the Intel engine).
       revSetMacOS pStandalonePath, pPlatform, pEnginePath
       
       revRedirectMacOSResources pStandalonePath
+      
+      set the itemDelimiter to slash
+      put item 1 to -1 of pStandalonePath into tBinaryPath
+      put item -1 of pStandalonePath into tBinaryName
+      put item 1 to -4 of pStandalonePath into tAppBundlePath
+      put item 1 to -3 of pEnginePath into tRuntimeAppPath
+      
+      -- For arm64/x86-64, revSetMacOS may corrupt the plist (binary plist
+      -- parsing issues). Overwrite with a fresh copy from the runtime and
+      -- patch with plutil.
+      if pPlatform is "MacOSX arm64" or pPlatform is "MacOSX x86-64" then
+         revStandaloneProgress "Fixing Info.plist..."
+         get shell("cp '" & tRuntimeAppPath & "/Info.plist' '" & tAppBundlePath & "/Info.plist'")
+         get shell("plutil -convert xml1 '" & tAppBundlePath & "/Info.plist'")
+         get shell("plutil -replace CFBundleExecutable -string '" & tBinaryName & "' '" & tAppBundlePath & "/Info.plist'")
+         get shell("plutil -replace CFBundleName -string '" & sStandaloneSettingsA["name"] & "' '" & tAppBundlePath & "/Info.plist'")
+         if sStandaloneSettingsA["OSX,identifier"] is not empty then
+            get shell("plutil -replace CFBundleIdentifier -string '" & sStandaloneSettingsA["OSX,identifier"] & "' '" & tAppBundlePath & "/Info.plist'")
+         end if
+         if sStandaloneSettingsA["OSX,signature"] is not empty then
+            get shell("plutil -replace CFBundleSignature -string '" & sStandaloneSettingsA["OSX,signature"] & "' '" & tAppBundlePath & "/Info.plist'")
+         end if
+      end if
+      
+      -- Code-sign the binary in /tmp (com.apple.provenance xattr on Desktop
+      -- files prevents codesign from working in-place on macOS 14+)
+      revStandaloneProgress "Code signing..."
+      get shell("cp '" & tBinaryPath & "' /tmp/lc_sign_tmp 2>&1")
+      get shell("xattr -cr /tmp/lc_sign_tmp 2>&1")
+      get shell("codesign --force --sign - --identifier com.runrev.revolution /tmp/lc_sign_tmp 2>&1")
+      get shell("cp /tmp/lc_sign_tmp '" & tBinaryPath & "' 2>&1")
+      get shell("rm -f /tmp/lc_sign_tmp 2>&1")
    end if
 end revBuildStandaloneDeploy
 
@@ -2472,7 +2803,8 @@ function revRedirectMacOSResourcesIsExecutable pFile
    read from file pFile for 1 int4
    if the result is not "eof" then
       if it is 0xCAFEBABE or it is 0xBEBAFECA or \
-            it is 0xFEEDFACE or it is 0xCEFAEDFE then
+            it is 0xFEEDFACE or it is 0xCEFAEDFE or \
+            it is 0xFEEDFACF or it is 0xCFFAEDFE then
          put true into tIsExecutable
       end if
    end if

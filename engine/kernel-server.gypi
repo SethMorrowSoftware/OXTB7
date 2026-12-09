@@ -18,9 +18,9 @@
 			
 			'dependencies':
 			[
-				'../libfoundation/libfoundation.gyp:libFoundation',
-				'../libexternal/libexternal.gyp:libExternal',
-				'../libgraphics/libgraphics.gyp:libGraphics',
+				'../libfoundation/libfoundation.gyp:libfoundation',
+				'../libexternal/libexternal.gyp:libexternal',
+				'../libgraphics/libgraphics.gyp:libgraphics',
 				
 				'../prebuilt/libcurl.gyp:libcurl',
 				'../prebuilt/libopenssl.gyp:libopenssl',
@@ -55,7 +55,7 @@
 			'conditions':
 			[
 				[
-					'OS == "linux"',
+					'OS == "linux" or OS == "freebsd" or OS == "haiku"',
 					{
 						'include_dirs':
 						[
@@ -66,6 +66,15 @@
 						[
 							'PANGO_ENABLE_BACKEND',
 							'PANGO_ENABLE_ENGINE',
+						],
+					},
+				],
+				[
+					'OS == "haiku"',
+					{
+						'sources':
+						[
+							'<(SHARED_INTERMEDIATE_DIR)/src/linux.stubs.cpp',
 						],
 					},
 				],
@@ -105,7 +114,7 @@
 						},
 					],
 					[
-						'OS == "linux"',
+						'OS == "linux" or OS == "freebsd" or OS == "haiku"',
 						{
 							'dependencies':
 							[
@@ -155,9 +164,6 @@
 								'-lwinmm',
 								'-lwinspool',
 								'-lws2_32',
-								
-								'-lQTMLClient',
-								'-lQTVR',
 							],
 						},
 					],

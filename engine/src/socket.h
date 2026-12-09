@@ -24,6 +24,8 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #include <winsock2.h>
 #else
 #include <sys/select.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
 #endif
 
 enum MCSocketType {

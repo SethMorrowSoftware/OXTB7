@@ -46,6 +46,7 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #include "tilecache.h"
 
 #include "graphicscontext.h"
+#include "debuglog.h"
 
 #include "w32dc.h"
 #include "w32text.h"
@@ -281,10 +282,16 @@ void MCStack::setopacity(uint1 p_level)
 			else
 				window -> handle . window = (MCSysWindowHandle)CreateWindowExA(t_ex_style, t_is_xp_menu ? MC_MENU_WIN_CLASS_NAME : mode >= WM_PULLDOWN ? MC_POPUP_WIN_CLASS_NAME : MC_WIN_CLASS_NAME, getname_cstring(), t_style | WS_CLIPCHILDREN | WS_CLIPSIBLINGS, t_rect . left, t_rect . top, t_rect . right - t_rect . left, t_rect . bottom - t_rect . top, NULL, NULL, MChInst, NULL);
 			
+			// Apply dark mode to window title bar based on systemAppearance
+			extern void MCWin32SetWindowDarkMode(HWND hwnd, bool dark_mode);
+			MCSystemAppearance t_appearance;
+			MCscreen->getsystemappearance(t_appearance);
+			MCWin32SetWindowDarkMode((HWND)window->handle.window, t_appearance == kMCSystemAppearanceDark);
+			
 			// MW-2010-10-22: [[ Bug 8151 ]] Make sure we update the title string.
 			MCscreen -> setname(window, titlestring);
 
-			SetWindowLongA((HWND)window->handle.window, GWL_USERDATA, mode);
+			SetWindowLongPtrA((HWND)window->handle.window, GWLP_USERDATA, mode);
 			
 			if (flags & F_DECORATIONS && !(decorations & WD_SHAPE) && !(decorations & WD_CLOSE))
 				EnableMenuItem(GetSystemMenu((HWND)window->handle.window, False), SC_CLOSE, MF_BYCOMMAND | MF_GRAYED);
@@ -313,7 +320,11 @@ void MCStack::setopacity(uint1 p_level)
 			MCPlayer *t_player;
 			for(t_player = MCplayers; t_player != NULL; t_player = t_player -> getnextplayer())
 				if (t_player -> getstack() == this)
+				{
+#ifndef FEATURE_PLATFORM_PLAYER
 					t_player -> changewindow((MCSysWindowHandle)t_old_window);
+#endif
+				}
 		}
 
 		if (p_level < 255)
@@ -406,7 +417,13 @@ void MCStack::realize()
 		                 : MC_WIN_CLASS_NAME, getname_cstring(), wstyle | WS_CLIPCHILDREN | WS_CLIPSIBLINGS, x, y, width, height,
 		                 t_parenthwnd, NULL, MChInst, NULL);
 
-		SetWindowLongA((HWND)window->handle.window, GWL_USERDATA, mode);
+		// Apply dark mode to window title bar based on systemAppearance
+		extern void MCWin32SetWindowDarkMode(HWND hwnd, bool dark_mode);
+		MCSystemAppearance t_appearance2;
+		MCscreen->getsystemappearance(t_appearance2);
+		MCWin32SetWindowDarkMode((HWND)window->handle.window, t_appearance2 == kMCSystemAppearanceDark);
+
+		SetWindowLongPtrA((HWND)window->handle.window, GWLP_USERDATA, mode);
 		
 		if (flags & F_DECORATIONS && !(decorations & WD_SHAPE) && !(decorations & WD_CLOSE))
 			EnableMenuItem(GetSystemMenu((HWND)window->handle.window, False), SC_CLOSE, MF_BYCOMMAND | MF_GRAYED);
@@ -444,7 +461,7 @@ void MCStack::sethints()
 	MCStack *sptr = MCdefaultstackptr == this ? MCtopstackptr : MCdefaultstackptr;
 	if (sptr != NULL && sptr != this && sptr->getw() != DNULL
 	        && GetWindowLongA((HWND)window->handle.window, 0) == 0)
-		SetWindowLongA((HWND)window->handle.window, 0, (LONG)sptr->getw()->handle.window);
+		SetWindowLongPtrA((HWND)window->handle.window, 0, (LONG)sptr->getw()->handle.window);
 }
 
 MCRectangle MCStack::view_platform_getwindowrect() const
@@ -606,6 +623,7 @@ void MCStack::start_externals()
 
 void MCStack::stop_externals()
 {
+	dbglogf("stop_externals: starting, window=%p", window);
 	Boolean oldlock = MClockmessages;
 	MClockmessages = True;
 	MCPlayer *tptr = MCplayers;
@@ -613,26 +631,36 @@ void MCStack::stop_externals()
 	{
 		if (tptr->getstack() == this)
 		{
+			dbglogf("stop_externals: stopping player %p", tptr);
 			if (tptr->playstop())
 				tptr = MCplayers; // was removed, start search over
+			else
+				tptr = tptr->getnextplayer();
 		}
 		else
 			tptr = tptr->getnextplayer();
 	}
+	dbglogf("stop_externals: players done");
 
 	if (!MCnoui && window != DNULL)
 	{
+		dbglogf("stop_externals: RevokeDragDrop");
 		RevokeDragDrop((HWND)window->handle.window);
+		dbglogf("stop_externals: CoLockObjectExternal");
 		CoLockObjectExternal(droptarget, FALSE, TRUE);
+		dbglogf("stop_externals: setstack + delete droptarget");
 		droptarget->setstack(NULL);
 		delete droptarget;
 		droptarget = nil;
 	}
-
+	dbglogf("stop_externals: destroywindowshape");
 	destroywindowshape();
+	dbglogf("stop_externals: unlock messages");
 	MClockmessages = oldlock;
 
+	dbglogf("stop_externals: unloadexternals");
 	unloadexternals();
+	dbglogf("stop_externals: done");
 }
 
 void MCStack::updatemodifiedmark(void)
@@ -647,7 +675,7 @@ void MCStack::updateignoremouseevents(void)
 	
 	getstyle(t_window_style, t_window_style_ex);
 	
-	SetWindowLongA((HWND)getw() -> handle . window, GWL_EXSTYLE, t_window_style_ex);
+	SetWindowLongPtrA((HWND)getw() -> handle . window, GWL_EXSTYLE, t_window_style_ex);
 }
 
 void MCStack::enablewindow(bool p_enable)

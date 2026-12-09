@@ -1,7 +1,7 @@
 {
 	'variables':
 	{
-		'target_sdk%': 'macosx10.8',
+		'target_sdk%': 'macosx10.9',
 		'host_sdk%': 'macosx',
 		
 		'output_dir': '../mac-bin',
@@ -24,7 +24,11 @@
 		'SHARED_PRECOMPS_DIR': '$(OBJROOT)/Precompiled/$(CURRENT_ARCH)',
 		'GCC_WARN_ABOUT_DEPRECATED_FUNCTIONS': 'NO',
 		'ALWAYS_SEARCH_USER_PATHS': 'NO',
-		'MACOSX_DEPLOYMENT_TARGET': '10.6',
+		'MACOSX_DEPLOYMENT_TARGET': '10.15',
+		'MACOSX_DEPLOYMENT_TARGET[arch=arm64]': '11.0',
+		'CLANG_CXX_LIBRARY': 'libc++',
+		'CLANG_CXX_LANGUAGE_STANDARD': 'c++11',
+		'WARNING_CFLAGS': '-Wno-c++11-narrowing',
 		'GCC_SYMBOLS_PRIVATE_EXTERN': 'YES',
 		'COPY_PHASE_STRIP': 'NO',
 		'STRIP_INSTALLED_PRODUCT': 'NO',
@@ -170,7 +174,7 @@
 		{
 			'xcode_settings':
 			{
-				'ARCHS': 'i386',
+				'ARCHS': '<(target_arch)',
 				'GCC_OPTIMIZATION_LEVEL': '0',
 			},
 		},
@@ -179,7 +183,7 @@
 		{
 			'xcode_settings':
 			{
-				'ARCHS': 'i386',
+				'ARCHS': '<(target_arch)',
 				'GCC_OPTIMIZATION_LEVEL': '3',
 				'GCC_ENABLE_FIX_AND_CONTINUE': 'NO',
 			},
@@ -189,7 +193,7 @@
 		{
 			'xcode_settings':
 			{
-				'ARCHS': 'i386',
+				'ARCHS': '<(target_arch)',
 				'GCC_OPTIMIZATION_LEVEL': '0',
 				'GCC_ENABLE_FIX_AND_CONTINUE': 'NO',
 			},

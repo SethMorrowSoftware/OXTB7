@@ -23,6 +23,7 @@ typedef unsigned   uint32_t;
 typedef int64_t   intmax_t;
 typedef uint64_t  uintmax_t;
 
+#if !defined(_MSC_VER)
 #ifndef _UINTPTR_T
     #define _UINTPTR_T
     // MDW-2013-04-15: [[ x64 ]] make 64-bit safe
@@ -42,6 +43,8 @@ typedef uint64_t  uintmax_t;
         typedef int32_t intptr_t;
     #endif
 #endif
+#endif
+
 #endif
 
 #endif

@@ -15,6 +15,12 @@
  along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 
 #include <Cocoa/Cocoa.h>
+
+// QTKit is only present on SDKs up to macOS 10.6; when building against a
+// newer SDK this file compiles to nothing and the engine uses the
+// AVFoundation player instead.
+#if MAC_OS_X_VERSION_MAX_ALLOWED <= MAC_OS_X_VERSION_10_6
+
 #include <QTKit/QTKit.h>
 
 #include "globdefs.h"
@@ -1046,3 +1052,5 @@ MCQTKitPlayer *MCQTKitPlayerCreate(void)
 }
 
 ////////////////////////////////////////////////////////
+
+#endif /* MAC_OS_X_VERSION_MAX_ALLOWED <= MAC_OS_X_VERSION_10_6 */

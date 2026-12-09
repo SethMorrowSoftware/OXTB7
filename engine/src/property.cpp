@@ -64,6 +64,7 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 
 #include "exec.h"
 #include "resolution.h"
+#include "debuglog.h"
 
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -189,6 +190,8 @@ static MCPropertyInfo kMCPropertyInfoTable[] =
 	DEFINE_RW_PROPERTY(P_EDIT_BACKGROUND, Bool, Interface, EditBackground)
 	
 	DEFINE_RW_PROPERTY(P_LOCK_SCREEN, Bool, Interface, LockScreen)
+
+	DEFINE_RW_PROPERTY(P_ACCELERATED_RENDERING, Bool, Interface, AcceleratedRendering)
 	
 	DEFINE_RO_PROPERTY(P_RECENT_CARDS, String, Interface, RecentCards)
 	DEFINE_RO_PROPERTY(P_RECENT_NAMES, String, Interface, RecentNames)
@@ -383,9 +386,13 @@ static MCPropertyInfo kMCPropertyInfoTable[] =
     // IM-2014-01-27: [[ HiDPI ]] Global property screenPixelScales returns a return-delimited
     // list of the pixel scales of all connected screens
     DEFINE_RO_PROPERTY(P_SCREEN_PIXEL_SCALES, LinesOfLooseDouble, Interface, ScreenPixelScales)
+
+    // Global property textScale returns/sets the text scale factor
+    DEFINE_RW_PROPERTY(P_TEXT_SCALE, Double, Interface, TextScale)
     
     // MW-2014-08-12: [[ EditionType ]] Return whether the engine is community or commercial.
     DEFINE_RO_PROPERTY(P_EDITION_TYPE, String, Engine, EditionType)
+    DEFINE_RO_PROPERTY(P_SYSTEM_APPEARANCE, String, Engine, SystemAppearance)
 };
 
 static bool MCPropertyInfoTableLookup(Properties p_which, Boolean p_effective, const MCPropertyInfo*& r_info, bool p_is_array_prop)
@@ -900,9 +907,12 @@ Parse_stat MCProperty::parse(MCScriptPoint &sp, Boolean the)
 	case P_USE_PIXEL_SCALING:
 	case P_SCREEN_PIXEL_SCALE:
     case P_SCREEN_PIXEL_SCALES:
+
+	case P_TEXT_SCALE:
             
     // MW-2014-08-12: [[ EditionType ]] Add support for global editionType property.
     case P_EDITION_TYPE:
+    case P_SYSTEM_APPEARANCE:
         break;
 	        
 	case P_REV_CRASH_REPORT_SETTINGS: // DEVELOPMENT only
@@ -966,6 +976,10 @@ Parse_stat MCProperty::parse(MCScriptPoint &sp, Boolean the)
 	case P_PLAY_DESTINATION:
 	case P_PLAY_LOUDNESS:
 	case P_LOCK_SCREEN:
+	// [[ AccelRender ]] The acceleratedRendering property may be used without
+	//   an object chunk to access the global default applied to subsequently
+	//   opened stacks, or with 'of <stack>' to set it per-stack.
+	case P_ACCELERATED_RENDERING:
 	case P_STACK_FILES:
 	case P_MENU_BAR:
 	case P_EDIT_MENUS:
@@ -1814,6 +1828,8 @@ bool MCProperty::resolveprop(MCExecContext& ctxt, Properties& r_which, MCNameRef
 			MCcurtheme = NULL;
 			if (ep.getsvalue() == MClnfwinstring)
 				MClook = LF_WIN95;
+			else if (ep.getsvalue() == MClnfdarkstring)
+				MClook = LF_DARK;
 			else if (ep.getsvalue() == MClnfmacstring)
 					MClook = LF_MAC;
 			else if (ep.getsvalue() == MClnfamstring)
@@ -2615,6 +2631,26 @@ bool MCProperty::resolveprop(MCExecContext& ctxt, Properties& r_which, MCNameRef
 			
 			if (MCResGetUsePixelScaling())
 				MCResSetPixelScale(t_scale);
+		}
+		break;
+
+	case P_TEXT_SCALE:
+		{
+			real64_t t_scale;
+			stat = ep.getreal8(t_scale, line, pos, EE_PROPERTY_NAN);
+
+			if (stat != ES_NORMAL)
+				return stat;
+
+			if (t_scale <= 0)
+			{
+				MCeerror->add(EE_PROPERTY_BADPIXELSCALE, line, pos, t_scale);
+				return ES_ERROR;
+			}
+
+			MCtextscale = t_scale;
+			if (MCstacks != NULL)
+				MCstacks->purgefonts();
 		}
 		break;
 
@@ -3839,6 +3875,9 @@ Exec_stat MCProperty::set_object_property(MCExecPoint& ep)
                     case LF_WIN95:
                         ep.setstaticcstring(MClnfwinstring);
                         break;
+                    case LF_DARK:
+                        ep.setstaticcstring(MClnfdarkstring);
+                        break;
                     default:
                         ep.setstaticcstring(MClnfmotifstring);
                         break;
@@ -4327,11 +4366,28 @@ Exec_stat MCProperty::set_object_property(MCExecPoint& ep)
             MCResListScreenPixelScales(ep, which == P_SCREEN_PIXEL_SCALES);
             break;
         }
+
+            // Global property textScale returns the current text scale factor
+        case P_TEXT_SCALE:
+            ep.setnvalue(MCtextscale);
+            break;
             
             // MW-2014-08-12: [[ EditionType ]] Return whether the engine is community or commercial.
         case P_EDITION_TYPE:
             ep . setstaticcstring(MClicenseparameters . license_class == kMCLicenseClassCommunity ? "community" : "commercial");
             break;
+            
+        case P_SYSTEM_APPEARANCE:
+        {
+            MCStringRef t_appearance = nil;
+            if (MCS_getsystemappearance(t_appearance))
+            {
+                ep . setvalueref(t_appearance);
+                break;
+            }
+            ep . setstaticcstring("light");
+            break;
+        }
             
         case P_SHELL_COMMAND:
             ep.setsvalue(MCshellcmd);
@@ -5550,6 +5606,8 @@ void MCProperty::set_object_property(MCExecContext& ctxt, MCExecValue p_value)
 	MCNewAutoNameRef t_prop_name, t_index_name;
 	if (!resolveprop(ctxt, t_prop, &t_prop_name, &t_index_name))
         return;
+    
+    dbglogf("MCProperty::set_object_property: t_prop=%d custom=%d", (int)t_prop, t_prop == P_CUSTOM ? 1 : 0);
 	
     bool t_success;
     t_success = true;
@@ -5594,6 +5652,7 @@ void MCProperty::set_object_property(MCExecContext& ctxt, MCExecValue p_value)
 
 void MCProperty::set(MCExecContext& ctxt, MCExecValue p_value)
 {
+    dbglogf("MCProperty::set: which=%d destvar=%p target=%p", (int)which, destvar, target);
     if (destvar != NULL && which != P_CUSTOM_VAR)
         set_variable(ctxt, p_value);
     else if (target == nil)

@@ -28,6 +28,7 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #include "newobj.h"
 #include "answer.h"
 #include "ask.h"
+#include "webdownload.h"
 
 #include "mode.h"
 
@@ -294,6 +295,15 @@ MCStatement *MCN_new_statement(int2 which)
 		return new MCVisualEffect;
 	case S_WAIT:
 		return new MCWait;
+	// OXT: [[ WebDownload ]] chunked downloader commands
+	case S_WEB_DOWNLOAD:
+		return new MCWebDownload;
+	case S_WEB_DOWNLOAD_CANCEL:
+		return new MCWebDownloadControl(kWebDownloadCtlCancel);
+	case S_WEB_DOWNLOAD_PAUSE:
+		return new MCWebDownloadControl(kWebDownloadCtlPause);
+	case S_WEB_DOWNLOAD_RESUME:
+		return new MCWebDownloadControl(kWebDownloadCtlResume);
 	case S_WRITE:
 		return new MCWrite;
 	default:
@@ -840,6 +850,13 @@ MCExpression *MCN_new_function(int2 which)
         return new MCNormalizeText;
     case F_CODEPOINT_PROPERTY:
         return new MCCodepointProperty;
+	// OXT: [[ WebDownload ]] chunked downloader functions
+	case F_WEB_DOWNLOAD_STATUS:
+		return new MCWebDownloadStatus;
+	case F_WEB_DOWNLOADS:
+		return new MCWebDownloads;
+	case F_WEB_DOWNLOAD_CHILDREN:
+		return new MCWebDownloadChildren;
     default:
 		break;
 	}
