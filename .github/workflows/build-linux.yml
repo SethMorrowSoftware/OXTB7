@@ -1,0 +1,74 @@
+# Builds the OXTB7 engines and externals for Linux x86_64 and arm64 with
+# tools/build-linux.sh, the script developers run, and keeps
+# linux-<arch>-bin as an artifact.
+#
+# Ubuntu 24.04 with GCC 13, the toolchain OXT Lite 7's Linux builds used.
+# The prebuilt OpenSSL, Curl and ICU libraries come from the release named
+# in prebuilt/versions/oxtb7.
+
+name: Build (Linux)
+
+on:
+  push:
+    branches: [ main ]
+    paths-ignore: [ '*.md', 'docs/**', 'plans/**' ]
+  pull_request:
+    paths-ignore: [ '*.md', 'docs/**', 'plans/**' ]
+  workflow_dispatch:
+
+concurrency:
+  group: build-linux-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Linux ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - name: Install the build tools and libraries
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            build-essential python3 perl bison flex pkg-config file \
+            libx11-dev libxext-dev libxrender-dev libxft-dev libxinerama-dev \
+            libxv-dev libxcursor-dev libfreetype6-dev libfontconfig1-dev \
+            libexpat1-dev libgtk2.0-dev libpopt-dev
+          gcc --version | sed -n 1p
+
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Cache the prebuilt libraries
+        uses: actions/cache@v6
+        with:
+          path: prebuilt/downloads
+          key: prebuilts-linux-${{ matrix.arch }}-${{ hashFiles('prebuilt/versions/oxtb7') }}
+
+      - name: Build
+        run: tools/build-linux.sh --arch ${{ matrix.arch }}
+
+      - name: Check the build output and run the server smoke test
+        run: python3 tools/ci/check_build_output.py linux-${{ matrix.arch }}-bin --server-test
+
+      - name: Upload the engines
+        uses: actions/upload-artifact@v7
+        with:
+          name: OXTB7-linux-${{ matrix.arch }}-bin
+          path: |
+            linux-${{ matrix.arch }}-bin
+            !linux-${{ matrix.arch }}-bin/*.dbg
+          retention-days: 30

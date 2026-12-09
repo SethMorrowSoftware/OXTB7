@@ -1,0 +1,70 @@
+# Builds the OXTB7 engines and externals for Windows with tools/build-windows.ps1,
+# the script developers run, and keeps win-<arch>-bin as an artifact.
+#
+# Toolchain: the windows-2022 image's Visual Studio 2022 (v143 toolset),
+# Python 3 for gyp and tools/prebuilts.py, Strawberry Perl, and Git for
+# Windows' bash for the shell steps. The prebuilt OpenSSL, Curl and ICU
+# libraries come from the release named in prebuilt/versions/oxtb7.
+
+name: Build (Windows)
+
+on:
+  push:
+    branches: [ main ]
+    paths-ignore: [ '*.md', 'docs/**', 'plans/**' ]
+  pull_request:
+    paths-ignore: [ '*.md', 'docs/**', 'plans/**' ]
+  workflow_dispatch:
+
+concurrency:
+  group: build-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Windows ${{ matrix.arch }}
+    runs-on: windows-2022
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [ x64 ]
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Cache the prebuilt libraries
+        uses: actions/cache@v6
+        with:
+          path: prebuilt/downloads
+          key: prebuilts-win32-${{ matrix.arch }}-${{ hashFiles('prebuilt/versions/oxtb7') }}
+
+      - name: Build
+        shell: pwsh
+        run: ./tools/build-windows.ps1 -Arch ${{ matrix.arch }}
+
+      - name: Check the build output and run the server smoke test
+        shell: pwsh
+        run: python tools/ci/check_build_output.py win-${{ matrix.arch }}-bin --server-test
+
+      - name: Upload the build log
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: OXTB7-windows-${{ matrix.arch }}-log
+          path: _build/win-${{ matrix.arch }}/msbuild.log
+          retention-days: 14
+
+      - name: Upload the engines
+        uses: actions/upload-artifact@v7
+        with:
+          name: OXTB7-windows-${{ matrix.arch }}-bin
+          path: |
+            win-${{ matrix.arch }}-bin/*.exe
+            win-${{ matrix.arch }}-bin/*.dll
+          retention-days: 30

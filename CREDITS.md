@@ -26,7 +26,18 @@ Tom Perry ported and modernised LiveCode Community 7.1.4 as OXT Lite 7
   speech component, the stack decoder and the modernisation plans in
   `plans/`.
 
+## OpenXTalk-Beyond
+
+The Python 3 port of gyp and the Windows shell helper come from
+[OpenXTalk-Beyond](https://github.com/SethMorrowSoftware/OpenXTalk-Beyond),
+the OpenXTalk community's LiveCode 9 based IDE, and its contributors.
+
 ## Third-party libraries
 
 The libraries in `thirdparty/` are the work of their own authors and keep
 their own licences, which are in each library's folder.
+
+The prebuilt OpenSSL, Curl and ICU libraries that builds download (see
+[BUILDING.md](BUILDING.md)) are the work of the OpenSSL Project, Daniel
+Stenberg and the Curl contributors, and the Unicode Consortium, under
+their own licences.

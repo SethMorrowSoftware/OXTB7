@@ -64,7 +64,7 @@ util/perfect/perfect.linux-*
 .Trashes
 # macOS folder icon files are named "Icon"; "Icon?" also hid every
 # "icons" folder on case-insensitive file systems.
-Icon
+Icon
 ehthumbs.db
 Thumbs.db
 
@@ -114,3 +114,13 @@ prebuilt/lib
 prebuilt/build
 prebuilt/packaged
 prebuilt/fetched
+
+# OXTB7 build outputs and fetched prebuilts
+/win-*-bin/
+/linux-*-bin/
+/mac-bin/
+/haiku-*-bin/
+/freebsd-*-bin/
+/android-*-bin/
+/ios-bin/
+prebuilt/downloads/
