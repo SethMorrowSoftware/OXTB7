@@ -58,6 +58,11 @@ mkdir -p _build
 echo "== Building ${TARGETS[*]}"
 TARGET_ARGS=()
 for t in "${TARGETS[@]}"; do TARGET_ARGS+=(-target "$t"); done
+# In CI, keep building the other targets after one fails, so a single run
+# shows every error instead of the first one (a mac run takes a while).
+if [ -n "${CI:-}" ]; then
+    defaults write com.apple.dt.Xcode IDEBuildingContinueBuildingAfterErrors -bool YES || true
+fi
 xcodebuild -project build-mac/livecode/livecode.xcodeproj \
     -configuration "$CONFIGURATION" "${TARGET_ARGS[@]}" \
     -jobs "$JOBS" ARCHS="$ARCHS" ONLY_ACTIVE_ARCH=NO \
