@@ -1,6 +1,8 @@
 # Builds the OXTB7 engines and externals for macOS with tools/build-mac.sh,
 # the script developers run, as universal (x86_64 and arm64) binaries for
-# macOS 10.15 and later (11.0 for arm64), and keeps mac-bin as an artifact.
+# macOS 10.15 and later (11.0 for arm64), puts the IDE into oxtl7.app with
+# tools/package.py, starts it (tools/ci/ide_smoke.py), and keeps both as
+# artifacts.
 #
 # macos-15 runners are Apple Silicon; the x86_64 slice is built by the same
 # Xcode. The prebuilt OpenSSL, Curl and ICU libraries come from the release
@@ -55,6 +57,19 @@ jobs:
 
       - name: Check the build output and run the server smoke test
         run: python3 tools/ci/check_build_output.py mac-bin --server-test
+
+      - name: Make the IDE app
+        run: python3 tools/package.py mac-bin --out OXTB7-mac
+
+      - name: Start the IDE and check it loads its externals
+        run: python3 tools/ci/ide_smoke.py OXTB7-mac mac-bin
+
+      - name: Upload the IDE
+        uses: actions/upload-artifact@v7
+        with:
+          name: OXTB7-mac
+          path: OXTB7-mac
+          retention-days: 30
 
       - name: Upload the engines
         uses: actions/upload-artifact@v7
