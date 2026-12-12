@@ -93,7 +93,9 @@ def sha256(path):
 
 
 def safe_extract(archive, dest):
-    """Unpack archive into dest, refusing links and paths that leave dest."""
+    """Unpack archive into dest, refusing links and paths that leave dest.
+
+    Returns the names of the files unpacked, '/'-separated."""
     with tarfile.open(archive, 'r:xz') as tar:
         base = os.path.realpath(dest)
         for member in tar.getmembers():
@@ -102,10 +104,12 @@ def safe_extract(archive, dest):
                 raise SystemExit('%s: unsafe path %s' % (archive, member.name))
             if not (member.isfile() or member.isdir()):
                 raise SystemExit('%s: only files and folders are allowed (%s)' % (archive, member.name))
+        files = [m.name for m in tar.getmembers() if m.isfile()]
         if hasattr(tarfile, 'data_filter'):
             tar.extractall(dest, filter='data')
         else:
             tar.extractall(dest)
+    return files
 
 
 def asset_url(tag, name):
@@ -150,15 +154,29 @@ def asset_request(tag, name, token=None, urlopen=None):
     raise SystemExit('release %s has no asset %s' % (tag, name))
 
 
+def stamp_holds(stamp, expected, prebuilt):
+    """True when stamp says the asset with checksum expected was unpacked
+    and every file it unpacked is still there.
+
+    The stamp lives in prebuilt/downloads, which CI caches without the
+    unpacked files, so the checksum alone does not prove anything is there.
+    """
+    if not os.path.exists(stamp):
+        return False
+    with open(stamp, encoding='utf-8') as f:
+        lines = [l.rstrip('\n') for l in f]
+    if not lines or lines[0].strip() != expected or len(lines) < 2:
+        return False
+    return all(os.path.isfile(os.path.join(prebuilt, *n.split('/'))) for n in lines[1:] if n)
+
+
 def fetch_asset(tag, name, expected, prebuilt=PREBUILT):
     cache = os.path.join(prebuilt, 'downloads')
     os.makedirs(cache, exist_ok=True)
     stamp = os.path.join(cache, name + '.unpacked')
-    if os.path.exists(stamp):
-        with open(stamp) as f:
-            if f.read().strip() == expected:
-                print('%s: already unpacked' % name)
-                return
+    if stamp_holds(stamp, expected, prebuilt):
+        print('%s: already unpacked' % name)
+        return
     path = os.path.join(cache, name)
     if not (os.path.exists(path) and sha256(path) == expected):
         req = asset_request(tag, name, github_token())
@@ -175,9 +193,9 @@ def fetch_asset(tag, name, expected, prebuilt=PREBUILT):
     if actual != expected:
         os.remove(path)
         raise SystemExit('%s: SHA-256 is %s, expected %s' % (name, actual, expected))
-    safe_extract(path, prebuilt)
-    with open(stamp, 'w') as f:
-        f.write(expected + '\n')
+    files = safe_extract(path, prebuilt)
+    with open(stamp, 'w', encoding='utf-8', newline='\n') as f:
+        f.write(expected + '\n' + ''.join(n + '\n' for n in files))
     print('%s: unpacked into prebuilt/' % name)
 
 

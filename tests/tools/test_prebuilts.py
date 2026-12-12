@@ -4,6 +4,7 @@ import io
 import json
 import os
 import pathlib
+import shutil
 import sys
 import tarfile
 import tempfile
@@ -95,6 +96,32 @@ class PrebuiltsTest(unittest.TestCase):
         with redirect_stdout(out):
             prebuilts.fetch(['linux-x86_64'], versions, dest)
         self.assertIn('already unpacked', out.getvalue())
+
+    def test_a_restored_download_cache_is_unpacked_again(self):
+        # CI caches prebuilt/downloads only: on a cache hit the archives
+        # and stamps are back but prebuilt/lib and prebuilt/include are not.
+        _, versions, _ = self.pack_and_version()
+        dest = os.path.join(self.tmp, 'prebuilt')
+        self.quiet(prebuilts.fetch, ['linux-x86_64'], versions, dest)
+        shutil.rmtree(os.path.join(dest, 'lib'))
+        shutil.rmtree(os.path.join(dest, 'include'))
+        os.environ['OXTB7_PREBUILTS_URL'] = pathlib.Path(self.tmp, 'nowhere').as_uri()
+        out = io.StringIO()
+        with redirect_stdout(out):
+            prebuilts.fetch(['linux-x86_64'], versions, dest)
+        self.assertNotIn('downloading', out.getvalue())
+        self.assertTrue(os.path.isfile(os.path.join(dest, 'include', 'openssl', 'ssl.h')))
+        self.assertTrue(os.path.isfile(os.path.join(dest, 'lib', 'linux', 'x86_64', 'libcurl.a')))
+
+    def test_a_stamp_from_before_file_lists_is_not_trusted(self):
+        _, versions, sums = self.pack_and_version()
+        dest = os.path.join(self.tmp, 'prebuilt')
+        self.quiet(prebuilts.fetch, ['linux-x86_64'], versions, dest)
+        shutil.rmtree(os.path.join(dest, 'lib'))
+        name = 'prebuilt-linux-x86_64.tar.xz'
+        write(os.path.join(dest, 'downloads', name + '.unpacked'), sums[name] + '\n')
+        self.quiet(prebuilts.fetch, ['linux-x86_64'], versions, dest)
+        self.assertTrue(os.path.isfile(os.path.join(dest, 'lib', 'linux', 'x86_64', 'libcurl.a')))
 
     def test_a_wrong_checksum_is_refused_and_nothing_unpacked(self):
         _, versions, sums = self.pack_and_version()
