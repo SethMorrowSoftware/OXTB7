@@ -26,7 +26,8 @@ WINDOWS_ONLY = ['revbrowser', 'revfont', 'revspeech', 'revvideograbber']
 # On macOS the GUI engines are app bundles and the externals loadable
 # bundles, as the gyp files name them; revsecurity is a plain dylib.
 MAC_ENGINES = ['oxtl7.app', 'Standalone-Community.app', 'Installer.app', 'server-community']
-MAC_ONLY = ['revbrowser', 'revfont', 'revspeech', 'revvideograbber']
+# No revvideograbber on macOS: it needs QuickTime, which macOS 10.15 removed
+MAC_ONLY = ['revbrowser', 'revfont', 'revspeech']
 
 
 def expected_files(folder):

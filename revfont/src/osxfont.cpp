@@ -17,85 +17,72 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #include <map>
 #include <string>
 
-#include <Carbon/Carbon.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <CoreText/CoreText.h>
 
 #include "revfont.h"
 
-std::map<std::string, ATSFontContainerRef> s_font_map;
+// OXTB7: the ATS font calls this used (ATSFontActivateFromFileSpecification,
+// FSSpec) are gone from current macOS SDKs. Core Text registers the same
+// file for this process only, as ATS's local context did, and the results
+// are those the ATS version gave: not found when there is no such file, a
+// bad font when macOS will not take it.
 
-bool path_to_fsspec(const char *p_filename, FSSpec* r_fsspec)
+std::map<std::string, CFURLRef> s_font_map;
+
+static CFURLRef font_url(const char *p_filename)
 {
-	bool t_success;
-	t_success = true;
-	
-	FSRef t_ref;
-	if (t_success)
-	{
-		OSStatus t_status;
-		t_status = FSPathMakeRef((const UInt8 *)p_filename, &t_ref, NULL);
-		if (t_status != noErr)
-			t_success = false;
-	}
-	
-	if (t_success)
-	{
-		OSErr t_error;
-		t_error = FSGetCatalogInfo(&t_ref, kFSCatInfoNone, NULL, NULL, r_fsspec, NULL);
-		if (t_error != noErr)
-			t_success = false;
-	}
-	
-	return t_success;
+	return CFURLCreateFromFileSystemRepresentation(kCFAllocatorDefault,
+		(const UInt8 *)p_filename, strlen(p_filename), false);
 }
 
 FontLoadStatus FontLoad(const char *p_filename)
 {
-	FontLoadStatus t_status;
-	t_status = kFontLoadStatusSuccess;
+	struct stat t_info;
+	if (p_filename == NULL || stat(p_filename, &t_info) != 0)
+		return kFontLoadStatusNotFound;
 
-	FSSpec t_fsspec;
-	if (t_status == kFontLoadStatusSuccess)
+	CFURLRef t_url;
+	t_url = font_url(p_filename);
+	if (t_url == NULL)
+		return kFontLoadStatusNotFound;
+
+	CFErrorRef t_error;
+	t_error = NULL;
+	bool t_registered;
+	t_registered = CTFontManagerRegisterFontsForURL(t_url, kCTFontManagerScopeProcess, &t_error);
+	if (!t_registered && t_error != NULL &&
+		CFErrorGetCode(t_error) == kCTFontManagerErrorAlreadyRegistered)
+		t_registered = true; // ATS let a font be loaded twice
+	if (t_error != NULL)
+		CFRelease(t_error);
+
+	if (!t_registered)
 	{
-		if (!path_to_fsspec(p_filename, &t_fsspec))
-			t_status = kFontLoadStatusNotFound;
+		CFRelease(t_url);
+		return kFontLoadStatusBadFont;
 	}
 
-	ATSFontContainerRef t_container;
-	t_container = NULL;
-	if (t_status == kFontLoadStatusSuccess)
-	{
-		OSStatus t_os_status;
-		t_os_status = ATSFontActivateFromFileSpecification(&t_fsspec, kATSFontContextLocal, kATSFontFormatUnspecified, NULL, kATSOptionFlagsDefault, &t_container);
-		if (t_os_status != noErr)
-			t_status = kFontLoadStatusBadFont;
-	}
+	std::string t_key(p_filename);
+	if (s_font_map . count(t_key) == 0)
+		s_font_map[t_key] = t_url;
+	else
+		CFRelease(t_url);
 
-	if (t_status == kFontLoadStatusSuccess)
-		s_font_map . insert(make_pair(std::string(p_filename), t_container));
-
-	return t_status;
+	return kFontLoadStatusSuccess;
 }
 
 bool FontUnload(const char *p_filename)
 {
-	bool t_success;
-	t_success = true;
+	std::map<std::string, CFURLRef>::iterator t_it;
+	t_it = s_font_map . find(p_filename);
+	if (t_it == s_font_map . end())
+		return false;
 
-	ATSFontContainerRef t_container;
-	t_container = NULL;
-	if (t_success)
-	{
-		t_container = s_font_map[p_filename];
-		if (t_container == NULL)
-			t_success = false;
-	}
+	CTFontManagerUnregisterFontsForURL(t_it -> second, kCTFontManagerScopeProcess, NULL);
+	CFRelease(t_it -> second);
+	s_font_map . erase(t_it);
 
-	if (t_success)
-	{
-		OSStatus t_status;
-		t_status = ATSFontDeactivate(t_container, NULL, kATSOptionFlagsDefault);
-		s_font_map . erase(p_filename);
-	}
-
-	return t_success;
+	return true;
 }

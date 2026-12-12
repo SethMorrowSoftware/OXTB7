@@ -128,6 +128,8 @@ class PackageTest(unittest.TestCase):
         lines = read(os.path.join(tools, 'Externals', 'Externals.txt')).splitlines()
         self.assertEqual(lines[0], 'Speech,revspeech.bundle')
         self.assertIn('Database,revdb.bundle', lines)
+        # No Video Grabber on macOS: it needs QuickTime, which macOS removed
+        self.assertFalse([l for l in lines if 'revvideograbber' in l])
         self.assertTrue(os.path.isdir(os.path.join(tools, 'Externals', 'revxml.bundle')))
         self.assertTrue(os.path.isdir(os.path.join(tools, 'Externals', 'Database Drivers', 'dbsqlite.bundle')))
         for arch in ('x86-64', 'arm64'):

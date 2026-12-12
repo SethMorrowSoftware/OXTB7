@@ -30,6 +30,9 @@
 #include <config.h>
 #endif
 
+/* OXTB7: x86 only; the universal macOS build also compiles this for arm64 */
+#if defined(__x86_64__) || defined(__i386__) || defined(_M_IX86) || defined(_M_AMD64)
+
 #include <mmintrin.h>
 #include <xmmintrin.h> /* for _mm_shuffle_pi16 and _MM_SHUFFLE */
 #include <emmintrin.h> /* for SSE2 intrinsics */
@@ -6019,3 +6022,5 @@ _pixman_implementation_create_sse2 (void)
 }
 
 #endif /* USE_SSE2 */
+
+#endif /* x86 */

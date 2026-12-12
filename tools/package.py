@@ -58,7 +58,9 @@ EXTERNALS = {
             ('XML', 'revxml'), ('Browser', 'revbrowser'),
             ('Revolution Zip', 'revzip'), ('Font Support', 'revfont')],
 }
-EXTERNALS['mac'] = EXTERNALS['win']
+# macOS has no Video Grabber: it was built on QuickTime, which macOS 10.15
+# removed (LiveCode 8 and later ship it for Windows only)
+EXTERNALS['mac'] = [e for e in EXTERNALS['win'] if e[1] != 'revvideograbber']
 DATABASE = ('Database', 'revdb')
 DRIVERS = [('MySQL', 'dbmysql'), ('ODBC', 'dbodbc'),
            ('PostgreSQL', 'dbpostgresql'), ('SqLite', 'dbsqlite')]

@@ -14,10 +14,9 @@ for more details.
 You should have received a copy of the GNU General Public License
 along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 
-#define __ASSERT_MACROS_DEFINE_VERSIONS_WITHOUT_UNDERSCORES 1
-#include <AssertMacros.h>
-
 #include "osxbrowser.h"
+
+#import <AppKit/AppKit.h>
 
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -77,11 +76,6 @@ static NSRect RectToNSRect(NSWindow *p_window, Rect p_rect)
 ////////////////////////////////////////////////////////////////////////////////
 
 
-void
-OpenDialogEventProc( const NavEventCallbackMessage callbackSelector, 
-									   NavCBRecPtr callbackParms, 
-									   NavCallBackUserData callbackUD );
-
 @interface WebBrowserAdapter : NSObject
 {
 	TAltBrowser *m_browser;
@@ -125,8 +119,6 @@ OpenDialogEventProc( const NavEventCallbackMessage callbackSelector,
   (WebFrame *)frame decisionListener:(id<WebPolicyDecisionListener>)listener
 {
     NSString * urlKey = [[actionInformation objectForKey:WebActionOriginalURLKey] absoluteString];
-	
-	int i = [[actionInformation objectForKey:@"WebActionNavigationTypeKey"] intValue];
 	
 	if ( [urlKey compare:@"about:blank"] != NSOrderedSame )
 	{
@@ -184,7 +176,7 @@ OpenDialogEventProc( const NavEventCallbackMessage callbackSelector,
 	
 	id myDocument = [[NSDocumentController sharedDocumentController] openUntitledDocumentOfType:@"DocumentType" display:YES];
     [[[myDocument webView] mainFrame] loadRequest:request];
-    return [myDocument webView];
+    return (WebView*)[myDocument webView];
 }
 
 - (void)webViewShow:(WebView *)sender
@@ -238,7 +230,7 @@ OpenDialogEventProc( const NavEventCallbackMessage callbackSelector,
 
 - (void)webView:(WebView *)sender unableToImplementPolicyWithError:(NSError *)error frame:(WebFrame *)frame
 {
-	void *t_foo = NULL;
+    
 }
 
 
@@ -276,140 +268,63 @@ OpenDialogEventProc( const NavEventCallbackMessage callbackSelector,
 	}
 }
 
-@end
-@implementation NSObject (WebUIDelegate)
-
 - (void)webView:(WebView *)sender runJavaScriptAlertPanelWithMessage:(NSString *)message
 {
-	AlertStdCFStringAlertParamRec		param;
-	DialogRef							alert;
-	DialogItemIndex						itemHit;
-
-	param.version 		= kStdCFStringAlertVersionOne;
-	param.movable 		= true;
-	param.helpButton 	= false;
-	param.defaultText 	= (CFStringRef)kAlertDefaultOKText;
-	param.cancelText 	= NULL;
-	param.otherText 	= NULL;
-	param.defaultButton = kAlertStdAlertOKButton;
-	param.cancelButton 	= 0;
-	param.position 		= kWindowDefaultPosition;
-	param.flags 		= 0;
-	
-	CreateStandardAlert( 0, (CFStringRef)message, NULL, NULL, &alert );
-        NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
-	RunStandardAlert( alert, NULL, &itemHit );
-        [pool release];
+    // Create and display an alert panel
+    NSAutoreleasePool* t_pool = [[NSAutoreleasePool alloc] init];
+    NSAlert* t_alert = [[[NSAlert alloc] init] autorelease];
+    [t_alert setMessageText:message];
+    [t_alert runModal];
+    [t_pool release];
 }
 
 - (BOOL)webView:(WebView *)sender runJavaScriptConfirmPanelWithMessage:(NSString *)message
 {
-	AlertStdCFStringAlertParamRec		param;
-	DialogRef							alert;
-	DialogItemIndex						itemHit;
-
-	param.version 		= kStdCFStringAlertVersionOne;
-	param.movable 		= true;
-	param.helpButton 	= false;
-	param.defaultText 	= (CFStringRef)kAlertDefaultOKText;
-	param.cancelText 	= (CFStringRef)kAlertDefaultCancelText;
-	param.otherText 	= NULL;
-	param.defaultButton = kAlertStdAlertOKButton;
-	param.cancelButton 	= kAlertStdAlertCancelButton;
-	param.position 		= kWindowDefaultPosition;
-	param.flags 		= 0;
-	
-	CreateStandardAlert( 0, (CFStringRef)message, NULL, &param, &alert );
-        NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
-	RunStandardAlert( alert, NULL, &itemHit );
-        [pool release];
-	
-	return (itemHit == kAlertStdAlertOKButton );
+    // Create and display an alert panel with OK/Cancel buttons
+    NSAutoreleasePool* t_pool = [[NSAutoreleasePool alloc] init];
+    NSAlert* t_alert = [[[NSAlert alloc] init] autorelease];
+    NSInteger t_response;
+    [t_alert setMessageText:message];
+    [t_alert addButtonWithTitle:@"Cancel"];
+    t_response = [t_alert runModal];
+    [t_pool release];
+    return (t_response == NSAlertFirstButtonReturn);
 }
 
 - (void)webView:(WebView *)sender runOpenPanelForFileButtonWithResultListener:(id<WebOpenPanelResultListener>)resultListener
 {
-	NavDialogCreationOptions	dialogOptions;
-	NavDialogRef				dialog;
-	OSStatus 					theErr = noErr;
-
-	NavGetDefaultDialogCreationOptions( &dialogOptions );
-
-	dialogOptions.modality = kWindowModalityAppModal;
-	dialogOptions.clientName = CFStringCreateWithPascalString( NULL, LMGetCurApName(), GetApplicationTextEncoding());
-	dialogOptions.optionFlags &= ~kNavAllowMultipleFiles;
-
-	theErr = NavCreateChooseFileDialog( &dialogOptions, NULL, OpenDialogEventProc, NULL, NULL, resultListener, &dialog );
-	if ( theErr == noErr )
-	{
-		theErr = NavDialogRun( dialog );
-	}
-	
-	if ( theErr != noErr )
-	{
-		NavDialogDispose( dialog );
-		[resultListener cancel];
-	}
+    NSAutoreleasePool* t_pool = [[NSAutoreleasePool alloc] init];
+    
+    // Create an open-file panel that allows a single file to be chosen
+    NSOpenPanel* t_dialog = [NSOpenPanel openPanel];
+    [t_dialog setCanChooseDirectories:NO];
+    [t_dialog setCanChooseFiles:YES];
+    [t_dialog setAllowsMultipleSelection:NO];
+    
+    // Run the dialogue
+    NSInteger t_result = [t_dialog runModal];
+    
+    // If the user didn't cancel it, get the selection
+    if (t_result == NSFileHandlingPanelOKButton)
+    {
+        // Get the URL that was selected and convert to a file path
+        NSURL* t_url = [[t_dialog URL] filePathURL];
+        NSString* t_path = [t_url path];
+        
+        // Send it to the listener
+        [resultListener chooseFilename:t_path];
+    }
+    else
+    {
+        // The dialogue was cancelled and no selection was made
+        [resultListener cancel];
+    }
+    
+    [t_pool release];
 }
 
 @end
 
-void
-OpenDialogEventProc( const NavEventCallbackMessage callbackSelector, 
-									   NavCBRecPtr callbackParms, 
-									   NavCallBackUserData callbackUD )
-{
-	id<WebOpenPanelResultListener> 	resultListener = (id<WebOpenPanelResultListener>)callbackUD;
-
-	switch ( callbackSelector )
-	{	
-		case kNavCBUserAction:
-			if ( callbackParms->userAction == kNavUserActionChoose )
-			{
-				NavReplyRecord	reply;
-				OSStatus		status;
-				
-				status = NavDialogGetReply( callbackParms->context, &reply );
-				if ( status == noErr )
-				{
-					OSStatus		anErr;
-					AEKeyword		keywd;
-					DescType		returnedType;
-					Size			actualSize;
-					FSRef 			fileRef;
-					FSCatalogInfo	theCatInfo;
-					UInt8			path[1024];
-					CFStringRef		filename;
-					
-					anErr = AEGetNthPtr( &reply.selection, 1, typeFSRef, &keywd, &returnedType,
-									(Ptr)(&fileRef), sizeof( fileRef ), &actualSize );
-					require_noerr(anErr, AEGetNthPtr);
-			
-					anErr = FSGetCatalogInfo( &fileRef, kFSCatInfoFinderInfo, &theCatInfo, NULL, NULL, NULL );
-					require_noerr(anErr, FSGetCatalogInfo);
-					
-					FSRefMakePath( &fileRef, path, sizeof( path ) );
-					filename = CFStringCreateWithCString( NULL, (char *)path, kCFStringEncodingUTF8 );
-					[resultListener chooseFilename:(NSString*)filename];
-					CFRelease( filename );
-
-				AEGetNthPtr:
-				FSGetCatalogInfo:
-
-					NavDisposeReply( &reply );
-				}
-			}
-			else if ( callbackParms->userAction == kNavUserActionCancel )
-			{
-				[resultListener cancel];
-			}
-			break;
-
-		case kNavCBTerminate:
-			NavDialogDispose( callbackParms->context );
-			break;
-	}
-}
 
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -492,8 +407,6 @@ TAltBrowser::~TAltBrowser()
 
 void TAltBrowser::init(unsigned int p_window)
 {
-	WebInitForCarbon();
-	
 	m_parent = p_window;
 	
 	NSWindow *t_window;
@@ -795,7 +708,6 @@ char * TAltBrowser::GetURL()
 void TAltBrowser::GoBack(void)
 {
 	WebView*            nativeView;
-	WebFrame*           mainFrame;
 	
 	nativeView = m_web_browser; // get the Cocoa view
 	
@@ -805,7 +717,6 @@ void TAltBrowser::GoBack(void)
 void TAltBrowser::GoForward(void)
 {
 	WebView*            nativeView;
-	WebFrame*           mainFrame;
 	
 	nativeView = m_web_browser; // get the Cocoa view
 	
@@ -838,7 +749,6 @@ void TAltBrowser::SetScrollbars(bool p_enabled)
 {
 	WebView*            nativeView;
 	WebFrameView *		   theframe;
-	NSScrollView *	   sview;
 	
 	nativeView = m_web_browser;
 	
@@ -932,8 +842,6 @@ char *TAltBrowser::GetSource()
 {
 	WebView*            nativeview;
 	WebDataSource *     datasource;
-	NSString *		   websource;
-	const char * curl=NULL;
 	
 	nativeview = m_web_browser;
 
@@ -988,8 +896,8 @@ void TAltBrowser::SetRect(int p_left, int p_top, int p_right, int p_bottom)
 char * TAltBrowser::GetSelectedText()
 {
 	WebView*            nativeView;
-	long				SystemMinorVersion;
-	long				SystemBugFixVersion;
+	SInt32              SystemMinorVersion;
+	SInt32              SystemBugFixVersion;
 	
 	//Domranges only showed up in 10.3.9 and later
 	Gestalt( gestaltSystemVersionMinor, &SystemMinorVersion);
@@ -1091,11 +999,7 @@ void TAltBrowser::MakeTextSmaller(void)
 void TAltBrowser::Print()
 {
 	WebView*            nativeView;
-	WebView *		   printView;
-	NSView *			  pView;
-	WebFrameView *     pFrame;
-	WebPreferences *   thePrefs;
-	long				 SystemMinorVersion;
+	SInt32				 SystemMinorVersion;
 	
 	
 	nativeView = m_web_browser;
@@ -1105,13 +1009,10 @@ void TAltBrowser::Print()
 	[info setVerticalPagination:NSAutoPagination];
 	[info setHorizontallyCentered:NO];
 	[info setVerticallyCentered:NO];
-	[info setOrientation:NSPortraitOrientation];
+	[info setOrientation:NSPaperOrientationPortrait];
 	
 	
-	pView = [[[nativeView mainFrame] frameView] documentView];
-	printDelegate * pd = [[printDelegate alloc] init];
-	
-	NSPrintOperation * op = [NSPrintOperation printOperationWithView:(NSView *)pView printInfo:info];
+	NSPrintOperation * op = [NSPrintOperation printOperationWithView:(NSView *)nativeView printInfo:info];
 	[NSPrintOperation setCurrentOperation:op];
 	
 	[op setCanSpawnSeparateThread:YES];
@@ -1340,3 +1241,16 @@ CWebBrowserBase *InstantiateBrowser(int p_window_id)
 	return t_browser;
 }
 
+////////////////////////////////////////////////////////////////////////////////
+
+// IM-2016-03-10: [[ RemoveCefOSX ]] CEF browser no longer supported on OSX
+CWebBrowserBase *MCCefBrowserInstantiate(int p_window_id)
+{
+	return nil;
+}
+
+void MCCefFinalise(void)
+{
+}
+
+////////////////////////////////////////////////////////////////////////////////

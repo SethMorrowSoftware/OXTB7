@@ -60,13 +60,36 @@
 					},
 				],
 				[
+					# OXTB7: as in LiveCode 8 and later, the macOS browser is
+					# WebKit's only. CEF needs its framework, which LiveCode
+					# never put among the prebuilt macOS libraries, and the
+					# authentication panel was used by the CEF browser alone.
 					'OS == "mac"',
 					{
-						'dependencies':
+						'dependencies!':
 						[
-							'revbrowser-cefprocess-helpers',
+							'../prebuilt/libcef.gyp:libcef',
+							'../thirdparty/libcef/libcef.gyp:libcef_library_wrapper',
+							'../thirdparty/libcef/libcef.gyp:libcef_stubs',
 						],
-						
+
+						'sources!':
+						[
+							'src/cefbrowser.h',
+							'src/cefbrowser_msg.h',
+							'src/cefshared.h',
+							'src/WebAuthenticationPanel.h',
+							'src/cefbrowser.cpp',
+							'src/cefbrowser_osx.mm',
+							'src/cefshared_osx.cpp',
+							'src/WebAuthenticationPanel.m',
+						],
+
+						'mac_bundle_resources!':
+						[
+							'src/com_runrev_livecode_WebAuthenticationPanel.nib',
+						],
+
 						'libraries':
 						[
 							'$(SDKROOT)/System/Library/Frameworks/Carbon.framework',
@@ -74,27 +97,11 @@
 							'$(SDKROOT)/System/Library/Frameworks/WebKit.framework',
 						],
 						
-						# Copy the CEF processes and framework into the expected place
-						'copies':
-						[
-							{
-								'destination': '<(PRODUCT_DIR)/Frameworks',
-								'files':
-								[
-									'<(PRODUCT_DIR)/revbrowser-cefprocess.app',
-									'<(PRODUCT_DIR)/revbrowser-cefprocess EH.app',
-									'<(PRODUCT_DIR)/revbrowser-cefprocess NP.app',
-									'$(SOLUTION_DIR)/prebuilt/lib/mac/Chromium Embedded Framework.framework',
-								],
-							},
-						],
-						
 						'all_dependent_settings':
 						{
 							'variables':
 							{
 								'dist_files': [ '<(PRODUCT_DIR)/<(_product_name).bundle' ],
-								'dist_aux_files': [ '<(PRODUCT_DIR)/Frameworks' ],
 							},
 						},
 					},
@@ -144,13 +151,14 @@
 			'mac_bundle': 1,
 			'product_name': 'revbrowser-cefprocess',
 			
-			# Windows and OSX only
+			# Windows only (OXTB7: macOS has no CEF browser, see above)
 			'conditions':
 			[
 				[
-					'OS != "mac" and OS != "win"',
+					'OS != "win"',
 					{
 						'type': 'none',
+						'mac_bundle': 0,
 					},
 				],
 				[
@@ -190,52 +198,5 @@
 				'INFOPLIST_FILE': 'revbrowser-cefprocess-Info.plist',
 			},
 		},
-	],
-	
-	'conditions':
-	[
-		# CEF on OSX needs some helper applications
-		[
-			'OS == "mac"',
-			{
-				'targets':
-				[
-					{
-						'target_name': 'revbrowser-cefprocess-helpers',
-						'type': 'none',
-						
-						'dependencies':
-						[
-							'revbrowser-cefprocess',
-						],
-						
-						'actions':
-						[
-							# Create the EH and NP variants of the CEF process
-							{
-								'action_name': 'create_cefprocess_variants',
-								'inputs':
-								[
-									'<(PRODUCT_DIR)/revbrowser-cefprocess.app',
-									'tools/make_more_helpers.sh',
-								],
-								'outputs':
-								[
-									'<(PRODUCT_DIR)/revbrowser-cefprocess EH.app',
-									'<(PRODUCT_DIR)/revbrowser-cefprocess NP.app',
-								],
-								
-								'action':
-								[
-									'tools/make_more_helpers.sh',
-									'<(PRODUCT_DIR)',
-									'revbrowser-cefprocess',
-								],
-							},
-						],
-					},
-				],
-			},
-		],
-	],
+	]
 }

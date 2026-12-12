@@ -90,43 +90,44 @@ bool MCSystemCanDeleteFile(MCStringRef p_file)
 ////////////////////////////////////////////////////////////////////////////////
 
 // MM-2011-03-16: Make the installer doc icon bounce.
+// OXTB7: the Notification Manager (NMInstall) is gone from current macOS
+// SDKs. NSApplication's requestUserAttention: bounces the dock icon the same
+// way; it is called through the Objective-C runtime as this file is C++.
 
-static NMRecPtr s_bounce_nmr = nil;
+#include <objc/runtime.h>
+#include <objc/message.h>
+
+static long s_bounce_request = 0;
+
+static id installer_nsapp(void)
+{
+	Class t_class = (Class)objc_getClass("NSApplication");
+	if (t_class == nil)
+		return nil;
+	return ((id (*)(Class, SEL))objc_msgSend)(t_class, sel_registerName("sharedApplication"));
+}
 
 void MCSystemCancelRequestUserAttention(void)
 {
-	if (s_bounce_nmr != nil)
+	if (s_bounce_request != 0)
 	{
-		NMRemove(s_bounce_nmr);
-		MCMemoryDelete(s_bounce_nmr);
-		s_bounce_nmr = nil;
+		id t_app = installer_nsapp();
+		if (t_app != nil)
+			((void (*)(id, SEL, long))objc_msgSend)(t_app, sel_registerName("cancelUserAttentionRequest:"), s_bounce_request);
+		s_bounce_request = 0;
 	}
 }
 
 void MCSystemRequestUserAttention(void)
 {
-	if (s_bounce_nmr != nil)
+	if (s_bounce_request != 0)
 		MCSystemCancelRequestUserAttention();
-	
-	bool t_success;
-	t_success = true;
-	
-	if (t_success)
-		t_success = MCMemoryNew(s_bounce_nmr);
-	
-	if (t_success)
-	{
-		s_bounce_nmr -> nmMark = 1;
-		s_bounce_nmr -> qType = nmType;
-		if (NMInstall(s_bounce_nmr) != noErr)
-			t_success = false;
-	}
-	
-	if (!t_success)
-	{
-		MCMemoryDelete(s_bounce_nmr);
-		s_bounce_nmr = nil;
-	}
+
+	id t_app = installer_nsapp();
+	if (t_app != nil)
+		// 0 is NSCriticalRequest: bounce until the app is brought forward, as the
+		// Notification Manager did
+		s_bounce_request = ((long (*)(id, SEL, unsigned long))objc_msgSend)(t_app, sel_registerName("requestUserAttention:"), 0UL);
 }
 
 // MM-2011-04-04: Added prototype.
