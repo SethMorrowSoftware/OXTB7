@@ -1,0 +1,61 @@
+# Makes an OXTB7 release: builds and tests every platform with the same
+# workflows CI runs (each starts its packaged IDE before it is kept), then
+# makes a DRAFT GitHub release with the IDE for each platform attached.
+# A person reads the draft and publishes it; nothing here publishes.
+#
+# Start it by pushing a tag (git tag v7.4.2 && git push origin v7.4.2) or
+# from the Actions tab with the tag to use.
+
+name: Release
+
+on:
+  push:
+    tags: [ 'v*' ]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag to release (made at the chosen commit if it does not exist)'
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    uses: ./.github/workflows/build-linux.yml
+  windows:
+    uses: ./.github/workflows/build-windows.yml
+  mac:
+    uses: ./.github/workflows/build-mac.yml
+
+  draft:
+    name: Draft the release
+    needs: [ linux, windows, mac ]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Collect the IDE downloads
+        uses: actions/download-artifact@v7
+        with:
+          pattern: OXTB7-*
+          path: dist
+          merge-multiple: true
+
+      - name: Keep only the IDE archives and checksum them
+        run: |
+          cd dist
+          find . -type f ! -name 'OXTB7-*.tar.gz' ! -name 'OXTB7-*.zip' -delete
+          find . -mindepth 1 -type d -empty -delete
+          ls -l
+          sha256sum OXTB7-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Make the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" \
+            --draft --target "$GITHUB_SHA" --title "OXTB7 $TAG" --generate-notes

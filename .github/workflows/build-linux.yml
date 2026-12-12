@@ -1,4 +1,4 @@
-# Builds the OXTB7 engines and externals for Linux x86_64, arm64 and x86 with
+# Builds the OXTB7 engines and externals for Linux x86_64, arm64, x86 and arm with
 # tools/build-linux.sh, the script developers run, makes the portable IDE
 # folder with tools/package.py, starts that IDE under a virtual display
 # (tools/ci/ide_smoke.py), and keeps both as artifacts.
@@ -16,6 +16,8 @@ on:
   pull_request:
     paths-ignore: [ '*.md', 'docs/**', 'plans/**' ]
   workflow_dispatch:
+  # release.yml builds every platform through this workflow.
+  workflow_call:
 
 concurrency:
   group: build-linux-${{ github.ref }}
@@ -41,26 +43,48 @@ jobs:
           - arch: x86
             runner: ubuntu-24.04
             multiarch: i386
+            extra: gcc-multilib g++-multilib
+          # 32-bit ARM (armv7 hard float), cross-compiled against Ubuntu's
+          # armhf libraries; the tests run the ARM engines under qemu.
+          - arch: arm
+            runner: ubuntu-24.04
+            multiarch: armhf
+            ports: true
+            extra: gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf qemu-user-static binfmt-support
     steps:
       - name: Install the build tools and libraries
         env:
           MULTIARCH: ${{ matrix.multiarch }}
+          PORTS: ${{ matrix.ports }}
+          EXTRA: ${{ matrix.extra }}
         run: |
           libs="libx11-dev libxext-dev libxrender-dev libxft-dev libxinerama-dev
             libxv-dev libxcursor-dev libfreetype6-dev libfontconfig1-dev
             libexpat1-dev libgtk2.0-dev libpopt-dev libgl-dev libglu1-mesa-dev"
-          extra=""
           if [ -n "$MULTIARCH" ]; then
+            if [ "$PORTS" = true ]; then
+              # ARM packages come from ports.ubuntu.com; keep the main
+              # archive to the runner's own architectures.
+              sudo sed -i 's|^Types: deb$|Types: deb\nArchitectures: amd64 i386|' \
+                /etc/apt/sources.list.d/ubuntu.sources
+              printf '%s\n' 'Types: deb' 'URIs: http://ports.ubuntu.com/ubuntu-ports/' \
+                'Suites: noble noble-updates noble-security' 'Components: main universe' \
+                "Architectures: $MULTIARCH" \
+                'Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg' |
+                sudo tee /etc/apt/sources.list.d/ports.sources
+            fi
             sudo dpkg --add-architecture "$MULTIARCH"
-            extra="gcc-multilib g++-multilib"
             libs="$(for p in $libs; do printf '%s:%s ' "$p" "$MULTIARCH"; done)"
           fi
           sudo apt-get update -qq
           # --force-overwrite: Ubuntu 24.04's i386 and amd64 pango -dev
           # packages ship different copies of one shared .gir file.
           sudo apt-get -o Dpkg::Options::=--force-overwrite install -y --no-install-recommends \
-            build-essential python3 perl bison flex pkg-config file xvfb $extra $libs
+            build-essential python3 perl bison flex pkg-config file xvfb $EXTRA $libs
           gcc --version | sed -n 1p
+          if [ "$MULTIARCH" = armhf ]; then
+            ls /proc/sys/fs/binfmt_misc/qemu-arm
+          fi
 
       - name: Check out
         uses: actions/checkout@v7
@@ -91,17 +115,22 @@ jobs:
           xvfb-run -a -s "-screen 0 1280x800x24"
           python3 tools/ci/ide_smoke.py OXTB7-linux-${{ matrix.arch }} linux-${{ matrix.arch }}-bin
 
+      # A tar keeps the executable bits that an artifact's zip would lose.
+      - name: Pack the IDE
+        run: tar -czf OXTB7-linux-${{ matrix.arch }}.tar.gz OXTB7-linux-${{ matrix.arch }}
+
       - name: Upload the IDE
         uses: actions/upload-artifact@v7
         with:
           name: OXTB7-linux-${{ matrix.arch }}
-          path: OXTB7-linux-${{ matrix.arch }}
+          path: OXTB7-linux-${{ matrix.arch }}.tar.gz
+          compression-level: 0
           retention-days: 30
 
       - name: Upload the engines
         uses: actions/upload-artifact@v7
         with:
-          name: OXTB7-linux-${{ matrix.arch }}-bin
+          name: engines-linux-${{ matrix.arch }}
           path: |
             linux-${{ matrix.arch }}-bin
             !linux-${{ matrix.arch }}-bin/*.dbg

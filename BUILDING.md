@@ -47,6 +47,14 @@ tools/build-linux.sh --arch x86
 (`--force-overwrite` because Ubuntu 24.04's i386 and amd64 pango packages
 ship different copies of one shared `.gir` file.)
 
+32-bit ARM (armv7, hard float) cross-compiles on a 64-bit x86 machine with
+the `arm-linux-gnueabihf` toolchain, which the script sets up for you: add
+the `armhf` architecture (on Ubuntu its packages come from
+`ports.ubuntu.com`), install `gcc-arm-linux-gnueabihf`,
+`g++-arm-linux-gnueabihf` and the same libraries with `:armhf`, then run
+`tools/build-linux.sh --arch arm`. With `qemu-user-static` the ARM engines
+also run on that machine, which is how CI tests them.
+
 The engines and externals end up in `linux-<arch>-bin/`.
 
 ## Running the IDE
@@ -67,9 +75,18 @@ python tools\package.py win-x64-bin         # -> OXTB7-win-x64\
 OXTB7-win-x64\oxtl7.exe
 ```
 
-CI makes the same folders and keeps them as the `OXTB7-linux-<arch>`,
+CI makes the same folders and keeps them, packed (`OXTB7-linux-<arch>.tar.gz`,
+`OXTB7-windows-<arch>.zip`, `OXTB7-mac.zip`), as the `OXTB7-linux-<arch>`,
 `OXTB7-windows-<arch>` and `OXTB7-mac` artifacts of each build, ready to
 download and run.
+
+## Making a release
+
+Push a tag (`git tag v<version> && git push origin v<version>`), or run the
+Release workflow from the Actions tab with the tag. It builds and tests every
+platform with the same workflows as CI, then makes a draft GitHub release
+with each platform's IDE and a `SHA256SUMS.txt`. Read the draft and publish
+it by hand.
 
 ## macOS
 
