@@ -6,8 +6,11 @@
 
 The folder's name says the platform. A missing file fails the check, so a
 build that silently skipped a target does not pass CI. With --server-test the
-server engine also runs tests/smoke/server-smoke.lc and must print what
-tests/smoke/server-smoke.expected says.
+server engine also runs every tests/smoke/*.lc, and each must print what
+its .expected file says (server-smoke: the language; crypto-compat:
+encrypt, decrypt and the digests, as OpenSSL 1.1.1 gave them;
+damaged-images: pictures that crashed or hung OXT Lite 7). A script finds
+its input files under $OXTB7_SMOKE_DIR, the tests/smoke folder.
 """
 
 import os
@@ -40,21 +43,35 @@ def expected_files(folder):
 
 
 def server_test(folder):
+    """Run every tests/smoke/*.lc; each must print its .expected exactly."""
     name = os.path.basename(os.path.normpath(folder))
     exe = os.path.join(folder, 'server-community' + ('.exe' if name.startswith('win-') else ''))
-    script = os.path.join(ROOT, 'tests', 'smoke', 'server-smoke.lc')
-    with open(os.path.join(ROOT, 'tests', 'smoke', 'server-smoke.expected'), encoding='utf-8') as f:
-        expected = f.read().replace('\r\n', '\n').strip()
-    result = subprocess.run([exe, script], capture_output=True, timeout=120)
-    output = result.stdout.decode('utf-8', 'replace').replace('\r\n', '\n').strip()
-    if result.returncode != 0 or output != expected:
-        print('server smoke test failed (exit %d)' % result.returncode)
-        print('--- expected\n%s\n--- got\n%s' % (expected, output))
-        if result.stderr:
-            print('--- stderr\n%s' % result.stderr.decode('utf-8', 'replace'))
-        return False
-    print('server smoke test passed')
-    return True
+    smoke = os.path.join(ROOT, 'tests', 'smoke')
+    scripts = sorted(f for f in os.listdir(smoke) if f.endswith('.lc'))
+    ok = bool(scripts)
+    for script in scripts:
+        base = script[:-3]
+        with open(os.path.join(smoke, base + '.expected'), encoding='utf-8') as f:
+            expected = f.read().replace('\r\n', '\n').strip()
+        # A script finds its input files under $OXTB7_SMOKE_DIR
+        env = dict(os.environ, OXTB7_SMOKE_DIR=smoke)
+        result = subprocess.run([exe, os.path.join(smoke, script)], capture_output=True,
+                                timeout=300, env=env)
+        output = result.stdout.decode('utf-8', 'replace').replace('\r\n', '\n').strip()
+        if result.returncode != 0 or output != expected:
+            print('%s failed (exit %d)' % (base, result.returncode))
+            exp_lines, got_lines = expected.split('\n'), output.split('\n')
+            for i in range(max(len(exp_lines), len(got_lines))):
+                e = exp_lines[i] if i < len(exp_lines) else '<none>'
+                g = got_lines[i] if i < len(got_lines) else '<none>'
+                if e != g:
+                    print('  line %d\n    expected: %s\n    got:      %s' % (i + 1, e, g))
+            if result.stderr:
+                print('--- stderr\n%s' % result.stderr.decode('utf-8', 'replace'))
+            ok = False
+        else:
+            print('%s passed' % base)
+    return ok
 
 
 def main(argv):

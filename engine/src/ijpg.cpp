@@ -507,6 +507,15 @@ boolean srcmgr_fill_input_buffer(j_decompress_ptr p_jpeg)
 	if (t_stat == IO_ERROR)
 		ERREXIT(p_jpeg, JERR_FILE_READ);
 
+	// OXTB7 (from OXT-Beyond): at the end of the file nothing was read, and
+	// libjpeg takes a byte from the buffer whenever this returns TRUE: with
+	// none in it, its count wrapped and it read the buffer again and on
+	// past its end, so a JPEG cut short crashed or hung the engine or read
+	// stray memory (a 16 x 16 picture cut at 200 bytes came out 105 x 117).
+	// End every such file with an error instead: it is not read.
+	if (t_bytes_read == 0)
+		ERREXIT(p_jpeg, JERR_INPUT_EOF);
+
 	t_src->src.bytes_in_buffer = t_bytes_read;
 	t_src->src.next_input_byte = t_src->buffer;
 
