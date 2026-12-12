@@ -50,6 +50,14 @@ while [ $# -gt 0 ]; do
 done
 [ ${#TARGETS[@]} -gt 0 ] || TARGETS=(all)
 
+# 32-bit x86 on a 64-bit x86 machine: build with -m32 against the i386
+# libraries (Debian/Ubuntu: dpkg --add-architecture i386, gcc-multilib,
+# g++-multilib and the packages above with :i386).
+if [ "$ARCH" = x86 ] && [ "$(uname -m)" = x86_64 ]; then
+    export CC="${CC:-gcc -m32}" CXX="${CXX:-g++ -m32}" LINK="${LINK:-g++ -m32}"
+    export PKG_CONFIG_LIBDIR="${PKG_CONFIG_LIBDIR:-/usr/lib/i386-linux-gnu/pkgconfig:/usr/share/pkgconfig}"
+fi
+
 echo "== OXTB7 Linux build: $ARCH $BUILDTYPE, $JOBS jobs"
 
 if [ "$FETCH" = 1 ]; then

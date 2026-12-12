@@ -1,4 +1,4 @@
-# Builds the OXTB7 engines and externals for Linux x86_64 and arm64 with
+# Builds the OXTB7 engines and externals for Linux x86_64, arm64 and x86 with
 # tools/build-linux.sh, the script developers run, makes the portable IDE
 # folder with tools/package.py, starts that IDE under a virtual display
 # (tools/ci/ide_smoke.py), and keeps both as artifacts.
@@ -37,16 +37,29 @@ jobs:
             runner: ubuntu-24.04
           - arch: arm64
             runner: ubuntu-24.04-arm
+          # 32-bit x86, built with -m32 against Ubuntu's i386 libraries.
+          - arch: x86
+            runner: ubuntu-24.04
+            multiarch: i386
     steps:
       - name: Install the build tools and libraries
+        env:
+          MULTIARCH: ${{ matrix.multiarch }}
         run: |
+          libs="libx11-dev libxext-dev libxrender-dev libxft-dev libxinerama-dev
+            libxv-dev libxcursor-dev libfreetype6-dev libfontconfig1-dev
+            libexpat1-dev libgtk2.0-dev libpopt-dev libgl-dev libglu1-mesa-dev"
+          extra=""
+          if [ -n "$MULTIARCH" ]; then
+            sudo dpkg --add-architecture "$MULTIARCH"
+            extra="gcc-multilib g++-multilib"
+            libs="$(for p in $libs; do printf '%s:%s ' "$p" "$MULTIARCH"; done)"
+          fi
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends \
-            build-essential python3 perl bison flex pkg-config file \
-            libx11-dev libxext-dev libxrender-dev libxft-dev libxinerama-dev \
-            libxv-dev libxcursor-dev libfreetype6-dev libfontconfig1-dev \
-            libexpat1-dev libgtk2.0-dev libpopt-dev libgl-dev libglu1-mesa-dev \
-            xvfb
+          # --force-overwrite: Ubuntu 24.04's i386 and amd64 pango -dev
+          # packages ship different copies of one shared .gir file.
+          sudo apt-get -o Dpkg::Options::=--force-overwrite install -y --no-install-recommends \
+            build-essential python3 perl bison flex pkg-config file xvfb $extra $libs
           gcc --version | sed -n 1p
 
       - name: Check out
