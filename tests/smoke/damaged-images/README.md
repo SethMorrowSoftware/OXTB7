@@ -16,8 +16,8 @@ engine) did with each, and what it does now:
 | `whole.png`, `.jpg`, `.gif`, `.bmp` | whole pictures | loaded | loaded, the same pixels |
 | `ends-in-a-table.jpg` | a JPEG cut in its first quantisation table | crashed | refused |
 | `ends-in-its-profile.jpg` | a JPEG cut in its colour profile | hung | refused |
-| `ends-in-its-pixels.jpg` | a JPEG cut in its pixels | refused 64x16 | refused 64x16 |
-| `long-ends-in-its-pixels.jpg` | a longer JPEG cut in its pixels | refused, after reading past its buffer | refused 160x160 |
+| `ends-in-its-pixels.jpg` | a JPEG cut in its pixels | refused | refused |
+| `long-ends-in-its-pixels.jpg` | a longer JPEG cut in its pixels | refused, after reading past its buffer | refused |
 | `too-many-colours.bmp` | a BMP whose header says 4294902015 colours | hung | not taken |
 | `300-colours.bmp` | a BMP with more colours than its pixels can use | loaded | loaded, the same |
 | `pixels-past-its-colours.bmp` | a BMP with pixels that name no colour of its table | loaded, one pixel from stray memory (97,99,32) | loaded, that pixel 0 |
@@ -26,10 +26,12 @@ engine) did with each, and what it does now:
 | `very-tall.bmp` | an RLE BMP 120,000,000 pixels high | crashed | not taken |
 | `last-block-too-long.gif` | a GIF whose last block runs past its end | hung | refused |
 | `ends-in-an-extension.gif` | a GIF cut where its first extension starts | crashed | refused |
-| `ends-after-its-pixels.gif` | a GIF without its last 2 bytes | refused 1x1 | refused 1x1 |
+| `ends-after-its-pixels.gif` | a GIF without its last 2 bytes | refused | refused |
 | `ends-early.xbm` | an XBM cut after its first pixel byte | crashed | not taken |
 | `ends-early.xpm` | an XPM cut after its first line | crashed | not taken |
 
 "Refused": the image keeps the data but `the imageData` fails, as for any
-picture the engine cannot decode. "Not taken": the image does not take the
+picture the engine cannot decode. The test leaves out a refused picture's
+size: where its header could not be read, the width and height are
+whatever the decoder had, which differs between platforms. "Not taken": the image does not take the
 data at all.

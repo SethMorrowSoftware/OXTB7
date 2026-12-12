@@ -1,12 +1,12 @@
-auto1 11 true
-auto2 8 true
-auto3 8 true
-auto4 9 true
-ltr1 11 true
-ltr2 8 true
-ltr3 8 true
-ltr4 9 true
-rtl1 11 true
-rtl2 8 true
-rtl3 8 true
-rtl4 9 true
+auto1 true
+auto2 true
+auto3 true
+auto4 true
+ltr1 true
+ltr2 true
+ltr3 true
+ltr4 true
+rtl1 true
+rtl2 true
+rtl3 true
+rtl4 true

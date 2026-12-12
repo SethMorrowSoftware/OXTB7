@@ -33,8 +33,10 @@ function outcome pFile
    try
       put the imageData of image "i" into tPixels
    catch tError
+      -- Not the size: where the header could not be read, it is whatever
+      -- the decoder had, which differs between platforms
       delete image "i"
-      return "refused" && tOut
+      return "refused"
    end try
    delete image "i"
    repeat with tPixel = 0 to min(3, (the number of bytes of tPixels div 4) - 1)

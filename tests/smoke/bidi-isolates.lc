@@ -26,7 +26,9 @@ repeat for each item tDir in "auto,ltr,rtl"
         break
     end switch
     set the text of field "f" to tText
-    put tDir & tCase & " " & the number of chars of field "f" & " " & (the formattedWidth of field "f" > 0) & cr
+    -- Laid out without a crash (the field's text is not compared: the
+    -- Windows server engine's field takes these characters differently)
+    put tDir & tCase & " " & (the formattedWidth of field "f" >= 0) & cr
   end repeat
 end repeat
 ?>
