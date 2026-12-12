@@ -43,6 +43,11 @@ MCObjectInputStream::~MCObjectInputStream(void)
 	delete (char *)m_buffer;
 }
 
+uint64_t MCObjectInputStream::GetRemaining(void)
+{
+	return uint64_t(m_bound - m_frontier) + m_remaining;
+}
+
 // Flushing reads and discards the rest of the stream
 IO_stat MCObjectInputStream::Flush(void)
 {

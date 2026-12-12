@@ -52,10 +52,13 @@ class ServerTestTest(unittest.TestCase):
         self.engine('cat "$1.out"')
         self.script('a', 'one\n', 'one\n')
         self.script('b', 'two\nthree\n', 'two\r\nthree\r\n')
+        # macOS's server engine ends a line with CR, as LiveCode's did
+        self.script('c', 'four\nfive\n', 'four\rfive\r')
         ok, out = self.run_test()
         self.assertTrue(ok, out)
         self.assertIn('a passed', out)
         self.assertIn('b passed', out)
+        self.assertIn('c passed', out)
 
     def test_a_different_line_fails_and_is_named(self):
         self.engine('cat "$1.out"')

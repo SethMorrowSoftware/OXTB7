@@ -53,11 +53,12 @@ def server_test(folder):
         base = script[:-3]
         with open(os.path.join(smoke, base + '.expected'), encoding='utf-8') as f:
             expected = f.read().replace('\r\n', '\n').strip()
-        # A script finds its input files under $OXTB7_SMOKE_DIR
-        env = dict(os.environ, OXTB7_SMOKE_DIR=smoke)
+        # A script finds its input files under $OXTB7_SMOKE_DIR, given with
+        # forward slashes, the engine's own separator on every platform
+        env = dict(os.environ, OXTB7_SMOKE_DIR=smoke.replace(os.sep, '/'))
         result = subprocess.run([exe, os.path.join(smoke, script)], capture_output=True,
                                 timeout=300, env=env)
-        output = result.stdout.decode('utf-8', 'replace').replace('\r\n', '\n').strip()
+        output = result.stdout.decode('utf-8', 'replace').replace('\r\n', '\n').replace('\r', '\n').strip()
         if result.returncode != 0 or output != expected:
             print('%s failed (exit %d)' % (base, result.returncode))
             exp_lines, got_lines = expected.split('\n'), output.split('\n')

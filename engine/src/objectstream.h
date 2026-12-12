@@ -47,6 +47,11 @@ public:
 	IO_stat Skip(uint32_t p_amount);
 	IO_stat Flush(void);
 
+	// OXTB7: the bytes of this object's data not read yet (what is in the
+	// buffer and what is left in the file for it). A count read from a
+	// damaged stack file that would need more is damage.
+	uint64_t GetRemaining(void);
+
 protected:
 	virtual IO_stat Fill(void);
 	
