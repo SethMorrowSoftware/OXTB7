@@ -45,7 +45,7 @@ jobs:
           - { platform: linux-x86_64, os: ubuntu-24.04 }
           - { platform: linux-arm64, os: ubuntu-24.04-arm }
           - { platform: linux-x86, os: ubuntu-24.04, apt: gcc-multilib }
-          - { platform: linux-arm, os: ubuntu-24.04, apt: gcc-arm-linux-gnueabihf }
+          - { platform: linux-arm, os: ubuntu-24.04, apt: gcc-arm-linux-gnueabihf libc6-dev-armhf-cross }
           - { platform: mac, os: macos-15 }
           - { platform: win32-x64, os: windows-2022, msvc: x64 }
           - { platform: win32-x86, os: windows-2022, msvc: amd64_x86 }
