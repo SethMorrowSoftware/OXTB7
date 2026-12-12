@@ -23,9 +23,16 @@ lines for prebuilt/versions/oxtb7.
 OXTB7_PREBUILTS_URL, when set, is a folder URL to download the assets from
 instead of the GitHub release (a mirror, or file:///path for an offline
 build); the checksums are checked all the same.
+
+GH_TOKEN or GITHUB_TOKEN, when set (and OXTB7_PREBUILTS_URL is not), is
+used to download through the GitHub API, which is the only way to reach the
+release while the repository is private; CI passes the workflow's own token.
+The token goes to api.github.com only, never to the address GitHub
+redirects the download to.
 """
 
 import hashlib
+import json
 import os
 import sys
 import tarfile
@@ -108,6 +115,41 @@ def asset_url(tag, name):
     return 'https://github.com/%s/releases/download/%s/%s' % (REPO, tag, name)
 
 
+API = 'https://api.github.com'
+
+
+def github_token():
+    return os.environ.get('GH_TOKEN') or os.environ.get('GITHUB_TOKEN') or None
+
+
+def _api_request(url, token, accept):
+    req = urllib.request.Request(url)
+    req.add_header('Accept', accept)
+    req.add_header('X-GitHub-Api-Version', '2022-11-28')
+    # Unredirected: urllib does not carry it to the storage host GitHub
+    # redirects an asset download to.
+    req.add_unredirected_header('Authorization', 'Bearer ' + token)
+    return req
+
+
+def asset_request(tag, name, token=None, urlopen=None):
+    """The request that downloads asset name of release tag.
+
+    With a token and no OXTB7_PREBUILTS_URL, the asset is looked up through
+    the GitHub API; otherwise asset_url() is used as it is.
+    """
+    if token is None or os.environ.get('OXTB7_PREBUILTS_URL'):
+        return urllib.request.Request(asset_url(tag, name))
+    urlopen = urlopen or urllib.request.urlopen
+    url = '%s/repos/%s/releases/tags/%s' % (API, REPO, tag)
+    with urlopen(_api_request(url, token, 'application/vnd.github+json')) as response:
+        release = json.load(response)
+    for asset in release.get('assets', []):
+        if asset.get('name') == name:
+            return _api_request(asset['url'], token, 'application/octet-stream')
+    raise SystemExit('release %s has no asset %s' % (tag, name))
+
+
 def fetch_asset(tag, name, expected, prebuilt=PREBUILT):
     cache = os.path.join(prebuilt, 'downloads')
     os.makedirs(cache, exist_ok=True)
@@ -119,10 +161,10 @@ def fetch_asset(tag, name, expected, prebuilt=PREBUILT):
                 return
     path = os.path.join(cache, name)
     if not (os.path.exists(path) and sha256(path) == expected):
-        url = asset_url(tag, name)
-        print('%s: downloading %s' % (name, url))
+        req = asset_request(tag, name, github_token())
+        print('%s: downloading %s' % (name, req.full_url))
         tmp = path + '.part'
-        with urllib.request.urlopen(url) as response, open(tmp, 'wb') as out:
+        with urllib.request.urlopen(req) as response, open(tmp, 'wb') as out:
             while True:
                 block = response.read(1 << 20)
                 if not block:

@@ -1,6 +1,7 @@
 """Tests for tools/prebuilts.py: python3 -m unittest discover -s tests/tools"""
 
 import io
+import json
 import os
 import pathlib
 import sys
@@ -167,6 +168,67 @@ class PrebuiltsTest(unittest.TestCase):
         os.environ['OXTB7_PREBUILTS_URL'] = 'https://mirror.example/oxtb7/'
         self.assertEqual(prebuilts.asset_url('x', 'a.tar.xz'),
                          'https://mirror.example/oxtb7/a.tar.xz')
+
+    def test_without_a_token_the_release_url_is_used(self):
+        os.environ.pop('OXTB7_PREBUILTS_URL', None)
+        req = prebuilts.asset_request('prebuilts-1', 'prebuilt-mac.tar.xz', None)
+        self.assertEqual(req.full_url, prebuilts.asset_url('prebuilts-1', 'prebuilt-mac.tar.xz'))
+        self.assertFalse(req.has_header('Authorization'))
+
+    def test_a_mirror_wins_over_a_token(self):
+        os.environ['OXTB7_PREBUILTS_URL'] = 'https://mirror.example/oxtb7/'
+
+        def no_api(req):
+            raise AssertionError('the API was called')
+        req = prebuilts.asset_request('x', 'a.tar.xz', 'secret', urlopen=no_api)
+        self.assertEqual(req.full_url, 'https://mirror.example/oxtb7/a.tar.xz')
+        self.assertFalse(req.has_header('Authorization'))
+        self.assertNotIn('Authorization', req.unredirected_hdrs)
+
+    def fake_api(self, assets, seen):
+        def urlopen(req):
+            seen.append(req)
+            return io.BytesIO(json.dumps({'assets': assets}).encode())
+        return urlopen
+
+    def test_with_a_token_the_asset_comes_through_the_api(self):
+        os.environ.pop('OXTB7_PREBUILTS_URL', None)
+        seen = []
+        assets = [
+            {'name': 'prebuilt-include.tar.xz', 'url': 'https://api.github.com/a/1'},
+            {'name': 'prebuilt-mac.tar.xz', 'url': 'https://api.github.com/a/2'},
+        ]
+        req = prebuilts.asset_request('prebuilts-1', 'prebuilt-mac.tar.xz', 'secret',
+                                      urlopen=self.fake_api(assets, seen))
+        self.assertEqual(seen[0].full_url, 'https://api.github.com/repos/'
+                         'SethMorrowSoftware/OXTB7/releases/tags/prebuilts-1')
+        self.assertEqual(req.full_url, 'https://api.github.com/a/2')
+        self.assertEqual(req.get_header('Accept'), 'application/octet-stream')
+        # The token is sent to the API only, never along a redirect.
+        for r in (seen[0], req):
+            self.assertEqual(r.unredirected_hdrs.get('Authorization'), 'Bearer secret')
+            self.assertNotIn('Authorization', r.headers)
+
+    def test_an_asset_missing_from_the_release_is_an_error(self):
+        os.environ.pop('OXTB7_PREBUILTS_URL', None)
+        with self.assertRaises(SystemExit):
+            prebuilts.asset_request('prebuilts-1', 'prebuilt-mac.tar.xz', 'secret',
+                                    urlopen=self.fake_api([], []))
+
+    def test_the_token_comes_from_gh_token_or_github_token(self):
+        saved = {k: os.environ.pop(k, None) for k in ('GH_TOKEN', 'GITHUB_TOKEN')}
+
+        def restore():
+            for k, v in saved.items():
+                os.environ.pop(k, None)
+                if v is not None:
+                    os.environ[k] = v
+        self.addCleanup(restore)
+        self.assertIsNone(prebuilts.github_token())
+        os.environ['GITHUB_TOKEN'] = 'b'
+        self.assertEqual(prebuilts.github_token(), 'b')
+        os.environ['GH_TOKEN'] = 'a'
+        self.assertEqual(prebuilts.github_token(), 'a')
 
     def test_every_platform_has_a_versions_entry(self):
         if not os.path.exists(prebuilts.VERSIONS):
