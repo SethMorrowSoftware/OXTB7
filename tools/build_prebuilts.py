@@ -308,7 +308,7 @@ def build(platform, out, work):
         dest = os.path.join(inc, 'openssl')
         if os.path.exists(dest):
             shutil.rmtree(dest)
-        shutil.copytree(os.path.join(install, 'include', 'openssl'), dest)
+        _copy_headers(os.path.join(install, 'include', 'openssl'), dest)
         conf_name = platform
         if kind == 'mac':
             conf_name = 'mac-' + ('arm64' if 'arm64' in target else 'x86_64')
@@ -318,7 +318,7 @@ def build(platform, out, work):
         dest = os.path.join(inc, 'curl')
         if os.path.exists(dest):
             shutil.rmtree(dest)
-        shutil.copytree(os.path.join(installs[0][1], 'include', 'curl'), dest)
+        _copy_headers(os.path.join(installs[0][1], 'include', 'curl'), dest)
     log('done: ' + out)
 
 
@@ -350,12 +350,31 @@ def configuration_dispatch(available):
     return '\n'.join(lines) + '\n'
 
 
+def _copy_headers(src, dest):
+    """Copy a header folder with LF line ends, leaving out OpenVMS's own files.
+
+    The Windows builds write some generated headers with CRLF; the headers
+    are otherwise the same on every platform, and assemble checks that."""
+    for d, _, names in os.walk(src):
+        rel = os.path.relpath(d, src)
+        os.makedirs(os.path.join(dest, rel), exist_ok=True)
+        for n in names:
+            if n.startswith('__DECC_'):
+                continue
+            with open(os.path.join(d, n), 'rb') as f:
+                data = f.read().replace(b'\r\n', b'\n')
+            with open(os.path.join(dest, rel, n), 'wb') as f:
+                f.write(data)
+
+
 def _same_tree(a, b):
     """Relative paths whose contents differ (or exist on one side only)."""
     def files(root):
         found = {}
         for d, _, names in os.walk(root):
             for n in names:
+                if n.startswith('__DECC_'):
+                    continue
                 p = os.path.join(d, n)
                 found[os.path.relpath(p, root).replace(os.sep, '/')] = p
         return found
@@ -363,7 +382,7 @@ def _same_tree(a, b):
     diff = sorted(set(fa) ^ set(fb))
     for rel in set(fa) & set(fb):
         with open(fa[rel], 'rb') as x, open(fb[rel], 'rb') as y:
-            if x.read() != y.read():
+            if x.read().replace(b'\r\n', b'\n') != y.read().replace(b'\r\n', b'\n'):
                 diff.append(rel)
     return sorted(diff)
 
@@ -412,14 +431,14 @@ def assemble(old, out, built):
         dest = os.path.join(out, 'include', 'curl')
         if os.path.exists(dest):
             shutil.rmtree(dest)
-        shutil.copytree(curl, dest)
+        _copy_headers(curl, dest)
 
 
 def write_headers(headers, configs, dest):
     """Write include/openssl: the shared headers plus every configuration."""
     if os.path.exists(dest):
         shutil.rmtree(dest)
-    shutil.copytree(headers, dest)
+    _copy_headers(headers, dest)
     for name, path in configs.items():
         shutil.copyfile(path, os.path.join(dest, 'configuration-%s.h' % name))
     with open(os.path.join(dest, 'configuration.h'), 'w', newline='\n') as f:

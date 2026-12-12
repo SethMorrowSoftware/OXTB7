@@ -208,6 +208,18 @@ class BuildPrebuiltsTest(unittest.TestCase):
                 self._built('b', 'linux/arm', ['libcustomcrypto.a'], 'linux-arm', header=b'other'),
             ])
 
+    def test_assemble_accepts_crlf_headers_and_writes_lf(self):
+        # The Windows builds write some generated headers with CRLF
+        out = os.path.join(self.tmp, 'out')
+        w = self._built('w', 'win32/x86', ['libeay32.lib'], 'win32-x86', header=b'a\r\nb\r\n')
+        write(os.path.join(w, 'include', 'openssl', '__DECC_INCLUDE_PROLOGUE.H'), b'vms')
+        bp.assemble(self._old(), out, [
+            w, self._built('l', 'linux/x86', ['libcustomcrypto.a'], 'linux-x86', header=b'a\nb\n'),
+        ])
+        inc = os.path.join(out, 'include', 'openssl')
+        self.assertEqual(readb(os.path.join(inc, 'evp.h')), b'a\nb\n')
+        self.assertFalse(os.path.exists(os.path.join(inc, '__DECC_INCLUDE_PROLOGUE.H')))
+
     def test_assemble_keeps_curl_headers_when_a_build_has_none(self):
         out = os.path.join(self.tmp, 'out')
         bp.assemble(self._old(), out, [
