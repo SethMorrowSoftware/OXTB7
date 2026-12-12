@@ -41,11 +41,21 @@
 
 				# OXTB7: external.h wraps each handler in try/catch. GCC
 				# accepts that until the template is used; current clang
-				# refuses it at once unless exceptions are on.
-				'xcode_settings':
-				{
-					'GCC_ENABLE_CPP_EXCEPTIONS': 'YES',
-				},
+				# refuses it at once unless exceptions are on. Only for the
+				# externals themselves: the server kernel uses this library
+				# too, and its nothrow operator new needs exceptions off.
+				'target_conditions':
+				[
+					[
+						'_type == "loadable_module"',
+						{
+							'xcode_settings':
+							{
+								'GCC_ENABLE_CPP_EXCEPTIONS': 'YES',
+							},
+						},
+					],
+				],
 			},
 			
 			'conditions':
