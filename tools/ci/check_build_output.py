@@ -20,6 +20,10 @@ ENGINES = ['oxtl7', 'standalone-community', 'installer', 'server-community']
 EXTERNALS = ['revsecurity', 'revdb', 'revxml', 'revzip', 'revpdfprinter',
              'dbsqlite', 'dbmysql', 'dbodbc', 'dbpostgresql']
 WINDOWS_ONLY = ['revbrowser', 'revfont', 'revspeech', 'revvideograbber']
+# On macOS the GUI engines are app bundles and the externals loadable
+# bundles, as the gyp files name them; revsecurity is a plain dylib.
+MAC_ENGINES = ['oxtl7.app', 'Standalone-Community.app', 'Installer.app', 'server-community']
+MAC_ONLY = ['revbrowser', 'revfont', 'revspeech', 'revvideograbber']
 
 
 def expected_files(folder):
@@ -29,6 +33,9 @@ def expected_files(folder):
                 [x + '.dll' for x in EXTERNALS + WINDOWS_ONLY])
     if name.startswith('linux-'):
         return ENGINES + [x + '.so' for x in EXTERNALS]
+    if name == 'mac-bin':
+        return (MAC_ENGINES + ['revsecurity.dylib'] +
+                [x + '.bundle' for x in EXTERNALS + MAC_ONLY if x != 'revsecurity'])
     raise SystemExit('cannot tell the platform from the folder name %r' % name)
 
 
@@ -56,7 +63,7 @@ def main(argv):
         print(__doc__)
         return 2
     folder = args[0]
-    missing = [f for f in expected_files(folder) if not os.path.isfile(os.path.join(folder, f))]
+    missing = [f for f in expected_files(folder) if not os.path.exists(os.path.join(folder, f))]
     for f in missing:
         print('missing: %s' % os.path.join(folder, f))
     ok = not missing

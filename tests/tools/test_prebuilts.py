@@ -284,8 +284,13 @@ class CheckBuildOutputTest(unittest.TestCase):
         self.assertIn('server-community', linux)
         self.assertIn('revsecurity.so', linux)
         self.assertNotIn('revbrowser.so', linux)
+        mac = self.cbo.expected_files('mac-bin')
+        self.assertIn('oxtl7.app', mac)
+        self.assertIn('revsecurity.dylib', mac)
+        self.assertIn('revxml.bundle', mac)
+        self.assertNotIn('revsecurity.bundle', mac)
         with self.assertRaises(SystemExit):
-            self.cbo.expected_files('mac-bin')
+            self.cbo.expected_files('haiku-bin')
 
     def test_a_missing_file_fails_the_check(self):
         folder = os.path.join(self._tmp.name, 'linux-x86_64-bin')
@@ -296,6 +301,21 @@ class CheckBuildOutputTest(unittest.TestCase):
         with redirect_stdout(io.StringIO()):
             self.assertEqual(self.cbo.main(['check', folder]), 0)
             os.remove(os.path.join(folder, files[-1]))
+            self.assertEqual(self.cbo.main(['check', folder]), 1)
+
+    def test_mac_bundles_are_folders(self):
+        folder = os.path.join(self._tmp.name, 'mac-bin')
+        for name in self.cbo.expected_files(folder):
+            path = os.path.join(folder, name)
+            if name.endswith(('.app', '.bundle')):
+                os.makedirs(os.path.join(path, 'Contents'))
+            else:
+                os.makedirs(folder, exist_ok=True)
+                open(path, 'w').close()
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(self.cbo.main(['check', folder]), 0)
+            os.rmdir(os.path.join(folder, 'revzip.bundle', 'Contents'))
+            os.rmdir(os.path.join(folder, 'revzip.bundle'))
             self.assertEqual(self.cbo.main(['check', folder]), 1)
 
 

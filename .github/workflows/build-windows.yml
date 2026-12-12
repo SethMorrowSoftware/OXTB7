@@ -33,7 +33,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arch: [ x64 ]
+        arch: [ x64, x86 ]
     steps:
       - name: Check out
         uses: actions/checkout@v7
