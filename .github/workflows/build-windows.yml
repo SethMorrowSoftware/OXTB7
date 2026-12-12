@@ -1,0 +1,91 @@
+# Builds the OXTB7 engines and externals for Windows with tools/build-windows.ps1,
+# the script developers run, makes the portable IDE folder with
+# tools/package.py, starts that IDE (tools/ci/ide_smoke.py), and keeps both
+# as artifacts.
+#
+# Toolchain: the windows-2022 image's Visual Studio 2022 (v143 toolset),
+# Python 3 for gyp and tools/prebuilts.py, Strawberry Perl, and Git for
+# Windows' bash for the shell steps. The prebuilt OpenSSL, Curl and ICU
+# libraries come from the release named in prebuilt/versions/oxtb7.
+
+name: Build (Windows)
+
+on:
+  push:
+    branches: [ main ]
+    paths-ignore: [ '*.md', 'docs/**', 'plans/**' ]
+  pull_request:
+    paths-ignore: [ '*.md', 'docs/**', 'plans/**' ]
+  workflow_dispatch:
+
+concurrency:
+  group: build-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Windows ${{ matrix.arch }}
+    runs-on: windows-2022
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [ x64 ]
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Cache the prebuilt libraries
+        uses: actions/cache@v6
+        with:
+          path: prebuilt/downloads
+          key: prebuilts-win32-${{ matrix.arch }}-${{ hashFiles('prebuilt/versions/oxtb7') }}
+
+      - name: Build
+        shell: pwsh
+        # The release that holds the prebuilt libraries is read with the
+        # workflow's own read-only token while the repository is private.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./tools/build-windows.ps1 -Arch ${{ matrix.arch }}
+
+      - name: Check the build output and run the server smoke test
+        shell: pwsh
+        run: python tools/ci/check_build_output.py win-${{ matrix.arch }}-bin --server-test
+
+      - name: Make the portable IDE folder
+        shell: pwsh
+        run: python tools/package.py win-${{ matrix.arch }}-bin --out OXTB7-windows-${{ matrix.arch }}
+
+      - name: Start the IDE and check it loads its externals
+        shell: pwsh
+        run: python tools/ci/ide_smoke.py OXTB7-windows-${{ matrix.arch }} win-${{ matrix.arch }}-bin
+
+      - name: Upload the IDE
+        uses: actions/upload-artifact@v7
+        with:
+          name: OXTB7-windows-${{ matrix.arch }}
+          path: OXTB7-windows-${{ matrix.arch }}
+          retention-days: 30
+
+      - name: Upload the build log
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: OXTB7-windows-${{ matrix.arch }}-log
+          path: _build/win-${{ matrix.arch }}/msbuild.log
+          retention-days: 14
+
+      - name: Upload the engines
+        uses: actions/upload-artifact@v7
+        with:
+          name: OXTB7-windows-${{ matrix.arch }}-bin
+          path: |
+            win-${{ matrix.arch }}-bin/*.exe
+            win-${{ matrix.arch }}-bin/*.dll
+          retention-days: 30

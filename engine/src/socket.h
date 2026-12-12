@@ -21,7 +21,10 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #include "object.h"
 
 #if defined(_WINDOWS_DESKTOP) || defined(_WINDOWS_SERVER)
+#pragma push_macro("None")
+#undef None
 #include <winsock2.h>
+#pragma pop_macro("None")
 #else
 #include <sys/select.h>
 #include <sys/socket.h>

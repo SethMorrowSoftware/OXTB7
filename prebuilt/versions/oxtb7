@@ -1,0 +1,16 @@
+# The prebuilt OpenSSL, Curl and ICU libraries the build downloads (see
+# tools/prebuilts.py and BUILDING.md): the GitHub release that holds them,
+# then the SHA-256 of each asset. Made with tools/prebuilts.py pack from the
+# libraries OXT Lite 7 was built with; licences are in prebuilt/licenses/.
+release prebuilts-1
+7069c3cd6fcc9ad5332e946d0c9edda6b817ccf8b59efe46493cabcb5f2df347 prebuilt-freebsd-x86_64.tar.xz
+002de107b1eec4fd5d61753c732ad6abcef9a503e057f4e570c19130fe16eae3 prebuilt-haiku-x86_64.tar.xz
+8a76ce900e0c833f0687c31d18028cea78bbb47f089beb8102a4e6b9ee84e689 prebuilt-include.tar.xz
+3187dc846d4a7335bbc399989fba36f62991362b700a6602746df3da06b8eb15 prebuilt-linux-arm.tar.xz
+bdbbaf30755c3af2313d3664181b9018ee8cb02dda43a5ed23860ccf53580c1e prebuilt-linux-arm64.tar.xz
+069eabb247f69c3969cc37c29d2a16e15fc8811ba497bec5ad628dc23163cdfa prebuilt-linux-riscv64.tar.xz
+763107155485d9a2bd4f24fcb94d4b51c9f3d56a4cbf7464e4937f60c54c2475 prebuilt-linux-x86.tar.xz
+910f23514ea35120ec4390672b5cda5b9846bfe3676dc6fca78f88ef1c50bb64 prebuilt-linux-x86_64.tar.xz
+cce32fd52c1f8920feef501eca931e4e7ca1cf07d93f005333ef40a07ee03888 prebuilt-mac.tar.xz
+e063d289cfc3e62f60d7c9a3134bcefe489a43b2255f63adc9fb153a7e6922ac prebuilt-win32-x64.tar.xz
+1bc51f18d0911eaa9fd15f04832a3683ee63e7eb4b9b4a39b0d74e20b962dc53 prebuilt-win32-x86.tar.xz

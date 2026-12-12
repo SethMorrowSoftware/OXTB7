@@ -33,7 +33,10 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #endif
 
 #ifdef __WINDOWS__
+#pragma push_macro("None")
+#undef None
 #include <windows.h>
+#pragma pop_macro("None")
 #endif
 
 ////////////////////////////////////////////////////////////////////////////////

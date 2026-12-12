@@ -1246,7 +1246,10 @@ void MCQTGetVersion(MCStringRef& r_version) { r_version = MCValueRetain(MCSTR("0
 bool MCQTInit(void) { return false; }
 
 #if defined(_WINDOWS_DESKTOP)
+#pragma push_macro("None")
+#undef None
 #include <windows.h>
+#pragma pop_macro("None")
 LRESULT CALLBACK MCQTPlayerWindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) { return DefWindowProcA(hwnd, msg, wParam, lParam); }
 #endif
 

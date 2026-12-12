@@ -47,8 +47,11 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #endif
 
 #if defined(_WINDOWS) || defined(_WINDOWS_SERVER)
+#pragma push_macro("None")
+#undef None
 #include <windows.h>
 #include <wincrypt.h>
+#pragma pop_macro("None")
 #endif
 
 #include "mcssl.h"

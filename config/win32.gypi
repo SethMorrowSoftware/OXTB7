@@ -9,6 +9,9 @@
 		'ms_speech_sdk5%': '$(foo)C:/Program Files/Microsoft Speech SDK 5.1',
 		
 		'output_dir': '../win-<(target_arch)-bin',
+
+		# MSVC toolset to build with (143 = Visual Studio 2022)
+		'msvs_compiler_version%': '143',
 	},
 	
 	'target_defaults':
@@ -25,6 +28,8 @@
 		
 		# Don't assume a Cygwin environment when invoking actions
 		'msvs_cygwin_shell': 0,
+
+		'msbuild_toolset': 'v<(msvs_compiler_version)',
 
 		'conditions':
 		[

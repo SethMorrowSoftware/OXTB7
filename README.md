@@ -53,11 +53,9 @@ LiveCode's own README for this source is kept at
 
 ## Building
 
-Build scripts from OXT Lite 7 are at the top of the tree
-(`build-win-x64.bat`, `build-linux-x64.sh`, `build-release.sh` for macOS,
-and others per platform). They expect prebuilt third-party libraries that
-are not in this repository; documented, one-step builds for each platform
-are the first piece of OXTB7 work.
+See [BUILDING.md](BUILDING.md): `tools/build-windows.ps1` on Windows and
+`tools/build-linux.sh` on Linux fetch the prebuilt libraries and build every
+engine and external. CI builds Windows and Linux on every pull request.
 
 ## Community
 

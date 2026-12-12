@@ -593,11 +593,15 @@
 			[
 				'kernel-installer',
 				'security-community',
+				# The Linux window code (lnxstack.cpp) sets the window icon
+				# from MCappicon, as in the standalone and development engines.
+				'encode_app_icon',
 			],
 			
 			'sources':
 			[
 				'src/dummy.cpp',
+				'<(SHARED_INTERMEDIATE_DIR)/src/appicon.cpp',
 				'rsrc/installer.rc',
 			],
 			
