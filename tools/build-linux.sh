@@ -8,7 +8,8 @@
 #   2. generate the makefiles with gyp (Python 3), through config.sh
 #   3. build them with make
 #
-# The engines and externals land in linux-<arch>-bin/ at the top of the tree.
+# The engines and externals land in linux-<arch>-bin/ at the top of the tree;
+# tools/package.py makes the IDE folder you run from them.
 #
 # Usage: tools/build-linux.sh [--arch x86_64|x86|arm64|arm|riscv64]
 #                             [--debug] [--jobs N] [--skip-fetch] [targets...]
@@ -18,7 +19,7 @@
 #   build-essential python3 perl bison flex pkg-config
 #   libx11-dev libxext-dev libxrender-dev libxft-dev libxinerama-dev libxv-dev
 #   libxcursor-dev libfreetype6-dev libfontconfig1-dev libexpat1-dev
-#   libgtk2.0-dev libpopt-dev
+#   libgtk2.0-dev libpopt-dev libgl-dev libglu1-mesa-dev
 
 set -eu
 

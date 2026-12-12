@@ -1,6 +1,7 @@
 # Builds the OXTB7 engines and externals for Linux x86_64 and arm64 with
-# tools/build-linux.sh, the script developers run, and keeps
-# linux-<arch>-bin as an artifact.
+# tools/build-linux.sh, the script developers run, makes the portable IDE
+# folder with tools/package.py, starts that IDE under a virtual display
+# (tools/ci/ide_smoke.py), and keeps both as artifacts.
 #
 # Ubuntu 24.04 with GCC 13, the toolchain OXT Lite 7's Linux builds used.
 # The prebuilt OpenSSL, Curl and ICU libraries come from the release named
@@ -44,7 +45,8 @@ jobs:
             build-essential python3 perl bison flex pkg-config file \
             libx11-dev libxext-dev libxrender-dev libxft-dev libxinerama-dev \
             libxv-dev libxcursor-dev libfreetype6-dev libfontconfig1-dev \
-            libexpat1-dev libgtk2.0-dev libpopt-dev
+            libexpat1-dev libgtk2.0-dev libpopt-dev libgl-dev libglu1-mesa-dev \
+            xvfb
           gcc --version | sed -n 1p
 
       - name: Check out
@@ -59,10 +61,29 @@ jobs:
           key: prebuilts-linux-${{ matrix.arch }}-${{ hashFiles('prebuilt/versions/oxtb7') }}
 
       - name: Build
+        # The release that holds the prebuilt libraries is read with the
+        # workflow's own read-only token while the repository is private.
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: tools/build-linux.sh --arch ${{ matrix.arch }}
 
       - name: Check the build output and run the server smoke test
         run: python3 tools/ci/check_build_output.py linux-${{ matrix.arch }}-bin --server-test
+
+      - name: Make the portable IDE folder
+        run: python3 tools/package.py linux-${{ matrix.arch }}-bin --out OXTB7-linux-${{ matrix.arch }}
+
+      - name: Start the IDE and check it loads its externals
+        run: >
+          xvfb-run -a -s "-screen 0 1280x800x24"
+          python3 tools/ci/ide_smoke.py OXTB7-linux-${{ matrix.arch }} linux-${{ matrix.arch }}-bin
+
+      - name: Upload the IDE
+        uses: actions/upload-artifact@v7
+        with:
+          name: OXTB7-linux-${{ matrix.arch }}
+          path: OXTB7-linux-${{ matrix.arch }}
+          retention-days: 30
 
       - name: Upload the engines
         uses: actions/upload-artifact@v7

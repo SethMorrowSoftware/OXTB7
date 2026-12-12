@@ -26,12 +26,31 @@ On Debian or Ubuntu:
 sudo apt-get install build-essential python3 perl bison flex pkg-config \
   libx11-dev libxext-dev libxrender-dev libxft-dev libxinerama-dev libxv-dev \
   libxcursor-dev libfreetype6-dev libfontconfig1-dev libexpat1-dev \
-  libgtk2.0-dev libpopt-dev
+  libgtk2.0-dev libpopt-dev libgl-dev libglu1-mesa-dev
 tools/build-linux.sh                    # this machine's architecture
 tools/build-linux.sh --arch arm64 --jobs 4
 ```
 
 The engines and externals end up in `linux-<arch>-bin/`.
+
+## Running the IDE
+
+The engines cannot run the IDE from the build folder: the IDE (`ide/Tools`)
+has to sit beside them. Make the portable folder, the same layout LiveCode 7's
+installer made, and start the IDE engine in it:
+
+```sh
+python3 tools/package.py linux-x86_64-bin    # -> OXTB7-linux-x86_64/
+OXTB7-linux-x86_64/oxtl7
+```
+
+```powershell
+python tools\package.py win-x64-bin         # -> OXTB7-win-x64\
+OXTB7-win-x64\oxtl7.exe
+```
+
+CI makes the same folders and keeps them as the `OXTB7-linux-<arch>` and
+`OXTB7-windows-x64` artifacts of each build, ready to download and run.
 
 ## macOS, Haiku, FreeBSD, PowerPC Tiger
 
@@ -47,7 +66,9 @@ OXTB7 keeps them as assets of a GitHub release of this repository, named
 with their checksums in `prebuilt/versions/oxtb7`.
 `python3 tools/prebuilts.py fetch <platform>` downloads, checks and unpacks
 them into `prebuilt/` (the build scripts do this for you;
-`python3 tools/prebuilts.py list` names the platforms).
+`python3 tools/prebuilts.py list` names the platforms). While the repository
+is private, set `GH_TOKEN` (for example `GH_TOKEN=$(gh auth token)`) so the
+download goes through the GitHub API; CI passes its own token.
 
 The current set is the one OXT Lite 7 was built with. Replacing it with
 libraries built from current sources (OpenSSL 3, Curl 8) is the next
@@ -61,3 +82,11 @@ python3 tools/ci/check_build_output.py linux-x86_64-bin --server-test
 
 checks that every engine and external was built and runs
 `tests/smoke/server-smoke.lc` with the server engine.
+
+```sh
+xvfb-run -a python3 tools/ci/ide_smoke.py OXTB7-linux-x86_64 linux-x86_64-bin
+```
+
+starts the packaged IDE with a small stack that reports the engine version
+and the externals the IDE loaded, then quits; it fails if the IDE cannot find
+its Toolset or leaves out an external. (Drop `xvfb-run -a` on a desktop.)

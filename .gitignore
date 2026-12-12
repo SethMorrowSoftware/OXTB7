@@ -123,4 +123,5 @@ prebuilt/fetched
 /freebsd-*-bin/
 /android-*-bin/
 /ios-bin/
+/OXTB7-*/
 prebuilt/downloads/

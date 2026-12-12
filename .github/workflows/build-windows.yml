@@ -1,5 +1,7 @@
 # Builds the OXTB7 engines and externals for Windows with tools/build-windows.ps1,
-# the script developers run, and keeps win-<arch>-bin as an artifact.
+# the script developers run, makes the portable IDE folder with
+# tools/package.py, starts that IDE (tools/ci/ide_smoke.py), and keeps both
+# as artifacts.
 #
 # Toolchain: the windows-2022 image's Visual Studio 2022 (v143 toolset),
 # Python 3 for gyp and tools/prebuilts.py, Strawberry Perl, and Git for
@@ -46,11 +48,30 @@ jobs:
 
       - name: Build
         shell: pwsh
+        # The release that holds the prebuilt libraries is read with the
+        # workflow's own read-only token while the repository is private.
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: ./tools/build-windows.ps1 -Arch ${{ matrix.arch }}
 
       - name: Check the build output and run the server smoke test
         shell: pwsh
         run: python tools/ci/check_build_output.py win-${{ matrix.arch }}-bin --server-test
+
+      - name: Make the portable IDE folder
+        shell: pwsh
+        run: python tools/package.py win-${{ matrix.arch }}-bin --out OXTB7-windows-${{ matrix.arch }}
+
+      - name: Start the IDE and check it loads its externals
+        shell: pwsh
+        run: python tools/ci/ide_smoke.py OXTB7-windows-${{ matrix.arch }} win-${{ matrix.arch }}-bin
+
+      - name: Upload the IDE
+        uses: actions/upload-artifact@v7
+        with:
+          name: OXTB7-windows-${{ matrix.arch }}
+          path: OXTB7-windows-${{ matrix.arch }}
+          retention-days: 30
 
       - name: Upload the build log
         if: failure()
