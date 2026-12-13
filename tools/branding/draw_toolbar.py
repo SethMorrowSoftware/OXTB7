@@ -45,6 +45,7 @@ DENSITIES = (('', 1), ('@extra-high', 2), ('@ultra-high', 4))
 
 # Colours that read on the light look and the dark one alike
 INK = '#8A94A3'       # the lines of every icon
+INK_DEFAULT = INK
 ACCENT = '#FF7700'    # OXT-Beyond orange, the default look
 # The looks a user can choose in Preferences > Appearance: (name, accent).
 # The default is drawn to resources/toolbar and resources/tools, each other
@@ -52,7 +53,16 @@ ACCENT = '#FF7700'    # OXT-Beyond orange, the default look
 # pictures with that accent in place of orange. The names are the values
 # of the cOxtbToolbarLook preference (oxtbtoolbar.livecodescript, which
 # also has "classic": the toolbar and palette as OXT Lite 7 drew them).
-LOOKS = [('', ACCENT), ('green', '#358A51'), ('blue', '#2F6FD6'), ('graphite', '#6E7888')]
+COLOURS = [('green', '#358A51'), ('blue', '#2F6FD6'), ('graphite', '#6E7888')]
+# The Beyond look (purple) and its variants in the other colours,
+# beyond-<colour>, orange among them.
+BEYOND = [('beyond', '#7C3AED')] + [('beyond-' + n, c) for n, c in [('orange', ACCENT)] + COLOURS]
+LOOKS = [('', ACCENT)] + COLOURS + BEYOND
+# The Beyond looks' toolbars are OXT-Beyond's own Lucide icons
+# (draw_beyond.py); their Tools palettes are drawn here, in Beyond's ink
+# and the look's colour, as OXT-Beyond's palette marks the tool chosen.
+OWN_TOOLBAR = {n for n, _ in BEYOND}
+LOOK_INK = {n: '#3B4554' for n, _ in BEYOND}
 RED = '#E5484D'       # the "suppressed" sign
 DISABLED = 0.4        # the opacity of a disabled icon
 
@@ -322,32 +332,38 @@ def folder(base, name):
     return base + ('-' + name if name else '')
 
 
-def draw_looks(module, base):
+def draw_looks(module, base, skip=()):
     """Draws module's pictures once per look into folder(base, name)."""
     total = 0
     try:
         for name, colour in LOOKS:
-            set_accent(colour, module)
+            if name in skip:
+                continue
+            set_accent(colour, module, LOOK_INK.get(name, INK_DEFAULT))
             out = folder(base, name)
             clear(out)
             total += render_all(module.pictures(), out)
             print('wrote %s' % os.path.relpath(out, REPO))
     finally:
-        set_accent(LOOKS[0][1], module)
+        set_accent(LOOKS[0][1], module, INK_DEFAULT)
     return total
 
 
-def set_accent(colour, module=None):
-    """The accent the drawing functions of this module and of module use
-    (draw_tools imports ACCENT, so it has a name of its own)."""
-    global ACCENT
+def set_accent(colour, module=None, ink=None):
+    """The accent (and ink) the drawing functions of this module and of
+    module use (draw_tools imports them, so it has names of its own)."""
+    global ACCENT, INK
     ACCENT = colour
-    if module is not None and hasattr(module, 'ACCENT'):
-        module.ACCENT = colour
+    INK = ink or INK_DEFAULT
+    if module is not None:
+        if hasattr(module, 'ACCENT'):
+            module.ACCENT = colour
+        if hasattr(module, 'INK'):
+            module.INK = INK
 
 
 def main():
-    n = draw_looks(sys.modules[__name__], OUT)
+    n = draw_looks(sys.modules[__name__], OUT, OWN_TOOLBAR)
     print('wrote %d pictures' % n)
 
 

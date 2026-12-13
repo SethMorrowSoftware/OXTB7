@@ -209,6 +209,7 @@ TOOLBAR_LIBRARY = os.path.join('ide', 'Tools', 'Toolset', 'libraries', 'oxtbtool
 sys.path.insert(0, BRANDING)
 import draw_toolbar  # noqa: E402
 import draw_tools  # noqa: E402
+import draw_beyond  # noqa: E402
 
 
 def library_constant(name):
@@ -411,7 +412,8 @@ class Looks(unittest.TestCase, Pictures):
 
     def test_each_colour_has_every_picture(self):
         for name, colour in draw_toolbar.LOOKS[1:]:
-            self.check_every_density(draw_toolbar, os.path.join(self.RESOURCES, 'toolbar-' + name))
+            self.check_every_density(draw_beyond if name in draw_toolbar.OWN_TOOLBAR else draw_toolbar,
+                                     os.path.join(self.RESOURCES, 'toolbar-' + name))
             self.check_every_density(draw_tools, os.path.join(self.RESOURCES, 'tools-' + name))
 
     def test_the_default_is_orange_in_the_old_folders(self):
@@ -422,8 +424,10 @@ class Looks(unittest.TestCase, Pictures):
     def test_each_colour_is_drawn_in_its_accent(self):
         for name, colour in draw_toolbar.LOOKS[1:]:
             want = hex_rgb(colour)
-            for folder, picture in (('toolbar', 'inspector-depressed@ultra-high.png'),
-                                    ('tools', 'draw-rectangle-on@ultra-high.png')):
+            pairs = [('tools', 'draw-rectangle-on@ultra-high.png')]
+            if name not in draw_toolbar.OWN_TOOLBAR:
+                pairs.append(('toolbar', 'inspector-depressed@ultra-high.png'))
+            for folder, picture in pairs:
                 total, rgb = ink(os.path.join(self.RESOURCES, folder + '-' + name, picture))
                 for got, expected in zip(rgb, want):
                     self.assertLess(abs(got - expected), 30, (name, folder, rgb, colour))
@@ -432,11 +436,12 @@ class Looks(unittest.TestCase, Pictures):
         looks = library_constant('kLooks').split(',')
         names = library_constant('kLookNames').split('|')
         self.assertEqual(len(looks), len(names))
-        self.assertEqual(looks[0], 'orange')
+        self.assertEqual(looks[0], 'beyond')  # the default
         self.assertIn('classic', looks)
         self.assertEqual(sorted(l for l in looks if l not in ('orange', 'classic')),
                          sorted(n for n, _ in draw_toolbar.LOOKS[1:]))
-        self.assertIn('Hunter green', names)
+        self.assertIn('Modern: hunter green', names)
+        self.assertIn('Filled: hunter green', names)
 
     def test_the_library_declares_its_constants_before_using_them(self):
         # a constant used above its declaration reads as its own name
@@ -445,6 +450,53 @@ class Looks(unittest.TestCase, Pictures):
         for m in re.finditer(r'^constant (k\w+) =', text, re.M):
             first_use = re.search(r'\b%s\b' % m.group(1), text)
             self.assertEqual(first_use.start(), m.start() + len('constant '), m.group(1))
+
+    def test_beyonds_toolbar_is_lucide_in_beyonds_colours(self):
+        folder = os.path.join(self.RESOURCES, 'toolbar-beyond')
+        self.assertTrue(os.path.isfile(os.path.join(folder, 'LICENSE')))
+        for item, icon in draw_beyond.ICONS.items():
+            self.assertTrue(os.path.isfile(os.path.join(BRANDING, 'lucide', icon + '.svg')), icon)
+        total, rgb = ink(os.path.join(folder, 'inspector@ultra-high.png'))
+        for got, want in zip(rgb, hex_rgb(draw_beyond.INK)):
+            self.assertLess(abs(got - want), 20)
+        # A toggle that is on is drawn in Beyond's orange: count the pixels
+        # of that ink, not the mean, which the light orange tile pulls pale.
+        self.assertGreater(self.near(os.path.join(folder, 'errors-hilited@ultra-high.png'),
+                                     draw_beyond.STYLE['hilited'][0]), 50)
+
+    @staticmethod
+    def near(path, colour):
+        """how many opaque pixels of the picture are about colour"""
+        w, h, rows = pixels(path)
+        want = hex_rgb(colour)
+        return sum(1 for row in rows for x in range(w)
+                   if row[4 * x + 3] > 200
+                   and sum(abs(row[4 * x + i] - want[i]) for i in range(3)) < 60)
+
+    def test_beyonds_colours_mark_a_toggle_in_their_colour(self):
+        for name, accent in draw_toolbar.BEYOND[1:]:
+            folder = os.path.join(self.RESOURCES, 'toolbar-' + name)
+            self.assertTrue(os.path.isfile(os.path.join(folder, 'LICENSE')), name)
+            on = draw_beyond.toggle_style(accent)['hilited'][0]
+            path = os.path.join(folder, 'errors-hilited@ultra-high.png')
+            self.assertGreater(self.near(path, on), 50, name)
+            if name != 'beyond-orange':  # else Beyond's own orange is near enough
+                self.assertEqual(self.near(path, draw_beyond.STYLE['hilited'][0]), 0, name)
+
+    def test_the_run_edit_switch_is_each_looks_colour(self):
+        text = read(TOOLBAR_LIBRARY).decode('utf-8-sig').replace('\r\n', '\n')
+        body = text[text.index('function oxtbTmAccent'):text.index('end oxtbTmAccent')]
+        for name, accent in draw_toolbar.BEYOND[1:]:
+            rgb = ','.join(str(v) for v in hex_rgb(accent))
+            self.assertRegex(body, r'case "%s"\s+return "%s"' % (name, rgb))
+        self.assertIn('return "%s"' % ','.join(str(v) for v in hex_rgb(draw_toolbar.BEYOND[0][1])), body)
+
+    def test_beyonds_palette_lists_the_palettes_own_controls(self):
+        rows = library_constant('kTmControls').split('|')
+        self.assertEqual(len(rows), 22)
+        ids = [r.split(',')[0] for r in rows]
+        objects = [t.split(',')[0] for t in library_constant('kObjectTools').split('|')]
+        self.assertEqual(sorted(ids), sorted(objects))
 
     def test_preferences_asks_the_library_for_its_menu(self):
         data = read('ide', 'Tools', 'Toolset', 'palettes', 'revpreferencesgui.rev')
