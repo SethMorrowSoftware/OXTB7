@@ -107,6 +107,7 @@ jobs:
       - name: Assemble and pack
         run: |
           python3 tools/build_prebuilts.py assemble prebuilt "$RUNNER_TEMP/prebuilt-new" "$RUNNER_TEMP"/built/built-*
+          mkdir -p "$RUNNER_TEMP/dist"
           python3 tools/prebuilts.py pack "$RUNNER_TEMP/prebuilt-new" "$RUNNER_TEMP/dist" | tee "$RUNNER_TEMP/dist/SHA256SUMS.txt"
           cp prebuilt/licenses/* "$RUNNER_TEMP/dist/" 2>/dev/null || true
 
