@@ -29,7 +29,7 @@
 	<key>CFBundleExecutable</key>
 	<string>$(PRODUCT_NAME)</string>
 	<key>CFBundleGetInfoString</key>
-	<string>$(BUILD_LONG_VERSION), Copyright 2000-2015 LiveCode Ltd.</string>
+	<string>OXTB7 $(BUILD_LONG_VERSION). Portions copyright 2000-2015 LiveCode Ltd.</string>
 	<key>CFBundleIconFile</key>
 	<string>LiveCode.icns</string>
 	<key>CFBundleIdentifier</key>
@@ -37,9 +37,9 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleLongVersionString</key>
-	<string>$(BUILD_LONG_VERSION), Copyright 2000-2015 LiveCode Ltd.</string>
+	<string>OXTB7 $(BUILD_LONG_VERSION). Portions copyright 2000-2015 LiveCode Ltd.</string>
 	<key>CFBundleName</key>
-	<string>oxtl7</string>
+	<string>OXTB7</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>

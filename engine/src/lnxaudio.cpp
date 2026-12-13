@@ -166,7 +166,7 @@ int X11Audio::play(int1 * p_sample, uint4 p_samplesize, uint p_rate)
 	t_spec . channels = (uint8_t)( m_channels > 0 ? m_channels : 1 ) ;
 
 	int t_error = 0 ;
-	void *t_stream = pa_simple_new(NULL, (void *)"OXTL7", PA_STREAM_PLAYBACK, NULL,
+	void *t_stream = pa_simple_new(NULL, (void *)"OXTB7", PA_STREAM_PLAYBACK, NULL,
 	                               (void *)"audioClip", (void *)&t_spec, NULL, NULL, &t_error);
 	if ( t_stream == NULL )
 	{
