@@ -336,8 +336,51 @@ command oxtbToolsSetup
    catch tError
       oxtbLog "tools' pictures", tError
    end try
+   try
+      oxtbToolsWiden
+   catch tError
+      oxtbLog "tools' width", tError
+   end try
    unlock screen
 end oxtbToolsSetup
+
+-- Linux: the Tools palette is at least kToolsLinuxWidth wide, its tools
+-- in the middle. KDE Plasma's window manager would not move it by its
+-- title bar, or with Alt, while it was 87 points wide (from 102 it does).
+-- Every control on its card moves right by half of what the palette
+-- grows, and so do the places revTools' own scripts put its groups back
+-- to (cVisibleLoc of the switchers, cOnScreenLoc of the paint tools), so
+-- showing and hiding them keeps them in the middle. The controls the
+-- palette keeps out of sight left or right of its window stay where they
+-- are, out of sight. Done once for each
+-- time the stack is loaded (cOxtbShift says it was), in memory only.
+constant kToolsLinuxWidth = 112
+constant kToolsLocProps = "cVisibleLoc,cOnScreenLoc"
+
+command oxtbToolsWiden
+   local tStack, tShift, tCard, tControl, tProp, tLoc, tRect, tOldWidth
+   if the platform is not "Linux" then exit oxtbToolsWiden
+   put the long id of stack kToolsStack into tStack
+   if the cOxtbShift of tStack is not empty then exit oxtbToolsWiden
+   if the width of tStack >= kToolsLinuxWidth then exit oxtbToolsWiden
+   put the width of tStack into tOldWidth
+   put (kToolsLinuxWidth - tOldWidth) div 2 into tShift
+   put the long id of card 1 of tStack into tCard
+   repeat with i = 1 to the number of controls of tCard
+      put the long id of control i of tCard into tControl
+      if the long id of the owner of tControl is not tCard then next repeat
+      if the left of tControl < 0 or the left of tControl >= tOldWidth then next repeat
+      set the left of tControl to the left of tControl + tShift
+      repeat for each item tProp in kToolsLocProps
+         put the tProp of tControl into tLoc
+         if tLoc is not a point then next repeat
+         set the tProp of tControl to (item 1 of tLoc + tShift) & comma & item 2 of tLoc
+      end repeat
+   end repeat
+   put the rect of tStack into tRect
+   set the rect of tStack to item 1 of tRect, item 2 of tRect, item 1 of tRect + kToolsLinuxWidth, item 4 of tRect
+   set the cOxtbShift of tStack to tShift
+end oxtbToolsWiden
 
 -- The ID of the image showing resources/tools/<pName>.png (0 if none)
 function oxtbToolsImage pName

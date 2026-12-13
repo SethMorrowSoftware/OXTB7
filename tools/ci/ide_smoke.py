@@ -79,6 +79,7 @@ on smokeToolbar
       if there is an image id tIcon of stack "revIcons" then put the short name of image id tIcon of stack "revIcons" into tPicture
       put "tool" & tab & tButton & tab & tPicture & cr after tOut
     end repeat
+    put "toolswidth" & tab & the width of stack "revTools" & cr after tOut
   else
     put "tool" & tab & "none" & cr after tOut
   end if
@@ -184,9 +185,12 @@ def check_toolbar(report):
     if not lines or lines[0].startswith('error'):
         return ['the toolbar report failed: %s' % (lines[0] if lines else 'empty')]
     platform, problems = lines[0].strip(), []
-    buttons, menus, window, tools, look = [], [], None, [], None
+    buttons, menus, window, tools, look, tools_width = [], [], None, [], None, None
     for line in lines[1:]:
         f = line.split('\t')
+        if f[0] == 'toolswidth':
+            tools_width = int(float(f[1] or 0)) if len(f) > 1 else 0
+            continue
         if f[0] == 'look':
             look = (f[1].strip() if len(f) > 1 else '', f[2].strip() if len(f) > 2 else '')
             continue
@@ -239,6 +243,14 @@ def check_toolbar(report):
         # what the engine paints must win, or the text is white on light
         if platform == 'Linux' and appearance != 'light':
             problems.append('the systemAppearance is %r while the engine paints light windows' % appearance)
+    # KDE Plasma's window manager will not drag a window much narrower
+    # than this by its title bar (7.4.2's palette, 87 wide, did not move)
+    if platform == 'Linux' and tools and tools[0][0] != 'none':
+        if tools_width is None:
+            problems.append('the toolbar report has no width of the Tools palette')
+        elif tools_width < TOOLS_LINUX_MIN_WIDTH:
+            problems.append('the Tools palette is %d wide, under the %d KDE needs to move it'
+                            % (tools_width, TOOLS_LINUX_MIN_WIDTH))
     if window and buttons:
         right = max(b[2][2] for b in buttons)
         if right > window[2] - window[0]:
@@ -247,6 +259,9 @@ def check_toolbar(report):
 
 
 TEXT_SIZES = [9, 10, 11, 12, 13, 14]
+
+# (oxtbToolsWiden in libraries/oxtbtoolbar.livecodescript makes it 112)
+TOOLS_LINUX_MIN_WIDTH = 102
 
 
 def read_png(path):

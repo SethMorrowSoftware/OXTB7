@@ -253,6 +253,7 @@ def toolbar_report(platform='Linux', **changes):
     lines.append('look\t%s\t%s' % changes.get('look', ('light', '0,0,0')))
     for button in ('1692', '1835', '1587'):
         lines.append('tool\t%s\t%s' % (button, changes.get(button, 'oxtbTools x')))
+    lines.append('toolswidth\t%s' % changes.get('toolswidth', 112))
     return '\n'.join(lines) + '\n'
 
 
@@ -304,6 +305,12 @@ class IdeSmokeToolbarTest(unittest.TestCase):
     def test_a_report_without_a_look_fails(self):
         report = '\n'.join(l for l in toolbar_report().split('\n') if not l.startswith('look'))
         self.assertEqual(ide_smoke.check_toolbar(report), ['the toolbar report has no look'])
+
+    def test_a_tools_palette_too_narrow_for_kde_fails_on_linux(self):
+        # 7.4.2's palette, 87 wide, could not be dragged under KDE Plasma
+        self.assertEqual(ide_smoke.check_toolbar(toolbar_report(toolswidth=87)),
+                         ['the Tools palette is 87 wide, under the 102 KDE needs to move it'])
+        self.assertEqual(ide_smoke.check_toolbar(toolbar_report('Win32', toolswidth=87)), [])
 
     def test_a_failed_report_fails(self):
         self.assertEqual(ide_smoke.check_toolbar('error no such object\n'),
