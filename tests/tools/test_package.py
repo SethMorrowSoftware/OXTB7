@@ -257,6 +257,8 @@ def toolbar_report(platform='Linux', **changes):
     lines.append('lookdefault\t%s' % changes.get('lookdefault', '/o/resources/toolbar-beyond/message-box.png'))
     lines.append('lookrestart\t%s' % changes.get('lookrestart', 'restart'))
     lines.append('modern\t%s' % changes.get('modern', '22\t280'))
+    lines.append('lookmodern\t%s' % changes.get(
+        'lookmodern', '\t/o/resources/toolbar-beyond-green/message-box.png\t53,138,81'))
     if changes.get('lookswitch', True):
         lines.append('lookswitch\t%s' % changes.get(
             'lookswitch_file', '/o/Toolset/resources/toolbar-green/message-box.png'))
@@ -278,6 +280,18 @@ class IdeSmokeToolbarTest(unittest.TestCase):
                          ["the Tools palette is not laid out as Beyond's"])
         self.assertEqual(ide_smoke.check_toolbar(toolbar_report(modern='21\t280')),
                          ["Beyond's Tools palette has 21 rows and is 280 wide"])
+
+    def test_beyonds_colours_show_at_once(self):
+        self.assertEqual(ide_smoke.check_toolbar(toolbar_report(
+            lookmodern='restart\t/o/resources/toolbar-beyond-green/m.png\t53,138,81')),
+            ["Beyond's look in hunter green did not show at once "
+             "('restart|/o/resources/toolbar-beyond-green/m.png|53,138,81')"])
+        self.assertEqual(ide_smoke.check_toolbar(toolbar_report(
+            lookmodern='\t/o/resources/toolbar-beyond/m.png\t53,138,81')),
+            ["Beyond's look in hunter green did not show at once "
+             "('|/o/resources/toolbar-beyond/m.png|53,138,81')"])
+        self.assertEqual(ide_smoke.check_toolbar(toolbar_report(
+            lookmodern='\tC:\\o\\toolbar-beyond-green\\m.png\t53,138,81')), [])
 
     def test_a_look_that_does_not_switch_fails(self):
         report = toolbar_report(lookswitch_file='/o/Toolset/resources/toolbar/message-box.png')

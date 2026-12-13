@@ -412,7 +412,7 @@ class Looks(unittest.TestCase, Pictures):
 
     def test_each_colour_has_every_picture(self):
         for name, colour in draw_toolbar.LOOKS[1:]:
-            self.check_every_density(draw_beyond if name == 'beyond' else draw_toolbar,
+            self.check_every_density(draw_beyond if name in draw_toolbar.OWN_TOOLBAR else draw_toolbar,
                                      os.path.join(self.RESOURCES, 'toolbar-' + name))
             self.check_every_density(draw_tools, os.path.join(self.RESOURCES, 'tools-' + name))
 
@@ -440,7 +440,8 @@ class Looks(unittest.TestCase, Pictures):
         self.assertIn('classic', looks)
         self.assertEqual(sorted(l for l in looks if l not in ('orange', 'classic')),
                          sorted(n for n, _ in draw_toolbar.LOOKS[1:]))
-        self.assertIn('Hunter green', names)
+        self.assertIn('Modern: hunter green', names)
+        self.assertIn('Filled: hunter green', names)
 
     def test_the_library_declares_its_constants_before_using_them(self):
         # a constant used above its declaration reads as its own name
@@ -460,12 +461,35 @@ class Looks(unittest.TestCase, Pictures):
             self.assertLess(abs(got - want), 20)
         # A toggle that is on is drawn in Beyond's orange: count the pixels
         # of that ink, not the mean, which the light orange tile pulls pale.
-        w, h, rows = pixels(os.path.join(folder, 'errors-hilited@ultra-high.png'))
-        want = hex_rgb(draw_beyond.STYLE['hilited'][0])
-        near = sum(1 for row in rows for x in range(w)
+        self.assertGreater(self.near(os.path.join(folder, 'errors-hilited@ultra-high.png'),
+                                     draw_beyond.STYLE['hilited'][0]), 50)
+
+    @staticmethod
+    def near(path, colour):
+        """how many opaque pixels of the picture are about colour"""
+        w, h, rows = pixels(path)
+        want = hex_rgb(colour)
+        return sum(1 for row in rows for x in range(w)
                    if row[4 * x + 3] > 200
                    and sum(abs(row[4 * x + i] - want[i]) for i in range(3)) < 60)
-        self.assertGreater(near, 50)
+
+    def test_beyonds_colours_mark_a_toggle_in_their_colour(self):
+        for name, accent in draw_toolbar.BEYOND[1:]:
+            folder = os.path.join(self.RESOURCES, 'toolbar-' + name)
+            self.assertTrue(os.path.isfile(os.path.join(folder, 'LICENSE')), name)
+            on = draw_beyond.toggle_style(accent)['hilited'][0]
+            path = os.path.join(folder, 'errors-hilited@ultra-high.png')
+            self.assertGreater(self.near(path, on), 50, name)
+            if name != 'beyond-orange':  # else Beyond's own orange is near enough
+                self.assertEqual(self.near(path, draw_beyond.STYLE['hilited'][0]), 0, name)
+
+    def test_the_run_edit_switch_is_each_looks_colour(self):
+        text = read(TOOLBAR_LIBRARY).decode('utf-8-sig').replace('\r\n', '\n')
+        body = text[text.index('function oxtbTmAccent'):text.index('end oxtbTmAccent')]
+        for name, accent in draw_toolbar.BEYOND[1:]:
+            rgb = ','.join(str(v) for v in hex_rgb(accent))
+            self.assertRegex(body, r'case "%s"\s+return "%s"' % (name, rgb))
+        self.assertIn('return "%s"' % ','.join(str(v) for v in hex_rgb(draw_toolbar.BEYOND[0][1])), body)
 
     def test_beyonds_palette_lists_the_palettes_own_controls(self):
         rows = library_constant('kTmControls').split('|')

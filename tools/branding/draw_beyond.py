@@ -20,7 +20,9 @@ and pressed ones; Messages' are Lucide's message-square-off.
 
 Writes ide/Tools/Toolset/resources/toolbar-beyond/, the same file names as
 draw_toolbar.py writes (and at the same three densities), and its
-LICENSE, Lucide's.
+LICENSE, Lucide's; then toolbar-beyond-<colour>/ for each colour of
+draw_toolbar.BEYOND, where a toggle that is on is that colour, darkened,
+on a tile of it mixed with white, in place of OXT-Beyond's orange.
 """
 
 import os
@@ -101,11 +103,41 @@ def pictures():
     return out
 
 
+def mix(colour, other, amount):
+    """colour moved amount (0-1) of the way to other, as #rrggbb"""
+    a = [int(colour[i:i + 2], 16) for i in (1, 3, 5)]
+    b = [int(other[i:i + 2], 16) for i in (1, 3, 5)]
+    return '#%02x%02x%02x' % tuple(round(x + (y - x) * amount) for x, y in zip(a, b))
+
+
+def toggle_style(accent):
+    """The on and on-pressed styles in accent's colours"""
+    return {
+        'hilited': (mix(accent, '#000000', 0.25), mix(accent, '#ffffff', 0.85), 1.0),
+        'hilited-depressed': (mix(accent, '#000000', 0.4), mix(accent, '#ffffff', 0.72), 1.0),
+    }
+
+
+def write(out):
+    clear(out)
+    n = render_all(pictures(), out)
+    shutil.copy2(os.path.join(LUCIDE, 'LICENSE'), os.path.join(out, 'LICENSE'))
+    print('wrote %d pictures to %s' % (n, os.path.relpath(out, REPO)))
+    return n
+
+
 def main():
-    clear(OUT)
-    n = render_all(pictures(), OUT)
-    shutil.copy2(os.path.join(LUCIDE, 'LICENSE'), os.path.join(OUT, 'LICENSE'))
-    print('wrote %d pictures to %s' % (n, os.path.relpath(OUT, REPO)))
+    own = dict(STYLE)
+    try:
+        write(OUT)
+        for name, accent in draw_toolbar.BEYOND:
+            if name == 'beyond':
+                continue
+            STYLE.update(toggle_style(accent))
+            write(OUT + name[len('beyond'):])
+    finally:
+        STYLE.clear()
+        STYLE.update(own)
 
 
 if __name__ == '__main__':

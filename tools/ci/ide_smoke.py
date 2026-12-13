@@ -96,6 +96,11 @@ on smokeToolbar
   put the cOxtbToolbarLook of stack "revPreferences" into tLookBefore
   dispatch "oxtbSetToolbarLook" to stack "oxtbToolbar" with "green"
   put "lookrestart" & tab & the result & cr after tOut
+  -- within Beyond's look, a colour shows at once: hunter green's pictures
+  -- and Run/Edit switch, with no restart
+  set the cOxtbToolbarLook of stack "revPreferences" to "beyond"
+  dispatch "oxtbSetToolbarLook" to stack "oxtbToolbar" with "beyond-green"
+  put "lookmodern" & tab & the result & tab & the filename of image id (the icon of button "Message Box" of card 1 of stack "revMenubar") of stack "revIcons" & tab & value("oxtbTmAccent()", stack "oxtbToolbar") & cr after tOut
   set the cOxtbToolbarLook of stack "revPreferences" to "orange"
   dispatch "oxtbSetToolbarLook" to stack "oxtbToolbar" with "green"
   put "lookswitch" & tab & the filename of image id (the icon of button "Message Box" of card 1 of stack "revMenubar") of stack "revIcons" & cr after tOut
@@ -210,7 +215,7 @@ def check_toolbar(report):
         return ['the toolbar report failed: %s' % (lines[0] if lines else 'empty')]
     platform, problems = lines[0].strip(), []
     buttons, menus, window, tools, look, tools_width = [], [], None, [], None, None
-    look_switch = look_default = look_restart = modern = None
+    look_switch = look_default = look_restart = modern = look_modern = None
     for line in lines[1:]:
         f = line.split('\t')
         if f[0] == 'toolswidth':
@@ -227,6 +232,9 @@ def check_toolbar(report):
             continue
         if f[0] == 'lookdefault':
             look_default = f[1].replace('\\', '/') if len(f) > 1 else ''
+            continue
+        if f[0] == 'lookmodern':
+            look_modern = [x.replace('\\', '/') for x in f[1:]] + ['', '', '']
             continue
         if f[0] == 'lookrestart':
             look_restart = f[1].strip() if len(f) > 1 else ''
@@ -298,6 +306,11 @@ def check_toolbar(report):
         problems.append('the default look is not Beyond\'s (Message Box shows %r)' % look_default)
     if look_restart != 'restart':
         problems.append('leaving the Beyond look did not wait for a restart (%r)' % look_restart)
+    if look_modern is None:
+        problems.append("the toolbar report has no change of Beyond's colour")
+    elif (look_modern[0].strip() or '/toolbar-beyond-green/' not in look_modern[1]
+          or look_modern[2].strip() != '53,138,81'):
+        problems.append("Beyond's look in hunter green did not show at once (%r)" % '|'.join(look_modern[:3]))
     if not modern or modern[0] == 'none':
         problems.append('the Tools palette is not laid out as Beyond\'s')
     elif int(float(modern[0] or 0)) != MODERN_ROWS or int(float(modern[1] or 0)) < 200:

@@ -53,13 +53,16 @@ ACCENT = '#FF7700'    # OXT-Beyond orange, the default look
 # pictures with that accent in place of orange. The names are the values
 # of the cOxtbToolbarLook preference (oxtbtoolbar.livecodescript, which
 # also has "classic": the toolbar and palette as OXT Lite 7 drew them).
-LOOKS = [('', ACCENT), ('green', '#358A51'), ('blue', '#2F6FD6'), ('graphite', '#6E7888'),
-         ('beyond', '#7C3AED')]
-# The Beyond look's toolbar is OXT-Beyond's own Lucide icons
-# (draw_beyond.py); its Tools palette is drawn here, in Beyond's ink and
-# its purple, as OXT-Beyond's palette marks the tool chosen.
-OWN_TOOLBAR = {'beyond'}
-LOOK_INK = {'beyond': '#3B4554'}
+COLOURS = [('green', '#358A51'), ('blue', '#2F6FD6'), ('graphite', '#6E7888')]
+# The Beyond look (purple) and its variants in the other colours,
+# beyond-<colour>, orange among them.
+BEYOND = [('beyond', '#7C3AED')] + [('beyond-' + n, c) for n, c in [('orange', ACCENT)] + COLOURS]
+LOOKS = [('', ACCENT)] + COLOURS + BEYOND
+# The Beyond looks' toolbars are OXT-Beyond's own Lucide icons
+# (draw_beyond.py); their Tools palettes are drawn here, in Beyond's ink
+# and the look's colour, as OXT-Beyond's palette marks the tool chosen.
+OWN_TOOLBAR = {n for n, _ in BEYOND}
+LOOK_INK = {n: '#3B4554' for n, _ in BEYOND}
 RED = '#E5484D'       # the "suppressed" sign
 DISABLED = 0.4        # the opacity of a disabled icon
 

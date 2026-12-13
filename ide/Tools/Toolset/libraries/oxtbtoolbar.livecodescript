@@ -67,7 +67,7 @@ command oxtbToolbarSetup
       oxtbLog "pictures", tError
    end try
    try
-      if oxtbLook() is "beyond" then oxtbBeyondBar
+      if oxtbModern() then oxtbBeyondBar
    catch tError
       oxtbLog "Beyond's bar", tError
    end try
@@ -134,10 +134,27 @@ end oxtbToolbarFolder
 -- spaced evenly (OXT Lite 7's own places cut and overlapped labels on
 -- Linux and Windows) and the palette still widened on Linux. A colour
 -- takes effect at once; Beyond or Classic, or leaving them, when OXTB7
--- next starts.
+-- next starts. The Beyond look comes in the same colours too
+-- ("beyond-<colour>": resources/toolbar-beyond-<colour> and
+-- tools-beyond-<colour>, and the Run/Edit switch), and moving between its
+-- colours also takes effect at once.
 constant kLookPref = "cOxtbToolbarLook"
-constant kLooks = "beyond,orange,green,blue,graphite,classic"
-constant kLookNames = "OXT-Beyond|Orange|Hunter green|Blue|Graphite|Classic (OXT Lite 7)"
+-- Beyond's Tools palette: its colours and its filter (oxtbTmBuild)
+local sTmColours, sTmFilter
+constant kLooks = "beyond,beyond-green,beyond-orange,beyond-blue,beyond-graphite,orange,green,blue,graphite,classic"
+constant kLookNames = "Modern: purple (OXT-Beyond)|Modern: hunter green|Modern: orange|Modern: blue|Modern: graphite|Filled: orange|Filled: hunter green|Filled: blue|Filled: graphite|Classic (OXT Lite 7)"
+
+-- True for the Beyond look, in any of its colours
+function oxtbModern
+   return char 1 to 6 of oxtbLook() is "beyond"
+end oxtbModern
+
+-- The family of pLook: modern, classic or filled (the colour looks)
+private function oxtbLookKind pLook
+   if char 1 to 6 of pLook is "beyond" then return "modern"
+   if pLook is "classic" then return "classic"
+   return "filled"
+end oxtbLookKind
 
 -- The look chosen: one of kLooks, beyond when none or another is set
 function oxtbLook
@@ -185,13 +202,16 @@ command oxtbSetToolbarLook pLook
    put oxtbLook() into tOld
    put kLookPref into tProp
    set the tProp of stack "revPreferences" to pLook
-   -- Classic's pictures and Beyond's palette are set as the IDE starts
-   if tOld is among the items of "classic,beyond" or pLook is among the items of "classic,beyond" then
-      if tOld is not pLook then return "restart"
-      return empty
-   end if
+   -- Classic's pictures and Beyond's palette are set as the IDE starts:
+   -- a move into or out of either waits for the next start
+   if tOld is pLook then return empty
+   if oxtbLookKind(tOld) is not oxtbLookKind(pLook) or pLook is "classic" then return "restart"
    try
       oxtbLookRefresh
+      if oxtbModern() then
+         put oxtbTmColours() into sTmColours
+         oxtbTmTick
+      end if
    catch tError
       oxtbLog "look", tError
    end try
@@ -529,7 +549,7 @@ command oxtbToolsSetup
    catch tError
       oxtbLog "tools' pictures", tError
    end try
-   if oxtbLook() is "beyond" then
+   if oxtbModern() then
       -- OXT-Beyond's palette, laid out once revTools' preOpenStack has put
       -- its own groups where it wants them
       send "oxtbToolsModern" to me in 0 milliseconds
@@ -662,7 +682,6 @@ constant kTmControls = "1692,Button|1693,Default|1696,Rect Button|1694,Check Box
 -- the palette's controls that stay where revTools puts them
 constant kTmKeep = "Graphics and paint,toolsHighlight"
 
-local sTmColours, sTmFilter
 
 -- Colours for the light look and the dark one (as the IDE chooses it from
 -- the systemAppearance): head, Run/Edit off, Run/Edit on, body, text,
@@ -676,7 +695,7 @@ function oxtbTmColours
    if tDark then
       put "15,23,42" into tA["head"]
       put "148,163,184" into tA["pillText"]
-      put "124,58,237" into tA["pillOn"]
+      put oxtbTmAccent() into tA["pillOn"]
       put "30,41,59" into tA["body"]
       put "226,232,240" into tA["text"]
       put "148,163,184" into tA["quiet"]
@@ -686,7 +705,7 @@ function oxtbTmColours
    else
       put "15,23,42" into tA["head"]
       put "203,213,225" into tA["pillText"]
-      put "124,58,237" into tA["pillOn"]
+      put oxtbTmAccent() into tA["pillOn"]
       put "241,245,249" into tA["body"]
       put "30,41,59" into tA["text"]
       put "100,116,139" into tA["quiet"]
@@ -697,9 +716,25 @@ function oxtbTmColours
    return tA
 end oxtbTmColours
 
+-- The Run/Edit switch's colour: the Beyond look's own, purple, or the
+-- colour of its variant (the accents of tools/branding/draw_toolbar.py)
+function oxtbTmAccent
+   switch oxtbLook()
+      case "beyond-green"
+         return "53,138,81"
+      case "beyond-orange"
+         return "255,119,0"
+      case "beyond-blue"
+         return "47,111,214"
+      case "beyond-graphite"
+         return "110,120,136"
+   end switch
+   return "124,58,237"
+end oxtbTmAccent
+
 command oxtbToolsModern
    local tStack, tCard
-   if oxtbLook() is not "beyond" then exit oxtbToolsModern
+   if not oxtbModern() then exit oxtbToolsModern
    if there is no stack kToolsStack then exit oxtbToolsModern
    put the long id of stack kToolsStack into tStack
    put the long id of card 1 of tStack into tCard
@@ -1000,7 +1035,7 @@ end oxtbTmLayout
 -- tool is, and the layout back if revTools' scripts moved its groups
 command oxtbTmTick
    local tGroup, tA, tRun
-   if oxtbLook() is not "beyond" or there is no stack kToolsStack then exit oxtbTmTick
+   if not oxtbModern() or there is no stack kToolsStack then exit oxtbTmTick
    if kToolsStack is not among the lines of the openStacks then exit oxtbTmTick
    if there is no group kTmGroup of card 1 of stack kToolsStack then exit oxtbTmTick
    put the long id of group kTmGroup of card 1 of stack kToolsStack into tGroup
