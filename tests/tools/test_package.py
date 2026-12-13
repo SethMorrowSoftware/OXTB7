@@ -225,5 +225,106 @@ class IdeSmokeReportTest(unittest.TestCase):
         self.assertTrue(ide_smoke.check_report('\n', ['revxml.so']))
 
 
+def png_bytes(rows):
+    """an 8-bit grey PNG of rows of values, each row with filter 0"""
+    import struct
+    import zlib
+    height, width = len(rows), len(rows[0])
+    raw = b''.join(b'\x00' + bytes(r) for r in rows)
+
+    def chunk(kind, body):
+        return struct.pack('>I', len(body)) + kind + body + struct.pack('>I', zlib.crc32(kind + body) & 0xffffffff)
+    return (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', width, height, 8, 0, 0, 0, 0))
+            + chunk(b'IDAT', zlib.compress(raw)) + chunk(b'IEND', b''))
+
+
+def toolbar_report(platform='Linux', **changes):
+    """a toolbar report as the smoke stack writes it, laid out right"""
+    lines = [platform]
+    left = 8
+    for name in ide_smoke.TOOLBAR_BUTTONS:
+        picture, width = changes.get(name, ('oxtbToolbar x', 50))
+        lines.append('button\t%s\t%s\t%d,30,%d,73\t%d\ttrue' % (name, picture, left, left + 60, width))
+        left += 62
+    lines.append('button\tTutorials\tsimulate.png\t-100,30,-50,73\t40\tfalse')
+    for i, name in enumerate(['File', 'Edit', 'Help']):
+        lines.append('menu\t%s\t\t%d,1,%d,23\t30\ttrue' % (name, 2 + 50 * i, 52 + 50 * i))
+    lines.append('window\t\t\t0,57,%d,132' % (left + 10))
+    return '\n'.join(lines) + '\n'
+
+
+class IdeSmokeToolbarTest(unittest.TestCase):
+
+    def test_a_toolbar_laid_out_right_passes(self):
+        self.assertEqual(ide_smoke.check_toolbar(toolbar_report()), [])
+        self.assertEqual(ide_smoke.check_toolbar(toolbar_report().replace('\n', '\r\n')), [])
+
+    def test_an_old_picture_fails(self):
+        problems = ide_smoke.check_toolbar(toolbar_report(**{'Edit Script': ('scroll.png', 40)}))
+        self.assertEqual(problems, ["the toolbar button 'Edit Script' shows 'scroll.png', not its OXTB7 picture"])
+
+    def test_a_button_narrower_than_its_label_fails(self):
+        problems = ide_smoke.check_toolbar(toolbar_report(**{'Message Box': ('oxtbToolbar m', 75)}))
+        self.assertEqual(problems, ["the toolbar button 'Message Box' is 60 wide, its label or picture 75"])
+
+    def test_overlapping_menus_fail_but_not_on_macos(self):
+        report = toolbar_report().replace('menu\tEdit\t\t52,1,102,23', 'menu\tEdit\t\t48,1,102,23')
+        self.assertEqual(ide_smoke.check_toolbar(report), ["the menus 'File' and 'Edit' overlap"])
+        self.assertEqual(ide_smoke.check_toolbar(report.replace('Linux', 'MacOS', 1)), [])
+
+    def test_a_missing_button_and_a_narrow_window_fail(self):
+        report = toolbar_report().replace('button\tDeploy\t', 'button\tGone\t')
+        self.assertIn("the toolbar button 'Deploy' is missing or hidden", ide_smoke.check_toolbar(report))
+        narrow = toolbar_report().replace('window\t\t\t0,57,', 'window\t\t\t0,57,1') .replace(',57,1%d' % (8 + 62 * 10 + 10), ',57,500')
+        self.assertTrue(any('wider than its window' in p for p in ide_smoke.check_toolbar(narrow)))
+
+    def test_a_failed_report_fails(self):
+        self.assertEqual(ide_smoke.check_toolbar('error no such object\n'),
+                         ['the toolbar report failed: error no such object'])
+
+
+class IdeSmokeTextTest(unittest.TestCase):
+
+    def picture(self, ink_to):
+        """a white strip 40 wide with dark ink from column 5 to ink_to"""
+        rows = [[0 if 5 <= x < ink_to and 2 <= y < 8 else 255 for x in range(40)] for y in range(10)]
+        path = os.path.join(self.tmp, 'text.png')
+        with open(path, 'wb') as f:
+            f.write(png_bytes(rows))
+        return path
+
+    def setUp(self):
+        self.tmpdir = tempfile.TemporaryDirectory()
+        self.tmp = self.tmpdir.name
+
+    def tearDown(self):
+        self.tmpdir.cleanup()
+
+    def test_text_reaching_its_measured_end_passes(self):
+        # starts at 4, measured 25 wide at scale 1.04: ends at 30.2
+        self.assertEqual(ide_smoke.check_text(self.picture(30), 4, 25, 1.04), [])
+
+    def test_text_cut_short_fails(self):
+        # the case of OXTB7 before 7.4.2: the ink stops 2 pixels short
+        problems = ide_smoke.check_text(self.picture(28), 4, 25, 1.04)
+        self.assertEqual(len(problems), 1)
+        self.assertIn('its last glyph is cut', problems[0])
+
+    def test_no_text_and_no_picture_fail(self):
+        self.assertEqual(ide_smoke.check_text(self.picture(0), 4, 25, 1.0), ['the picture of text shows no text'])
+        self.assertTrue(ide_smoke.check_text(os.path.join(self.tmp, 'none.png'), 4, 25, 1.0))
+
+    def test_read_png_reads_filtered_colour_pictures(self):
+        # the toolbar's pictures: RGBA, every row filtered (by CairoSVG)
+        path = os.path.join(HERE, '..', '..', 'ide', 'Tools', 'Toolset', 'resources', 'toolbar', 'code@extra-high.png')
+        if not os.path.isfile(path):
+            self.skipTest('no toolbar pictures in this checkout')
+        width, height, rows = ide_smoke.read_png(path)
+        self.assertEqual((width, height), (56, 56))
+        self.assertEqual(len(rows), 56)
+        # transparent pixels read as 0 (black) here; the ink is in the middle
+        self.assertTrue(any(ide_smoke.ink_columns(rows)))
+
+
 if __name__ == '__main__':
     unittest.main()

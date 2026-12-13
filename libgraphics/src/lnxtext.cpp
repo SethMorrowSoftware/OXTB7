@@ -171,14 +171,32 @@ void MCGContextDrawPlatformText(MCGContextRef self, const unichar_t *p_text, uin
 	MCGIntRectangle t_text_bounds, t_clipped_bounds;
 	if (t_success)
 	{
-		PangoRectangle t_pbounds;
-		pango_layout_line_get_extents(t_line, NULL, &t_pbounds);
+		// OXTB7: the bitmap the line is drawn into covers what its glyphs
+		// paint (the ink) as well as its logical box, as they are drawn:
+		// through the matrix set above, whose scale is the screen's (it is
+		// not 1 on a screen whose density is not 96 dpi; 1.042 under a
+		// default Xvfb), and in whole pixels outward. It was the logical
+		// box unscaled, cut to whole pixels by integer division, so text
+		// drawn larger than 1:1 lost the end of its last glyph on Linux
+		// ("Message Bo" for "Message Box"). Only the bitmap changes: where
+		// text goes and how wide the engine measures it are as before.
+		PangoRectangle t_ink_pbounds, t_logical_pbounds;
+		pango_layout_line_get_extents(t_line, &t_ink_pbounds, &t_logical_pbounds);
+		
+		MCGFloat t_left, t_top, t_right, t_bottom;
+		t_left = MCMin(t_ink_pbounds . x, t_logical_pbounds . x) / (MCGFloat)PANGO_SCALE;
+		t_top = MCMin(t_ink_pbounds . y, t_logical_pbounds . y) / (MCGFloat)PANGO_SCALE;
+		t_right = MCMax(t_ink_pbounds . x + t_ink_pbounds . width, t_logical_pbounds . x + t_logical_pbounds . width) / (MCGFloat)PANGO_SCALE;
+		t_bottom = MCMax(t_ink_pbounds . y + t_ink_pbounds . height, t_logical_pbounds . y + t_logical_pbounds . height) / (MCGFloat)PANGO_SCALE;
 		
 		MCGRectangle t_float_text_bounds;
-        t_float_text_bounds . origin . x = t_pbounds . x / PANGO_SCALE;
-        t_float_text_bounds . origin . y = t_pbounds . y / PANGO_SCALE;
-        t_float_text_bounds . size . width = t_pbounds . width / PANGO_SCALE;
-        t_float_text_bounds . size . height = t_pbounds . height / PANGO_SCALE;		
+		t_float_text_bounds = MCGRectangleApplyAffineTransform(MCGRectangleMake(t_left, t_top, t_right - t_left, t_bottom - t_top), t_transform);
+		t_left = floorf(t_float_text_bounds . origin . x);
+		t_top = floorf(t_float_text_bounds . origin . y);
+		t_float_text_bounds . size . width = ceilf(t_float_text_bounds . origin . x + t_float_text_bounds . size . width) - t_left;
+		t_float_text_bounds . size . height = ceilf(t_float_text_bounds . origin . y + t_float_text_bounds . size . height) - t_top;
+		t_float_text_bounds . origin . x = t_left;
+		t_float_text_bounds . origin . y = t_top;
 		
 		MCGRectangle t_device_clip;
 		t_device_clip = MCGContextGetDeviceClipBounds(self);
@@ -212,7 +230,10 @@ void MCGContextDrawPlatformText(MCGContextRef self, const unichar_t *p_text, uin
 		t_ftbitmap . palette_mode = 0;
 		t_ftbitmap . palette = nil;
 		
-		pango_ft2_render_layout_line(&t_ftbitmap, t_line, -(t_clipped_bounds . x - t_text_bounds . x), -(t_clipped_bounds . y - t_text_bounds . y) - t_text_bounds . y);
+		// (the line's origin, x = 0 on its baseline, is at -clipped.x, -clipped.y
+		// in the bitmap; t_text_bounds . x was 0 here before, when the bitmap
+		// began at the logical box)
+		pango_ft2_render_layout_line(&t_ftbitmap, t_line, -t_clipped_bounds . x, -t_clipped_bounds . y);
 		
 		SkPaint t_paint;
 		t_paint . setStyle(SkPaint::kFill_Style);	

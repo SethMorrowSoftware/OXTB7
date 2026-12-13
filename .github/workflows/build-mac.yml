@@ -63,7 +63,7 @@ jobs:
       - name: Make the IDE app
         run: python3 tools/package.py mac-bin --out OXTB7-mac
 
-      - name: Start the IDE and check it loads its externals
+      - name: Start the IDE and check its externals and toolbar
         run: python3 tools/ci/ide_smoke.py OXTB7-mac mac-bin
 
       # ditto keeps the bundles' links, executable bits and metadata.

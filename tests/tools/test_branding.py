@@ -187,5 +187,97 @@ class Names(unittest.TestCase):
         self.assertNotIn('oxtl7', gyp)
 
 
+TOOLBAR = os.path.join(ROOT, 'ide', 'Tools', 'Toolset', 'resources', 'toolbar')
+TOOLBAR_LIBRARY = os.path.join('ide', 'Tools', 'Toolset', 'libraries', 'oxtbtoolbar.livecodescript')
+sys.path.insert(0, BRANDING)
+import draw_toolbar  # noqa: E402
+
+
+def library_constant(name):
+    text = read(TOOLBAR_LIBRARY).decode('utf-8-sig')
+    m = re.search(r'^constant %s = "([^"]*)"' % name, text, re.M)
+    return m.group(1)
+
+
+def ink(path):
+    """how much a picture paints: the sum of its alpha, and the mean
+    colour of what it paints"""
+    w, h, rows = pixels(path)
+    total, rgb = 0, [0, 0, 0]
+    for row in rows:
+        for x in range(w):
+            r, g, b, a = row[4 * x:4 * x + 4]
+            total += a
+            for i, v in enumerate((r, g, b)):
+                rgb[i] += v * a
+    return total, [v / max(total, 1) for v in rgb]
+
+
+class Toolbar(unittest.TestCase):
+    """The toolbar's pictures (tools/branding/draw_toolbar.py) and the
+    library that shows them (libraries/oxtbtoolbar.livecodescript)."""
+
+    def test_every_picture_is_there_at_both_densities_and_no_other(self):
+        expected = set()
+        for name, svg, w, h in draw_toolbar.pictures():
+            for suffix, scale in (('', 1), ('@extra-high', 2)):
+                path = os.path.join(TOOLBAR, name + suffix + '.png')
+                self.assertTrue(os.path.isfile(path), path)
+                width, height, rows = pixels(path)
+                self.assertEqual((width, height), (w * scale, h * scale), path)
+                expected.add(name + suffix + '.png')
+        present = {f for f in os.listdir(TOOLBAR) if f.endswith('.png')}
+        self.assertEqual(present, expected)
+
+    def test_the_lucide_licence_goes_with_the_pictures(self):
+        text = read('ide', 'Tools', 'Toolset', 'resources', 'toolbar', 'LICENSE').decode('utf-8')
+        self.assertIn('ISC License', text)
+        self.assertIn('Lucide Contributors', text)
+
+    def test_the_library_is_found_by_its_stack_name(self):
+        # home.rev maps every file in libraries/ to the stack named as the
+        # file without ".livecodescript" (char 1 to -16)
+        first = read(TOOLBAR_LIBRARY).decode('utf-8-sig').splitlines()[0]
+        self.assertEqual(first, 'script "oxtbtoolbar"')
+        self.assertEqual(os.path.basename(TOOLBAR_LIBRARY)[:-15], 'oxtbtoolbar')
+
+    def test_the_menu_bar_hands_its_toolbar_to_the_library(self):
+        data = read('ide', 'Tools', 'Toolset', 'palettes', 'revmenubar.rev')
+        self.assertIn(b'dispatch "oxtbToolbarSetup" to stack "oxtbToolbar"', data)
+        self.assertIn(b'command oxtbToolbarSetup\n', read(TOOLBAR_LIBRARY))
+
+    def test_every_button_the_library_names_has_all_its_pictures(self):
+        toggles = set()
+        buttons = []
+        for entry in library_constant('kButtons').split('|'):
+            button, item, toggle = entry.split(',')
+            buttons.append(button)
+            self.assertIn(item, draw_toolbar.ITEMS)
+            states = ['', '-disabled', '-hilited' if toggle == 'true' else '-depressed']
+            for state in states:
+                self.assertTrue(os.path.isfile(os.path.join(TOOLBAR, item + state + '.png')), item + state)
+            if toggle == 'true':
+                toggles.add(item)
+        self.assertEqual(toggles, draw_toolbar.TOGGLES)
+        # the buttons are the toolbar's own (cButtonsList of revMenubar's card)
+        data = read('ide', 'Tools', 'Toolset', 'palettes', 'revmenubar.rev')
+        listed = re.search(rb'cButtonsList\x08\x01.([^\x00]*)\x00', data, re.S).group(1).decode('latin-1')
+        own = re.findall(r'button "([^"]+)"', listed)
+        self.assertEqual(sorted(buttons), sorted(own))
+        grouped = [b for g in library_constant('kGroups').split('|') for b in g.split(',')]
+        self.assertEqual(sorted(grouped), sorted(own))
+
+    def test_disabled_pictures_are_fainter_and_on_pictures_violet(self):
+        for item in draw_toolbar.ITEMS:
+            normal, normal_rgb = ink(os.path.join(TOOLBAR, item + '.png'))
+            faint, faint_rgb = ink(os.path.join(TOOLBAR, item + '-disabled.png'))
+            # the same lines, lighter
+            self.assertAlmostEqual(faint / normal, 1.0, delta=0.05)
+            self.assertGreater(sum(faint_rgb), sum(normal_rgb) + 150, item)
+        for item in draw_toolbar.TOGGLES - {'group'}:
+            total, rgb = ink(os.path.join(TOOLBAR, item + '-hilited.png'))
+            self.assertGreater(rgb[2], rgb[1], item)  # violet: more blue than green
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -27,7 +27,9 @@ sets):
   - the logs and crash reports are named OXTB... (kProductName);
   - the user folder (plugins, externals) is "My OXTB" (Linux ~/my_oxtb);
     while it does not exist and OXT Lite 7's "My OXTL" (~/my_oxtl) does,
-    that one stays in use, so nothing a user put there is lost.
+    that one stays in use, so nothing a user put there is lost;
+  - the menu bar window's _revSizeToolbarButtons hands the toolbar's
+    pictures and spacing to libraries/oxtbtoolbar.livecodescript.
 """
 
 import os
@@ -83,6 +85,7 @@ PATCHES = {
 # stack file -> [(file with the old handler, file with the new one)], in scripts/
 REGIONS = {
     'home.rev': [('home-customization-path.old.txt', 'home-customization-path.new.txt')],
+    'palettes/revmenubar.rev': [('menubar-size-toolbar.old.txt', 'menubar-size-toolbar.new.txt')],
 }
 
 

@@ -9,9 +9,12 @@ On Linux it needs a display (CI runs it under xvfb-run).
 The server engine from the build folder makes a small stack; the IDE engine
 of the package opens it as a document, the way a user double-clicks one.
 Once the IDE has started, the stack writes the engine version and the
-externals the IDE loaded to a file and quits. The check passes when the IDE
-started at all (an engine that cannot find its Toolset stops with "Startup
-error") and loaded every external the package lists in Externals.txt.
+externals the IDE loaded to a file, reports the toolbar and draws a word
+twice, then quits. The check passes when the IDE started at all (an engine
+that cannot find its Toolset stops with "Startup error"), loaded every
+external the package lists in Externals.txt, the toolbar shows OXTB7's
+pictures with no button or menu cut or overlapping (check_toolbar), and the
+last glyph of a word is drawn whole (check_text).
 """
 
 import os
@@ -19,18 +22,85 @@ import subprocess
 import sys
 import tempfile
 
+# The smoke stack's script. Once the IDE has started it writes:
+#   OXTB7_SMOKE_OUT      the engine version, then the externals the IDE loaded
+#   OXTB7_SMOKE_TOOLBAR  the platform, then for each toolbar button and menu
+#                        the name of the picture it shows, its rect, its
+#                        formatted width and whether it is visible
+#   OXTB7_SMOKE_TEXT     <size>.png, a word on the screen at each size, and
+#                        sizes.txt, where it starts and how wide the engine
+#                        measures it: the last glyph must reach that end
+SMOKE_SCRIPT = '''
+on openStack
+  send "smokeReport" to me in 3 seconds
+end openStack
+
+on smokeReport
+  local tOut
+  put the version & cr & the externals of stack "home" into tOut
+  put tOut into URL ("binfile:" & $OXTB7_SMOKE_OUT)
+  try
+    smokeToolbar
+  catch tError
+    put "error" && line 1 of tError into URL ("binfile:" & $OXTB7_SMOKE_TOOLBAR)
+  end try
+  try
+    smokeText
+  end try
+  quit 0
+end smokeReport
+
+on smokeToolbar
+  local tOut, tButton, tIcon, tPicture
+  put the platform & cr into tOut
+  repeat for each item tButton in "Object Properties,Edit Script,Message Box,Group Controls,Edit Group,Select Grouped Controls,Suppress Messages,Suppress Errors,help1,Deploy"
+    put the icon of button tButton of card 1 of stack "revMenubar" into tIcon
+    put empty into tPicture
+    if there is an image id tIcon of stack "revIcons" then put the short name of image id tIcon of stack "revIcons" into tPicture
+    put "button" & tab & tButton & tab & tPicture & tab & the rect of button tButton of card 1 of stack "revMenubar" & tab & \
+          the formattedWidth of button tButton of card 1 of stack "revMenubar" & tab & the visible of button tButton of card 1 of stack "revMenubar" & cr after tOut
+  end repeat
+  repeat with tN = 1 to the number of buttons of group "revMenubar" of card 1 of stack "revMenubar"
+    put "menu" & tab & the short name of button tN of group "revMenubar" of card 1 of stack "revMenubar" & tab & tab & \
+          the rect of button tN of group "revMenubar" of card 1 of stack "revMenubar" & tab & \
+          the formattedWidth of button tN of group "revMenubar" of card 1 of stack "revMenubar" & tab & \
+          the visible of button tN of group "revMenubar" of card 1 of stack "revMenubar" & cr after tOut
+  end repeat
+  put "window" & tab & tab & tab & the rect of stack "revMenubar" & cr after tOut
+  put tOut into URL ("binfile:" & $OXTB7_SMOKE_TOOLBAR)
+end smokeToolbar
+
+on smokeText
+  local tOut
+  set the defaultStack to the short name of me
+  set the rect of me to 100, 100, 500, 160
+  create field "a"
+  set the rect of field "a" to 10, 10, 390, 50
+  set the textFont of field "a" to empty
+  set the showBorder of field "a" to false
+  set the opaque of field "a" to true
+  set the backgroundColor of field "a" to "white"
+  set the textColor of field "a" to "black"
+  put "Message Box" into field "a"
+  repeat for each item tSize in "9,10,11,12,13,14"
+    set the textSize of field "a" to tSize
+    -- from the screen: a snapshot of the field alone is drawn another way,
+    -- which did not cut the glyph
+    wait 200 milliseconds with messages
+    import snapshot from rect (globalLoc(the topLeft of field "a") & comma & globalLoc(the bottomRight of field "a"))
+    export last image to file ($OXTB7_SMOKE_TEXT & tSize & ".png") as PNG
+    delete last image
+    export snapshot from field "a" to file ($OXTB7_SMOKE_TEXT & tSize & "-object.png") as PNG
+    -- where the text starts in the field, and how wide the engine measures it
+    put tSize & tab & the leftMargin of field "a" & tab & measureText("Message Box", field "a") & tab & the pixelScale & tab & the screenPixelScale & cr after tOut
+  end repeat
+  put tOut into URL ("binfile:" & $OXTB7_SMOKE_TEXT & "sizes.txt")
+end smokeText
+'''
+
 MAKE_STACK = '''<?lc
 create stack "oxtb7IdeSmoke"
-put "on openStack" & cr & \\
-    "  send " & quote & "smokeReport" & quote & " to me in 2 seconds" & cr & \\
-    "end openStack" & cr & \\
-    "on smokeReport" & cr & \\
-    "  local tOut" & cr & \\
-    "  put the version & cr & the externals of stack " & quote & "home" & quote & " into tOut" & cr & \\
-    "  put tOut into URL (" & quote & "binfile:" & quote & " & $OXTB7_SMOKE_OUT)" & cr & \\
-    "  quit 0" & cr & \\
-    "end smokeReport" into tScript
-set the script of stack "oxtb7IdeSmoke" to tScript
+set the script of stack "oxtb7IdeSmoke" to URL ("file:" & $OXTB7_SMOKE_SCRIPT)
 save stack "oxtb7IdeSmoke" as $OXTB7_SMOKE_STACK
 if there is a file $OXTB7_SMOKE_STACK then
   put "made"
@@ -78,15 +148,156 @@ def check_report(report, externals):
     return problems
 
 
+TOOLBAR_BUTTONS = ['Object Properties', 'Edit Script', 'Message Box', 'Group Controls', 'Edit Group',
+                   'Select Grouped Controls', 'Suppress Messages', 'Suppress Errors', 'help1', 'Deploy']
+
+
+def parse_rect(text):
+    return [int(float(v)) for v in text.split(',')]
+
+
+def check_toolbar(report):
+    """Problems with the toolbar report: every button shows its OXTB7
+    picture (libraries/oxtbtoolbar.livecodescript), is at least as wide as
+    its picture or label, and no two buttons (or, on Windows and Linux,
+    two menus) overlap; the window holds them all."""
+    lines = [l for l in report.replace('\r\n', '\n').replace('\r', '\n').split('\n') if l.strip()]
+    if not lines or lines[0].startswith('error'):
+        return ['the toolbar report failed: %s' % (lines[0] if lines else 'empty')]
+    platform, problems = lines[0].strip(), []
+    buttons, menus, window = [], [], None
+    for line in lines[1:]:
+        f = line.split('\t')
+        if f[0] == 'window':
+            window = parse_rect(f[3])
+            continue
+        if len(f) < 6 or f[5].strip() != 'true':
+            continue
+        entry = (f[1], f[2], parse_rect(f[3]), int(float(f[4] or 0)))
+        (buttons if f[0] == 'button' else menus).append(entry)
+    names = [b[0] for b in buttons]
+    for name in TOOLBAR_BUTTONS:
+        if name not in names:
+            problems.append('the toolbar button %r is missing or hidden' % name)
+    for name, picture, rect, width in buttons:
+        if not picture.startswith('oxtbToolbar '):
+            problems.append('the toolbar button %r shows %r, not its OXTB7 picture' % (name, picture))
+        if rect[2] - rect[0] < width:
+            problems.append('the toolbar button %r is %d wide, its label or picture %d'
+                            % (name, rect[2] - rect[0], width))
+    groups = [('toolbar button', buttons)]
+    if platform != 'MacOS':
+        groups.append(('menu', menus))
+        for name, picture, rect, width in menus:
+            if rect[2] - rect[0] < width:
+                problems.append('the menu %r is %d wide, its title %d' % (name, rect[2] - rect[0], width))
+    for kind, items in groups:
+        ordered = sorted(items, key=lambda b: b[2][0])
+        for a, b in zip(ordered, ordered[1:]):
+            if b[2][0] < a[2][2]:
+                problems.append('the %ss %r and %r overlap' % (kind, a[0], b[0]))
+    if window and buttons:
+        right = max(b[2][2] for b in buttons)
+        if right > window[2] - window[0]:
+            problems.append('the toolbar (to %d) is wider than its window (%d)' % (right, window[2] - window[0]))
+    return problems
+
+
+TEXT_SIZES = [9, 10, 11, 12, 13, 14]
+
+
+def read_png(path):
+    """(width, height, rows of grey values) of an 8-bit PNG, by the
+    standard library alone."""
+    import struct
+    import zlib
+    with open(path, 'rb') as f:
+        data = f.read()
+    if data[:8] != b'\x89PNG\r\n\x1a\n':
+        raise ValueError('not a PNG')
+    pos, idat, head, palette = 8, b'', None, None
+    while pos < len(data):
+        length, kind = struct.unpack('>I4s', data[pos:pos + 8])
+        body = data[pos + 8:pos + 8 + length]
+        if kind == b'IHDR':
+            head = struct.unpack('>IIBBBBB', body)
+        elif kind == b'PLTE':
+            palette = [sum(body[i:i + 3]) // 3 for i in range(0, len(body), 3)]
+        elif kind == b'IDAT':
+            idat += body
+        pos += 12 + length
+    width, height, depth, colour, _, _, interlace = head
+    channels = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}.get(colour)
+    if depth != 8 or channels is None or interlace:
+        raise ValueError('unsupported PNG (depth %d, colour %d, interlace %d)' % (depth, colour, interlace))
+    raw, stride, rows, prev = zlib.decompress(idat), width * channels, [], bytearray(width * channels)
+    for y in range(height):
+        kind = raw[y * (stride + 1)]
+        line = bytearray(raw[y * (stride + 1) + 1:(y + 1) * (stride + 1)])
+        for i in range(stride):
+            a = line[i - channels] if i >= channels else 0
+            b, c = prev[i], prev[i - channels] if i >= channels else 0
+            if kind == 1:
+                line[i] = (line[i] + a) & 255
+            elif kind == 2:
+                line[i] = (line[i] + b) & 255
+            elif kind == 3:
+                line[i] = (line[i] + (a + b) // 2) & 255
+            elif kind == 4:
+                p = a + b - c
+                pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+                line[i] = (line[i] + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
+        prev = line
+        if colour == 3:
+            rows.append([palette[v] for v in line])
+        else:
+            rows.append([sum(line[x * channels:x * channels + min(channels, 3)]) // min(channels, 3)
+                         for x in range(width)])
+    return width, height, rows
+
+
+def ink_columns(rows, dark=128):
+    width = len(rows[0])
+    return [any(r[x] < dark for r in rows) for x in range(width)]
+
+
+def check_text(path, left, width, scale):
+    """Problems with a picture, from the screen, of "Message Box" drawn in a
+    field: its ink must reach the end of the width the engine measures for
+    it, at the screen's pixel scale, less a pixel. On Linux the last glyph
+    of every run was cut short wherever that scale is not 1 (OXT Lite 7 and
+    OXTB7 before 7.4.2; a default Xvfb screen's scale is 1.042)."""
+    try:
+        w, h, rows = read_png(path)
+    except (OSError, ValueError) as e:
+        return ['the picture of text could not be read: %s' % e]
+    ink = ink_columns(rows)
+    if True not in ink:
+        return ['the picture of text shows no text']
+    right = len(ink) - ink[::-1].index(True)
+    end = (left + width) * scale
+    if right < end - 1:
+        return ['the text ends at %d, short of %.1f where the engine measures its end: its last glyph is cut'
+                % (right, end)]
+    return []
+
+
 def main(argv):
     if len(argv) != 3:
         print(__doc__)
         raise SystemExit(2)
     package, bin_folder = (os.path.abspath(a) for a in argv[1:])
     work = tempfile.mkdtemp(prefix='oxtb7-ide-smoke-')
+    def place(name):
+        return os.path.join(work, name).replace('\\', '/')
     env = dict(os.environ,
-               OXTB7_SMOKE_STACK=os.path.join(work, 'smoke.livecode').replace('\\', '/'),
-               OXTB7_SMOKE_OUT=os.path.join(work, 'report.txt').replace('\\', '/'))
+               OXTB7_SMOKE_STACK=place('smoke.livecode'),
+               OXTB7_SMOKE_SCRIPT=place('smoke-script.txt'),
+               OXTB7_SMOKE_OUT=place('report.txt'),
+               OXTB7_SMOKE_TOOLBAR=place('toolbar.txt'),
+               OXTB7_SMOKE_TEXT=place('text-'))
+    with open(env['OXTB7_SMOKE_SCRIPT'], 'w', encoding='utf-8', newline='\n') as f:
+        f.write(SMOKE_SCRIPT)
     maker = os.path.join(work, 'make-stack.lc')
     with open(maker, 'w', encoding='utf-8', newline='\n') as f:
         f.write(MAKE_STACK)
@@ -115,11 +326,32 @@ def main(argv):
     with open(env['OXTB7_SMOKE_OUT'], encoding='utf-8', errors='replace') as f:
         report = f.read()
     problems = check_report(report, declared_externals(package))
+    if os.path.isfile(env['OXTB7_SMOKE_TOOLBAR']):
+        with open(env['OXTB7_SMOKE_TOOLBAR'], encoding='utf-8', errors='replace') as f:
+            problems += check_toolbar(f.read())
+    else:
+        problems.append('the IDE wrote no toolbar report')
+    # (the text is drawn by lnxtext.cpp on Linux alone; Windows and macOS
+    # draw it their own way, and their light grey edges of glyphs would
+    # make a pixel's count a matter of taste)
+    sizes = env['OXTB7_SMOKE_TEXT'] + 'sizes.txt'
+    if not sys.platform.startswith('linux'):
+        pass
+    elif os.path.isfile(sizes):
+        with open(sizes, encoding='utf-8', errors='replace') as f:
+            measured = [l.split('\t') for l in f.read().replace('\r', '\n').split('\n') if l.strip()]
+        for size, left, width, scale, _ in measured:
+            problems += ['at size %s, %s' % (size, p) for p in
+                         check_text(env['OXTB7_SMOKE_TEXT'] + size + '.png', int(left), float(width), float(scale))]
+        if len(measured) != len(TEXT_SIZES):
+            problems.append('the IDE drew text at %d sizes, not %d' % (len(measured), len(TEXT_SIZES)))
+    else:
+        problems.append('the IDE made no pictures of text')
     if problems:
         print('IDE smoke test failed:\n  ' + '\n  '.join(problems))
         print('--- report\n' + report + '\n--- log\n' + log)
         return 1
-    print('IDE smoke test passed: version %s, externals %s'
+    print('IDE smoke test passed: version %s, externals %s; the toolbar and the text look right'
           % (report.splitlines()[0].strip(), ', '.join(declared_externals(package))))
     return 0
 
