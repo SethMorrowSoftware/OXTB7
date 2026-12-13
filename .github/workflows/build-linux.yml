@@ -141,6 +141,10 @@ jobs:
           if [ "$ARCH" = x86_64 ]; then
             tools/ci/steamos_container.sh steamos-app/OXTB7Smoke steamos-report/arch.txt
             python3 tools/ci/standalone_smoke.py check steamos-app/OXTB7Smoke steamos-report/arch.txt
+            # the same engine from the user's Runtime folder (My OXTB), where
+            # OXTB7-runtimes.zip puts the other platforms' engines
+            xvfb-run -a -s "-screen 0 1280x800x24" python3 tools/ci/standalone_smoke.py \
+              build "OXTB7-linux-$ARCH" "linux-$ARCH-bin" "$TARGET" steamos-user-app user
           fi
 
       # A tar keeps the executable bits that an artifact's zip would lose.

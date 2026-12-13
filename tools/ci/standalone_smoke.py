@@ -2,7 +2,11 @@
 """Build a standalone with the packaged IDE's Save as Standalone, for one target.
 
     python3 tools/ci/standalone_smoke.py build OXTB7-linux-x86_64 linux-x86_64-bin "SteamOS x64" out
+    python3 tools/ci/standalone_smoke.py build OXTB7-linux-x86_64 linux-x86_64-bin "SteamOS x64" out user
     python3 tools/ci/standalone_smoke.py check out report.txt
+
+With "user" the engine is taken from the user's Runtime folder instead of
+the IDE's, as when the other platforms' engines come from OXTB7-runtimes.
 
 "build" makes a small stack with the server engine, with its Standalone
 Settings asking for the one target, and a second stack that the packaged IDE
@@ -63,7 +67,14 @@ on openStack
 end openStack
 
 on appBuild
-  local tResult
+  local tResult, tMain, tUser, tFolder
+  put $OXTB7_APP_USER_RUNTIME into tFolder
+  if tFolder is not empty then
+    -- the engine from the user's Runtime folder, not the IDE's
+    put revEnvironmentRuntimePath() & "/" & tFolder into tMain
+    put revEnvironmentUserRuntimePath() & "/" & tFolder into tUser
+    get shell("mkdir -p '" & tUser & "' && rmdir '" & tUser & "' && mv '" & tMain & "' '" & tUser & "'")
+  end if
   try
     go invisible stack $OXTB7_APP_STACK
     -- no "saved successfully" dialog to wait on
@@ -73,6 +84,10 @@ on appBuild
   catch tError
     put "error" && tError into tResult
   end try
+  if tFolder is not empty then
+    get shell("mv '" & tUser & "' '" & tMain & "'")
+    put "user runtime" && tUser & cr before tResult
+  end if
   put "built" & tab & tResult into URL ("binfile:" & $OXTB7_APP_BUILT)
   quit 0
 end appBuild
@@ -105,10 +120,28 @@ def find_standalone(out):
     return None
 
 
-def build(package, bin_folder, target, out):
+# Save as Standalone's target -> its folder under Runtime
+TARGET_FOLDERS = {
+    'Linux x64': 'Linux/x86-64', 'Linux arm64': 'Linux/arm64',
+    'SteamOS x64': 'SteamOS/x86-64', 'SteamOS arm64': 'SteamOS/arm64',
+    'FreeBSD x64': 'FreeBSD/x86-64', 'Haiku x86_64': 'Haiku/x86_64',
+}
+
+
+def build(package, bin_folder, target, out, where='ide'):
+    """where "user": the IDE moves the target's engine from its own Runtime
+    folder to the user's (revEnvironmentUserRuntimePath, My OXTB/Runtime)
+    for the build, as when it comes from OXTB7-runtimes.zip, and back after."""
     package, bin_folder, out = (os.path.abspath(a) for a in (package, bin_folder, out))
     os.makedirs(out, exist_ok=True)
     work = tempfile.mkdtemp(prefix='oxtb7-standalone-')
+    extra = {}
+    if where == 'user':
+        extra['OXTB7_APP_USER_RUNTIME'] = TARGET_FOLDERS[target]
+    return _build(package, bin_folder, target, out, work, extra)
+
+
+def _build(package, bin_folder, target, out, work, extra_env):
     env = dict(os.environ,
                OXTB7_APP_STACK=os.path.join(work, APP_NAME + '.livecode'),
                OXTB7_APP_SCRIPT=os.path.join(work, 'script.txt'),
@@ -116,7 +149,7 @@ def build(package, bin_folder, target, out):
                OXTB7_APP_DRIVER_SCRIPT=os.path.join(work, 'driver.txt'),
                OXTB7_APP_TARGET=target,
                OXTB7_APP_OUT=out,
-               OXTB7_APP_BUILT=os.path.join(work, 'built.txt'))
+               OXTB7_APP_BUILT=os.path.join(work, 'built.txt'), **extra_env)
     with open(env['OXTB7_APP_SCRIPT'], 'w', encoding='utf-8', newline='\n') as f:
         f.write(APP_SCRIPT)
     with open(env['OXTB7_APP_DRIVER_SCRIPT'], 'w', encoding='utf-8', newline='\n') as f:
@@ -185,7 +218,7 @@ def check(out, report_path, steamos=True):
 
 
 def main(argv):
-    if len(argv) == 6 and argv[1] == 'build':
+    if len(argv) in (6, 7) and argv[1] == 'build':
         return build(*argv[2:])
     if len(argv) == 4 and argv[1] == 'check':
         return check(argv[2], argv[3])

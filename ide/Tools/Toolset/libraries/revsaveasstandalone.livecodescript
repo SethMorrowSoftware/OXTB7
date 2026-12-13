@@ -728,6 +728,12 @@ private command revCreateStandalone pStack, pFolder
                put "error" into tEngineSourceFile[tPlatform]
                break
          end switch
+         -- OXTB7: an engine missing from the IDE's own Runtime folder may be
+         -- in the user's (My OXTB/Runtime), where the engines for the other
+         -- platforms go (OXTB7-runtimes.zip); revEngineCheck looks there too
+         if tEngineSourceFile[tPlatform] is not "error" then
+            revUserRuntimeFallback tEngineSourceFile, tPlatform, revEnvironmentRuntimePath()
+         end if
       else
          -- Make sure the platform is correct
          // SN-2015-05-15: [[ DeployAllPlatforms ]] Allow the deployment to happen
@@ -2097,6 +2103,25 @@ private command revCopyModule pPlatform, pModuleName, pSourceFile, pSourceFolder
    
    revAddMapping pPlatform, pModuleName, tTargetModule
 end revCopyModule
+
+-- OXTB7: rEngines[pPlatform] names engine files under pRuntime, the IDE's
+-- own Runtime folder. Where the first is not there and the same file is
+-- under the user's Runtime folder (revEnvironmentUserRuntimePath), every
+-- line is pointed there instead. An engine in the IDE's own folder is used
+-- as before.
+private command revUserRuntimeFallback @rEngines, pPlatform, pRuntime
+   local tPath, tUser
+   put line 1 of rEngines[pPlatform] into tPath
+   if tPath is empty or pRuntime is empty then exit revUserRuntimeFallback
+   if there is a file tPath or there is a folder tPath then exit revUserRuntimeFallback
+   put revEnvironmentUserRuntimePath() into tUser
+   if tUser is empty or tUser is pRuntime then exit revUserRuntimeFallback
+   if char 1 to (the number of chars of pRuntime) of tPath is not pRuntime then exit revUserRuntimeFallback
+   put tUser & char (the number of chars of pRuntime + 1) to -1 of tPath into tPath
+   if there is a file tPath or there is a folder tPath then
+      replace pRuntime with tUser in rEngines[pPlatform]
+   end if
+end revUserRuntimeFallback
 
 private command revCopySteamOSLibs pPlatform, pStandalonePath, pEnginePath
    -- Copy bundled GTK2 libraries from the SteamOS runtime's lib/ directory
