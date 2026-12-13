@@ -436,7 +436,10 @@ class Looks(unittest.TestCase, Pictures):
         looks = library_constant('kLooks').split(',')
         names = library_constant('kLookNames').split('|')
         self.assertEqual(len(looks), len(names))
-        self.assertEqual(looks[0], 'beyond')  # the default
+        self.assertEqual(looks[0], 'beyond')  # first in the menu
+        # the default for anyone who has not chosen: modern, hunter green
+        lib = read(TOOLBAR_LIBRARY).decode('utf-8-sig')
+        self.assertIn('return "beyond-green"\n', lib.replace('\r\n', '\n'))
         self.assertIn('classic', looks)
         self.assertEqual(sorted(l for l in looks if l not in ('orange', 'classic')),
                          sorted(n for n, _ in draw_toolbar.LOOKS[1:]))

@@ -254,9 +254,10 @@ def toolbar_report(platform='Linux', **changes):
     for button in ('1692', '1835', '1587'):
         lines.append('tool\t%s\t%s' % (button, changes.get(button, 'oxtbTools x')))
     lines.append('toolswidth\t%s' % changes.get('toolswidth', 112))
-    lines.append('lookdefault\t%s' % changes.get('lookdefault', '/o/resources/toolbar-beyond/message-box.png'))
+    lines.append('lookdefault\t%s' % changes.get('lookdefault', '/o/resources/toolbar-beyond-green/message-box.png'))
     lines.append('lookrestart\t%s' % changes.get('lookrestart', 'restart'))
     lines.append('modern\t%s' % changes.get('modern', '22\t280'))
+    lines.append('tmmodes\t%s' % changes.get('tmmodes', '244\t320\t216\t244\t264\t244\t0'))
     lines.append('lookmodern\t%s' % changes.get(
         'lookmodern', '\t/o/resources/toolbar-beyond-green/message-box.png\t53,138,81'))
     if changes.get('lookswitch', True):
@@ -280,6 +281,14 @@ class IdeSmokeToolbarTest(unittest.TestCase):
                          ["the Tools palette is not laid out as Beyond's"])
         self.assertEqual(ide_smoke.check_toolbar(toolbar_report(modern='21\t280')),
                          ["Beyond's Tools palette has 21 rows and is 280 wide"])
+
+    def test_the_palettes_settings_lay_it_out(self):
+        self.assertEqual(ide_smoke.check_toolbar(toolbar_report(tmmodes='244\t244\t216\t244\t264\t244\t0')),
+                         ["the Tools palette's settings did not lay it out (244,244,216,244,264,244,0)"])
+        self.assertEqual(ide_smoke.check_toolbar(toolbar_report(tmmodes='244\t320\t216\t244\t264\t244\t44')),
+                         ["the Tools palette's settings did not lay it out (244,320,216,244,264,244,44)"])
+        self.assertEqual(ide_smoke.check_toolbar(toolbar_report(tmmodes='244')),
+                         ["the toolbar report has no Tools palette settings"])
 
     def test_beyonds_colours_show_at_once(self):
         self.assertEqual(ide_smoke.check_toolbar(toolbar_report(

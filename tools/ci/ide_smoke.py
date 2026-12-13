@@ -94,6 +94,29 @@ on smokeToolbar
   else
     put "modern" & tab & "none" & cr after tOut
   end if
+  -- the palette's three dots: each layout, the text sizes, and a section
+  -- folded away (the settings put back after)
+  local tModes, tLayoutBefore, tTextBefore, tFoldBefore, tVisible
+  put the cOxtbToolsLayout of stack "revPreferences" into tLayoutBefore
+  put the cOxtbToolsText of stack "revPreferences" into tTextBefore
+  put the cOxtbToolsFold of stack "revPreferences" into tFoldBefore
+  repeat for each item tMode in "List,Two columns,Icons only,List,Large text,Small text"
+    dispatch "oxtbTmMenuPicked" to stack "oxtbToolbar" with tMode
+    put tab & the width of stack "revTools" after tModes
+  end repeat
+  dispatch "oxtbTmMenuPicked" to stack "oxtbToolbar" with "Show the controls"
+  put 0 into tVisible
+  if there is a group "oxtbTmList" of card 1 of stack "revTools" then
+    repeat with i = 1 to the number of buttons of group "oxtbTmList" of card 1 of stack "revTools"
+      if the visible of button i of group "oxtbTmList" of card 1 of stack "revTools" then add 1 to tVisible
+    end repeat
+  end if
+  put tab & tVisible after tModes
+  set the cOxtbToolsLayout of stack "revPreferences" to tLayoutBefore
+  set the cOxtbToolsText of stack "revPreferences" to tTextBefore
+  set the cOxtbToolsFold of stack "revPreferences" to tFoldBefore
+  dispatch "oxtbToolsModern" to stack "oxtbToolbar"
+  put "tmmodes" & tModes & cr after tOut
   -- Preferences' Toolbar look: leaving Beyond for hunter green waits for a
   -- restart; from orange, green shows at once
   local tLookBefore
@@ -219,7 +242,7 @@ def check_toolbar(report):
         return ['the toolbar report failed: %s' % (lines[0] if lines else 'empty')]
     platform, problems = lines[0].strip(), []
     buttons, menus, window, tools, look, tools_width = [], [], None, [], None, None
-    look_switch = look_default = look_restart = modern = look_modern = None
+    look_switch = look_default = look_restart = modern = look_modern = tm_modes = None
     for line in lines[1:]:
         f = line.split('\t')
         if f[0] == 'toolswidth':
@@ -236,6 +259,9 @@ def check_toolbar(report):
             continue
         if f[0] == 'lookdefault':
             look_default = f[1].replace('\\', '/') if len(f) > 1 else ''
+            continue
+        if f[0] == 'tmmodes':
+            tm_modes = [int(float(x or 0)) for x in f[1:]]
             continue
         if f[0] == 'lookmodern':
             look_modern = [x.replace('\\', '/') for x in f[1:]] + ['', '', '']
@@ -306,7 +332,7 @@ def check_toolbar(report):
     elif '/toolbar-green/' not in look_switch:
         problems.append('choosing the hunter green look left the toolbar on %r' % look_switch)
     # the default look is OXT-Beyond's, with its Tools palette
-    if look_default is None or '/toolbar-beyond/' not in look_default:
+    if look_default is None or '/toolbar-beyond-green/' not in look_default:
         problems.append('the default look is not Beyond\'s (Message Box shows %r)' % look_default)
     if look_restart != 'restart':
         problems.append('leaving the Beyond look did not wait for a restart (%r)' % look_restart)
@@ -319,6 +345,14 @@ def check_toolbar(report):
         problems.append('the Tools palette is not laid out as Beyond\'s')
     elif int(float(modern[0] or 0)) != MODERN_ROWS or int(float(modern[1] or 0)) < 200:
         problems.append('Beyond\'s Tools palette has %s rows and is %s wide' % tuple(modern[:2]))
+    # the palette's settings: list, two columns (wider), icons only, large
+    # text (wider than small), then the controls folded away
+    if tm_modes is None or len(tm_modes) < 7:
+        problems.append("the toolbar report has no Tools palette settings")
+    else:
+        lst, cols, icons, _, large, small, shown = tm_modes[:7]
+        if not (cols > lst >= 200 and icons >= 200 and large > small >= 200) or shown != 0:
+            problems.append("the Tools palette's settings did not lay it out (%s)" % ','.join(map(str, tm_modes)))
     if window and buttons:
         right = max(b[2][2] for b in buttons)
         if right > window[2] - window[0]:
