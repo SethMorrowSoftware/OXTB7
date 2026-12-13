@@ -68,6 +68,8 @@ $PY tools/ci/check_build_output.py %(bin)s --server-test > $D/server.log 2>&1
 echo $? > $D/server.rc
 $PY tools/ci/ide_smoke.py %(package)s %(bin)s > $D/ide.log 2>&1
 echo $? > $D/ide.rc
+# the IDE's pictures of text, for a person to look at
+mkdir -p $D/pictures && cp /tmp/oxtb7-ide-smoke-*/text-* $D/pictures/ 2>/dev/null
 sync
 shutdown -q
 '''
@@ -234,6 +236,14 @@ def main(argv):
                 disk.commands(['cp /myfs/%s :%s/%s' % (name, results, name)])
             except SystemExit:
                 pass
+        keep = os.environ.get('OXTB7_VM_RESULTS')
+        if keep:
+            os.makedirs(keep, exist_ok=True)
+            try:
+                disk.commands(['cp -r /myfs/pictures :%s' % keep])
+            except SystemExit:
+                pass
+
         def read(name):
             try:
                 with open(os.path.join(results, name), errors='replace') as f:

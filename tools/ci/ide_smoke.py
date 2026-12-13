@@ -490,6 +490,11 @@ def main(argv):
     sizes = env['OXTB7_SMOKE_TEXT'] + 'sizes.txt'
     if not sys.platform.startswith(X11_PLATFORMS):
         pass
+    elif sys.platform.startswith('haiku'):
+        # Xlibe cannot read Haiku's screen back: a snapshot from the screen
+        # comes back black there (as in OXT Lite 7), so there is no picture
+        # of the text to measure
+        pass
     elif os.path.isfile(sizes):
         with open(sizes, encoding='utf-8', errors='replace') as f:
             measured = [l.split('\t') for l in f.read().replace('\r', '\n').split('\n') if l.strip()]
