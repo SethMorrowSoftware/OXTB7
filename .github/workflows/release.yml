@@ -28,10 +28,14 @@ jobs:
     uses: ./.github/workflows/build-windows.yml
   mac:
     uses: ./.github/workflows/build-mac.yml
+  freebsd:
+    uses: ./.github/workflows/build-freebsd.yml
+  haiku:
+    uses: ./.github/workflows/build-haiku.yml
 
   draft:
     name: Draft the release
-    needs: [ linux, windows, mac ]
+    needs: [ linux, windows, mac, freebsd, haiku ]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
