@@ -52,7 +52,7 @@ class PackageTest(unittest.TestCase):
                 write(os.path.join(folder, src, 'Contents', 'MacOS', 'binary'), 'built ' + src)
             else:
                 write(os.path.join(folder, src), 'built ' + src)
-        symbols = {'linux': 'oxtl7.dbg', 'win': 'oxtl7.pdb', 'mac': 'oxtl7.app.dSYM/x'}[platform]
+        symbols = {'linux': 'oxtb7.dbg', 'win': 'oxtb7.pdb', 'mac': 'oxtb7.app.dSYM/x'}[platform]
         write(os.path.join(folder, symbols), 'symbols')
         return folder
 
@@ -72,12 +72,12 @@ class PackageTest(unittest.TestCase):
 
     def test_linux_package_has_the_ide_beside_the_engine(self):
         out = self.run_package(self.make_bin('linux-x86_64-bin'))
-        self.assertEqual(read(os.path.join(out, 'oxtl7')), 'built oxtl7')
-        self.assertTrue(os.access(os.path.join(out, 'oxtl7'), os.X_OK))
+        self.assertEqual(read(os.path.join(out, 'oxtb7')), 'built oxtb7')
+        self.assertTrue(os.access(os.path.join(out, 'oxtb7'), os.X_OK))
         self.assertEqual(read(os.path.join(out, 'Toolset', 'home.rev')), 'home')
         self.assertTrue(os.path.isfile(os.path.join(out, 'Plugins', 'p.rev')))
         self.assertFalse(os.path.exists(os.path.join(out, 'Toolset', '.DS_Store')))
-        self.assertFalse(os.path.exists(os.path.join(out, 'oxtl7.dbg')))
+        self.assertFalse(os.path.exists(os.path.join(out, 'oxtb7.dbg')))
         for helper in ('revpdfprinter.so', 'revsecurity.so'):
             self.assertTrue(os.path.isfile(os.path.join(out, helper)))
 
@@ -103,8 +103,8 @@ class PackageTest(unittest.TestCase):
 
     def test_windows_package(self):
         out = self.run_package(self.make_bin('win-x64-bin'))
-        self.assertTrue(os.path.isfile(os.path.join(out, 'oxtl7.exe')))
-        self.assertFalse(os.path.exists(os.path.join(out, 'oxtl7.pdb')))
+        self.assertTrue(os.path.isfile(os.path.join(out, 'oxtb7.exe')))
+        self.assertFalse(os.path.exists(os.path.join(out, 'oxtb7.pdb')))
         runtime = os.path.join(out, 'Runtime', 'Windows', 'x86-64')
         self.assertEqual(read(os.path.join(runtime, 'Standalone.exe')),
                          'built standalone-community.exe')
@@ -117,14 +117,14 @@ class PackageTest(unittest.TestCase):
 
     def test_mac_package_puts_the_ide_inside_the_app(self):
         out = self.run_package(self.make_bin('mac-bin'))
-        app = os.path.join(out, 'oxtl7.app', 'Contents')
-        self.assertEqual(read(os.path.join(app, 'MacOS', 'binary')), 'built oxtl7.app')
+        app = os.path.join(out, 'oxtb7.app', 'Contents')
+        self.assertEqual(read(os.path.join(app, 'MacOS', 'binary')), 'built oxtb7.app')
         self.assertTrue(os.path.isdir(os.path.join(app, 'MacOS', 'revpdfprinter.bundle')))
         self.assertTrue(os.path.isfile(os.path.join(app, 'MacOS', 'revsecurity.dylib')))
         tools = os.path.join(app, 'Tools')
         self.assertEqual(read(os.path.join(tools, 'Toolset', 'home.rev')), 'home')
         self.assertFalse(os.path.exists(os.path.join(out, 'Toolset')))
-        self.assertFalse(os.path.exists(os.path.join(out, 'oxtl7.app.dSYM')))
+        self.assertFalse(os.path.exists(os.path.join(out, 'oxtb7.app.dSYM')))
         lines = read(os.path.join(tools, 'Externals', 'Externals.txt')).splitlines()
         self.assertEqual(lines[0], 'Speech,revspeech.bundle')
         self.assertIn('Database,revdb.bundle', lines)
@@ -144,7 +144,7 @@ class PackageTest(unittest.TestCase):
         os.symlink('MacOS/binary', os.path.join(folder, 'revzip.bundle', 'Contents', 'link'))
         out = self.run_package(folder)
         self.assertTrue(os.path.islink(os.path.join(
-            out, 'oxtl7.app', 'Contents', 'Tools', 'Externals', 'revzip.bundle', 'Contents', 'link')))
+            out, 'oxtb7.app', 'Contents', 'Tools', 'Externals', 'revzip.bundle', 'Contents', 'link')))
 
     def test_an_earlier_mac_package_is_replaced(self):
         folder = self.make_bin('mac-bin')
@@ -212,13 +212,13 @@ class IdeSmokeReportTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             flat = os.path.join(tmp, 'OXTB7-linux-x86_64')
             write(os.path.join(flat, 'Externals', 'Externals.txt'), 'XML,revxml.so\n')
-            self.assertEqual(ide_smoke.ide_paths(flat), (os.path.join(flat, 'oxtl7'), flat))
+            self.assertEqual(ide_smoke.ide_paths(flat), (os.path.join(flat, 'oxtb7'), flat))
             self.assertEqual(ide_smoke.declared_externals(flat), ['revxml.so'])
             mac = os.path.join(tmp, 'OXTB7-mac')
-            tools = os.path.join(mac, 'oxtl7.app', 'Contents', 'Tools')
+            tools = os.path.join(mac, 'oxtb7.app', 'Contents', 'Tools')
             write(os.path.join(tools, 'Externals', 'Externals.txt'), 'XML,revxml.bundle\n')
             self.assertEqual(ide_smoke.ide_paths(mac),
-                             (os.path.join(mac, 'oxtl7.app', 'Contents', 'MacOS', 'oxtl7'), tools))
+                             (os.path.join(mac, 'oxtb7.app', 'Contents', 'MacOS', 'oxtb7'), tools))
             self.assertEqual(ide_smoke.declared_externals(mac), ['revxml.bundle'])
 
     def test_an_empty_report_fails(self):

@@ -18,7 +18,7 @@
 	
 				'mac_bundle_resources':
 				[
-					'rsrc/oxtl7.rsrc',
+					'rsrc/oxtb7.rsrc',
 					'rsrc/Dutch.lproj/Localisation.strings',
 					'rsrc/English.lproj/Localisation.strings',
 					'rsrc/French.lproj/Localisation.strings',

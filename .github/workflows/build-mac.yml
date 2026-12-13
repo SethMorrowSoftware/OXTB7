@@ -1,6 +1,6 @@
 # Builds the OXTB7 engines and externals for macOS with tools/build-mac.sh,
 # the script developers run, as universal (x86_64 and arm64) binaries for
-# macOS 10.15 and later (11.0 for arm64), puts the IDE into oxtl7.app with
+# macOS 10.15 and later (11.0 for arm64), puts the IDE into oxtb7.app with
 # tools/package.py, starts it (tools/ci/ide_smoke.py), and keeps both as
 # artifacts.
 #
@@ -68,7 +68,7 @@ jobs:
 
       # ditto keeps the bundles' links, executable bits and metadata.
       - name: Pack the IDE
-        run: ditto -c -k --sequesterRsrc --keepParent OXTB7-mac/oxtl7.app OXTB7-mac.zip
+        run: ditto -c -k --sequesterRsrc --keepParent OXTB7-mac/oxtb7.app OXTB7-mac.zip
 
       - name: Upload the IDE
         uses: actions/upload-artifact@v7

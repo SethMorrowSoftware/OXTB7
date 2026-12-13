@@ -3,13 +3,13 @@
 
     python3 tools/package.py linux-x86_64-bin            # -> OXTB7-linux-x86_64/
     python3 tools/package.py win-x64-bin --out dist\\OXTB7
-    python3 tools/package.py mac-bin                     # -> OXTB7-mac/oxtl7.app
+    python3 tools/package.py mac-bin                     # -> OXTB7-mac/oxtb7.app
 
 The engines the build leaves in <platform>-<arch>-bin/ cannot run the IDE
 from there: the IDE (ide/Tools) has to sit beside the engine. This lays the
 two out the way LiveCode 7's own installer did (Installer/package.txt):
 
-    oxtl7[.exe], revpdfprinter, revsecurity     the IDE engine and its helpers
+    oxtb7[.exe], revpdfprinter, revsecurity     the IDE engine and its helpers
     Toolset/ Plugins/ Resources/ Documentation/ the IDE, from ide/Tools
     Externals/                                  revxml, revzip, revdb (and on
       Externals.txt                             Windows revbrowser, revfont,
@@ -19,7 +19,7 @@ two out the way LiveCode 7's own installer did (Installer/package.txt):
       Standalone[.exe], Support/, Externals/    for this platform
 
 On macOS the IDE engine is an app bundle and the IDE goes inside it, in
-oxtl7.app/Contents/Tools, with the same Externals/ and Runtime/ folders
+oxtb7.app/Contents/Tools, with the same Externals/ and Runtime/ folders
 (Runtime/Mac OS X/x86-64 and arm64, both the universal Standalone.app);
 revpdfprinter and revsecurity go in Contents/MacOS.
 
@@ -93,11 +93,11 @@ def exe(platform, stem):
 
 # Where the IDE (ide/Tools) goes in the package, and the IDE engine.
 def tools_folder(platform):
-    return 'oxtl7.app/Contents/Tools' if platform == 'mac' else ''
+    return 'oxtb7.app/Contents/Tools' if platform == 'mac' else ''
 
 
 def ide_engine(platform):
-    return 'oxtl7.app' if platform == 'mac' else exe(platform, 'oxtl7')
+    return 'oxtb7.app' if platform == 'mac' else exe(platform, 'oxtb7')
 
 
 def layout(platform, arch):
@@ -109,14 +109,14 @@ def layout(platform, arch):
     prefix = tools + '/' if tools else ''
     if platform == 'mac':
         runtimes = [prefix + 'Runtime/%s/%s' % f for f in MAC_RUNTIME_FOLDERS]
-        files = [('oxtl7.app', 'oxtl7.app')]
+        files = [('oxtb7.app', 'oxtb7.app')]
         for h in HELPERS:
-            files.append((lib(platform, h), 'oxtl7.app/Contents/MacOS/' + lib(platform, h)))
+            files.append((lib(platform, h), 'oxtb7.app/Contents/MacOS/' + lib(platform, h)))
         for runtime in runtimes:
             files.append(('Standalone-Community.app', runtime + '/Standalone.app'))
     else:
         runtimes = ['Runtime/%s/%s' % RUNTIME_FOLDERS[(platform, arch)]]
-        files = [(exe(platform, 'oxtl7'), exe(platform, 'oxtl7'))]
+        files = [(exe(platform, 'oxtb7'), exe(platform, 'oxtb7'))]
         for h in HELPERS:
             files.append((lib(platform, h), lib(platform, h)))
         files.append((exe(platform, 'standalone-community'), runtimes[0] + '/' + exe(platform, 'Standalone')))

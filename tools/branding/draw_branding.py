@@ -19,13 +19,19 @@ Writes, from the repository root:
       about-background.png              the About box (532 x 327)
       logo.png, logo@extra-high.png     the wordmark (201 x 54, 402 x 108)
       logo-8.png                        the logo with its words (248 x 152)
-  engine/rsrc/development.ico           the IDE's Windows icon
-  engine/rsrc/LiveCode.icns             the IDE's macOS icon
-  engine/rsrc/appicon-dev-32.png        the IDE's Linux window icon
+  tools/branding/png/oxtb7-document-<n>.png
+                                        the stack file icon, a page with the logo
+  engine/rsrc/development.ico, standalone.ico, installer.ico
+  engine/rsrc/LiveCode.icns, Standalone.icns, Installer.icns
+                                        the icon, for Windows and macOS: the
+                                        IDE, the default of a standalone the
+                                        IDE builds, and the installer
+  engine/rsrc/document.ico, LiveCodeDoc.icns, StandaloneDoc.icns
+                                        the stack file icon
+  engine/rsrc/appicon-32.png            the Linux window icon (every engine)
 
-Standalones keep their own icons (standalone.ico, Standalone.icns and
-appicon-32.png are not touched), so an app built with OXTB7 looks as it
-did when built with OXT Lite 7.
+A standalone whose settings name its own icons still gets those; only
+the default (OXT Lite 7's "OXT L7" icon before) is OXTB7's now.
 
 Where the IDE writes over the art, the art is left plain (the tests in
 tests/tools/test_branding.py hold it to that):
@@ -185,7 +191,24 @@ def logo_tall():
     return svg(248, 152, f'{nested_logo(74, 2, 100)}{wordmark(124, 142, 34, anchor="middle")}')
 
 
+def document():
+    """A page with its corner folded and the logo on it: stack files."""
+    return svg(1024, 1024, f'''<defs><linearGradient id="page" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#E4E8EC"/></linearGradient></defs>
+<path d="M200 40 H660 L860 240 V984 H200 Z" fill="url(#page)" stroke="#9AA3AD" stroke-width="12" stroke-linejoin="round"/>
+<path d="M660 40 V240 H860 Z" fill="#C9D0D7" stroke="#9AA3AD" stroke-width="12" stroke-linejoin="round"/>
+{nested_logo(270, 330, 520)}''')
+
+
+def document_small():
+    return svg(1024, 1024, f'''<path d="M170 30 H680 L880 230 V994 H170 Z" fill="#FFFFFF" stroke="#7D8792" stroke-width="40" stroke-linejoin="round"/>
+<path d="M680 30 V230 H880 Z" fill="#C9D0D7" stroke="#7D8792" stroke-width="40" stroke-linejoin="round"/>
+<svg x="215" y="300" width="620" height="620" viewBox="0 0 1024 1024">{icon_small().split(chr(10), 1)[1]}''')
+
+
 DRAWINGS = {
+    'document.svg': document,
+    'document-small.svg': document_small,
     'icon.svg': icon,
     'icon-small.svg': icon_small,
     'splash.svg': splash,
@@ -217,19 +240,30 @@ def main():
     render('logo-wide.svg', os.path.join(SKIN, 'logo.png'), 201, 54)
     render('logo-wide.svg', os.path.join(SKIN, 'logo@extra-high.png'), 402, 108)
     render('logo-tall.svg', os.path.join(SKIN, 'logo-8.png'), 248, 152)
+    for n in ICON_SIZES:
+        render('document-small.svg' if n <= SMALL_ICON_MAX else 'document.svg',
+               os.path.join(png, 'oxtb7-document-%d.png' % n), n, n)
     import shutil
-    shutil.copyfile(os.path.join(png, 'oxtb7-32.png'), os.path.join(RSRC, 'appicon-dev-32.png'))
-    print('wrote engine/rsrc/appicon-dev-32.png')
+    shutil.copyfile(os.path.join(png, 'oxtb7-32.png'), os.path.join(RSRC, 'appicon-32.png'))
+    print('wrote engine/rsrc/appicon-32.png')
 
     sys.path.insert(0, HERE)
     import ico
     import icns
-    ico.write(os.path.join(RSRC, 'development.ico'),
-              [os.path.join(png, 'oxtb7-%d.png' % n) for n in (16, 24, 32, 48, 64, 128, 256)])
-    print('wrote engine/rsrc/development.ico')
-    with open(os.path.join(RSRC, 'LiveCode.icns'), 'wb') as f:
-        f.write(icns.build_from_files([os.path.join(png, 'oxtb7-%d.png' % n) for n in (32, 64, 128, 256, 512, 1024)]))
-    print('wrote engine/rsrc/LiveCode.icns')
+    win_sizes = (16, 24, 32, 48, 64, 128, 256)
+    mac_sizes = (32, 64, 128, 256, 512, 1024)
+    for kind, names in (('', ('development.ico', 'standalone.ico', 'installer.ico')),
+                        ('-document', ('document.ico',))):
+        for name in names:
+            ico.write(os.path.join(RSRC, name), [os.path.join(png, 'oxtb7%s-%d.png' % (kind, n)) for n in win_sizes])
+            print('wrote engine/rsrc/%s' % name)
+    for kind, names in (('', ('LiveCode.icns', 'Standalone.icns', 'Installer.icns')),
+                        ('-document', ('LiveCodeDoc.icns', 'StandaloneDoc.icns'))):
+        data = icns.build_from_files([os.path.join(png, 'oxtb7%s-%d.png' % (kind, n)) for n in mac_sizes])
+        for name in names:
+            with open(os.path.join(RSRC, name), 'wb') as f:
+                f.write(data)
+            print('wrote engine/rsrc/%s' % name)
     return 0
 
 

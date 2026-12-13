@@ -62,38 +62,22 @@ class Art(unittest.TestCase):
         for y in range(110, h):
             self.assertEqual(rows[y], b'\xff' * 4 * w, 'row %d is not plain white' % y)
 
-    def test_icons_are_whole(self):
-        lines = ico.check(read('engine', 'rsrc', 'development.ico'))
-        self.assertEqual(len(lines), 7)
-        problems, _ = icns.check(read('engine', 'rsrc', 'LiveCode.icns'))
-        self.assertEqual(problems, [])
-        self.assertEqual(pixels(os.path.join(RSRC, 'appicon-dev-32.png'))[:2], (32, 32))
-
-    def test_standalones_keep_their_icons(self):
-        # An app built with OXTB7 looks as it did when built with OXT Lite 7
-        self.assertEqual(sha256('engine', 'rsrc', 'appicon-32.png'),
-                         '36499931637050ee5b0a6c75813de9e2fcdb71c575a94740e238c6a1be212578')
-        self.assertEqual(sha256('engine', 'rsrc', 'standalone.ico'),
-                         '9b8b1106362d57a2d3508458f9ce668153acd82b7ac208f3f0c379d35c3c83b2')
-        self.assertEqual(sha256('engine', 'rsrc', 'Standalone.icns'),
-                         'bf5609d186f8cb35b4f132a58a17d8266237329742a49aae76ea12ecc8587af0')
-
-    def test_only_the_ide_engine_takes_the_new_window_icon(self):
-        gyp = read('engine', 'engine.gyp').decode('utf-8').replace('\r\n', '\n')  # CRLF in a Windows checkout
-        targets = {}
-        for m in re.finditer(r"'target_name': '([\w-]+)'", gyp):
-            targets[m.group(1)] = m.start()
-        names = sorted(targets, key=targets.get)
-
-        def body(name):
-            i = names.index(name)
-            end = targets[names[i + 1]] if i + 1 < len(names) else len(gyp)
-            return gyp[targets[name]:end]
-        self.assertIn('appicon-dev.cpp', body('development'))
-        self.assertNotIn('src/appicon.cpp', body('development'))
-        self.assertIn('src/appicon.cpp', body('standalone'))
-        self.assertNotIn('appicon-dev', body('standalone'))
-        self.assertIn('rsrc/appicon-dev-32.png', body('encode_dev_app_icon'))
+    def test_every_engine_icon_is_oxtb7s(self):
+        # The IDE, the default standalone icon and the installer share the
+        # icon; stack files share the document icon. None is OXT Lite 7's
+        # "OXT L7" or LiveCode's any more.
+        old = {'36499931637050ee5b0a6c75813de9e2fcdb71c575a94740e238c6a1be212578',
+               '9b8b1106362d57a2d3508458f9ce668153acd82b7ac208f3f0c379d35c3c83b2',
+               'bf5609d186f8cb35b4f132a58a17d8266237329742a49aae76ea12ecc8587af0'}
+        for name in ('development.ico', 'standalone.ico', 'installer.ico', 'document.ico'):
+            self.assertEqual(len(ico.check(read('engine', 'rsrc', name))), 7, name)
+        for name in ('LiveCode.icns', 'Standalone.icns', 'Installer.icns', 'LiveCodeDoc.icns', 'StandaloneDoc.icns'):
+            self.assertEqual(icns.check(read('engine', 'rsrc', name))[0], [], name)
+        for name in ('appicon-32.png', 'standalone.ico', 'Standalone.icns', 'development.ico'):
+            self.assertNotIn(sha256('engine', 'rsrc', name), old, name)
+        self.assertEqual(read('engine', 'rsrc', 'standalone.ico'), read('engine', 'rsrc', 'development.ico'))
+        self.assertEqual(read('engine', 'rsrc', 'LiveCodeDoc.icns'), read('engine', 'rsrc', 'StandaloneDoc.icns'))
+        self.assertEqual(pixels(os.path.join(RSRC, 'appicon-32.png'))[:2], (32, 32))
 
 
 class Names(unittest.TestCase):
@@ -104,10 +88,10 @@ class Names(unittest.TestCase):
         self.assertNotIn(b'"OXTL7"', menubar)
 
     def test_stack_patches_keep_every_length(self):
-        for name, changes in patch_stacks.PATCHES.items():
-            for old, new, _ in changes:
-                self.assertEqual(len(old), len(new), (name, old))
-            data = read('ide', 'Tools', 'Toolset', 'palettes', name)
+        for name in set(patch_stacks.PATCHES) | set(patch_stacks.REGIONS):
+            for old, new, _ in patch_stacks.changes_for(name):
+                self.assertEqual(len(old), len(new), (name, old[:40]))
+            data = read('ide', 'Tools', 'Toolset', *name.split('/'))
             self.assertEqual(data[:8], b'REVO7000', name)
 
     def test_stack_patch_refuses_a_changed_stack(self):
@@ -116,12 +100,55 @@ class Names(unittest.TestCase):
         self.assertEqual(patch_stacks.patch(b'a OXTL b', [(b'OXTL', b'OXTB', 1)], 'x'), b'a OXTB b')
         self.assertEqual(patch_stacks.patch(b'a OXTB b', [(b'OXTL', b'OXTB', 1)], 'x'), b'a OXTB b')
 
-    def test_preferences_file_and_folders_keep_their_names(self):
-        # Users' existing preferences, logs and "My OXTL" folder stay where
-        # they are: the rebrand leaves home.rev alone
+    def test_handler_replacement_keeps_the_length(self):
+        old = b'command x\n  put 1 into y\n  put 2 into z\nend x'
+        new = patch_stacks.padded(old, b'command x\n  put 3 into y\nend x')
+        self.assertEqual(len(new), len(old))
+        self.assertTrue(new.startswith(b'command x\n  put 3 into y\n  --'))
+        self.assertTrue(new.endswith(b'\nend x'))
+        with self.assertRaises(SystemExit):
+            patch_stacks.padded(b'short', b'much longer than that')
+
+    def test_preferences_carry_over_from_oxt_lite_7(self):
         home = read('ide', 'Tools', 'Toolset', 'home.rev')
-        self.assertIn(b'constant kProductName = "OXTL"', home)
-        self.assertIn(b'"/My OXTL"', home)
+        # OXTB7's own preferences file (oxtb7.rev), logs and crash reports
+        self.assertIn(b'constant kProductName = "OXTB"', home)
+        # filled from OXT Lite 7's oxtl7.rev when it does not exist yet
+        self.assertIn(b'put sPreferencesPath & "/oxtl7.rev" into tOldNewPreferencesStackFile', home)
+        self.assertIn(b'if there is no file tPreferencesStackFile7 and there is a file tOldNewPreferencesStackFile then',
+                      home)
+
+    def test_user_folder_falls_back_to_oxt_lite_7s(self):
+        home = read('ide', 'Tools', 'Toolset', 'home.rev')
+        self.assertIn(b'put "OXTB,OXTL" into tN', home)
+        self.assertIn(b'put "oxtb,oxtl" into tN', home)
+        self.assertIn(b'if there is no folder (tPath & item 1 of tN) and there is a folder (tPath & item 2 of tN) '
+                      b'then delete item 1 of tN', home)
+        self.assertNotIn(b'"/My OXTL"', home)
+
+    def test_windows_associations_are_oxtb7s_own(self):
+        home = read('ide', 'Tools', 'Toolset', 'home.rev')
+        self.assertNotIn(b'OXTLStack', home)
+        self.assertNotIn(b'OXTLScriptOnlyStack', home)
+        self.assertEqual(home.count(b'OXTBStack'), 5)
+
+    def test_updater_record_matches_the_toolset(self):
+        self.assertEqual(subprocess.call([sys.executable, os.path.join(ROOT, 'tools', 'update_baseline.py'), '--check']), 0)
+        self.assertTrue(os.path.isfile(os.path.join(ROOT, 'ide', 'Tools', 'Toolset', 'updates', 'oxtb7-update.oxtstack')))
+
+    def test_no_oxt_lite_7_name_left_in_the_ide(self):
+        # Only the image path saved in revAbout (never shown), the legacy
+        # database drivers' download address, and the places that read OXT
+        # Lite 7's files to carry them over still name it
+        allowed = (b'Resurrection', b'oxtl7.rev', b'"OXTB,OXTL"', b'"oxtb,oxtl"', b'(My OXTL)',
+                   b' -- OXTL', b'OXTL7-updates/LegacyDriverInstaller')
+        for dirpath, _, files in os.walk(os.path.join(ROOT, 'ide', 'Tools', 'Toolset')):
+            for name in files:
+                with open(os.path.join(dirpath, name), 'rb') as f:
+                    data = f.read()
+                for m in re.finditer(rb'(?i)oxtl', data):
+                    around = data[max(0, m.start() - 60):m.end() + 40]
+                    self.assertTrue(any(a in around for a in allowed), (name, around))
 
     def test_about_text(self):
         text = read('ide', 'Tools', 'about.txt')
@@ -142,19 +169,22 @@ class Names(unittest.TestCase):
         rc = read('engine', 'rsrc', 'development.rc').decode('latin-1')
         self.assertIn('"ProductName",\t\t"OXTB7\\0"', rc)
         self.assertIn('"FileDescription",\t"OXTB7 for Windows\\0"', rc)
-        # the executable keeps its name, so shortcuts and scripts that start it still do
-        self.assertIn('"OriginalFilename",\t"oxtl7.exe\\0"', rc)
+        self.assertIn('"OriginalFilename",\t"oxtb7.exe\\0"', rc)
+        self.assertNotIn('oxtl7', rc)
 
     def test_mac_bundle(self):
         plist = plistlib.loads(read('engine', 'rsrc', 'LiveCode-Info.plist'))
         self.assertEqual(plist['CFBundleName'], 'OXTB7')
         self.assertEqual(plist['CFBundleExecutable'], '$(PRODUCT_NAME)')
-        self.assertEqual(plist['CFBundleIdentifier'], 'com.runrev.livecode')
         self.assertIn('oxtstack', plist['CFBundleDocumentTypes'][0]['CFBundleTypeExtensions'])
+        self.assertIn('livecode', plist['CFBundleDocumentTypes'][0]['CFBundleTypeExtensions'])
+        self.assertIn('rev', plist['CFBundleDocumentTypes'][0]['CFBundleTypeExtensions'])
 
-    def test_engine_keeps_its_file_name(self):
+    def test_the_ide_engine_is_oxtb7(self):
         gyp = read('engine', 'engine.gyp').decode('utf-8').replace('\r\n', '\n')  # CRLF in a Windows checkout
-        self.assertIn("'target_name': 'development',\n\t\t\t'product_name': 'oxtl7',", gyp)
+        self.assertIn("'target_name': 'development',\n\t\t\t'product_name': 'oxtb7',", gyp)
+        self.assertIn("'<(PRODUCT_DIR)/oxtb7.app/Contents/MacOS'", gyp)
+        self.assertNotIn('oxtl7', gyp)
 
 
 if __name__ == '__main__':

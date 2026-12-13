@@ -47,7 +47,7 @@ def engine_name(folder, stem):
 
 
 def mac_app(package):
-    app = os.path.join(package, 'oxtl7.app')
+    app = os.path.join(package, 'oxtb7.app')
     return app if os.path.isdir(app) else None
 
 
@@ -55,8 +55,8 @@ def ide_paths(package):
     """(IDE engine executable, folder holding Toolset and Externals)."""
     app = mac_app(package)
     if app:
-        return os.path.join(app, 'Contents', 'MacOS', 'oxtl7'), os.path.join(app, 'Contents', 'Tools')
-    return engine_name(package, 'oxtl7'), package
+        return os.path.join(app, 'Contents', 'MacOS', 'oxtb7'), os.path.join(app, 'Contents', 'Tools')
+    return engine_name(package, 'oxtb7'), package
 
 
 def declared_externals(package):
