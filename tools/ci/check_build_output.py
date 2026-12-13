@@ -28,7 +28,9 @@ WINDOWS_ONLY = ['revbrowser', 'revfont', 'revspeech', 'revvideograbber']
 # engines load when they run
 HAIKU_HELPERS = ['libhaiku_file_dialog.so', 'libhaiku_color_dialog.so',
                  'libhaiku_menus.so', 'libhaiku_ui_color.so', 'libhaiku_audio.so',
-                 'libhaiku_video.so']
+                 'libhaiku_video.so',
+                 # thirdparty/haiku-runtime, as the engine asks for them
+                 'libX11.so.6', 'libgdk-x11-2.0.so.0', 'libgtk-x11-2.0.so.0', 'libatk-1.0.so.0']
 # On macOS the GUI engines are app bundles and the externals loadable
 # bundles, as the gyp files name them; revsecurity is a plain dylib.
 MAC_ENGINES = ['oxtb7.app', 'Standalone-Community.app', 'Installer.app', 'server-community']

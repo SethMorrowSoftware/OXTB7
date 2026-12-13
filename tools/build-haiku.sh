@@ -12,7 +12,8 @@
 #   3. generate the makefiles with gyp, through config.sh, and build them
 #   4. build the Haiku helper libraries the engine loads when it runs
 #      (native file, colour and menu windows, theme colours, sound and
-#      video) into haiku-x86_64-bin/lib/, and give the engines their icon
+#      video) into haiku-x86_64-bin/lib/, add OXT Lite 7's X11 and GTK 2
+#      libraries (thirdparty/haiku-runtime), and give the engines their icon
 #
 # The engines and externals land in haiku-x86_64-bin/; tools/package.py
 # makes the IDE folder from them, with lib/ beside each engine (Haiku's
@@ -133,6 +134,19 @@ for supp in x11_supplement:libX11_supplement.so xrender_supplement:libXrender_su
         echo "   lib/${supp##*:}"
     fi
 done
+
+# OXT Lite 7's X11 and GTK 2 libraries for Haiku (thirdparty/haiku-runtime),
+# under the names the engine and each other ask for
+echo "== X11 and GTK 2 for Haiku"
+for f in "$ROOT"/thirdparty/haiku-runtime/x86_64/*.so; do
+    cp "$f" "$LIB/"
+done
+( cd "$LIB"
+  ln -sf libX11.so libX11.so.6
+  ln -sf libXext.so libXext.so.6
+  ln -sf libatk-1.0.so libatk-1.0.so.0
+  ln -sf libgdk-x11-2.0.so libgdk-x11-2.0.so.0
+  ln -sf libgtk-x11-2.0.so libgtk-x11-2.0.so.0 )
 
 # The engines' icon in Tracker and Deskbar
 RDEF="$ROOT/engine/rsrc/oxtb7-icon.rdef"

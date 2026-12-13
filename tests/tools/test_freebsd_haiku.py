@@ -243,8 +243,9 @@ class VirtualMachineTest(Temp):
     def test_freebsd_cloud_init_lets_in_only_the_key(self):
         data = freebsd_vm.user_data('ssh-ed25519 AAAA test\n')
         self.assertTrue(data.startswith('#cloud-config\n'))
-        self.assertIn('      - ssh-ed25519 AAAA test\n', data)
-        self.assertIn('ssh_pwauth: false', data)
+        self.assertIn('  - echo "ssh-ed25519 AAAA test" > /root/.ssh/authorized_keys\n', data)
+        self.assertIn('PermitRootLogin prohibit-password', data)
+        self.assertIn('PasswordAuthentication no', data)
 
     def test_haiku_checksum_file_in_both_forms(self):
         name = haiku_vm.IMAGE

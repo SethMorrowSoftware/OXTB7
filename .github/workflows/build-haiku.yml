@@ -2,7 +2,7 @@
 # tools/build-haiku.sh, the script developers run (Haiku's own GCC against
 # an R1/beta5 sysroot, on Linux, with Haiku's helper libraries in lib/),
 # makes the IDE folder with tools/package.py, and tests both on Haiku
-# itself: tools/ci/haiku_vm.py starts Haiku R1/beta5 in QEMU, which runs
+# itself: tools/ci/haiku_vm.py starts Haiku R1/beta6 in QEMU, which runs
 # the server smoke test and starts the IDE on its own screen
 # (tools/ci/ide_smoke.py). The IDE and the engines are kept as artifacts;
 # release.yml puts the IDE in the release, and its Runtime/Haiku folder in

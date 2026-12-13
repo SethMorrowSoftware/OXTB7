@@ -8,7 +8,7 @@ On a Linux x86_64 host with qemu-system-x86_64 and Haiku's host tools
 uses bfs_shell, which reads and writes Haiku's file system). KVM makes it
 quick; without it QEMU emulates, slowly. It:
 
-  1. downloads Haiku R1/beta5's official image (anyboot), checked against
+  1. downloads Haiku R1/beta6's official image (anyboot), checked against
      the SHA-256 the release publishes, into a cache folder
      ($OXTB7_VM_CACHE, by default ~/.cache/oxtb7-vm);
   2. copies it and puts a boot script into the copy, and makes a second
@@ -36,7 +36,7 @@ import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-RELEASE = 'r1beta5'
+RELEASE = 'r1beta6'
 IMAGE_BASE = 'https://mirrors.rit.edu/haiku/%s/' % RELEASE
 IMAGE = 'haiku-%s-x86_64-anyboot.iso' % RELEASE
 
@@ -47,7 +47,10 @@ VOLUME = 'oxtb7test'
 PACKAGES = ['xlibe', 'pango', 'cairo', 'glib2', 'gdk_pixbuf', 'fontconfig', 'harfbuzz',
             'libiconv', 'python3.10']
 
-REPO_FILES = ['tools/ci/check_build_output.py', 'tools/ci/ide_smoke.py', 'tests/smoke']
+REPO_FILES = ['tools/ci/check_build_output.py', 'tools/ci/ide_smoke.py', 'tests/smoke',
+              # IDE stacks tests/smoke/damaged-stacks.lc opens
+              'ide/Tools/Toolset/palettes/revprinterchooser.rev',
+              'ide/Tools/Toolset/palettes/revrestore.livecode']
 
 BOOT_SCRIPT = r'''#!/bin/sh
 # OXTB7's test run (tools/ci/haiku_vm.py): runs once, then shuts Haiku down
@@ -55,9 +58,8 @@ D=/%(volume)s
 [ -d $D ] || mountvolume %(volume)s
 exec > $D/run.log 2>&1
 echo "Haiku $(uname -v)"
-# the network first: DHCP takes a moment
-for i in $(seq 60); do ping -c 1 -t 2 eu.hpkg.haiku-os.org >/dev/null 2>&1 && break; sleep 2; done
-pkgman refresh
+# the network first: DHCP takes a moment (QEMU's network passes no ping)
+for i in $(seq 30); do pkgman refresh && break; sleep 5; done
 pkgman install -y %(packages)s
 echo "pkgman: $?"
 cd $D
@@ -202,7 +204,10 @@ def main(argv):
             # (bfs_shell cannot copy over a file that is there)
             ['rm /myfs/home/config/settings/boot/UserBootscript',
              'cp :%s /myfs/home/config/settings/boot/UserBootscript' % script,
-             'chmod 755 /myfs/home/config/settings/boot/UserBootscript'])
+             'chmod 755 /myfs/home/config/settings/boot/UserBootscript',
+             # With Locale settings there, Haiku goes straight to the desktop
+             # instead of asking whether to install it or try it
+             'touch "/myfs/home/config/settings/Locale settings"'])
 
         console = os.path.join(work, 'console.log')
         kvm = os.access('/dev/kvm', os.R_OK | os.W_OK)

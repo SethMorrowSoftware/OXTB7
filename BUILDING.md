@@ -138,10 +138,11 @@ python3 tools/package.py haiku-x86_64-bin       # -> OXTB7-haiku-x86_64/
 
 It also builds the helper libraries the engine loads on Haiku (native file,
 colour and menu windows, theme colours, sound and video) into
-`haiku-x86_64-bin/lib/`; the package puts `lib/` beside the IDE and the
+`haiku-x86_64-bin/lib/`, with OXT Lite 7's X11 and GTK 2 libraries
+(`thirdparty/haiku-runtime`); the package puts `lib/` beside the IDE and the
 standalone engine. On Haiku the engine draws through Xlibe:
 `pkgman install xlibe pango cairo glib2 gdk_pixbuf fontconfig`.
-`tools/ci/haiku_vm.py` (QEMU) starts Haiku R1/beta5 and runs the server
+`tools/ci/haiku_vm.py` (QEMU) starts Haiku R1/beta6 and runs the server
 smoke test and the IDE there, as CI does.
 
 The old `build-freebsd-x86_64.sh` and `build-haiku-x86_64.sh` at the top

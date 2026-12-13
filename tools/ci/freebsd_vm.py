@@ -53,7 +53,10 @@ CHECKSUMS = 'CHECKSUM.SHA256'
 PACKAGES = ['python3', 'xorg-vfbserver', 'gtk2', 'dejavu', 'xauth']
 
 # What goes into the machine, besides the package and the build folder
-REPO_FILES = ['tools/ci/check_build_output.py', 'tools/ci/ide_smoke.py', 'tests/smoke']
+REPO_FILES = ['tools/ci/check_build_output.py', 'tools/ci/ide_smoke.py', 'tests/smoke',
+              # IDE stacks tests/smoke/damaged-stacks.lc opens
+              'ide/Tools/Toolset/palettes/revprinterchooser.rev',
+              'ide/Tools/Toolset/palettes/revrestore.livecode']
 
 
 def log(msg):
@@ -79,13 +82,20 @@ def checksum_for(text, name):
 
 
 def user_data(public_key):
-    """The cloud-init seed: root may log in with the run's key only."""
+    """The cloud-init seed (FreeBSD's nuageinit): root may log in by ssh with
+    the run's key only."""
+    key = public_key.strip()
     return ('#cloud-config\n'
-            'users:\n'
-            '  - name: root\n'
-            '    ssh_authorized_keys:\n'
-            '      - %s\n'
-            'ssh_pwauth: false\n') % public_key.strip()
+            'ssh_authorized_keys:\n'
+            '  - %s\n'
+            'runcmd:\n'
+            '  - mkdir -p /root/.ssh\n'
+            '  - chmod 700 /root/.ssh\n'
+            '  - echo "%s" > /root/.ssh/authorized_keys\n'
+            '  - chmod 600 /root/.ssh/authorized_keys\n'
+            '  - echo "PermitRootLogin prohibit-password" >> /etc/ssh/sshd_config\n'
+            '  - echo "PasswordAuthentication no" >> /etc/ssh/sshd_config\n'
+            '  - service sshd restart\n') % (key, key)
 
 
 def cached_image(cache):
@@ -163,8 +173,8 @@ class Machine:
 
     def run(self, command, check=True, timeout=1800):
         log('$ ' + command)
-        r = subprocess.run(['ssh'] + self.ssh_args() + ['-p', str(self.port), 'root@127.0.0.1', command],
-                           timeout=timeout)
+        r = subprocess.run(['ssh', '-n'] + self.ssh_args() + ['-p', str(self.port), 'root@127.0.0.1', command],
+                           stdin=subprocess.DEVNULL, timeout=timeout)
         if check and r.returncode != 0:
             raise SystemExit('the command failed in the machine (exit %d)' % r.returncode)
         return r.returncode
@@ -226,7 +236,10 @@ def main(argv):
         machine = Machine(work, image)
         machine.wait()
         log('the machine is up')
-        machine.run('env ASSUME_ALWAYS_YES=yes pkg install -q %s' % ' '.join(PACKAGES))
+        # (nothing may wait for an answer: ssh -n, and pkg's own yes)
+        machine.run('env ASSUME_ALWAYS_YES=yes IGNORE_OSVERSION=yes pkg bootstrap -f && '
+                    'env ASSUME_ALWAYS_YES=yes IGNORE_OSVERSION=yes pkg update -f && '
+                    'env ASSUME_ALWAYS_YES=yes IGNORE_OSVERSION=yes pkg install -y %s' % ' '.join(PACKAGES))
         machine.put(tgz, '/root/test.tgz')
         pkg, binf = os.path.basename(package), os.path.basename(bin_folder)
         machine.run('mkdir -p /root/t && tar -xzf /root/test.tgz -C /root/t')
