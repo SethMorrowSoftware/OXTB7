@@ -164,7 +164,7 @@ them into `prebuilt/` (the build scripts do this for you;
 (for example `GH_TOKEN=$(gh auth token)`) the download goes through the
 GitHub API; CI passes its own token.
 
-The current set, `prebuilts-2`, has OpenSSL 3.5 and Curl 8 built from their
+The current set, `prebuilts-3`, has OpenSSL 3.5 and Curl 8 built from their
 official sources (pinned by SHA-256 in `prebuilt/versions/sources`) by
 `tools/build_prebuilts.py`, which the **Prebuilt libraries** workflow runs
 for every desktop platform; run it by hand with a release name to publish a
