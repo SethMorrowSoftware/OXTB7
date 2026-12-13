@@ -258,6 +258,8 @@ def toolbar_report(platform='Linux', **changes):
     lines.append('lookrestart\t%s' % changes.get('lookrestart', 'restart'))
     lines.append('modern\t%s' % changes.get('modern', '22\t280'))
     lines.append('tmmodes\t%s' % changes.get('tmmodes', '244\t320\t216\t244\t264\t244\t0'))
+    if changes.get('tmfooter', '0') is not None:
+        lines.append('tmfooter\t%s' % changes.get('tmfooter', '0'))
     lines.append('lookmodern\t%s' % changes.get(
         'lookmodern', '\t/o/resources/toolbar-beyond-green/message-box.png\t53,138,81'))
     if changes.get('lookswitch', True):
@@ -289,6 +291,13 @@ class IdeSmokeToolbarTest(unittest.TestCase):
                          ["the Tools palette's settings did not lay it out (244,320,216,244,264,244,44)"])
         self.assertEqual(ide_smoke.check_toolbar(toolbar_report(tmmodes='244')),
                          ["the toolbar report has no Tools palette settings"])
+
+    def test_the_palettes_footer_shows_whole(self):
+        # 7.4.3's first build cut it to "Drag onto a card, or" in Icons only
+        self.assertEqual(ide_smoke.check_toolbar(toolbar_report(tmfooter='1')),
+                         ["the Tools palette's footer is cut off in 1 of its layouts"])
+        self.assertEqual(ide_smoke.check_toolbar(toolbar_report(tmfooter=None)),
+                         ["the toolbar report has no check of the Tools palette's footer"])
 
     def test_beyonds_colours_show_at_once(self):
         self.assertEqual(ide_smoke.check_toolbar(toolbar_report(

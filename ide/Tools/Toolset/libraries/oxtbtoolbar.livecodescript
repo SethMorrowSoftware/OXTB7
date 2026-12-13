@@ -124,9 +124,10 @@ end oxtbToolbarFolder
 -- cOxtbToolbarLook of stack "revPreferences". Each colour is the same
 -- pictures with another accent (tools/branding/draw_toolbar.py, LOOKS):
 -- orange is resources/toolbar and resources/tools, the others
--- resources/toolbar-<look> and resources/tools-<look>. "beyond", the
--- default, is OXT-Beyond's look: its toolbar (Lucide icons on a light bar,
--- tools/branding/draw_beyond.py) and its kind of Tools palette, a list of
+-- resources/toolbar-<look> and resources/tools-<look>. "beyond" (in
+-- hunter green, "beyond-green", the default) is OXT-Beyond's look: its
+-- toolbar (Lucide icons on a light bar, tools/branding/draw_beyond.py)
+-- and its kind of Tools palette, a list of
 -- the controls by name with a filter, Run and Edit at the top
 -- (oxtbToolsModern, at the end of this file). "classic" leaves
 -- the toolbar's and the Tools palette's pictures as the IDE's own stacks
@@ -1184,6 +1185,7 @@ end oxtbTmSection
 private command oxtbTmLayout pCard
    local tGroup, tList, tStack, tA, tY, tN, tRow, tIcon, tShown, tColW, tX, tPaint, tRect, tLabel
    local tWidth, tMode, tSize, tRowH, tCols, tListTop, tListH, tScroll, tAvail, tScreen, tRest, tFoot
+   local tFootLines, tFootH
    put the long id of group kTmGroup of pCard into tGroup
    put the long id of group kTmList of tGroup into tList
    put the long id of the owner of pCard into tStack
@@ -1324,8 +1326,17 @@ private command oxtbTmLayout pCard
    -- how to use them
    put the long id of field "oxtbTmFooter" of tGroup into tFoot
    set the rect of tFoot to kTmPad - 4, tY + 4, tWidth - kTmPad, tY + 22
+   -- one line where it fits; where the palette is narrow (icons only) or
+   -- the system's font wide, it wraps, and the field grows a line for each
+   -- line more rather than cut the words off
+   put the number of lines of the formattedText of tFoot into tFootLines
+   put 18 into tFootH
+   if tFootLines > 1 then
+      add (tFootLines - 1) * round((the formattedHeight of tFoot - the topMargin of tFoot - the bottomMargin of tFoot) / tFootLines) to tFootH
+      set the rect of tFoot to kTmPad - 4, tY + 4, tWidth - kTmPad, tY + 4 + tFootH
+   end if
    set the foregroundColor of tFoot to tA["quiet"]
-   put tY + 28 into tY
+   put tY + tFootH + 10 into tY
    -- over the palette's new window, and so is its marker of the tool chosen
    set the layer of tPaint to the number of controls of pCard
    if there is a button "toolsHighlight" of pCard then set the layer of button "toolsHighlight" of pCard to the number of controls of pCard
