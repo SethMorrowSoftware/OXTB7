@@ -40,6 +40,9 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #include <openssl/rand.h>
 #include <openssl/ssl.h>
 #include <openssl/x509v3.h>
+#if OPENSSL_VERSION_NUMBER >= 0x30000000L
+#include <openssl/provider.h>
+#endif
 #endif
 
 #ifdef _MACOSX
@@ -109,6 +112,15 @@ Boolean InitSSLCrypt()
 #ifdef MCSSL
 		ERR_load_crypto_strings();
 		OpenSSL_add_all_ciphers();
+#if OPENSSL_VERSION_NUMBER >= 0x30000000L
+		// OpenSSL 3 keeps the older ciphers that encrypt, decrypt and the
+		// cipherNames have always offered (bf, cast5, des, rc2, rc4, idea,
+		// seed) in its "legacy" provider, built into revsecurity but not
+		// loaded by default. Loading a provider by name stops the
+		// "default" one loading on its own, so that one is loaded too.
+		OSSL_PROVIDER_load(NULL, "legacy");
+		OSSL_PROVIDER_load(NULL, "default");
+#endif
 		RAND_seed(&MCrandomseed,I4L);
 		cryptinited = True;
 		
@@ -600,6 +612,16 @@ void list_ciphers_cb(const OBJ_NAME *name,void *buffer)
 {
 	if(!islower((unsigned char)*name->name))
 		return;
+
+#if OPENSSL_VERSION_NUMBER >= 0x30000000L
+	// OpenSSL 3 adds three new aliases for the id-aes*-wrap-pad ciphers,
+	// which are listed already. Leave them out so that the cipherNames
+	// stays the list it was with OpenSSL 1.1.1 (encrypt still takes them).
+	if (strcmp(name->name, "aes128-wrap-pad") == 0 ||
+		strcmp(name->name, "aes192-wrap-pad") == 0 ||
+		strcmp(name->name, "aes256-wrap-pad") == 0)
+		return;
+#endif
 
 	ciphernames_context *t_context = (ciphernames_context*)buffer;
 	if (!t_context->success)
