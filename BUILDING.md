@@ -16,7 +16,7 @@ tools\build-windows.ps1 -Jobs 4 -LowPriority
 ```
 
 The engines and externals end up in `win-x64-bin\` (and
-`_build\win-x64\Release\`). The IDE engine is `oxtl7.exe`.
+`_build\win-x64\Release\`). The IDE engine is `oxtb7.exe`.
 
 ## Linux
 
@@ -65,14 +65,14 @@ installer made, and start the IDE engine in it:
 
 ```sh
 python3 tools/package.py linux-x86_64-bin    # -> OXTB7-linux-x86_64/
-OXTB7-linux-x86_64/oxtl7
-python3 tools/package.py mac-bin             # -> OXTB7-mac/oxtl7.app
-open OXTB7-mac/oxtl7.app
+OXTB7-linux-x86_64/oxtb7
+python3 tools/package.py mac-bin             # -> OXTB7-mac/oxtb7.app
+open OXTB7-mac/oxtb7.app
 ```
 
 ```powershell
 python tools\package.py win-x64-bin         # -> OXTB7-win-x64\
-OXTB7-win-x64\oxtl7.exe
+OXTB7-win-x64\oxtb7.exe
 ```
 
 CI makes the same folders and keeps them, packed (`OXTB7-linux-<arch>.tar.gz`,
@@ -99,7 +99,7 @@ tools/build-mac.sh --arch arm64
 
 The engines and externals end up in `mac-bin/` (and `_build/mac/Release/`),
 for macOS 10.15 and later (11.0 for arm64). The binaries are not signed;
-`tools/package.py mac-bin` puts the IDE into `OXTB7-mac/oxtl7.app`.
+`tools/package.py mac-bin` puts the IDE into `OXTB7-mac/oxtb7.app`.
 
 ## Haiku, FreeBSD, PowerPC Tiger
 

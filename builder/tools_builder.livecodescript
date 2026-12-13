@@ -160,12 +160,12 @@ private command toolsBuilderMakePackage pVersion, pEdition, pPlatform, pEngineFo
    
    -- Now all the names
    if pEdition is "Community" then
-      packageCompilerConfigureVariable tPackager, "ProductTitle", "oxtl7" && getReadableVersion(pVersion)
-      packageCompilerConfigureVariable tPackager, "ProductTag", "oxtl7_" & getTaggedVersion(pVersion)
+      packageCompilerConfigureVariable tPackager, "ProductTitle", "oxtb7" && getReadableVersion(pVersion)
+      packageCompilerConfigureVariable tPackager, "ProductTag", "oxtb7_" & getTaggedVersion(pVersion)
       if pPlatform is "Linux" or pPlatform is "Linux-x86_64" or pPlatform is "Linux-armv6hf" then
-         packageCompilerConfigureVariable tPackager, "ProductName", "oxtl7"
+         packageCompilerConfigureVariable tPackager, "ProductName", "oxtb7"
       else
-         packageCompilerConfigureVariable tPackager, "ProductName", "oxtl7"
+         packageCompilerConfigureVariable tPackager, "ProductName", "oxtb7"
       end if
    else if pEdition is "Indy" then
       packageCompilerConfigureVariable tPackager, "ProductTitle", "LiveCode Indy" && getReadableVersion(pVersion)
@@ -263,9 +263,9 @@ private command toolsBuilderMakeInstaller pVersion, pEdition, pPlatform, pIdeFol
    
    -- Make sure the installer library knows what product it is (for logging file name)
    if pEdition is "Community" then
-      set the uProduct of stack tInstaller to "oxtl7"
-      set the uProductTitle of stack tInstaller to "oxtl7" && getReadableVersion(pVersion)
-      set the uProductTag of stack tInstaller to "oxtl7-" & pVersion
+      set the uProduct of stack tInstaller to "oxtb7"
+      set the uProductTitle of stack tInstaller to "oxtb7" && getReadableVersion(pVersion)
+      set the uProductTag of stack tInstaller to "oxtb7-" & pVersion
       set the uProductDetails of stack tInstaller to loadTextFile(builderSystemFolder() & "/../Installer/description.txt")
       set the uProductLicense of stack tInstaller to loadTextFile(pIdeFolder & slash & "License Agreement.txt")
    else if pEdition is "Indy" then
@@ -303,8 +303,8 @@ private command toolsBuilderMakeInstaller pVersion, pEdition, pPlatform, pIdeFol
    local tDietParams, tSignParams, tParams
    put "LiveCode Ltd" into tParams["version"]["CompanyName"]
    if pEdition is "Community" then
-      put "oxtl7 Installer" into tParams["version"]["FileDescription"]
-      put "oxtl7 Installer" into tParams["version"]["ProductName"]
+      put "oxtb7 Installer" into tParams["version"]["FileDescription"]
+      put "oxtb7 Installer" into tParams["version"]["ProductName"]
    else
       put "LiveCode Installer" into tParams["version"]["FileDescription"]
       put "LiveCode Installer" into tParams["version"]["ProductName"]

@@ -1988,6 +1988,12 @@ void MCUIDC::hidecursoruntilmousemoves(void)
     // appropriate function.
 }
 
+int32_t MCUIDC::getcursorextentbelowhotspot(void)
+{
+	// Unknown: the tooltip keeps the old distance (tooltip-placement.h).
+	return 0;
+}
+
 void MCUIDC::breakModalLoops()
 {
     modal_loop* loop = m_modal_loops;

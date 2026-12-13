@@ -33,3 +33,8 @@
 *.livecode binary
 
 
+
+# OXTB7: the IDE's files go into every package byte for byte, whatever the
+# checkout's line endings, so updates/baseline.txt (the updater's record of
+# the shipped files) holds on Windows too.
+ide/Tools/** -text

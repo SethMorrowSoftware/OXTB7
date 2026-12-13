@@ -357,7 +357,7 @@ component Documentation
 
 component Engine.Linux
 	into [[TargetFolder]] place
-		executable linux-[[TargetArchitecture]]:oxtl7 as [[ProductName]].[[TargetArchitecture]]
+		executable linux-[[TargetArchitecture]]:oxtb7 as [[ProductName]].[[TargetArchitecture]]
 		executable linux-[[TargetArchitecture]]:revpdfprinter.so
 		executable linux-[[TargetArchitecture]]:revsecurity.so
 
@@ -369,7 +369,7 @@ component Mobile.Linux
 
 component Engine.Windows
 	into [[TargetFolder]] place
-		executable windows:oxtl7.exe as [[ProductName]].exe
+		executable windows:oxtb7.exe as [[ProductName]].exe
 		executable windows:revpdfprinter.dll
 		executable windows:revsecurity.dll
 
@@ -403,7 +403,7 @@ component Mobile.MacOSX
 		executable macosx:revandroid.bundle
 
 component Engine.MacOSX
-	executable macosx:oxtl7.app as "[[TargetFolder]]"
+	executable macosx:oxtb7.app as "[[TargetFolder]]"
 	executable macosx:revpdfprinter.bundle as "[[TargetFolder]]/Contents/MacOS/revpdfprinter.bundle"
 	executable macosx:revsecurity.dylib as "[[TargetFolder]]/Contents/MacOS/revsecurity.dylib"
 	into "[[TargetFolder]]/Contents/Frameworks/" place

@@ -87,7 +87,7 @@ extern "C" uint32_t haiku_audio_play(const void *data, uint32_t size,
 
 	try
 	{
-		BSoundPlayer t_player(&t_fmt, "OXTL7", haiku_audio_play_buffer,
+		BSoundPlayer t_player(&t_fmt, "OXTB7", haiku_audio_play_buffer,
 			NULL, &t_ctx);
 		if (t_player.InitCheck() != B_OK || t_player.Start() != B_OK)
 			return 0;

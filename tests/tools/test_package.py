@@ -52,7 +52,7 @@ class PackageTest(unittest.TestCase):
                 write(os.path.join(folder, src, 'Contents', 'MacOS', 'binary'), 'built ' + src)
             else:
                 write(os.path.join(folder, src), 'built ' + src)
-        symbols = {'linux': 'oxtl7.dbg', 'win': 'oxtl7.pdb', 'mac': 'oxtl7.app.dSYM/x'}[platform]
+        symbols = {'linux': 'oxtb7.dbg', 'win': 'oxtb7.pdb', 'mac': 'oxtb7.app.dSYM/x'}[platform]
         write(os.path.join(folder, symbols), 'symbols')
         return folder
 
@@ -72,12 +72,12 @@ class PackageTest(unittest.TestCase):
 
     def test_linux_package_has_the_ide_beside_the_engine(self):
         out = self.run_package(self.make_bin('linux-x86_64-bin'))
-        self.assertEqual(read(os.path.join(out, 'oxtl7')), 'built oxtl7')
-        self.assertTrue(os.access(os.path.join(out, 'oxtl7'), os.X_OK))
+        self.assertEqual(read(os.path.join(out, 'oxtb7')), 'built oxtb7')
+        self.assertTrue(os.access(os.path.join(out, 'oxtb7'), os.X_OK))
         self.assertEqual(read(os.path.join(out, 'Toolset', 'home.rev')), 'home')
         self.assertTrue(os.path.isfile(os.path.join(out, 'Plugins', 'p.rev')))
         self.assertFalse(os.path.exists(os.path.join(out, 'Toolset', '.DS_Store')))
-        self.assertFalse(os.path.exists(os.path.join(out, 'oxtl7.dbg')))
+        self.assertFalse(os.path.exists(os.path.join(out, 'oxtb7.dbg')))
         for helper in ('revpdfprinter.so', 'revsecurity.so'):
             self.assertTrue(os.path.isfile(os.path.join(out, helper)))
 
@@ -103,8 +103,8 @@ class PackageTest(unittest.TestCase):
 
     def test_windows_package(self):
         out = self.run_package(self.make_bin('win-x64-bin'))
-        self.assertTrue(os.path.isfile(os.path.join(out, 'oxtl7.exe')))
-        self.assertFalse(os.path.exists(os.path.join(out, 'oxtl7.pdb')))
+        self.assertTrue(os.path.isfile(os.path.join(out, 'oxtb7.exe')))
+        self.assertFalse(os.path.exists(os.path.join(out, 'oxtb7.pdb')))
         runtime = os.path.join(out, 'Runtime', 'Windows', 'x86-64')
         self.assertEqual(read(os.path.join(runtime, 'Standalone.exe')),
                          'built standalone-community.exe')
@@ -117,14 +117,14 @@ class PackageTest(unittest.TestCase):
 
     def test_mac_package_puts_the_ide_inside_the_app(self):
         out = self.run_package(self.make_bin('mac-bin'))
-        app = os.path.join(out, 'oxtl7.app', 'Contents')
-        self.assertEqual(read(os.path.join(app, 'MacOS', 'binary')), 'built oxtl7.app')
+        app = os.path.join(out, 'oxtb7.app', 'Contents')
+        self.assertEqual(read(os.path.join(app, 'MacOS', 'binary')), 'built oxtb7.app')
         self.assertTrue(os.path.isdir(os.path.join(app, 'MacOS', 'revpdfprinter.bundle')))
         self.assertTrue(os.path.isfile(os.path.join(app, 'MacOS', 'revsecurity.dylib')))
         tools = os.path.join(app, 'Tools')
         self.assertEqual(read(os.path.join(tools, 'Toolset', 'home.rev')), 'home')
         self.assertFalse(os.path.exists(os.path.join(out, 'Toolset')))
-        self.assertFalse(os.path.exists(os.path.join(out, 'oxtl7.app.dSYM')))
+        self.assertFalse(os.path.exists(os.path.join(out, 'oxtb7.app.dSYM')))
         lines = read(os.path.join(tools, 'Externals', 'Externals.txt')).splitlines()
         self.assertEqual(lines[0], 'Speech,revspeech.bundle')
         self.assertIn('Database,revdb.bundle', lines)
@@ -144,7 +144,7 @@ class PackageTest(unittest.TestCase):
         os.symlink('MacOS/binary', os.path.join(folder, 'revzip.bundle', 'Contents', 'link'))
         out = self.run_package(folder)
         self.assertTrue(os.path.islink(os.path.join(
-            out, 'oxtl7.app', 'Contents', 'Tools', 'Externals', 'revzip.bundle', 'Contents', 'link')))
+            out, 'oxtb7.app', 'Contents', 'Tools', 'Externals', 'revzip.bundle', 'Contents', 'link')))
 
     def test_an_earlier_mac_package_is_replaced(self):
         folder = self.make_bin('mac-bin')
@@ -212,18 +212,135 @@ class IdeSmokeReportTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             flat = os.path.join(tmp, 'OXTB7-linux-x86_64')
             write(os.path.join(flat, 'Externals', 'Externals.txt'), 'XML,revxml.so\n')
-            self.assertEqual(ide_smoke.ide_paths(flat), (os.path.join(flat, 'oxtl7'), flat))
+            self.assertEqual(ide_smoke.ide_paths(flat), (os.path.join(flat, 'oxtb7'), flat))
             self.assertEqual(ide_smoke.declared_externals(flat), ['revxml.so'])
             mac = os.path.join(tmp, 'OXTB7-mac')
-            tools = os.path.join(mac, 'oxtl7.app', 'Contents', 'Tools')
+            tools = os.path.join(mac, 'oxtb7.app', 'Contents', 'Tools')
             write(os.path.join(tools, 'Externals', 'Externals.txt'), 'XML,revxml.bundle\n')
             self.assertEqual(ide_smoke.ide_paths(mac),
-                             (os.path.join(mac, 'oxtl7.app', 'Contents', 'MacOS', 'oxtl7'), tools))
+                             (os.path.join(mac, 'oxtb7.app', 'Contents', 'MacOS', 'oxtb7'), tools))
             self.assertEqual(ide_smoke.declared_externals(mac), ['revxml.bundle'])
 
     def test_an_empty_report_fails(self):
         self.assertTrue(ide_smoke.check_report('\n', ['revxml.so']))
 
+
+def png_bytes(rows):
+    """an 8-bit grey PNG of rows of values, each row with filter 0"""
+    import struct
+    import zlib
+    height, width = len(rows), len(rows[0])
+    raw = b''.join(b'\x00' + bytes(r) for r in rows)
+
+    def chunk(kind, body):
+        return struct.pack('>I', len(body)) + kind + body + struct.pack('>I', zlib.crc32(kind + body) & 0xffffffff)
+    return (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', width, height, 8, 0, 0, 0, 0))
+            + chunk(b'IDAT', zlib.compress(raw)) + chunk(b'IEND', b''))
+
+
+def toolbar_report(platform='Linux', **changes):
+    """a toolbar report as the smoke stack writes it, laid out right"""
+    lines = [platform]
+    left = 8
+    for name in ide_smoke.TOOLBAR_BUTTONS:
+        picture, width = changes.get(name, ('oxtbToolbar x', 50))
+        lines.append('button\t%s\t%s\t%d,30,%d,73\t%d\ttrue' % (name, picture, left, left + 60, width))
+        left += 62
+    lines.append('button\tTutorials\tsimulate.png\t-100,30,-50,73\t40\tfalse')
+    for i, name in enumerate(['File', 'Edit', 'Help']):
+        lines.append('menu\t%s\t\t%d,1,%d,23\t30\ttrue' % (name, 2 + 50 * i, 52 + 50 * i))
+    lines.append('window\t\t\t0,57,%d,132' % (left + 10))
+    for button in ('1692', '1835', '1587'):
+        lines.append('tool\t%s\t%s' % (button, changes.get(button, 'oxtbTools x')))
+    return '\n'.join(lines) + '\n'
+
+
+class IdeSmokeToolbarTest(unittest.TestCase):
+
+    def test_a_toolbar_laid_out_right_passes(self):
+        self.assertEqual(ide_smoke.check_toolbar(toolbar_report()), [])
+        self.assertEqual(ide_smoke.check_toolbar(toolbar_report().replace('\n', '\r\n')), [])
+
+    def test_an_old_picture_fails(self):
+        problems = ide_smoke.check_toolbar(toolbar_report(**{'Edit Script': ('scroll.png', 40)}))
+        self.assertEqual(problems, ["the toolbar button 'Edit Script' shows 'scroll.png', not its OXTB7 picture"])
+
+    def test_a_button_narrower_than_its_label_fails(self):
+        problems = ide_smoke.check_toolbar(toolbar_report(**{'Message Box': ('oxtbToolbar m', 75)}))
+        self.assertEqual(problems, ["the toolbar button 'Message Box' is 60 wide, its label or picture 75"])
+
+    def test_overlapping_menus_fail_but_not_on_macos(self):
+        report = toolbar_report().replace('menu\tEdit\t\t52,1,102,23', 'menu\tEdit\t\t48,1,102,23')
+        self.assertEqual(ide_smoke.check_toolbar(report), ["the menus 'File' and 'Edit' overlap"])
+        self.assertEqual(ide_smoke.check_toolbar(report.replace('Linux', 'MacOS', 1)), [])
+
+    def test_a_missing_button_and_a_narrow_window_fail(self):
+        report = toolbar_report().replace('button\tDeploy\t', 'button\tGone\t')
+        self.assertIn("the toolbar button 'Deploy' is missing or hidden", ide_smoke.check_toolbar(report))
+        narrow = toolbar_report().replace('window\t\t\t0,57,', 'window\t\t\t0,57,1') .replace(',57,1%d' % (8 + 62 * 10 + 10), ',57,500')
+        self.assertTrue(any('wider than its window' in p for p in ide_smoke.check_toolbar(narrow)))
+
+    def test_an_old_tools_palette_picture_fails(self):
+        problems = ide_smoke.check_toolbar(toolbar_report(**{'1835': 'Rectangle.png'}))
+        self.assertEqual(problems, ["the Tools palette button 1835 shows 'Rectangle.png', not its OXTB7 picture"])
+
+    def test_a_tools_palette_not_open_fails(self):
+        report = '\n'.join(l for l in toolbar_report().split('\n') if not l.startswith('tool\t')) + '\ntool\tnone\n'
+        self.assertEqual(ide_smoke.check_toolbar(report), ['the Tools palette is not open'])
+
+    def test_a_failed_report_fails(self):
+        self.assertEqual(ide_smoke.check_toolbar('error no such object\n'),
+                         ['the toolbar report failed: error no such object'])
+
+
+class IdeSmokeTextTest(unittest.TestCase):
+
+    def picture(self, name, ink):
+        """a white strip 40 wide, dark in the columns of ink"""
+        rows = [[0 if x in ink and 2 <= y < 8 else 255 for x in range(40)] for y in range(10)]
+        path = os.path.join(self.tmp, name)
+        with open(path, 'wb') as f:
+            f.write(png_bytes(rows))
+        return path
+
+    def setUp(self):
+        self.tmpdir = tempfile.TemporaryDirectory()
+        self.tmp = self.tmpdir.name
+
+    def tearDown(self):
+        self.tmpdir.cleanup()
+
+    # "Message Box" in columns 3 to 19 (a gap between the words at 10), W at 28
+    WORDS = set(range(3, 9)) | set(range(12, 20))
+    W = set(range(28, 32))
+
+    def test_words_drawn_the_same_both_ways_pass(self):
+        a = self.picture('a.png', self.WORDS)
+        b = self.picture('b.png', self.WORDS | self.W)
+        self.assertEqual(ide_smoke.check_text(a, b), [])
+
+    def test_words_cut_short_when_they_end_a_run_fail(self):
+        # the case of OXTB7 before 7.4.2: two columns of the last glyph lost
+        a = self.picture('a.png', self.WORDS - {18, 19})
+        b = self.picture('b.png', self.WORDS | self.W)
+        problems = ide_smoke.check_text(a, b)
+        self.assertEqual(len(problems), 1)
+        self.assertIn('its last glyph is cut', problems[0])
+
+    def test_no_text_and_no_picture_fail(self):
+        a = self.picture('a.png', set())
+        self.assertEqual(ide_smoke.check_text(a, a), ['the picture of text shows no text'])
+        self.assertTrue(ide_smoke.check_text(os.path.join(self.tmp, 'none.png'), a))
+
+    def test_read_png_reads_filtered_colour_pictures(self):
+        # the toolbar's pictures: RGBA, every row filtered (by CairoSVG)
+        path = os.path.join(HERE, '..', '..', 'ide', 'Tools', 'Toolset', 'resources', 'toolbar', 'code@extra-high.png')
+        if not os.path.isfile(path):
+            self.skipTest('no toolbar pictures in this checkout')
+        width, height, rows = ide_smoke.read_png(path)
+        self.assertEqual((width, height), (56, 56))
+        self.assertEqual(len(rows), 56)
+        self.assertTrue(any(ide_smoke.ink_columns(rows)))
 
 if __name__ == '__main__':
     unittest.main()

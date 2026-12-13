@@ -268,12 +268,12 @@ end oxtZipClose
 
 -- ---------------------------------------------------------------------
 -- The non-blocking confirmation dialog.
--- oxtl7-update.oxtstack is generated on demand (engine-serialised) so it
+-- oxtb7-update.oxtstack is generated on demand (engine-serialised) so it
 -- always exists; it can also be hand-edited with stack-decoder.
 -- ---------------------------------------------------------------------
 
 private function oxtDialogPath
-   return oxtUpdatesFolder() & "/oxtl7-update.oxtstack"
+   return oxtUpdatesFolder() & "/oxtb7-update.oxtstack"
 end oxtDialogPath
 
 private function oxtEnsureDialogStack

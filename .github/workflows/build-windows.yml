@@ -64,7 +64,7 @@ jobs:
         shell: pwsh
         run: python tools/package.py win-${{ matrix.arch }}-bin --out OXTB7-windows-${{ matrix.arch }}
 
-      - name: Start the IDE and check it loads its externals
+      - name: Start the IDE and check its externals and toolbar
         shell: pwsh
         run: python tools/ci/ide_smoke.py OXTB7-windows-${{ matrix.arch }} win-${{ matrix.arch }}-bin
 

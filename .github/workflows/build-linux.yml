@@ -110,7 +110,7 @@ jobs:
       - name: Make the portable IDE folder
         run: python3 tools/package.py linux-${{ matrix.arch }}-bin --out OXTB7-linux-${{ matrix.arch }}
 
-      - name: Start the IDE and check it loads its externals
+      - name: Start the IDE and check its externals, toolbar and text
         run: >
           xvfb-run -a -s "-screen 0 1280x800x24"
           python3 tools/ci/ide_smoke.py OXTB7-linux-${{ matrix.arch }} linux-${{ matrix.arch }}-bin

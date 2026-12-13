@@ -1,24 +1,37 @@
 #!/usr/bin/env python3
-"""Put the name OXTB7 where the IDE's binary stacks show OXT Lite 7's.
+"""Put OXTB7's name where the IDE's binary stacks show OXT Lite 7's.
 
   python3 tools/branding/patch_stacks.py          change the stacks
   python3 tools/branding/patch_stacks.py --check  fail if one is not changed
 
-Each change replaces text with text of the same length, inside a script
-or a label, so no length stored in the stack file moves and nothing else
-in the file changes: the stacks open as before, in every engine that
-opened them before. Each replacement must be found exactly as often as
-PATCHES says (or already done), so a stack that has changed in another way
-stops the script instead of being changed blindly.
+Every change replaces bytes with the same number of bytes, inside a
+script, a label or a field's text, so no length stored in the stack file
+moves and nothing else in the file changes: the stacks open as before, in
+every engine that opened them. (Saving them with the engine instead would
+rewrite their font tables for the platform that saved them.) A change
+that replaces a whole handler (REGIONS) is padded to the old length with
+a comment line of spaces just above the handler's "end". Each text to
+replace must be found exactly as often as the table says, or be replaced
+already, so a stack that has changed in another way stops the script
+instead of being changed blindly.
 
-Left as they were, on purpose: the name of the preferences file and the
-tools log (home.rev's kProductName, "OXTL"), the "My OXTL" folder, the
-executable's name (oxtl7) and the stacks' own names, which scripts and
-users' existing files depend on.
-
-What a script can see: the IDE's menu bar window is titled "OXTB7 <version>"
-(it was "OXTL7 <version>"), and Preferences' labels, tooltips and two
-messages say OXTB where they said OXTL. Nothing a user's stack reads or sets changes.
+What changes for users (all in the IDE; nothing a user's stack reads or
+sets):
+  - the menu bar window is titled "OXTB7 <version>"; Preferences, the file
+    associations dialog and the About box's stored text say OXTB/OXTB7;
+  - the IDE's preferences file is oxtb7.rev (it was oxtl7.rev): when there
+    is none yet, OXT Lite 7's oxtl7.rev is copied to it on the first start,
+    so settings carry over and OXT Lite 7 keeps its own file;
+  - on Windows, .oxtstack and .oxtscript are associated with OXTB7 through
+    classes of its own (OXTBStack, OXTBScriptOnlyStack);
+  - the logs and crash reports are named OXTB... (kProductName);
+  - the user folder (plugins, externals) is "My OXTB" (Linux ~/my_oxtb);
+    while it does not exist and OXT Lite 7's "My OXTL" (~/my_oxtl) does,
+    that one stays in use, so nothing a user put there is lost;
+  - the menu bar window's _revSizeToolbarButtons hands the toolbar's
+    pictures and spacing to libraries/oxtbtoolbar.livecodescript;
+  - the Tools palette's preOpenStack hands the tools' pictures to the same
+    library (oxtbToolsSetup), in room made by dropping commented-out code.
 """
 
 import os
@@ -26,16 +39,14 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.normpath(os.path.join(HERE, '..', '..'))
-PALETTES = os.path.join(REPO, 'ide', 'Tools', 'Toolset', 'palettes')
+TOOLSET = os.path.join(REPO, 'ide', 'Tools', 'Toolset')
 
-# stack file -> [(old, new, count)]
+# stack file (relative to Toolset) -> [(old, new, count)]
 PATCHES = {
-    'revmenubar.rev': [
-        # revMenubar's title: "OXTL7 7.4.2"
+    'palettes/revmenubar.rev': [
         (b'put "OXTL7" into tTitle', b'put "OXTB7" into tTitle', 1),
     ],
-    'revpreferencesgui.rev': [
-        # Preferences: labels, tooltips and two messages that name the IDE
+    'palettes/revpreferencesgui.rev': [
         (b"OXTL's own windows", b"OXTB's own windows", 3),
         (b'Contextual menus work in oxtl7 windows', b'Contextual menus work in OXTB7 windows', 1),
         (b'OXTL UI ', b'OXTB UI ', 2),
@@ -44,30 +55,90 @@ PATCHES = {
         (b'"Restart OXTL ', b'"Restart OXTB ', 1),
         (b', OXTL needs to know', b', OXTB needs to know', 4),
     ],
+    'palettes/revabout.rev': [
+        # the credits field's saved text (loadText replaces it from about.txt
+        # when the box opens); the image's saved file path is left alone
+        (b'<p>oxtl7</p>', b'<p>OXTB7</p>', 1),
+        (b'<p>oxtl7 is the open', b'<p>OXTB7 is the open', 1),
+        (b'\x05oxtl7\r', b'\x05OXTB7\r', 1),
+        (b'Uoxtl7 is the open', b'UOXTB7 is the open', 1),
+        (b'professionals, oxtl7 is', b'professionals, OXTB7 is', 2),
+        (b'<p>oxtl7 lets you', b'<p>OXTB7 lets you', 1),
+        (b'\x0foxtl7 lets you', b'\x0fOXTB7 lets you', 1),
+        (b'on which oxtl7 is based', b'on which OXTB7 is based', 2),
+    ],
+    'home.rev': [
+        # the preferences file, logs and crash reports
+        (b'constant kProductName = "OXTL"', b'constant kProductName = "OXTB"', 1),
+        # the older preferences file copied when there is none: OXT Lite 7's
+        # oxtl7.rev in place of LiveCode 5's reventerprise.rev
+        (b'put sPreferencesPath & "/reventerprise.rev" into tOldNewPreferencesStackFile',
+         b'put sPreferencesPath & "/oxtl7.rev" into tOldNewPreferencesStackFile -- OXTL', 1),
+        # the file associations dialog
+        (b'OXTL File Associations', b'OXTB File Associations', 1),
+        (b'OXTL files (those with', b'OXTB files (those with', 2),
+        # Windows file associations: OXTB7's own classes, so associating
+        # .oxtstack and .oxtscript with OXTB7 leaves OXT Lite 7's alone
+        (b'OXTLStack', b'OXTBStack', 5),
+        (b'OXTLScriptOnlyStack', b'OXTBScriptOnlyStack', 5),
+    ],
 }
+
+# stack file -> [(file with the old handler, file with the new one)], in scripts/
+REGIONS = {
+    'home.rev': [('home-customization-path.old.txt', 'home-customization-path.new.txt')],
+    'palettes/revmenubar.rev': [('menubar-size-toolbar.old.txt', 'menubar-size-toolbar.new.txt')],
+    'palettes/revtools.rev': [('tools-preopen.old.txt', 'tools-preopen.new.txt')],
+}
+
+
+def read(path):
+    with open(path, 'rb') as f:
+        # the handler texts are kept with LF; a Windows checkout may give CRLF
+        return f.read().replace(b'\r\n', b'\n')
+
+
+def padded(old, new):
+    """new, made as long as old with a comment line of spaces above its
+    last line (the handler's "end")."""
+    if len(new) + 5 > len(old):
+        raise SystemExit('the new handler is %d bytes; the old one only %d' % (len(new), len(old)))
+    head, last = new.rsplit(b'\n', 1)
+    out = head + b'\n  --' + b' ' * (len(old) - len(new) - 5) + b'\n' + last
+    assert len(out) == len(old)
+    return out
+
+
+def changes_for(name):
+    changes = list(PATCHES.get(name, []))
+    for old_file, new_file in REGIONS.get(name, []):
+        old = read(os.path.join(HERE, 'scripts', old_file))
+        new = read(os.path.join(HERE, 'scripts', new_file))
+        changes.append((old, padded(old, new), 1))
+    return changes
 
 
 def patch(data, changes, name):
     for old, new, count in changes:
         if len(old) != len(new):
-            raise SystemExit('%s: %r and %r differ in length' % (name, old, new))
+            raise SystemExit('%s: %r and %r differ in length' % (name, old[:40], new[:40]))
         found, done = data.count(old), data.count(new)
         if found == count:
             data = data.replace(old, new)
         elif not (found == 0 and done == count):
-            raise SystemExit('%s: expected %d of %r (or of %r), found %d and %d'
-                             % (name, count, old, new, found, done))
+            raise SystemExit('%s: expected %d of %r (or of the new text), found %d and %d'
+                             % (name, count, old[:60], found, done))
     return data
 
 
 def main(argv):
     check = '--check' in argv
     stale = []
-    for name, changes in PATCHES.items():
-        path = os.path.join(PALETTES, name)
+    for name in sorted(set(PATCHES) | set(REGIONS)):
+        path = os.path.join(TOOLSET, name)
         with open(path, 'rb') as f:
             data = f.read()
-        new = patch(data, changes, name)
+        new = patch(data, changes_for(name), name)
         if len(new) != len(data):
             raise SystemExit('%s: the size changed' % name)
         if new != data:

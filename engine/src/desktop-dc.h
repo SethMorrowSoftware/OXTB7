@@ -169,6 +169,9 @@ public:
     
     // MW-2014-04-26: [[ Bug 5545 ]] Override this method to defer to the MCPlatform method.
     virtual void hidecursoruntilmousemoves(void);
+
+    // OXTB7 (from OXT-Beyond): the macOS cursor's reach below its hot spot (mac-cursor.mm).
+    virtual int32_t getcursorextentbelowhotspot(void);
     
 	//////////
 	

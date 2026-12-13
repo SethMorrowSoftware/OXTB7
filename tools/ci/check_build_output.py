@@ -19,13 +19,13 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-ENGINES = ['oxtl7', 'standalone-community', 'installer', 'server-community']
+ENGINES = ['oxtb7', 'standalone-community', 'installer', 'server-community']
 EXTERNALS = ['revsecurity', 'revdb', 'revxml', 'revzip', 'revpdfprinter',
              'dbsqlite', 'dbmysql', 'dbodbc', 'dbpostgresql']
 WINDOWS_ONLY = ['revbrowser', 'revfont', 'revspeech', 'revvideograbber']
 # On macOS the GUI engines are app bundles and the externals loadable
 # bundles, as the gyp files name them; revsecurity is a plain dylib.
-MAC_ENGINES = ['oxtl7.app', 'Standalone-Community.app', 'Installer.app', 'server-community']
+MAC_ENGINES = ['oxtb7.app', 'Standalone-Community.app', 'Installer.app', 'server-community']
 # No revvideograbber on macOS: it needs QuickTime, which macOS 10.15 removed
 MAC_ONLY = ['revbrowser', 'revfont', 'revspeech']
 
