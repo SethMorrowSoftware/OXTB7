@@ -164,6 +164,8 @@ public:
       break;
     }
   }
+  // Every type returns above; this keeps compilers that check it content
+  return os;
   }
 
   void set_isNull(){is_null=true;}

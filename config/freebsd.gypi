@@ -29,6 +29,11 @@
 		[
 			'HAVE___THREAD',
 			'_FILE_OFFSET_BITS=64',
+			# The engine's FreeBSD code is under #if defined(BSD), which
+			# <sys/param.h> defines, but only in the files that include it:
+			# define it everywhere, as <sys/param.h> does (the same value,
+			# so that header's own definition is no redefinition).
+			'BSD=199506',
 		],
 
 		# We supply some pre-packaged headers for FreeBSD/X11
@@ -39,6 +44,9 @@
 			'../thirdparty/headers/linux/include',
 			'../thirdparty/libcairo/src',			# Required by the GDK headers
 			'../thirdparty/libfreetype/include',	# Required by the Pango headers
+			# The X11 and OpenGL headers of the FreeBSD packages in the
+			# sysroot (tools/freebsd_sysroot.py)
+			'<(src_top_dir_abs)/thirdparty/BSD/freebsd-sysroot/usr/local/include',
 		],
 
 		# Disable exceptions and RTTI, except where needed

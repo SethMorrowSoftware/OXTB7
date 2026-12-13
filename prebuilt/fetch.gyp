@@ -229,7 +229,9 @@
 					},
 				],
 				[
-					'OS == "linux" or OS == "freebsd"',
+					# FreeBSD (and Haiku) take their libraries from
+					# tools/prebuilts.py only: this older fetch has none.
+					'OS == "linux"',
 					{
 						'dependencies':
 						[
