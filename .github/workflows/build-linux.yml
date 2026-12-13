@@ -35,10 +35,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # x86_64 and arm64 also carry the SteamOS runtime (the same
+          # engine with GTK 2 beside it, tools/steamos_runtime.py).
           - arch: x86_64
             runner: ubuntu-24.04
+            steamos: SteamOS x64
           - arch: arm64
             runner: ubuntu-24.04-arm
+            steamos: SteamOS arm64
           # 32-bit x86, built with -m32 against Ubuntu's i386 libraries.
           - arch: x86
             runner: ubuntu-24.04
@@ -110,10 +114,34 @@ jobs:
       - name: Make the portable IDE folder
         run: python3 tools/package.py linux-${{ matrix.arch }}-bin --out OXTB7-linux-${{ matrix.arch }}
 
+      - name: Add the SteamOS runtime
+        if: matrix.steamos
+        run: python3 tools/steamos_runtime.py OXTB7-linux-${{ matrix.arch }}
+
       - name: Start the IDE and check its externals, toolbar and text
         run: >
           xvfb-run -a -s "-screen 0 1280x800x24"
           python3 tools/ci/ide_smoke.py OXTB7-linux-${{ matrix.arch }} linux-${{ matrix.arch }}-bin
+
+      # Save as Standalone, as a user would, for SteamOS; the app must take
+      # GTK 2 from its own lib/ folder. On x86_64 it also runs in Arch Linux
+      # (SteamOS 3's base) with GTK 3 and no GTK 2, as on a Steam Deck.
+      - name: Build a SteamOS standalone and start it
+        if: matrix.steamos
+        env:
+          TARGET: ${{ matrix.steamos }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          xvfb-run -a -s "-screen 0 1280x800x24" python3 tools/ci/standalone_smoke.py \
+            build "OXTB7-linux-$ARCH" "linux-$ARCH-bin" "$TARGET" steamos-app
+          mkdir -p steamos-report
+          OXTB7_APP_REPORT="$PWD/steamos-report/runner.txt" \
+            timeout 120 xvfb-run -a steamos-app/OXTB7Smoke/OXTB7Smoke 2>/dev/null || true
+          python3 tools/ci/standalone_smoke.py check steamos-app/OXTB7Smoke steamos-report/runner.txt
+          if [ "$ARCH" = x86_64 ]; then
+            tools/ci/steamos_container.sh steamos-app/OXTB7Smoke steamos-report/arch.txt
+            python3 tools/ci/standalone_smoke.py check steamos-app/OXTB7Smoke steamos-report/arch.txt
+          fi
 
       # A tar keeps the executable bits that an artifact's zip would lose.
       - name: Pack the IDE

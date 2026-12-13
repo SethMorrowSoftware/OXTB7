@@ -2156,8 +2156,8 @@ private command revCopySteamOSLibs pPlatform, pStandalonePath, pEnginePath
    put lf & "DIR=$(cd " & quote & "$(dirname " & quote & "$0" & quote & ")" & quote & " && pwd)" after tWrapperScript
    put lf & "BIN=" & quote & "$DIR/" & tBinaryName & ".bin" & quote after tWrapperScript
    put lf after tWrapperScript
-   put lf & "# SteamOS 3 ships no GTK2: the engine's weak-linked GTK2 stack and" after tWrapperScript
-   put lf & "# all transitive dependencies are bundled in lib/. The app runs" after tWrapperScript
+   put lf & "# SteamOS 3 ships no GTK2: GTK2 and the few libraries it needs that" after tWrapperScript
+   put lf & "# SteamOS lacks are bundled in lib/. The app runs" after tWrapperScript
    put lf & "# directly on the host - the Steam Linux Runtime containers (sniper/" after tWrapperScript
    put lf & "# soldier, glibc 2.31/2.28) are older than this build's glibc" after tWrapperScript
    put lf & "# requirement, so they cannot be used." after tWrapperScript
