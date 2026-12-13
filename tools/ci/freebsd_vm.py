@@ -239,7 +239,8 @@ def main(argv):
         # (nothing may wait for an answer: ssh -n, and pkg's own yes)
         machine.run('env ASSUME_ALWAYS_YES=yes IGNORE_OSVERSION=yes pkg bootstrap -f && '
                     'env ASSUME_ALWAYS_YES=yes IGNORE_OSVERSION=yes pkg update -f && '
-                    'env ASSUME_ALWAYS_YES=yes IGNORE_OSVERSION=yes pkg install -y %s' % ' '.join(PACKAGES))
+                    'env ASSUME_ALWAYS_YES=yes IGNORE_OSVERSION=yes pkg install -y %s' % ' '.join(PACKAGES),
+                    timeout=5400)
         machine.put(tgz, '/root/test.tgz')
         pkg, binf = os.path.basename(package), os.path.basename(bin_folder)
         machine.run('mkdir -p /root/t && tar -xzf /root/test.tgz -C /root/t')
