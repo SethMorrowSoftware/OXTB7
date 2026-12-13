@@ -100,9 +100,24 @@ on smokeToolbar
   put the cOxtbToolsLayout of stack "revPreferences" into tLayoutBefore
   put the cOxtbToolsText of stack "revPreferences" into tTextBefore
   put the cOxtbToolsFold of stack "revPreferences" into tFoldBefore
+  -- and in each, the line under the list ("Drag onto a card, or
+  -- double-click") shows whole: it wraps where the palette is narrow and
+  -- its field grows to fit it, within the window
+  local tFooter, tCut
+  put 0 into tCut
   repeat for each item tMode in "List,Two columns,Icons only,List,Large text,Small text"
     dispatch "oxtbTmMenuPicked" to stack "oxtbToolbar" with tMode
     put tab & the width of stack "revTools" after tModes
+    if there is a field "oxtbTmFooter" of card 1 of stack "revTools" then
+      put the long id of field "oxtbTmFooter" of card 1 of stack "revTools" into tFooter
+      if the formattedHeight of tFooter - the topMargin of tFooter - the bottomMargin of tFooter > the height of tFooter then
+        add 1 to tCut
+      else if the bottom of tFooter > the height of stack "revTools" then
+        add 1 to tCut
+      end if
+    else
+      add 1 to tCut
+    end if
   end repeat
   dispatch "oxtbTmMenuPicked" to stack "oxtbToolbar" with "Show the controls"
   put 0 into tVisible
@@ -117,6 +132,7 @@ on smokeToolbar
   set the cOxtbToolsFold of stack "revPreferences" to tFoldBefore
   dispatch "oxtbToolsModern" to stack "oxtbToolbar"
   put "tmmodes" & tModes & cr after tOut
+  put "tmfooter" & tab & tCut & cr after tOut
   -- Preferences' Toolbar look: leaving Beyond for hunter green waits for a
   -- restart; from orange, green shows at once
   local tLookBefore
@@ -242,7 +258,7 @@ def check_toolbar(report):
         return ['the toolbar report failed: %s' % (lines[0] if lines else 'empty')]
     platform, problems = lines[0].strip(), []
     buttons, menus, window, tools, look, tools_width = [], [], None, [], None, None
-    look_switch = look_default = look_restart = modern = look_modern = tm_modes = None
+    look_switch = look_default = look_restart = modern = look_modern = tm_modes = tm_footer = None
     for line in lines[1:]:
         f = line.split('\t')
         if f[0] == 'toolswidth':
@@ -262,6 +278,9 @@ def check_toolbar(report):
             continue
         if f[0] == 'tmmodes':
             tm_modes = [int(float(x or 0)) for x in f[1:]]
+            continue
+        if f[0] == 'tmfooter':
+            tm_footer = f[1].strip() if len(f) > 1 else ''
             continue
         if f[0] == 'lookmodern':
             look_modern = [x.replace('\\', '/') for x in f[1:]] + ['', '', '']
@@ -353,6 +372,12 @@ def check_toolbar(report):
         lst, cols, icons, _, large, small, shown = tm_modes[:7]
         if not (cols > lst >= 200 and icons >= 200 and large > small >= 200) or shown != 0:
             problems.append("the Tools palette's settings did not lay it out (%s)" % ','.join(map(str, tm_modes)))
+    # the line under the list shows whole in every layout (it was cut to
+    # "Drag onto a card, or" in Icons only)
+    if tm_footer is None:
+        problems.append("the toolbar report has no check of the Tools palette's footer")
+    elif tm_footer != '0':
+        problems.append("the Tools palette's footer is cut off in %s of its layouts" % tm_footer)
     if window and buttons:
         right = max(b[2][2] for b in buttons)
         if right > window[2] - window[0]:
