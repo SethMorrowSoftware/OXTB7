@@ -255,8 +255,9 @@ def main(argv):
         if ide != 0:
             # where it went wrong: the IDE once more, under gdb
             machine.run('env ASSUME_ALWAYS_YES=yes pkg install -y gdb >/dev/null && cd /root/t/%s && '
-                        'env DISPLAY=:7 timeout 120 gdb -batch -ex run -ex bt -ex "info sharedlibrary" '
-                        './oxtb7 2>&1 | tail -80' % pkg, check=False, timeout=1800)
+                        'env DISPLAY=:7 timeout 120 gdb -batch -ex run -ex bt -ex "x/3i \\$pc" '
+                        './oxtb7 2>&1 | grep -v "^\\[New \\|^\\[Thread" | tail -60; '
+                        'grep -m3 -E "^(model name|flags)|AVX" /var/run/dmesg.boot' % pkg, check=False, timeout=1800)
         log('server test: %s, IDE test: %s' % ('passed' if server == 0 else 'FAILED',
                                                 'passed' if ide == 0 else 'FAILED'))
         return 0 if server == 0 and ide == 0 else 1

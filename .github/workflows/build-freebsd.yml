@@ -84,7 +84,8 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ~/.cache/oxtb7-vm
-          key: freebsd-vm-${{ hashFiles('tools/ci/freebsd_vm.py') }}
+          # (the image is FreeBSD's own; RELEASE in freebsd_vm.py names it)
+          key: freebsd-vm-14.4-RELEASE
 
       - name: On FreeBSD, run the server smoke test and start the IDE
         run: python3 tools/ci/freebsd_vm.py OXTB7-freebsd-x86_64 freebsd-x86_64-bin
