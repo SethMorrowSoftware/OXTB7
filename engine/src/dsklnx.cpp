@@ -2638,7 +2638,10 @@ public:
                 MCAutoStringRefAsSysString t_filename_sys;
                 /* UNCHECKED */ t_filename_sys.Lock(p_filename);
 
-                write(tochild[1], *t_filename_sys, strlen(*t_filename_sys));
+                // (a command that cannot be put in the system encoding
+                // is sent as nothing, rather than crashing on a nil string)
+                if (*t_filename_sys != nil)
+                    write(tochild[1], *t_filename_sys, strlen(*t_filename_sys));
                 write(tochild[1], "\n", 1);
                 close(tochild[1]);
                 close(toparent[1]);
