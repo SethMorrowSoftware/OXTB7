@@ -250,6 +250,8 @@ def toolbar_report(platform='Linux', **changes):
     for i, name in enumerate(['File', 'Edit', 'Help']):
         lines.append('menu\t%s\t\t%d,1,%d,23\t30\ttrue' % (name, 2 + 50 * i, 52 + 50 * i))
     lines.append('window\t\t\t0,57,%d,132' % (left + 10))
+    for button in ('1692', '1835', '1587'):
+        lines.append('tool\t%s\t%s' % (button, changes.get(button, 'oxtbTools x')))
     return '\n'.join(lines) + '\n'
 
 
@@ -277,6 +279,14 @@ class IdeSmokeToolbarTest(unittest.TestCase):
         self.assertIn("the toolbar button 'Deploy' is missing or hidden", ide_smoke.check_toolbar(report))
         narrow = toolbar_report().replace('window\t\t\t0,57,', 'window\t\t\t0,57,1') .replace(',57,1%d' % (8 + 62 * 10 + 10), ',57,500')
         self.assertTrue(any('wider than its window' in p for p in ide_smoke.check_toolbar(narrow)))
+
+    def test_an_old_tools_palette_picture_fails(self):
+        problems = ide_smoke.check_toolbar(toolbar_report(**{'1835': 'Rectangle.png'}))
+        self.assertEqual(problems, ["the Tools palette button 1835 shows 'Rectangle.png', not its OXTB7 picture"])
+
+    def test_a_tools_palette_not_open_fails(self):
+        report = '\n'.join(l for l in toolbar_report().split('\n') if not l.startswith('tool\t')) + '\ntool\tnone\n'
+        self.assertEqual(ide_smoke.check_toolbar(report), ['the Tools palette is not open'])
 
     def test_a_failed_report_fails(self):
         self.assertEqual(ide_smoke.check_toolbar('error no such object\n'),

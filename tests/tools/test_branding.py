@@ -188,9 +188,11 @@ class Names(unittest.TestCase):
 
 
 TOOLBAR = os.path.join(ROOT, 'ide', 'Tools', 'Toolset', 'resources', 'toolbar')
+TOOLS = os.path.join(ROOT, 'ide', 'Tools', 'Toolset', 'resources', 'tools')
 TOOLBAR_LIBRARY = os.path.join('ide', 'Tools', 'Toolset', 'libraries', 'oxtbtoolbar.livecodescript')
 sys.path.insert(0, BRANDING)
 import draw_toolbar  # noqa: E402
+import draw_tools  # noqa: E402
 
 
 def library_constant(name):
@@ -213,26 +215,50 @@ def ink(path):
     return total, [v / max(total, 1) for v in rgb]
 
 
-class Toolbar(unittest.TestCase):
-    """The toolbar's pictures (tools/branding/draw_toolbar.py) and the
-    library that shows them (libraries/oxtbtoolbar.livecodescript)."""
+def red_pixels(path):
+    """how many pixels are the red of the "suppressed" sign"""
+    w, h, rows = pixels(path)
+    n = 0
+    for row in rows:
+        for x in range(w):
+            r, g, b, a = row[4 * x:4 * x + 4]
+            if a > 200 and r > 180 and g < 110 and b < 110:
+                n += 1
+    return n
 
-    def test_every_picture_is_there_at_both_densities_and_no_other(self):
+
+def luminance(rgb):
+    return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
+
+
+class Pictures(object):
+    """Checks shared by the toolbar's and the Tools palette's pictures."""
+
+    def check_every_density(self, module, folder):
         expected = set()
-        for name, svg, w, h in draw_toolbar.pictures():
-            for suffix, scale in (('', 1), ('@extra-high', 2)):
-                path = os.path.join(TOOLBAR, name + suffix + '.png')
+        for name, svg, w, h in module.pictures():
+            for suffix, scale in draw_toolbar.DENSITIES:
+                path = os.path.join(folder, name + suffix + '.png')
                 self.assertTrue(os.path.isfile(path), path)
                 width, height, rows = pixels(path)
                 self.assertEqual((width, height), (w * scale, h * scale), path)
                 expected.add(name + suffix + '.png')
-        present = {f for f in os.listdir(TOOLBAR) if f.endswith('.png')}
+        present = {f for f in os.listdir(folder) if f.endswith('.png')}
         self.assertEqual(present, expected)
 
-    def test_the_lucide_licence_goes_with_the_pictures(self):
-        text = read('ide', 'Tools', 'Toolset', 'resources', 'toolbar', 'LICENSE').decode('utf-8')
-        self.assertIn('ISC License', text)
-        self.assertIn('Lucide Contributors', text)
+
+class Toolbar(unittest.TestCase, Pictures):
+    """The toolbar's pictures (tools/branding/draw_toolbar.py) and the
+    library that shows them (libraries/oxtbtoolbar.livecodescript)."""
+
+    def test_every_picture_is_there_at_each_density_and_no_other(self):
+        # 1x, and 2x and 4x, which the engine takes on a denser screen
+        self.assertEqual([s for s, _ in draw_toolbar.DENSITIES], ['', '@extra-high', '@ultra-high'])
+        self.check_every_density(draw_toolbar, TOOLBAR)
+
+    def test_the_pictures_are_drawn_here_and_carry_no_other_licence(self):
+        # the toolbar's pictures are OXTB7's own drawings (draw_toolbar.py)
+        self.assertFalse(os.path.exists(os.path.join(TOOLBAR, 'LICENSE')))
 
     def test_the_library_is_found_by_its_stack_name(self):
         # home.rev maps every file in libraries/ to the stack named as the
@@ -244,7 +270,7 @@ class Toolbar(unittest.TestCase):
     def test_the_menu_bar_hands_its_toolbar_to_the_library(self):
         data = read('ide', 'Tools', 'Toolset', 'palettes', 'revmenubar.rev')
         self.assertIn(b'dispatch "oxtbToolbarSetup" to stack "oxtbToolbar"', data)
-        self.assertIn(b'command oxtbToolbarSetup\n', read(TOOLBAR_LIBRARY))
+        self.assertIn(b'command oxtbToolbarSetup\n', read(TOOLBAR_LIBRARY).replace(b'\r\n', b'\n'))
 
     def test_every_button_the_library_names_has_all_its_pictures(self):
         toggles = set()
@@ -267,16 +293,93 @@ class Toolbar(unittest.TestCase):
         grouped = [b for g in library_constant('kGroups').split('|') for b in g.split(',')]
         self.assertEqual(sorted(grouped), sorted(own))
 
-    def test_disabled_pictures_are_fainter_and_on_pictures_violet(self):
+    def test_disabled_pictures_are_the_same_lines_fainter(self):
         for item in draw_toolbar.ITEMS:
-            normal, normal_rgb = ink(os.path.join(TOOLBAR, item + '.png'))
-            faint, faint_rgb = ink(os.path.join(TOOLBAR, item + '-disabled.png'))
-            # the same lines, lighter
-            self.assertAlmostEqual(faint / normal, 1.0, delta=0.05)
-            self.assertGreater(sum(faint_rgb), sum(normal_rgb) + 150, item)
-        for item in draw_toolbar.TOGGLES - {'group'}:
-            total, rgb = ink(os.path.join(TOOLBAR, item + '-hilited.png'))
-            self.assertGreater(rgb[2], rgb[1], item)  # violet: more blue than green
+            normal, normal_rgb = ink(os.path.join(TOOLBAR, item + '@ultra-high.png'))
+            faint, faint_rgb = ink(os.path.join(TOOLBAR, item + '-disabled@ultra-high.png'))
+            # faint by opacity, not by colour, so it reads on light and dark
+            self.assertLess(faint, normal * 0.6, item)
+            self.assertGreater(faint, normal * 0.25, item)
+
+    def test_pressed_and_on_pictures_are_orange_and_suppressed_ones_marked(self):
+        for item in draw_toolbar.ITEMS:
+            total, rgb = ink(os.path.join(TOOLBAR, item + '-depressed@ultra-high.png'))
+            self.assertGreater(rgb[0], rgb[2] + 150, item)  # orange: far more red than blue
+        total, rgb = ink(os.path.join(TOOLBAR, 'select-grouped-hilited@ultra-high.png'))
+        self.assertGreater(rgb[0], rgb[2] + 150)
+        for item in draw_toolbar.SUPPRESS:
+            self.assertEqual(red_pixels(os.path.join(TOOLBAR, item + '@ultra-high.png')), 0, item)
+            self.assertGreater(red_pixels(os.path.join(TOOLBAR, item + '-hilited@ultra-high.png')), 40, item)
+
+    def test_the_icons_read_on_light_and_dark(self):
+        # the grey of the lines is far from the light look's background
+        # (about 241) and the dark look's (about 32)
+        for item in draw_toolbar.ITEMS:
+            total, rgb = ink(os.path.join(TOOLBAR, item + '@ultra-high.png'))
+            self.assertTrue(80 < luminance(rgb) < 190, (item, rgb))
+
+
+class ToolsPalette(unittest.TestCase, Pictures):
+    """The Tools palette's pictures (tools/branding/draw_tools.py), set by
+    the same library each time the palette opens."""
+
+    def test_every_picture_is_there_at_each_density_and_no_other(self):
+        self.check_every_density(draw_tools, TOOLS)
+
+    def test_every_tool_the_library_names_has_its_two_pictures(self):
+        named = set()
+        for entry in library_constant('kObjectTools').split('|'):
+            button, name = entry.split(',')
+            named.add(int(button))
+            for picture in (name, name + '-hover'):
+                self.assertTrue(os.path.isfile(os.path.join(TOOLS, picture + '.png')), picture)
+        for entry in library_constant('kChoiceTools').split('|'):
+            button, name = entry.split(',')
+            named.add(int(button))
+            for picture in (name, name + '-on'):
+                self.assertTrue(os.path.isfile(os.path.join(TOOLS, picture + '.png')), picture)
+        for entry in library_constant('kShapeMenus').split('|'):
+            button, prop, name = entry.split(',')
+            self.assertIn(button, ('1587', '1850'))
+            self.assertTrue(re.match(r'^c[A-Za-z]+Icon$', prop), prop)
+            self.assertTrue(os.path.isfile(os.path.join(TOOLS, name + '.png')), name)
+        # 22 object tools, 13 graphic and paint tools, Run and Edit twice
+        self.assertEqual(len(named), 22 + 13 + 4)
+
+    def test_each_picture_is_the_size_of_the_one_it_replaces(self):
+        sizes = {name: (w, h) for name, _, w, h in draw_tools.pictures()}
+        # a few the palette lays out by: its buttons do not move
+        self.assertEqual(sizes['tool-button'], (34, 21))
+        self.assertEqual(sizes['tool-scrollbar'], (54, 21))
+        self.assertEqual(sizes['tool-run'], (20, 20))
+        self.assertEqual(sizes['paint-bucket'], (16, 16))
+
+    def test_the_palette_hands_its_pictures_to_the_library(self):
+        data = read('ide', 'Tools', 'Toolset', 'palettes', 'revtools.rev')
+        self.assertIn(b'   try\n      dispatch "oxtbToolsSetup" to stack "oxtbToolbar"\n   catch tError\n   end try\n'
+                      b'   initializeImageTools\n', data)
+        self.assertIn(b'command oxtbToolsSetup\n', read(TOOLBAR_LIBRARY).replace(b'\r\n', b'\n'))
+
+    def test_the_palettes_own_code_is_unchanged_but_for_comments_and_the_call(self):
+        old = read('tools', 'branding', 'scripts', 'tools-preopen.old.txt').replace(b'\r\n', b'\n')
+        new = read('tools', 'branding', 'scripts', 'tools-preopen.new.txt').replace(b'\r\n', b'\n')
+
+        def code(text, drop=b''):
+            out = []
+            for line in text.replace(drop, b'').split(b'\n'):
+                line = re.sub(rb'\s*--.*$', b'', line).rstrip()
+                if line.strip() and not line.strip().startswith(b'#'):
+                    out.append(line)
+            return out
+        call = (b'   try\n      dispatch "oxtbToolsSetup" to stack "oxtbToolbar"\n   catch tError\n   end try\n')
+        self.assertIn(call, new)
+        self.assertEqual(code(new, call), code(old))
+
+    def test_the_hover_and_chosen_pictures_are_orange(self):
+        for name, _, w, h in draw_tools.pictures():
+            if name.endswith('-hover') or name.endswith('-on'):
+                total, rgb = ink(os.path.join(TOOLS, name + '@ultra-high.png'))
+                self.assertGreater(rgb[0], rgb[2] + 120, name)
 
 
 if __name__ == '__main__':

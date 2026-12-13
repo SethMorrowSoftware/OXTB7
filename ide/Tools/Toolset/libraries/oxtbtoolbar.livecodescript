@@ -10,14 +10,16 @@ script "oxtbtoolbar"
 -- is missing or anything here fails, the toolbar stays as the stack
 -- itself lays it out.
 --
--- The pictures are OXT-Beyond's modern toolbar look (Lucide icons, drawn
--- by tools/branding/draw_toolbar.py into resources/toolbar, each also at
--- twice the size, "@extra-high", which the engine takes by itself on a
--- screen of twice the density). Each is an image this library makes in
--- stack "revIcons", where the toolbar's old pictures are, named
--- "oxtbToolbar <file>" and referring to its file; the buttons point at
--- them. revIcons' own images are left as they were, so anything else that
--- uses them looks as before.
+-- The pictures are line icons in OXT-Beyond's grey and orange, drawn to
+-- read on the IDE's light look and its dark one (drawn by
+-- tools/branding/draw_toolbar.py into resources/toolbar, each also at two
+-- and four times the size, "@extra-high" and "@ultra-high", which the
+-- engine takes by itself on a denser screen). Each is an image this
+-- library makes in stack "revIcons", where the toolbar's old pictures
+-- are, named "oxtbToolbar <file>" and referring to its file; the buttons
+-- point at them. revIcons' own images are left as they were, so anything
+-- else that uses them looks as before. The Tools palette's pictures are
+-- set the same way, by oxtbToolsSetup at the end of this file.
 --
 -- The widths: every toolbar button is as wide as its picture or its
 -- label (measured plain and bold, since a toggle that is on shows its
@@ -88,25 +90,38 @@ private command oxtbLog pWhat, pError
    end try
 end oxtbLog
 
--- The folder of the pictures, with a slash at its end
+-- The folder of the toolbar's pictures, with a slash at its end
 function oxtbToolbarFolder
+   return oxtbResources() & "toolbar/"
+end oxtbToolbarFolder
+
+-- Toolset/resources/, with a slash at its end
+private function oxtbResources
    local tPath
    put the filename of me into tPath
    set the itemDelimiter to slash
    -- .../Toolset/libraries/oxtbtoolbar.livecodescript -> .../Toolset/
    delete item -2 to -1 of tPath
-   return tPath & "/resources/toolbar/"
-end oxtbToolbarFolder
+   return tPath & "/resources/"
+end oxtbResources
 
 -- The ID of the image showing resources/toolbar/<pName>.png, made the
 -- first time; 0 when there is no such file
 function oxtbToolbarImage pName
+   return oxtbPicture("toolbar", kImagePrefix, pName)
+end oxtbToolbarImage
+
+-- The ID of the image showing resources/<pFolder>/<pName>.png, an image of
+-- stack revIcons named pPrefix & pName, made the first time; 0 when there
+-- is no such file. Its file's @extra-high and @ultra-high versions are
+-- the engine's to choose by the screen's density.
+private function oxtbPicture pFolder, pPrefix, pName
    local tName, tFile, tOldStack, tImage
-   put kImagePrefix & pName into tName
+   put pPrefix & pName into tName
    if there is an image tName of card 1 of stack kIconStack then
       return the short id of image tName of card 1 of stack kIconStack
    end if
-   put oxtbToolbarFolder() & pName & ".png" into tFile
+   put oxtbResources() & pFolder & "/" & pName & ".png" into tFile
    if there is no file tFile then return 0
    put the defaultStack into tOldStack
    lock messages
@@ -117,7 +132,7 @@ function oxtbToolbarImage pName
    set the filename of tImage to tFile
    unlock messages
    return the short id of tImage
-end oxtbToolbarImage
+end oxtbPicture
 
 -- Points each toolbar button at its pictures: its icon, its hilited icon
 -- where it had one (on for a toggle, pressed for the others) and a
@@ -263,6 +278,13 @@ end oxtbMenuIds
 command oxtbMenuLayout
    local tLeft, tId, tWidth, tTop
    if there is no group "revMenubar" of card 1 of stack kToolbarStack then exit oxtbMenuLayout
+   -- every title is centred in its menu but Text's, which the stack has
+   -- left aligned, so the gap before it was narrower and after it wider
+   if there is a button "Text" of group "revMenubar" of card 1 of stack kToolbarStack then
+      if the textAlign of button "Text" of group "revMenubar" of card 1 of stack kToolbarStack is "left" then
+         set the textAlign of button "Text" of group "revMenubar" of card 1 of stack kToolbarStack to "center"
+      end if
+   end if
    put kMenuLeft into tLeft
    repeat for each line tId in oxtbMenuIds()
       if not the visible of button id tId of card 1 of stack kToolbarStack then next repeat
@@ -275,3 +297,98 @@ command oxtbMenuLayout
       add tWidth to tLeft
    end repeat
 end oxtbMenuLayout
+
+----------------------------------------------------------- Tools palette
+
+-- OXTB7: the Tools palette's pictures (revTools), drawn by
+-- tools/branding/draw_tools.py into resources/tools at 1x, 2x and 4x.
+-- revTools' preOpenStack sends oxtbToolsSetup here each time the palette
+-- opens, after it has set each button's pictures for the platform. Only
+-- pictures change, and only in memory: no button moves or changes what it
+-- does, and revtools.rev and revicons.rev keep their own pictures. If
+-- this file is missing or anything here fails, the palette keeps them.
+
+constant kToolsStack = "revTools"
+constant kToolsPrefix = "oxtbTools "
+
+-- an object tool's button ID and picture; under the mouse the button is
+-- hilited and shows <picture>-hover
+constant kObjectTools = "1692,tool-button|1693,tool-default-button|1694,tool-checkbox|1695,tool-tab-panel|1696,tool-rectangle-button|1697,tool-label|1698,tool-field|1699,tool-radio|1700,tool-scrolling-field|1701,tool-table|1702,tool-list|1703,tool-data-grid|1704,tool-option-menu|1705,tool-pulldown-menu|1706,tool-combo-box|1714,tool-little-arrows|1715,tool-slider|1716,tool-progress|1719,tool-scrollbar|1725,tool-image|1762,tool-popup-menu|1764,tool-player"
+
+-- a graphic or paint tool's, and Run's and Edit's (Windows' and Linux'
+-- switchers), button ID and picture; chosen, it shows <picture>-on
+constant kChoiceTools = "1835,draw-rectangle|1829,draw-round-rect|1832,draw-oval|1831,draw-reg-poly|1833,draw-line|1834,draw-polygon|1830,draw-curve|1593,paint-select|1597,paint-bucket|1594,paint-spray|1592,paint-eraser|1596,paint-pencil|1595,paint-brush|1839,tool-run|1944,tool-run|1840,tool-edit|1945,tool-edit"
+
+-- the two menus of shapes, which show the one chosen: button ID, the
+-- custom property that names a shape's picture, and the picture
+constant kShapeMenus = "1587,cRectangleIcon,draw-rectangle|1587,cRoundedIcon,draw-round-rect|1587,cOvalIcon,draw-oval|1587,cRegularIcon,draw-reg-poly|1587,cPolygonIcon,draw-polygon|1850,cFreeHandIcon,paint-freehand|1850,cLineIcon,draw-line"
+
+-- the custom properties revTools' preOpenStack takes a button's pictures
+-- from on each platform
+constant kIconProps = "cWinIcon,cWinVistaIcon,cLinuxIcon,cMacIcon"
+constant kHiliteProps = "cWinHiliteIcon,cWinVistaHiliteIcon,cLinuxHiliteIcon,cMacHiliteIcon"
+
+command oxtbToolsSetup
+   if there is no stack kToolsStack or there is no stack kIconStack then exit oxtbToolsSetup
+   lock screen
+   try
+      oxtbToolsPictures
+   catch tError
+      oxtbLog "tools' pictures", tError
+   end try
+   unlock screen
+end oxtbToolsSetup
+
+-- The ID of the image showing resources/tools/<pName>.png (0 if none)
+function oxtbToolsImage pName
+   return oxtbPicture("tools", kToolsPrefix, pName)
+end oxtbToolsImage
+
+command oxtbToolsPictures
+   local tLine, tButton, tIcon, tProp, tMenu, tShapeIcon
+   set the lineDelimiter to "|"
+   set the itemDelimiter to comma
+   repeat for each line tLine in kObjectTools
+      oxtbToolPictures item 1 of tLine, item 2 of tLine, item 2 of tLine & "-hover"
+   end repeat
+   repeat for each line tLine in kChoiceTools
+      oxtbToolPictures item 1 of tLine, item 2 of tLine, item 2 of tLine & "-on"
+   end repeat
+   -- each shape menu shows the picture of the shape chosen; its hilited
+   -- picture was one for every shape, so it is none and the shape shows
+   repeat for each line tLine in kShapeMenus
+      if there is no button id (item 1 of tLine) of card 1 of stack kToolsStack then next repeat
+      put the long id of button id (item 1 of tLine) of card 1 of stack kToolsStack into tButton
+      put oxtbToolsImage(item 3 of tLine) into tIcon
+      if tIcon is 0 then next repeat
+      put item 2 of tLine into tProp
+      put the tProp of tButton into tShapeIcon
+      if tShapeIcon is not an integer or tShapeIcon is 0 then next repeat
+      if the icon of tButton is tShapeIcon then set the icon of tButton to tIcon
+      set the tProp of tButton to tIcon
+      put true into tMenu[item 1 of tLine]
+   end repeat
+   repeat for each key tButton in tMenu
+      set the hiliteIcon of button id tButton of card 1 of stack kToolsStack to 0
+   end repeat
+end oxtbToolsPictures
+
+-- Button pId shows pictures pIcon and, hilited, pHilite: its icon and
+-- hilited icon where it had one, and the custom properties the palette
+-- takes them from. A button whose pictures are not both there keeps its own.
+private command oxtbToolPictures pId, pIcon, pHilite
+   local tButton, tIcon, tHilite, tProp
+   if there is no button id pId of card 1 of stack kToolsStack then exit oxtbToolPictures
+   put the long id of button id pId of card 1 of stack kToolsStack into tButton
+   put oxtbToolsImage(pIcon) into tIcon
+   put oxtbToolsImage(pHilite) into tHilite
+   if tIcon is 0 or tHilite is 0 then exit oxtbToolPictures
+   if the icon of tButton is not 0 then set the icon of tButton to tIcon
+   if the hiliteIcon of tButton is not 0 then set the hiliteIcon of tButton to tHilite
+   repeat for each item tProp in kIconProps
+      if the tProp of tButton is an integer and the tProp of tButton is not 0 then set the tProp of tButton to tIcon
+   end repeat
+   repeat for each item tProp in kHiliteProps
+      if the tProp of tButton is an integer and the tProp of tButton is not 0 then set the tProp of tButton to tHilite
+   end repeat
+end oxtbToolPictures

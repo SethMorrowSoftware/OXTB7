@@ -26,7 +26,8 @@ import tempfile
 #   OXTB7_SMOKE_OUT      the engine version, then the externals the IDE loaded
 #   OXTB7_SMOKE_TOOLBAR  the platform, then for each toolbar button and menu
 #                        the name of the picture it shows, its rect, its
-#                        formatted width and whether it is visible
+#                        formatted width and whether it is visible, then the
+#                        picture of a few of the Tools palette's buttons
 #   OXTB7_SMOKE_TEXT     <size>-a.png and <size>-b.png, words on the screen
 #                        at each size, alone and with more text after them
 #                        in the same run: their glyphs must be the same
@@ -67,6 +68,17 @@ on smokeToolbar
           the visible of button tN of group "revMenubar" of card 1 of stack "revMenubar" & cr after tOut
   end repeat
   put "window" & tab & tab & tab & the rect of stack "revMenubar" & cr after tOut
+  -- a few of the Tools palette's buttons: the picture each shows
+  if there is a stack "revTools" then
+    repeat for each item tButton in "1692,1695,1725,1835,1839,1840,1593,1587"
+      put the icon of button id tButton of card 1 of stack "revTools" into tIcon
+      put empty into tPicture
+      if there is an image id tIcon of stack "revIcons" then put the short name of image id tIcon of stack "revIcons" into tPicture
+      put "tool" & tab & tButton & tab & tPicture & cr after tOut
+    end repeat
+  else
+    put "tool" & tab & "none" & cr after tOut
+  end if
   put tOut into URL ("binfile:" & $OXTB7_SMOKE_TOOLBAR)
 end smokeToolbar
 
@@ -163,16 +175,20 @@ def check_toolbar(report):
     """Problems with the toolbar report: every button shows its OXTB7
     picture (libraries/oxtbtoolbar.livecodescript), is at least as wide as
     its picture or label, and no two buttons (or, on Windows and Linux,
-    two menus) overlap; the window holds them all."""
+    two menus) overlap; the window holds them all; the Tools palette is
+    open and its buttons show OXTB7's pictures too."""
     lines = [l for l in report.replace('\r\n', '\n').replace('\r', '\n').split('\n') if l.strip()]
     if not lines or lines[0].startswith('error'):
         return ['the toolbar report failed: %s' % (lines[0] if lines else 'empty')]
     platform, problems = lines[0].strip(), []
-    buttons, menus, window = [], [], None
+    buttons, menus, window, tools = [], [], None, []
     for line in lines[1:]:
         f = line.split('\t')
         if f[0] == 'window':
             window = parse_rect(f[3])
+            continue
+        if f[0] == 'tool':
+            tools.append((f[1], f[2] if len(f) > 2 else ''))
             continue
         if len(f) < 6 or f[5].strip() != 'true':
             continue
@@ -199,6 +215,11 @@ def check_toolbar(report):
         for a, b in zip(ordered, ordered[1:]):
             if b[2][0] < a[2][2]:
                 problems.append('the %ss %r and %r overlap' % (kind, a[0], b[0]))
+    if not tools or tools[0][0] == 'none':
+        problems.append('the Tools palette is not open')
+    for button, picture in tools:
+        if button != 'none' and not picture.startswith('oxtbTools '):
+            problems.append('the Tools palette button %s shows %r, not its OXTB7 picture' % (button, picture))
     if window and buttons:
         right = max(b[2][2] for b in buttons)
         if right > window[2] - window[0]:
