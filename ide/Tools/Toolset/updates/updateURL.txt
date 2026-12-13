@@ -1,1 +1,1 @@
-http://www.openxtalk.net/OXTL7-updates/updatePackages
+https://github.com/SethMorrowSoftware/OXTB7/releases/latest/download

@@ -1,6 +1,8 @@
 script "oxtUpdater"
 -- ======================================================================
---  oxtUpdater -- Toolset self-update mechanism for OpenXTalk 7.4.1
+--  oxtUpdater -- Toolset self-update mechanism for OXTB7
+--  (updateURL.txt: the latest OXTB7 release on GitHub, which carries
+--  buildversion; OXT Lite 7's feed is not OXTB7's)
 -- ======================================================================
 
 local sLoaded
