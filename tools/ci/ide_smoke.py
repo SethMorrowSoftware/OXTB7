@@ -106,7 +106,14 @@ end smokeToolbar
 on smokeText
   local tOut, tText
   set the defaultStack to the short name of me
-  set the rect of me to 100, 100, 500, 160
+  -- clear of the Tools palette, which floats above every window and is
+  -- wider in the OXT-Beyond look: the text is read back from the screen
+  local tLeft
+  put 100 into tLeft
+  if there is a stack "revTools" and "revTools" is among the lines of the openStacks and the left of stack "revTools" < 520 then
+    put max(tLeft, the right of stack "revTools" + 20) into tLeft
+  end if
+  set the rect of me to tLeft, 100, tLeft + 400, 160
   create field "a"
   set the rect of field "a" to 10, 10, 390, 50
   set the textFont of field "a" to empty
