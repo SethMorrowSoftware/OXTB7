@@ -515,7 +515,9 @@ void haiku_menu_add_item(int32_t depth, const char *label, const char *tag,
 	// for shortcuts that don't specify alt.
 	if (shortcut_char > 0)
 	{
-		uint32_t t_be_mods = B_NO_COMMAND_KEY;
+		// B_NO_COMMAND_KEY's value: Haiku R1/beta5's headers do not have it
+		// yet (its BMenuItem ignores the bit and adds B_COMMAND_KEY, as before)
+		uint32_t t_be_mods = 0x00010000;
 		if (shortcut_mods & 0x01)
 			t_be_mods |= B_SHIFT_KEY;
 		if (shortcut_mods & 0x02)

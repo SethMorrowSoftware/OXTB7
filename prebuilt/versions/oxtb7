@@ -1,18 +1,18 @@
 # The prebuilt OpenSSL, Curl and ICU libraries the build downloads (see
 # tools/prebuilts.py and BUILDING.md): the GitHub release that holds them,
-# then the SHA-256 of each asset. prebuilts-2: OpenSSL 3.5 and Curl 8 built
-# from source by the Prebuilt libraries workflow (tools/build_prebuilts.py),
-# over prebuilts-1's ICU and its Haiku, FreeBSD and RISC-V libraries; licences
-# are in prebuilt/licenses/.
-release prebuilts-2
-7069c3cd6fcc9ad5332e946d0c9edda6b817ccf8b59efe46493cabcb5f2df347 prebuilt-freebsd-x86_64.tar.xz
-002de107b1eec4fd5d61753c732ad6abcef9a503e057f4e570c19130fe16eae3 prebuilt-haiku-x86_64.tar.xz
-093d3389879677c36b641041fa237883b53fbcb87210fb55c551c3c0e9d02170 prebuilt-include.tar.xz
-6062a3335315dff077f69839a2e60e7b8799563e120327978b84307f4f679d3a prebuilt-linux-arm.tar.xz
-415cde54995ff16f5587993fb88ec121f2e317f7628fed2f48eb846caac25eca prebuilt-linux-arm64.tar.xz
+# then the SHA-256 of each asset. prebuilts-3: OpenSSL 3.5 and Curl 8 built
+# from source by the Prebuilt libraries workflow (tools/build_prebuilts.py)
+# for every platform, FreeBSD and Haiku now too, over prebuilts-1's ICU and
+# RISC-V libraries; licences are in prebuilt/licenses/.
+release prebuilts-3
+9d1dc2d489a4f6b64b9aaa34c217d12fd17ab935449e33ab770560bf23ecb5d7 prebuilt-freebsd-x86_64.tar.xz
+7d9763060cc346293adf72c776bcb84987b665ba3bbcc16fb11e809a45355a4b prebuilt-haiku-x86_64.tar.xz
+313145a3fcd324f44dedd478723f54970f35fea13522871fdef2fe6c0fd6da2d prebuilt-include.tar.xz
+c779ce48ec5f520e3c0697140ff1838eaafcb304d11b6c63303b5d88e35c8d58 prebuilt-linux-arm.tar.xz
+adb7bf00087ec03da73bde774ed61a0304eec6b0f3bbb0cfcd857dfd550420ee prebuilt-linux-arm64.tar.xz
 069eabb247f69c3969cc37c29d2a16e15fc8811ba497bec5ad628dc23163cdfa prebuilt-linux-riscv64.tar.xz
-abd00e7b3768b5111c243ce6dacfdefc4e60e3e44473619ca45e5b72e94d3659 prebuilt-linux-x86.tar.xz
-35dc74065bebe3e3d69cba201909910e51c570e78a5a5ec8a0b6e4d76f735b10 prebuilt-linux-x86_64.tar.xz
-fba016072b4eb7b13adbd3068177e528196253e07fcf2886428b220af06e2a55 prebuilt-mac.tar.xz
-e8c449b6e33b16c426269e92572abd3036102037b39b2017869b0b1422329f06 prebuilt-win32-x64.tar.xz
-722ea30d8d5b7e2b5b20a394a965b7f5fd1c11ef780be579409638a8000763fe prebuilt-win32-x86.tar.xz
+05037cce5caaa3bfc1d8026d0b994464faa1aefdc0fe0938b7964e7f0e87bc33 prebuilt-linux-x86.tar.xz
+6b83820c3f18178179e74deed610c5b50438ce69b9b0f86152341e1ee030a588 prebuilt-linux-x86_64.tar.xz
+3e530026cbad8cccc82cd5dffb4d1b954d3ffeb4bdc28e8a4f2138cd5edfa229 prebuilt-mac.tar.xz
+1130e6cc1efbcd49d34636a35819f6e23f91b8f4778bd5d74d9ebc89f492ad99 prebuilt-win32-x64.tar.xz
+dfe4977f84bf6570a0b5a04d8138640b4441c84762caff7ba918395152f2fb1e prebuilt-win32-x86.tar.xz

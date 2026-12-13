@@ -1031,7 +1031,7 @@
 				},
 			],
 			[
-				'OS != "linux" and OS != "mac" and OS != "haiku"',
+				'OS != "linux" and OS != "mac" and OS != "freebsd" and OS != "haiku"',
 				{
 					'sources!':
 					[

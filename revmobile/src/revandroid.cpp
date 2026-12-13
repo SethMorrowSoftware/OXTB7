@@ -20,6 +20,10 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #include <netdb.h>
 #include <sys/socket.h>
 #include <sys/wait.h>
+#if defined(__FreeBSD__)
+#include <netinet/in.h>
+#include <arpa/inet.h>
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <errno.h>

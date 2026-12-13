@@ -475,7 +475,7 @@
 			'conditions':
 			[
 				[
-					'OS == "linux" or OS == "android" or OS == "haiku"',
+					'OS == "linux" or OS == "android" or OS == "freebsd" or OS == "haiku"',
 					{
 						'cflags_cc':
 						[
@@ -568,7 +568,7 @@
 			'conditions':
 			[
 				[
-					'OS == "linux" or OS == "android" or OS == "haiku"',
+					'OS == "linux" or OS == "android" or OS == "freebsd" or OS == "haiku"',
 					{
 						'cflags_cc':
 						[

@@ -5287,6 +5287,37 @@ static bool do_iconv(iconv_t fd, const char *in, size_t in_len, char * &out, siz
 	return true;
 }
 
+// The system character encoding, as a copy: the string nl_langinfo returns
+// belongs to the C library and may be freed or overwritten by a later
+// setlocale (GTK calls one as it starts), which left a dangling pointer
+// here and made iconv_open fail on FreeBSD.
+static char s_sys_charset[64];
+
+static void __MCSysCharsetEnsure(void)
+{
+    if (__MCSysCharset != nil)
+        return;
+    setlocale(LC_CTYPE, "");
+    const char *t_codeset = nl_langinfo(CODESET);
+    if (t_codeset == nil || *t_codeset == '\0')
+        t_codeset = "UTF-8";
+    strncpy(s_sys_charset, t_codeset, sizeof(s_sys_charset) - 1);
+    s_sys_charset[sizeof(s_sys_charset) - 1] = '\0';
+    __MCSysCharset = s_sys_charset;
+}
+
+// iconv_open between the system encoding and another one; when the system
+// encoding is one iconv does not know, UTF-8 instead of failing outright.
+static iconv_t __MCSysCharsetOpen(const char *p_to, const char *p_from)
+{
+    iconv_t t_fd = iconv_open(p_to, p_from);
+    if (t_fd != (iconv_t)-1)
+        return t_fd;
+    if (p_to == __MCSysCharset)
+        return iconv_open("UTF-8", p_from);
+    return iconv_open(p_to, "UTF-8");
+}
+
 bool MCStringCreateWithSysString(const char *p_system_string, MCStringRef &r_string)
 {
     // Is the string empty?
@@ -5301,18 +5332,14 @@ bool MCStringCreateWithSysString(const char *p_system_string, MCStringRef &r_str
     //
     // Doing this here is unpleasant but the MCString*SysString functions are
     // needed before the libfoundation initialise call is made
-    if (__MCSysCharset == nil)
-    {
-        setlocale(LC_CTYPE, "");
-        __MCSysCharset = nl_langinfo(CODESET);
-    }
+    __MCSysCharsetEnsure();
 
     // Create the pseudo-FD that iconv uses for character conversion. The most
 	// convenient form is UTF-16 as StringRefs can be constructed directly from that.
 #ifdef __LITTLE_ENDIAN__
-    iconv_t t_fd = iconv_open("UTF-16LE", __MCSysCharset);
+    iconv_t t_fd = __MCSysCharsetOpen("UTF-16LE", __MCSysCharset);
 #else
-    iconv_t t_fd = iconv_open("UTF-16BE", __MCSysCharset);
+    iconv_t t_fd = __MCSysCharsetOpen("UTF-16BE", __MCSysCharset);
 #endif
 	
     // Was creation of the iconv FD successful?
@@ -5357,24 +5384,20 @@ bool MCStringConvertToSysString(MCStringRef p_string, char *& r_system_string, s
     //
     // Doing this here is unpleasant but the MCString*SysString functions are
     // needed before the libfoundation initialise call is made
-    if (__MCSysCharset == nil)
-    {
-        setlocale(LC_CTYPE, "");
-        __MCSysCharset = nl_langinfo(CODESET);
-    }
+    __MCSysCharsetEnsure();
 
 	if (MCStringIsNative(p_string) && MCStringGetNativeCharPtr(p_string) != nil)
     {
-        t_fd = iconv_open(__MCSysCharset, "ISO-8859-1");
+        t_fd = __MCSysCharsetOpen(__MCSysCharset, "ISO-8859-1");
 		t_mc_string = (const char *)MCStringGetNativeCharPtr(p_string);
 		t_mc_len = MCStringGetLength(p_string);
 	}
 	else
 	{
 #ifdef __LITTLE_ENDIAN__
-        t_fd = iconv_open(__MCSysCharset, "UTF-16LE");
+        t_fd = __MCSysCharsetOpen(__MCSysCharset, "UTF-16LE");
 #else
-        t_fd = iconv_open(__MCSysCharset, "UTF-16BE");
+        t_fd = __MCSysCharsetOpen(__MCSysCharset, "UTF-16BE");
 #endif
 		t_mc_string = (const char *)MCStringGetCharPtr(p_string);
 		t_mc_len = MCStringGetLength(p_string) * sizeof(unichar_t);

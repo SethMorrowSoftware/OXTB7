@@ -1,8 +1,13 @@
 
 /* Headers we may want to use. */
+/* FreeBSD declares alloca() in <stdlib.h> and has no <alloca.h> */
+#ifndef __FreeBSD__
 #define HAVE_ALLOCA_H 1
+#endif
 #define HAVE_ARPA_INET_H 1
+#ifndef __FreeBSD__
 #define HAVE_CRYPT_H 1
+#endif
 #define HAVE_DIRENT_H 1
 #define HAVE_EXECINFO_H 1
 #define HAVE_FCNTL_H 1
@@ -218,7 +223,8 @@
 #endif
 
 #define SIZEOF_ULONG 4
-#if SIZEOF_ULONG
+/* FreeBSD has no ulong type */
+#if SIZEOF_ULONG && !defined(__FreeBSD__)
 # define HAVE_ULONG 1
 #endif
 

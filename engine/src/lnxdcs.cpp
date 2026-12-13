@@ -48,7 +48,10 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 
 #include <langinfo.h>
 #include <fcntl.h>
+// Haiku has no System V shared memory header (nothing here uses it)
+#if !defined(__HAIKU__)
 #include <sys/shm.h>
+#endif
 
 #include <libgnomevfs/gnome-vfs.h>
 #include <libgnomevfs/gnome-vfs-utils.h>

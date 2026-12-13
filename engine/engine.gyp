@@ -10,6 +10,21 @@
 		'kernel-server.gypi',
 	],
 	
+	'variables':
+	{
+		# What the Haiku server and installer engines link: the system
+		# libraries, Xlibe's X11, the HaikuPorts text and graphics libraries
+		# the kernel calls, GNU libiconv and libgcc_s (for ICU's unwinding)
+		'haiku_engine_libraries':
+		[
+			'-lroot', '-lnetwork', '-lbe', '-lX11', '-lXext',
+			'-lpango-1.0', '-lpangoft2-1.0', '-lpangocairo-1.0', '-lcairo',
+			'-lfreetype', '-lfontconfig', '-lglib-2.0', '-lgobject-2.0',
+			'-lgmodule-2.0', '-lgio-2.0', '-lgdk_pixbuf-2.0', '-liconv',
+			'-lgcc_s', '-lpthread',
+		],
+	},
+	
 	'targets':
 	[
 		{
@@ -262,6 +277,15 @@
 						'mac_bundle': 0,
 					},
 				],
+				[
+					'OS == "haiku"',
+					{
+						'libraries':
+						[
+							'<@(haiku_engine_libraries)',
+						],
+					},
+				],
 			],
 			
 			'msvs_settings':
@@ -347,7 +371,11 @@
 							'-lgmodule-2.0',
 							'-lgio-2.0',
 							'-lgdk_pixbuf-2.0',
-							# iconv provided by static inline stubs in haiku-compat/iconv.h
+							# GNU libiconv (HaikuPorts), which dsklnx.cpp's
+							# <iconv.h> names; libgcc_s for the C++ unwinder
+							# the ICU libraries call
+							'-liconv',
+							'-lgcc_s',
 							# GTK2/GDK2 - loaded via weak-linked stubs at runtime (bundled in lib/)
 							# pthread
 							'-lpthread',
@@ -636,6 +664,15 @@
 					},
 				],
 				[
+					'OS == "haiku"',
+					{
+						'libraries':
+						[
+							'<@(haiku_engine_libraries)',
+						],
+					},
+				],
+				[
 					# On Haiku, bind internal symbol references to the engine's own
 					# definitions.  The engine statically links ICU 58.2, but
 					# Haiku's system libraries (loaded via Xlibe/Pango) pull in
@@ -779,7 +816,11 @@
 							'-lgmodule-2.0',
 							'-lgio-2.0',
 							'-lgdk_pixbuf-2.0',
-							# iconv provided by static inline stubs in haiku-compat/iconv.h
+							# GNU libiconv (HaikuPorts), which dsklnx.cpp's
+							# <iconv.h> names; libgcc_s for the C++ unwinder
+							# the ICU libraries call
+							'-liconv',
+							'-lgcc_s',
 							# pthread
 							'-lpthread',
 						],

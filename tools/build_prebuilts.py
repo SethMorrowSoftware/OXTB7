@@ -13,7 +13,11 @@ prebuilt/libcurl.gyp link them:
 Platforms: linux-x86_64, linux-arm64 (natively), linux-x86 (gcc -m32),
 linux-arm (the arm-linux-gnueabihf cross compiler), mac (x86_64 and arm64,
 joined by lipo), win32-x64 and win32-x86 (in a Visual Studio developer
-prompt of that architecture, with Perl, NASM and CMake on PATH).
+prompt of that architecture, with Perl, NASM and CMake on PATH),
+freebsd-x86_64 (clang-18 and lld-18 on Linux, against the FreeBSD sysroot
+prebuilt/fetch-freebsd-sysroot.sh makes, or $FREEBSD_SYSROOT) and
+haiku-x86_64 (Haiku's cross compiler on Linux, from $HAIKU_CROSS_DIR: its
+cross-tools-x86_64 and sysroot folders, as tools/build-haiku.sh sets up).
 
 The options are OXT-Beyond's (its prebuilt/scripts/build-openssl.sh and
 build-curl.sh): static libraries, the legacy provider compiled into
@@ -107,6 +111,29 @@ TARGETS = {
                   'arches': [('VC-WIN64A', [], {}, None)]},
     'win32-x86': {'folder': 'win32/x86', 'kind': 'win',
                   'arches': [('VC-WIN32', [], {}, None)]},
+    # Cross-compiled on Linux. {freebsd_sysroot}, {haiku_tools} and
+    # {haiku_sysroot} are filled in by cross_paths() when the build runs.
+    'freebsd-x86_64': {'folder': 'freebsd/x86_64', 'kind': 'unix',
+                       'arches': [('BSD-x86_64',
+                                   ['CC=clang-18', 'AR=llvm-ar-18',
+                                    'RANLIB=llvm-ranlib-18',
+                                    '--target=x86_64-unknown-freebsd14',
+                                    '--sysroot={freebsd_sysroot}'],
+                                   {'CC': 'clang-18 --target=x86_64-unknown-freebsd14'
+                                          ' --sysroot={freebsd_sysroot}',
+                                    'AR': 'llvm-ar-18', 'RANLIB': 'llvm-ranlib-18',
+                                    'LDFLAGS': '-fuse-ld=lld-18'},
+                                   'x86_64-unknown-freebsd14')]},
+    'haiku-x86_64': {'folder': 'haiku/x86_64', 'kind': 'unix',
+                     'arches': [('haiku-x86_64',
+                                 ['CC=gcc',
+                                  '--cross-compile-prefix={haiku_tools}/bin/x86_64-unknown-haiku-',
+                                  '--sysroot={haiku_sysroot}'],
+                                 {'CC': '{haiku_tools}/bin/x86_64-unknown-haiku-gcc'
+                                        ' --sysroot={haiku_sysroot}',
+                                  'AR': '{haiku_tools}/bin/x86_64-unknown-haiku-ar',
+                                  'RANLIB': '{haiku_tools}/bin/x86_64-unknown-haiku-ranlib'},
+                                 'x86_64-unknown-haiku')]},
 }
 
 # The names the gyp files link, per kind
@@ -132,11 +159,38 @@ CONFIG_DISPATCH = [
     ('defined(_WIN32)', 'win32-x86'),
     ('defined(__APPLE__) && (defined(__arm64__) || defined(__aarch64__))', 'mac-arm64'),
     ('defined(__APPLE__) && defined(__x86_64__)', 'mac-x86_64'),
+    ('defined(__FreeBSD__) && defined(__x86_64__)', 'freebsd-x86_64'),
+    ('defined(__HAIKU__) && defined(__x86_64__)', 'haiku-x86_64'),
     ('defined(__x86_64__)', 'linux-x86_64'),
     ('defined(__aarch64__)', 'linux-arm64'),
     ('defined(__i386__)', 'linux-x86'),
     ('defined(__arm__)', 'linux-arm'),
 ]
+
+
+def cross_paths(environ=None):
+    """The folders the cross-compiled targets name: {freebsd_sysroot},
+    {haiku_tools} and {haiku_sysroot}."""
+    environ = os.environ if environ is None else environ
+    haiku = environ.get('HAIKU_CROSS_DIR') or os.path.join(
+        ROOT, 'prebuilt', 'haiku-additional-support', 'haiku-cross')
+    return {
+        'freebsd_sysroot': environ.get('FREEBSD_SYSROOT') or os.path.join(
+            ROOT, 'thirdparty', 'BSD', 'freebsd-sysroot'),
+        'haiku_tools': os.path.join(haiku, 'cross-tools-x86_64'),
+        'haiku_sysroot': environ.get('HAIKU_SYSROOT') or os.path.join(haiku, 'sysroot'),
+    }
+
+
+def fill(value, paths):
+    """A target's arguments or environment with the cross paths filled in."""
+    if isinstance(value, str):
+        return value.format(**paths)
+    if isinstance(value, list):
+        return [fill(v, paths) for v in value]
+    if isinstance(value, dict):
+        return {k: fill(v, paths) for k, v in value.items()}
+    return value
 
 
 def log(msg):
@@ -265,7 +319,9 @@ def build(platform, out, work):
     os.makedirs(lib_out, exist_ok=True)
 
     installs = []
+    paths = cross_paths()
     for target, extra, env, host in spec['arches']:
+        extra, env = fill(extra, paths), fill(env, paths)
         tag = '%s-%s' % (platform, target)
         install = os.path.join(work, 'install', tag)
         if os.path.exists(install):

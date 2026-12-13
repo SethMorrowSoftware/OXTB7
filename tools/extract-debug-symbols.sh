@@ -70,7 +70,8 @@ done
 }
 
 case $os in
-	linux|android)
+	# FreeBSD and Haiku binaries are ELF too
+	linux|android|freebsd|haiku)
 		extract_linux_or_android ${inputs}
 		;;
 	mac|ios)

@@ -44,6 +44,8 @@ RUNTIME_FOLDERS = {
     ('linux', 'arm64'): ('Linux', 'arm64'),
     ('linux', 'arm'): ('Linux', 'armv7-hf'),
     ('linux', 'riscv64'): ('Linux', 'riscv64'),
+    ('freebsd', 'x86_64'): ('FreeBSD', 'x86-64'),
+    ('haiku', 'x86_64'): ('Haiku', 'x86_64'),
     ('win', 'x64'): ('Windows', 'x86-64'),
     ('win', 'x86'): ('Windows', 'x86-32'),
 }
@@ -61,6 +63,8 @@ EXTERNALS = {
 # macOS has no Video Grabber: it was built on QuickTime, which macOS 10.15
 # removed (LiveCode 8 and later ship it for Windows only)
 EXTERNALS['mac'] = [e for e in EXTERNALS['win'] if e[1] != 'revvideograbber']
+# FreeBSD and Haiku build the same externals as Linux
+EXTERNALS['freebsd'] = EXTERNALS['haiku'] = EXTERNALS['linux']
 DATABASE = ('Database', 'revdb')
 DRIVERS = [('MySQL', 'dbmysql'), ('ODBC', 'dbodbc'),
            ('PostgreSQL', 'dbpostgresql'), ('SqLite', 'dbsqlite')]
@@ -78,7 +82,8 @@ def platform_of(bin_folder):
     if len(parts) == 3 and parts[2] == 'bin' and (parts[0], parts[1]) in RUNTIME_FOLDERS:
         return parts[0], parts[1]
     raise SystemExit('cannot tell the platform from the folder name %r '
-                     '(expected linux-<arch>-bin, win-<arch>-bin or mac-bin)' % name)
+                     '(expected linux-<arch>-bin, win-<arch>-bin, freebsd-x86_64-bin, '
+                     'haiku-x86_64-bin or mac-bin)' % name)
 
 
 def lib(platform, stem):
@@ -123,6 +128,12 @@ def layout(platform, arch):
     for runtime in runtimes:
         for h in HELPERS:
             files.append((lib(platform, h), runtime + '/Support/' + lib(platform, h)))
+    if platform == 'haiku':
+        # The helper libraries tools/build-haiku.sh makes; Haiku's loader
+        # finds them in the lib/ folder beside the program (and Save as
+        # Standalone copies the runtime's, revCopyHaikuLibs)
+        files.append(('lib', 'lib'))
+        files.append(('lib', runtimes[0] + '/lib'))
 
     externals = EXTERNALS[platform] + [DATABASE]
     ext_list = ''.join('%s,%s\n' % (title, lib(platform, stem)) for title, stem in externals)

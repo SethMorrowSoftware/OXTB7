@@ -136,6 +136,16 @@
 						},
 					],
 					[
+						# backtrace() (srvspec.cpp) is in libexecinfo on FreeBSD
+						'OS == "freebsd"',
+						{
+							'libraries':
+							[
+								'-lexecinfo',
+							],
+						},
+					],
+					[
 						'OS == "win"',
 						{
 							'library_dirs':

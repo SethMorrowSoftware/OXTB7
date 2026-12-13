@@ -22,6 +22,10 @@ import subprocess
 import sys
 import tempfile
 
+# The platforms whose engine draws with X11, GDK and lnxtext.cpp: Linux,
+# FreeBSD and Haiku (through Xlibe)
+X11_PLATFORMS = ('linux', 'freebsd', 'haiku')
+
 # The smoke stack's script. Once the IDE has started it writes:
 #   OXTB7_SMOKE_OUT      the engine version, then the externals the IDE loaded
 #   OXTB7_SMOKE_TOOLBAR  the platform, then for each toolbar button and menu
@@ -448,7 +452,7 @@ def main(argv):
         print(made.stdout.decode('utf-8', 'replace'), made.stderr.decode('utf-8', 'replace'))
         return 1
 
-    if sys.platform.startswith('linux'):
+    if sys.platform.startswith(X11_PLATFORMS):
         # a desktop that asks GTK 3 programs for dark (see check_toolbar)
         fake = os.path.join(work, 'fake-bin')
         os.mkdir(fake)
@@ -484,7 +488,12 @@ def main(argv):
     # draw it their own way, and their light grey edges of glyphs would
     # make a pixel's count a matter of taste)
     sizes = env['OXTB7_SMOKE_TEXT'] + 'sizes.txt'
-    if not sys.platform.startswith('linux'):
+    if not sys.platform.startswith(X11_PLATFORMS):
+        pass
+    elif sys.platform.startswith('haiku'):
+        # Xlibe cannot read Haiku's screen back: a snapshot from the screen
+        # comes back black there (as in OXT Lite 7), so there is no picture
+        # of the text to measure
         pass
     elif os.path.isfile(sizes):
         with open(sizes, encoding='utf-8', errors='replace') as f:

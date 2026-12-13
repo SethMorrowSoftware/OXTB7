@@ -1423,6 +1423,24 @@ struct MCOdtZipItem
 	uint16_t method;
 };
 
+// One file to put in the zip: the fields the writer fills in start empty.
+// (A function rather than a braced list, which C++03 compilers other than
+// GCC refuse in an assignment: clang for FreeBSD.)
+static MCOdtZipItem odt_zip_item(const char *p_name, const uint8_t *p_data,
+								 uint32_t p_size, uint16_t p_method)
+{
+	MCOdtZipItem t_item;
+	t_item . name = p_name;
+	t_item . data = p_data;
+	t_item . data_size = p_size;
+	t_item . crc = 0;
+	t_item . offset = 0;
+	t_item . cdata = nil;
+	t_item . csize = 0;
+	t_item . method = p_method;
+	return t_item;
+}
+
 // Raw-deflate p_in using zlib (windowBits < 0 = no zlib header, matching
 // the zip 'deflate' method).
 static bool odt_zip_deflate(const uint8_t *p_in, uint32_t p_in_size,
@@ -1556,19 +1574,19 @@ IO_stat odt_export(MCExecContext& ctxt, MCStack *p_stack, IO_handle p_stream)
 	if (t_ok)
 	{
 		uint32_t i = 0;
-		t_items[i++] = { "mimetype", (const uint8_t *)kOdtMimetype,
-			(uint32_t)strlen(kOdtMimetype), 0, 0, nil, 0, 0 };
-		t_items[i++] = { "META-INF/manifest.xml", (const uint8_t *)t_manifest . data,
-			t_manifest . len, 0, 0, nil, 0, 8 };
-		t_items[i++] = { "content.xml", (const uint8_t *)t_content . data,
-			t_content . len, 0, 0, nil, 0, 8 };
-		t_items[i++] = { "styles.xml", (const uint8_t *)t_styles . data,
-			t_styles . len, 0, 0, nil, 0, 8 };
-		t_items[i++] = { "meta.xml", (const uint8_t *)t_meta . data,
-			t_meta . len, 0, 0, nil, 0, 8 };
+		t_items[i++] = odt_zip_item("mimetype", (const uint8_t *)kOdtMimetype,
+			(uint32_t)strlen(kOdtMimetype), 0);
+		t_items[i++] = odt_zip_item("META-INF/manifest.xml", (const uint8_t *)t_manifest . data,
+			t_manifest . len, 8);
+		t_items[i++] = odt_zip_item("content.xml", (const uint8_t *)t_content . data,
+			t_content . len, 8);
+		t_items[i++] = odt_zip_item("styles.xml", (const uint8_t *)t_styles . data,
+			t_styles . len, 8);
+		t_items[i++] = odt_zip_item("meta.xml", (const uint8_t *)t_meta . data,
+			t_meta . len, 8);
 		for (uint32_t p = 0; p < d . npics; p++)
-			t_items[i++] = { d . pics[p] . name, d . pics[p] . data,
-				d . pics[p] . size, 0, 0, nil, 0, 8 };
+			t_items[i++] = odt_zip_item(d . pics[p] . name, d . pics[p] . data,
+				d . pics[p] . size, 8);
 
 		t_ok = t_content . ok && t_styles . ok && t_manifest . ok &&
 		       t_meta . ok && odt_zip_write(t_zip, t_items, t_nitems);

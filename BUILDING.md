@@ -101,12 +101,57 @@ The engines and externals end up in `mac-bin/` (and `_build/mac/Release/`),
 for macOS 10.15 and later (11.0 for arm64). The binaries are not signed;
 `tools/package.py mac-bin` puts the IDE into `OXTB7-mac/oxtb7.app`.
 
-## Haiku, FreeBSD, PowerPC Tiger
+## FreeBSD
 
-OXT Lite 7's scripts are still the way to build these
-(`build-haiku-x86_64.sh`, `build-freebsd-x86_64.sh`, and `tools/ppc/` on
-the `ppc-tiger-snapshot` branch). They will move to the same one-script
-form.
+FreeBSD x86_64 cross-compiles on a Linux x86_64 machine with clang and lld
+against a FreeBSD 14.2 sysroot, which the script makes for you
+(`tools/freebsd_sysroot.py`: FreeBSD's `base.txz`, checked against the
+release's MANIFEST, and the X11, Pango and GLib packages from
+`pkg.freebsd.org`, checked against its catalogue):
+
+```sh
+sudo apt-get install build-essential python3 perl bison flex pkg-config \
+  clang-18 lld-18 llvm-18 zstd xz-utils
+tools/build-freebsd.sh
+python3 tools/package.py freebsd-x86_64-bin     # -> OXTB7-freebsd-x86_64/
+```
+
+The engines run on FreeBSD 14 and later, which needs
+`pkg install gtk2 pango cairo` for the IDE. `tools/ci/freebsd_vm.py`
+(QEMU, `xorriso`) starts FreeBSD 14.4 and runs the server smoke test and
+the IDE there, as CI does.
+
+## Haiku
+
+Haiku x86_64 cross-compiles on a Linux x86_64 machine with Haiku's own GCC
+13 against an R1/beta5 sysroot, which the script sets up for you
+(`tools/haiku_sysroot.py`: Haiku's toolchain and host tools, pinned by
+SHA-256, and Haiku's and HaikuPorts' packages, checked against their
+repositories; in `$HAIKU_CROSS_DIR`, by default
+`prebuilt/haiku-additional-support/haiku-cross`):
+
+```sh
+sudo apt-get install build-essential python3 perl bison flex pkg-config zstd unzip
+tools/build-haiku.sh
+python3 tools/package.py haiku-x86_64-bin       # -> OXTB7-haiku-x86_64/
+```
+
+It also builds the helper libraries the engine loads on Haiku (native file,
+colour and menu windows, theme colours, sound and video) into
+`haiku-x86_64-bin/lib/`, with OXT Lite 7's X11 and GTK 2 libraries
+(`thirdparty/haiku-runtime`); the package puts `lib/` beside the IDE and the
+standalone engine. On Haiku the engine draws through Xlibe:
+`pkgman install xlibe pango cairo glib2 gdk_pixbuf fontconfig`.
+`tools/ci/haiku_vm.py` (QEMU) starts Haiku R1/beta6 and runs the server
+smoke test and the IDE there, as CI does.
+
+The old `build-freebsd-x86_64.sh` and `build-haiku-x86_64.sh` at the top
+of the tree now run these scripts.
+
+## PowerPC Tiger
+
+OXT Lite 7's scripts are still the way to build it (`tools/ppc/` on the
+`ppc-tiger-snapshot` branch).
 
 ## Prebuilt libraries
 
@@ -119,12 +164,13 @@ them into `prebuilt/` (the build scripts do this for you;
 (for example `GH_TOKEN=$(gh auth token)`) the download goes through the
 GitHub API; CI passes its own token.
 
-The current set, `prebuilts-2`, has OpenSSL 3.5 and Curl 8 built from their
+The current set, `prebuilts-3`, has OpenSSL 3.5 and Curl 8 built from their
 official sources (pinned by SHA-256 in `prebuilt/versions/sources`) by
 `tools/build_prebuilts.py`, which the **Prebuilt libraries** workflow runs
 for every desktop platform; run it by hand with a release name to publish a
-new set. ICU, and the Haiku, FreeBSD and RISC-V libraries, are still the ones
-OXT Lite 7 was built with. The OpenSSL headers are in
+new set. FreeBSD and Haiku are built the same way, cross-compiled on Linux
+against the sysroots above. ICU, and the RISC-V libraries, are still the
+ones OXT Lite 7 was built with. The OpenSSL headers are in
 `thirdparty/libopenssl/include/openssl`, with one `configuration-*.h` per
 platform chosen by `configuration.h`.
 

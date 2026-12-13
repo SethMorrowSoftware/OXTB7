@@ -67,7 +67,10 @@
 #define HAVE_CRYPT 1
 
 /* Define to 1 if you have the <crypt.h> header file. */
+/* FreeBSD declares crypt() in <unistd.h> and has no <crypt.h> */
+#ifndef __FreeBSD__
 #define HAVE_CRYPT_H 1
+#endif
 
 /* Define to 1 if you have the declaration of `fdatasync', and to 0 if you
    don't. */
