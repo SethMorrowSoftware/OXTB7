@@ -657,6 +657,10 @@ void MCPlatformReleaseCursor(MCPlatformCursorRef cursor);
 
 void MCPlatformSetCursor(MCPlatformCursorRef cursor);
 void MCPlatformHideCursorUntilMouseMoves(void);
+// OXTB7 (from OXT-Beyond): how far, in points, the cursor now shown reaches
+// below its hot spot, as drawn (the accessibility pointer size included); 0
+// if unknown. For placing tooltips clear of it (tooltip-placement.h).
+int32_t MCPlatformGetCursorExtentBelowHotSpot(void);
 
 ////////////////////////////////////////////////////////////////////////////////
 
