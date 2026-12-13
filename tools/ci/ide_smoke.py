@@ -83,12 +83,22 @@ on smokeToolbar
   else
     put "tool" & tab & "none" & cr after tOut
   end if
-  -- Preferences' Toolbar look: hunter green shows at once, then back
+  -- the default look, OXT-Beyond's: its toolbar pictures and its Tools palette
+  put "lookdefault" & tab & the filename of image id (the icon of button "Message Box" of card 1 of stack "revMenubar") of stack "revIcons" & cr after tOut
+  if there is a group "oxtbModern" of card 1 of stack "revTools" then
+    put "modern" & tab & the cOxtbRows of group "oxtbModern" of card 1 of stack "revTools" & tab & the width of stack "revTools" & cr after tOut
+  else
+    put "modern" & tab & "none" & cr after tOut
+  end if
+  -- Preferences' Toolbar look: leaving Beyond for hunter green waits for a
+  -- restart; from orange, green shows at once
   local tLookBefore
   put the cOxtbToolbarLook of stack "revPreferences" into tLookBefore
   dispatch "oxtbSetToolbarLook" to stack "oxtbToolbar" with "green"
+  put "lookrestart" & tab & the result & cr after tOut
+  set the cOxtbToolbarLook of stack "revPreferences" to "orange"
+  dispatch "oxtbSetToolbarLook" to stack "oxtbToolbar" with "green"
   put "lookswitch" & tab & the filename of image id (the icon of button "Message Box" of card 1 of stack "revMenubar") of stack "revIcons" & cr after tOut
-  dispatch "oxtbSetToolbarLook" to stack "oxtbToolbar" with "orange"
   set the cOxtbToolbarLook of stack "revPreferences" to tLookBefore
   put tOut into URL ("binfile:" & $OXTB7_SMOKE_TOOLBAR)
 end smokeToolbar
@@ -193,7 +203,7 @@ def check_toolbar(report):
         return ['the toolbar report failed: %s' % (lines[0] if lines else 'empty')]
     platform, problems = lines[0].strip(), []
     buttons, menus, window, tools, look, tools_width = [], [], None, [], None, None
-    look_switch = None
+    look_switch = look_default = look_restart = modern = None
     for line in lines[1:]:
         f = line.split('\t')
         if f[0] == 'toolswidth':
@@ -207,6 +217,15 @@ def check_toolbar(report):
             continue
         if f[0] == 'lookswitch':
             look_switch = f[1].replace('\\', '/') if len(f) > 1 else ''
+            continue
+        if f[0] == 'lookdefault':
+            look_default = f[1].replace('\\', '/') if len(f) > 1 else ''
+            continue
+        if f[0] == 'lookrestart':
+            look_restart = f[1].strip() if len(f) > 1 else ''
+            continue
+        if f[0] == 'modern':
+            modern = f[1:]
             continue
         if f[0] == 'tool':
             tools.append((f[1], f[2] if len(f) > 2 else ''))
@@ -267,6 +286,15 @@ def check_toolbar(report):
         problems.append('the toolbar report has no look switch')
     elif '/toolbar-green/' not in look_switch:
         problems.append('choosing the hunter green look left the toolbar on %r' % look_switch)
+    # the default look is OXT-Beyond's, with its Tools palette
+    if look_default is None or '/toolbar-beyond/' not in look_default:
+        problems.append('the default look is not Beyond\'s (Message Box shows %r)' % look_default)
+    if look_restart != 'restart':
+        problems.append('leaving the Beyond look did not wait for a restart (%r)' % look_restart)
+    if not modern or modern[0] == 'none':
+        problems.append('the Tools palette is not laid out as Beyond\'s')
+    elif int(float(modern[0] or 0)) != MODERN_ROWS or int(float(modern[1] or 0)) < 200:
+        problems.append('Beyond\'s Tools palette has %s rows and is %s wide' % tuple(modern[:2]))
     if window and buttons:
         right = max(b[2][2] for b in buttons)
         if right > window[2] - window[0]:
@@ -275,6 +303,9 @@ def check_toolbar(report):
 
 
 TEXT_SIZES = [9, 10, 11, 12, 13, 14]
+
+# the controls Beyond's Tools palette lists (kTmControls in oxtbtoolbar)
+MODERN_ROWS = 22
 
 # (oxtbToolsWiden in libraries/oxtbtoolbar.livecodescript makes it 112)
 TOOLS_LINUX_MIN_WIDTH = 102

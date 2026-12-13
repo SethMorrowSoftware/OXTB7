@@ -66,11 +66,28 @@ command oxtbToolbarSetup
    catch tError
       oxtbLog "pictures", tError
    end try
+   try
+      if oxtbLook() is "beyond" then oxtbBeyondBar
+   catch tError
+      oxtbLog "Beyond's bar", tError
+   end try
    unlock screen
    -- the places once the window is open, when its fonts are the ones it
    -- draws with (in preOpenStack they are not yet: labels came out cut)
    send "oxtbToolbarLayoutAll" to me in 0 milliseconds
 end oxtbToolbarSetup
+
+-- The Beyond look's bar: OXT-Beyond's light slate behind the toolbar and
+-- the menus, where the IDE's look is light (its dark look keeps its own)
+command oxtbBeyondBar
+   local tDark
+   put false into tDark
+   try
+      put (the systemAppearance is "dark") into tDark
+   end try
+   if tDark then exit oxtbBeyondBar
+   set the backgroundColor of stack kToolbarStack to "241,245,249"
+end oxtbBeyondBar
 
 command oxtbToolbarLayoutAll
    if there is no stack kToolbarStack then exit oxtbToolbarLayoutAll
@@ -107,17 +124,22 @@ end oxtbToolbarFolder
 -- cOxtbToolbarLook of stack "revPreferences". Each colour is the same
 -- pictures with another accent (tools/branding/draw_toolbar.py, LOOKS):
 -- orange is resources/toolbar and resources/tools, the others
--- resources/toolbar-<look> and resources/tools-<look>. "classic" leaves
+-- resources/toolbar-<look> and resources/tools-<look>. "beyond", the
+-- default, is OXT-Beyond's look: its toolbar (Lucide icons on a light bar,
+-- tools/branding/draw_beyond.py) and its kind of Tools palette, a list of
+-- the controls by name with a filter, Run and Edit at the top
+-- (oxtbToolsModern, at the end of this file). "classic" leaves
 -- the toolbar's and the Tools palette's pictures as the IDE's own stacks
 -- have them, as OXT Lite 7 showed them; the buttons and menus are still
 -- spaced evenly (OXT Lite 7's own places cut and overlapped labels on
--- Linux and Windows) and the palette still widened on Linux. A colour takes effect at once;
--- Classic, or leaving it, when OXTB7 next starts.
+-- Linux and Windows) and the palette still widened on Linux. A colour
+-- takes effect at once; Beyond or Classic, or leaving them, when OXTB7
+-- next starts.
 constant kLookPref = "cOxtbToolbarLook"
-constant kLooks = "orange,green,blue,graphite,classic"
-constant kLookNames = "Orange|Hunter green|Blue|Graphite|Classic (OXT Lite 7)"
+constant kLooks = "beyond,orange,green,blue,graphite,classic"
+constant kLookNames = "OXT-Beyond|Orange|Hunter green|Blue|Graphite|Classic (OXT Lite 7)"
 
--- The look chosen: one of kLooks, orange when none or another is set
+-- The look chosen: one of kLooks, beyond when none or another is set
 function oxtbLook
    local tLook, tProp
    put kLookPref into tProp
@@ -125,7 +147,7 @@ function oxtbLook
       put the tProp of stack "revPreferences" into tLook
    end try
    if tLook is among the items of kLooks then return tLook
-   return "orange"
+   return "beyond"
 end oxtbLook
 
 -- resources/<pBase> for orange, resources/<pBase>-<look> for another
@@ -163,7 +185,8 @@ command oxtbSetToolbarLook pLook
    put oxtbLook() into tOld
    put kLookPref into tProp
    set the tProp of stack "revPreferences" to pLook
-   if tOld is "classic" or pLook is "classic" then
+   -- Classic's pictures and Beyond's palette are set as the IDE starts
+   if tOld is among the items of "classic,beyond" or pLook is among the items of "classic,beyond" then
       if tOld is not pLook then return "restart"
       return empty
    end if
@@ -506,11 +529,17 @@ command oxtbToolsSetup
    catch tError
       oxtbLog "tools' pictures", tError
    end try
-   try
-      oxtbToolsWiden
-   catch tError
-      oxtbLog "tools' width", tError
-   end try
+   if oxtbLook() is "beyond" then
+      -- OXT-Beyond's palette, laid out once revTools' preOpenStack has put
+      -- its own groups where it wants them
+      send "oxtbToolsModern" to me in 0 milliseconds
+   else
+      try
+         oxtbToolsWiden
+      catch tError
+         oxtbLog "tools' width", tError
+      end try
+   end if
    unlock screen
 end oxtbToolsSetup
 
@@ -605,3 +634,399 @@ private command oxtbToolPictures pId, pIcon, pHilite
       if the tProp of tButton is an integer and the tProp of tButton is not 0 then set the tProp of tButton to tHilite
    end repeat
 end oxtbToolPictures
+
+------------------------------------------------- Beyond's Tools palette
+
+-- OXTB7: in the Beyond look the Tools palette is laid out as OXT-Beyond's:
+-- Run and Edit at the top, a filter, the controls listed with their names
+-- in two columns, then the shapes and the paint tools. It is the same
+-- window (revTools) and the same tools: every row is a button with the
+-- short name and custom properties of the palette's own button for that
+-- control, so revTools' card script (which drags a new control out by the
+-- name of the button pressed) and its stack script work as before; the
+-- shapes and paint tools are revTools' own group "Graphics and paint",
+-- moved under the list. revTools' other controls are only moved out of
+-- sight. Everything is in memory: revtools.rev is not changed, and the
+-- other looks show the palette as it was.
+
+constant kTmGroup = "oxtbModern"
+constant kTmWidth = 280
+constant kTmHead = 44
+constant kTmPad = 10
+constant kTmRowHeight = 28
+constant kTmIconSlot = 40
+constant kTmPaint = "Graphics and paint"
+-- the palette's own button for each control and the name the list shows
+-- (its tooltip is the palette's own, the full name)
+constant kTmControls = "1692,Button|1693,Default|1696,Rect Button|1694,Check Box|1699,Radio|1697,Label|1698,Field|1700,Scrolling|1702,List|1701,Table|1703,Data Grid|1695,Tab Panel|1704,Option|1705,Pulldown|1762,Pop-Up|1706,Combo Box|1715,Slider|1716,Progress|1719,Scrollbar|1714,Arrows|1725,Image|1764,Player"
+-- the palette's controls that stay where revTools puts them
+constant kTmKeep = "Graphics and paint,toolsHighlight"
+
+local sTmColours, sTmFilter
+
+-- Colours for the light look and the dark one (as the IDE chooses it from
+-- the systemAppearance): head, Run/Edit off, Run/Edit on, body, text,
+-- quiet text, row under the mouse, filter field, field border
+function oxtbTmColours
+   local tDark, tA
+   put false into tDark
+   try
+      put (the systemAppearance is "dark") into tDark
+   end try
+   if tDark then
+      put "15,23,42" into tA["head"]
+      put "148,163,184" into tA["pillText"]
+      put "124,58,237" into tA["pillOn"]
+      put "30,41,59" into tA["body"]
+      put "226,232,240" into tA["text"]
+      put "148,163,184" into tA["quiet"]
+      put "51,65,85" into tA["hover"]
+      put "15,23,42" into tA["field"]
+      put "71,85,105" into tA["border"]
+   else
+      put "15,23,42" into tA["head"]
+      put "203,213,225" into tA["pillText"]
+      put "124,58,237" into tA["pillOn"]
+      put "241,245,249" into tA["body"]
+      put "30,41,59" into tA["text"]
+      put "100,116,139" into tA["quiet"]
+      put "226,232,240" into tA["hover"]
+      put "255,255,255" into tA["field"]
+      put "203,213,225" into tA["border"]
+   end if
+   return tA
+end oxtbTmColours
+
+command oxtbToolsModern
+   local tStack, tCard
+   if oxtbLook() is not "beyond" then exit oxtbToolsModern
+   if there is no stack kToolsStack then exit oxtbToolsModern
+   put the long id of stack kToolsStack into tStack
+   put the long id of card 1 of tStack into tCard
+   lock screen
+   lock messages
+   try
+      put oxtbTmColours() into sTmColours
+      if there is no group kTmGroup of tCard then oxtbTmBuild tCard
+      oxtbTmLayout tCard
+   catch tError
+      oxtbLog "Beyond's Tools palette", tError
+   end try
+   unlock messages
+   unlock screen
+   oxtbTmTick
+end oxtbToolsModern
+
+-- Makes the head, the filter and the rows, once for each time revTools is
+-- loaded
+private command oxtbTmBuild pCard
+   local tGroup, tLine, tId, tClassic, tRow, tIcon, tKey, tProps, tN
+   set the defaultStack to the short name of the owner of pCard
+   reset the templateGraphic
+   reset the templateButton
+   reset the templateField
+   reset the templateGroup
+   create group kTmGroup
+   put it into tGroup
+   set the margins of tGroup to 0
+   set the showBorder of tGroup to false
+   -- the window behind it all
+   create graphic "oxtbTmBody" in tGroup
+   set the style of it to "rectangle"
+   set the lineSize of it to 0
+   set the opaque of it to true
+   create graphic "oxtbTmHead" in tGroup
+   set the style of it to "rectangle"
+   set the lineSize of it to 0
+   set the opaque of it to true
+   -- Run and Edit, a pill
+   create graphic "oxtbTmPill" in tGroup
+   set the style of it to "roundrect"
+   set the roundRadius of it to 14
+   set the lineSize of it to 0
+   set the opaque of it to true
+   repeat for each item tKey in "Run,Edit"
+      create button ("oxtbTm" & tKey) in tGroup
+      set the label of it to tKey
+      set the style of it to "roundrect"
+      set the showBorder of it to false
+      set the threeD of it to false
+      set the textStyle of it to "bold"
+      set the textSize of it to 11
+      set the borderWidth of it to 0
+      set the autoHilite of it to false
+      set the traversalOn of it to false
+      if tKey is "Run" then
+         set the toolTip of it to "Run mode: use the stacks as their users do"
+      else
+         set the toolTip of it to "Edit mode: choose and change controls"
+      end if
+      set the script of it to "on mouseDown" & cr & "end mouseDown" & cr & \
+            "on mouseUp" & cr & "   dispatch " & quote & "oxtbTmPick" & quote & " to stack " & \
+            quote & "oxtbToolbar" & quote & " with " & quote & tKey & quote & cr & "end mouseUp"
+   end repeat
+   -- the filter, and the word in it while it is empty (over it, made
+   -- after it)
+   create field "oxtbTmFilter" in tGroup
+   set the textSize of it to 11
+   set the showBorder of it to true
+   set the borderWidth of it to 1
+   set the threeD of it to false
+   set the opaque of it to false
+   set the toolTip of it to "Show only the controls whose names have this in them"
+   set the script of it to "on rawKeyUp" & cr & "   dispatch " & quote & "oxtbTmFiltered" & quote & \
+         " to stack " & quote & "oxtbToolbar" & quote & cr & "   pass rawKeyUp" & cr & "end rawKeyUp"
+   create field "oxtbTmFilterHint" in tGroup
+   set the text of it to "Filter"
+   set the lockText of it to true
+   set the traversalOn of it to false
+   set the showBorder of it to false
+   set the opaque of it to false
+   set the textSize of it to 11
+   set the disabled of it to true
+   repeat for each item tKey in "Controls,Shapes"
+      create field ("oxtbTmCaption" & tKey) in tGroup
+      if tKey is "Controls" then
+         set the text of it to "CONTROLS"
+      else
+         set the text of it to "SHAPES AND PAINT"
+      end if
+      set the lockText of it to true
+      set the traversalOn of it to false
+      set the showBorder of it to false
+      set the opaque of it to false
+      set the textSize of it to 9
+      set the textStyle of it to "bold"
+   end repeat
+   -- the row under the mouse
+   create graphic "oxtbTmHover" in tGroup
+   set the style of it to "roundrect"
+   set the roundRadius of it to 8
+   set the lineSize of it to 0
+   set the opaque of it to true
+   set the visible of it to false
+   -- a row for each control: its picture, and over it a button that is
+   -- the palette's own for that control by name and custom properties
+   set the lineDelimiter to "|"
+   set the itemDelimiter to comma
+   put 0 into tN
+   repeat for each line tLine in kTmControls
+      put item 1 of tLine into tId
+      if there is no button id tId of pCard then next repeat
+      add 1 to tN
+      put the long id of button id tId of pCard into tClassic
+      create button ("oxtbTmIcon" & tN) in tGroup
+      put it into tIcon
+      set the showName of tIcon to false
+      set the showBorder of tIcon to false
+      set the opaque of tIcon to false
+      set the threeD of tIcon to false
+      set the autoHilite of tIcon to false
+      set the traversalOn of tIcon to false
+      set the icon of tIcon to the icon of tClassic
+      set the cOxtbRow of tIcon to tN
+      set the script of tIcon to oxtbTmForwardScript()
+      create button (the short name of tClassic) in tGroup
+      put it into tRow
+      put the customProperties of tClassic into tProps
+      set the customProperties of tRow to tProps
+      set the cOxtbRow of tRow to tN
+      set the cOxtbClassic of tRow to tId
+      set the label of tRow to item 2 of tLine
+      set the toolTip of tRow to the toolTip of tClassic
+      set the style of tRow to "transparent"
+      set the showBorder of tRow to false
+      set the threeD of tRow to false
+      set the autoHilite of tRow to false
+      set the traversalOn of tRow to false
+      set the textAlign of tRow to "left"
+      set the textSize of tRow to 11
+      set the script of tRow to oxtbTmRowScript()
+      set the cOxtbRowId of tIcon to the short id of tRow
+   end repeat
+   set the cOxtbRows of tGroup to tN
+end oxtbTmBuild
+
+-- A row's button: the mouse shows where it is, and a press goes on to the
+-- card's script as on the palette's own buttons
+private function oxtbTmRowScript
+   return "on mouseEnter" & cr & "   dispatch " & quote & "oxtbTmHover" & quote & " to stack " & quote & "oxtbToolbar" & quote & " with the long id of me" & cr & "end mouseEnter" & cr & \
+         "on mouseLeave" & cr & "   dispatch " & quote & "oxtbTmHover" & quote & " to stack " & quote & "oxtbToolbar" & quote & cr & "end mouseLeave"
+end oxtbTmRowScript
+
+-- A row's picture: everything the mouse does goes to the row's button
+private function oxtbTmForwardScript
+   local tScript, tMsg
+   repeat for each item tMsg in "mouseDown,mouseUp,mouseEnter,mouseLeave,mouseRelease"
+      put "on" && tMsg & cr & "   send " & quote & tMsg & quote & \
+            " to button id (the cOxtbRowId of me) of the owner of me" & cr & "end" && tMsg & cr after tScript
+   end repeat
+   return tScript
+end oxtbTmForwardScript
+
+command oxtbTmHover pRow
+   local tGroup, tRect
+   if there is no stack kToolsStack then exit oxtbTmHover
+   put the long id of group kTmGroup of card 1 of stack kToolsStack into tGroup
+   if pRow is empty then
+      set the visible of graphic "oxtbTmHover" of tGroup to false
+      exit oxtbTmHover
+   end if
+   put the rect of pRow into tRect
+   set the rect of graphic "oxtbTmHover" of tGroup to item 1 of tRect - 4, item 2 of tRect, item 3 of tRect, item 4 of tRect
+   set the visible of graphic "oxtbTmHover" of tGroup to true
+end oxtbTmHover
+
+-- Run or Edit, as the palette's own buttons choose them
+command oxtbTmPick pWhich
+   if pWhich is "Run" then
+      choose browse tool
+   else
+      choose pointer tool
+   end if
+   oxtbTmTick
+end oxtbTmPick
+
+command oxtbTmFiltered
+   if there is no stack kToolsStack then exit oxtbTmFiltered
+   put the text of field "oxtbTmFilter" of group kTmGroup of card 1 of stack kToolsStack into sTmFilter
+   lock screen
+   lock messages
+   oxtbTmLayout the long id of card 1 of stack kToolsStack
+   unlock messages
+   unlock screen
+end oxtbTmFiltered
+
+-- Lays the palette out: everything of revTools' own out of sight but the
+-- paint and draw tools, then the head, the filter, the rows that the
+-- filter lets through in two columns, the shapes, and the window around it
+private command oxtbTmLayout pCard
+   local tGroup, tStack, tA, tY, tN, tRow, tIcon, tCol, tShown, tColW, tX, tPaint, tRect, tLabel, tTop
+   put the long id of group kTmGroup of pCard into tGroup
+   put the long id of the owner of pCard into tStack
+   put sTmColours into tA
+   -- revTools' own controls (and where its scripts put them back to)
+   repeat with i = 1 to the number of controls of pCard
+      if the long id of the owner of control i of pCard is not pCard then next repeat
+      if the short name of control i of pCard is among the items of kTmKeep then next repeat
+      if the long id of control i of pCard is tGroup then next repeat
+      if the left of control i of pCard > -1000 then set the left of control i of pCard to the left of control i of pCard - 2000
+      if the cVisibleLoc of control i of pCard is a point then set the cVisibleLoc of control i of pCard to -2000,-2000
+   end repeat
+   -- the head
+   set the rect of graphic "oxtbTmHead" of tGroup to 0, 0, kTmWidth, kTmHead
+   set the backgroundColor of graphic "oxtbTmHead" of tGroup to tA["head"]
+   set the rect of graphic "oxtbTmPill" of tGroup to kTmPad, 8, kTmPad + 128, kTmHead - 8
+   set the backgroundColor of graphic "oxtbTmPill" of tGroup to "30,41,59"
+   set the rect of button "oxtbTmRun" of tGroup to kTmPad + 2, 10, kTmPad + 64, kTmHead - 10
+   set the rect of button "oxtbTmEdit" of tGroup to kTmPad + 64, 10, kTmPad + 126, kTmHead - 10
+   -- the filter
+   put kTmHead + 8 into tY
+   set the rect of field "oxtbTmFilter" of tGroup to kTmPad, tY, kTmWidth - kTmPad, tY + 24
+   set the backgroundColor of field "oxtbTmFilter" of tGroup to tA["field"]
+   set the opaque of field "oxtbTmFilter" of tGroup to true
+   set the borderColor of field "oxtbTmFilter" of tGroup to tA["border"]
+   set the foregroundColor of field "oxtbTmFilter" of tGroup to tA["text"]
+   set the rect of field "oxtbTmFilterHint" of tGroup to kTmPad + 2, tY + 1, kTmWidth - kTmPad - 2, tY + 23
+   set the foregroundColor of field "oxtbTmFilterHint" of tGroup to tA["quiet"]
+   set the visible of field "oxtbTmFilterHint" of tGroup to (sTmFilter is empty)
+   -- the controls
+   put tY + 32 into tY
+   set the rect of field "oxtbTmCaptionControls" of tGroup to kTmPad - 4, tY, kTmWidth - kTmPad, tY + 18
+   set the foregroundColor of field "oxtbTmCaptionControls" of tGroup to tA["quiet"]
+   put tY + 20 into tTop
+   put (kTmWidth - 2 * kTmPad) div 2 into tColW
+   put 0 into tShown
+   put the cOxtbRows of tGroup into tN
+   repeat with i = 1 to tN
+      put the long id of button ("oxtbTmIcon" & i) of tGroup into tIcon
+      put the long id of button id (the cOxtbRowId of tIcon) of tGroup into tRow
+      put the label of tRow into tLabel
+      if sTmFilter is not empty and not (tLabel contains sTmFilter or the toolTip of tRow contains sTmFilter) then
+         set the visible of tIcon to false
+         set the visible of tRow to false
+         next repeat
+      end if
+      put tShown mod 2 into tCol
+      put kTmPad + tCol * tColW into tX
+      put tTop + (tShown div 2) * kTmRowHeight into tY
+      set the visible of tIcon to true
+      set the visible of tRow to true
+      set the rect of tRow to tX, tY, tX + tColW, tY + kTmRowHeight
+      set the margins of tRow to kTmIconSlot + 2 & ",0,4,0"
+      set the textColor of tRow to tA["text"]
+      set the loc of tIcon to tX + kTmIconSlot div 2 + 2, tY + kTmRowHeight div 2
+      set the width of tIcon to kTmIconSlot
+      set the height of tIcon to kTmRowHeight - 2
+      set the loc of tIcon to tX + kTmIconSlot div 2 + 2, tY + kTmRowHeight div 2
+      add 1 to tShown
+   end repeat
+   put tTop + ((tShown + 1) div 2) * kTmRowHeight + 10 into tY
+   set the backgroundColor of graphic "oxtbTmHover" of tGroup to tA["hover"]
+   set the visible of graphic "oxtbTmHover" of tGroup to false
+   -- the shapes and paint tools: revTools' own group, while the filter is
+   -- empty (or asks for them)
+   put the long id of group kTmPaint of pCard into tPaint
+   if sTmFilter is empty or "shapes and paint" contains sTmFilter then
+      set the rect of field "oxtbTmCaptionShapes" of tGroup to kTmPad - 4, tY, kTmWidth - kTmPad, tY + 18
+      set the foregroundColor of field "oxtbTmCaptionShapes" of tGroup to tA["quiet"]
+      set the visible of field "oxtbTmCaptionShapes" of tGroup to true
+      set the topLeft of tPaint to kTmPad, tY + 20
+      set the cOnScreenLoc of tPaint to the loc of tPaint
+      put the bottom of tPaint + kTmPad into tY
+   else
+      set the visible of field "oxtbTmCaptionShapes" of tGroup to false
+      set the loc of tPaint to -2000, -2000
+   end if
+   if tShown is 0 and tY < tTop + 40 then put tTop + 40 into tY
+   -- over the palette's new window, and so is its marker of the tool chosen
+   set the layer of tPaint to the number of controls of pCard
+   if there is a button "toolsHighlight" of pCard then set the layer of button "toolsHighlight" of pCard to the number of controls of pCard
+   -- the window
+   set the rect of graphic "oxtbTmBody" of tGroup to 0, 0, kTmWidth, tY
+   set the backgroundColor of graphic "oxtbTmBody" of tGroup to tA["body"]
+   set the cOxtbModernLoc of tGroup to the loc of tPaint
+   put the rect of tStack into tRect
+   -- the palette is wider than the classic one it replaces: keep it on
+   -- the screen it was on, sliding it left (or up) rather than off the edge
+   local tScreen
+   put the working screenRect into tScreen
+   if item 1 of tRect < item 3 of tScreen and item 1 of tRect + kTmWidth > item 3 of tScreen then put max(item 1 of tScreen, item 3 of tScreen - kTmWidth) into item 1 of tRect
+   if item 2 of tRect < item 4 of tScreen and item 2 of tRect + tY > item 4 of tScreen then put max(item 2 of tScreen, item 4 of tScreen - tY) into item 2 of tRect
+   set the rect of tStack to item 1 of tRect, item 2 of tRect, item 1 of tRect + kTmWidth, item 2 of tRect + tY
+end oxtbTmLayout
+
+-- Every quarter second while the palette is open: Run or Edit lit as the
+-- tool is, and the layout back if revTools' scripts moved its groups
+command oxtbTmTick
+   local tGroup, tA, tRun
+   if oxtbLook() is not "beyond" or there is no stack kToolsStack then exit oxtbTmTick
+   if kToolsStack is not among the lines of the openStacks then exit oxtbTmTick
+   if there is no group kTmGroup of card 1 of stack kToolsStack then exit oxtbTmTick
+   put the long id of group kTmGroup of card 1 of stack kToolsStack into tGroup
+   put sTmColours into tA
+   put (the tool is "browse tool") into tRun
+   lock screen
+   lock messages
+   if tRun then
+      set the backgroundColor of button "oxtbTmRun" of tGroup to tA["pillOn"]
+      set the textColor of button "oxtbTmRun" of tGroup to "255,255,255"
+      set the backgroundColor of button "oxtbTmEdit" of tGroup to "30,41,59"
+      set the textColor of button "oxtbTmEdit" of tGroup to tA["pillText"]
+   else
+      set the backgroundColor of button "oxtbTmEdit" of tGroup to tA["pillOn"]
+      set the textColor of button "oxtbTmEdit" of tGroup to "255,255,255"
+      set the backgroundColor of button "oxtbTmRun" of tGroup to "30,41,59"
+      set the textColor of button "oxtbTmRun" of tGroup to tA["pillText"]
+   end if
+   set the opaque of button "oxtbTmRun" of tGroup to true
+   set the opaque of button "oxtbTmEdit" of tGroup to true
+   set the borderColor of button "oxtbTmRun" of tGroup to the backgroundColor of button "oxtbTmRun" of tGroup
+   set the borderColor of button "oxtbTmEdit" of tGroup to the backgroundColor of button "oxtbTmEdit" of tGroup
+   if (sTmFilter is empty) and the loc of group kTmPaint of card 1 of stack kToolsStack is not the cOxtbModernLoc of tGroup then
+      oxtbTmLayout the long id of card 1 of stack kToolsStack
+   end if
+   unlock messages
+   unlock screen
+   send "oxtbTmTick" to me in 250 milliseconds
+end oxtbTmTick

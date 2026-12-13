@@ -254,6 +254,9 @@ def toolbar_report(platform='Linux', **changes):
     for button in ('1692', '1835', '1587'):
         lines.append('tool\t%s\t%s' % (button, changes.get(button, 'oxtbTools x')))
     lines.append('toolswidth\t%s' % changes.get('toolswidth', 112))
+    lines.append('lookdefault\t%s' % changes.get('lookdefault', '/o/resources/toolbar-beyond/message-box.png'))
+    lines.append('lookrestart\t%s' % changes.get('lookrestart', 'restart'))
+    lines.append('modern\t%s' % changes.get('modern', '22\t280'))
     if changes.get('lookswitch', True):
         lines.append('lookswitch\t%s' % changes.get(
             'lookswitch_file', '/o/Toolset/resources/toolbar-green/message-box.png'))
@@ -265,6 +268,16 @@ class IdeSmokeToolbarTest(unittest.TestCase):
     def test_a_toolbar_laid_out_right_passes(self):
         self.assertEqual(ide_smoke.check_toolbar(toolbar_report()), [])
         self.assertEqual(ide_smoke.check_toolbar(toolbar_report().replace('\n', '\r\n')), [])
+
+    def test_the_default_look_is_beyonds_with_its_palette(self):
+        self.assertEqual(ide_smoke.check_toolbar(toolbar_report(lookdefault='/o/resources/toolbar/m.png')),
+                         ["the default look is not Beyond's (Message Box shows '/o/resources/toolbar/m.png')"])
+        self.assertEqual(ide_smoke.check_toolbar(toolbar_report(lookrestart='')),
+                         ["leaving the Beyond look did not wait for a restart ('')"])
+        self.assertEqual(ide_smoke.check_toolbar(toolbar_report(modern='none')),
+                         ["the Tools palette is not laid out as Beyond's"])
+        self.assertEqual(ide_smoke.check_toolbar(toolbar_report(modern='21\t280')),
+                         ["Beyond's Tools palette has 21 rows and is 280 wide"])
 
     def test_a_look_that_does_not_switch_fails(self):
         report = toolbar_report(lookswitch_file='/o/Toolset/resources/toolbar/message-box.png')
