@@ -48,8 +48,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Cache the prebuilt libraries and the FreeBSD sysroot
-        uses: actions/cache@v6
+      # (restored here and saved straight after the build, so that a later
+      # failure does not throw away the slow download of FreeBSD's base)
+      - name: Restore the prebuilt libraries and the FreeBSD sysroot
+        id: sysroot
+        uses: actions/cache/restore@v6
         with:
           path: |
             prebuilt/downloads
@@ -61,20 +64,38 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: tools/build-freebsd.sh
 
+      - name: Save the prebuilt libraries and the FreeBSD sysroot
+        if: steps.sysroot.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            prebuilt/downloads
+            thirdparty/BSD/freebsd-sysroot
+          key: ${{ steps.sysroot.outputs.cache-primary-key }}
+
       - name: Check the build output
         run: python3 tools/ci/check_build_output.py freebsd-x86_64-bin
 
       - name: Make the IDE folder
         run: python3 tools/package.py freebsd-x86_64-bin --out OXTB7-freebsd-x86_64
 
-      - name: Cache FreeBSD's image
-        uses: actions/cache@v6
+      - name: Restore FreeBSD's image
+        id: vmimage
+        uses: actions/cache/restore@v6
         with:
           path: ~/.cache/oxtb7-vm
           key: freebsd-vm-${{ hashFiles('tools/ci/freebsd_vm.py') }}
 
       - name: On FreeBSD, run the server smoke test and start the IDE
         run: python3 tools/ci/freebsd_vm.py OXTB7-freebsd-x86_64 freebsd-x86_64-bin
+
+      - name: Save FreeBSD's image
+        if: always() && steps.vmimage.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.cache/oxtb7-vm
+          key: ${{ steps.vmimage.outputs.cache-primary-key }}
 
       - name: Pack the IDE
         run: tar -czf OXTB7-freebsd-x86_64.tar.gz OXTB7-freebsd-x86_64

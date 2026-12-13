@@ -246,9 +246,17 @@ def main(argv):
         machine.run('mkdir -p /root/t && tar -xzf /root/test.tgz -C /root/t')
         server = machine.run('cd /root/t && python3 tools/ci/check_build_output.py %s --server-test' % binf,
                              check=False)
-        ide = machine.run('cd /root/t && (Xvfb :7 -screen 0 1280x800x24 >/dev/null 2>&1 &) && sleep 3 && '
+        # (Xvfb's first start builds its font cache: wait for its socket)
+        ide = machine.run('cd /root/t && (Xvfb :7 -screen 0 1280x800x24 >/tmp/xvfb.log 2>&1 &) && '
+                          'for i in $(seq 120); do [ -S /tmp/.X11-unix/X7 ] && break; sleep 1; done && '
+                          'ls -l /tmp/.X11-unix/X7 && '
                           'env DISPLAY=:7 python3 tools/ci/ide_smoke.py %s %s' % (pkg, binf),
                           check=False)
+        if ide != 0:
+            # where it went wrong: the IDE once more, under gdb
+            machine.run('env ASSUME_ALWAYS_YES=yes pkg install -y gdb >/dev/null && cd /root/t/%s && '
+                        'env DISPLAY=:7 timeout 120 gdb -batch -ex run -ex bt -ex "info sharedlibrary" '
+                        './oxtb7 2>&1 | tail -80' % pkg, check=False, timeout=1800)
         log('server test: %s, IDE test: %s' % ('passed' if server == 0 else 'FAILED',
                                                 'passed' if ide == 0 else 'FAILED'))
         return 0 if server == 0 and ide == 0 else 1
