@@ -27,9 +27,9 @@ import tempfile
 #   OXTB7_SMOKE_TOOLBAR  the platform, then for each toolbar button and menu
 #                        the name of the picture it shows, its rect, its
 #                        formatted width and whether it is visible
-#   OXTB7_SMOKE_TEXT     <size>.png, a word on the screen at each size, and
-#                        sizes.txt, where it starts and how wide the engine
-#                        measures it: the last glyph must reach that end
+#   OXTB7_SMOKE_TEXT     <size>-a.png and <size>-b.png, words on the screen
+#                        at each size, alone and with more text after them
+#                        in the same run: their glyphs must be the same
 SMOKE_SCRIPT = '''
 on openStack
   send "smokeReport" to me in 3 seconds
@@ -71,7 +71,7 @@ on smokeToolbar
 end smokeToolbar
 
 on smokeText
-  local tOut
+  local tOut, tText
   set the defaultStack to the short name of me
   set the rect of me to 100, 100, 500, 160
   create field "a"
@@ -81,18 +81,21 @@ on smokeText
   set the opaque of field "a" to true
   set the backgroundColor of field "a" to "white"
   set the textColor of field "a" to "black"
-  put "Message Box" into field "a"
   repeat for each item tSize in "9,10,11,12,13,14"
     set the textSize of field "a" to tSize
-    -- from the screen: a snapshot of the field alone is drawn another way,
-    -- which did not cut the glyph
-    wait 200 milliseconds with messages
-    import snapshot from rect (globalLoc(the topLeft of field "a") & comma & globalLoc(the bottomRight of field "a"))
-    export last image to file ($OXTB7_SMOKE_TEXT & tSize & ".png") as PNG
-    delete last image
-    export snapshot from field "a" to file ($OXTB7_SMOKE_TEXT & tSize & "-object.png") as PNG
-    -- where the text starts in the field, and how wide the engine measures it
-    put tSize & tab & the leftMargin of field "a" & tab & measureText("Message Box", field "a") & tab & the pixelScale & tab & the screenPixelScale & cr after tOut
+    -- the words alone (a), then with more after them in the same run (b):
+    -- no-break spaces do not end a run, as spaces do. From the screen, as
+    -- a snapshot of the field alone is drawn another way.
+    repeat for each item tCase in "a,b"
+      put "Message Box" into tText
+      if tCase is "b" then put numToCodepoint(160) & numToCodepoint(160) & numToCodepoint(160) & numToCodepoint(160) & "W" after tText
+      put tText into field "a"
+      wait 200 milliseconds with messages
+      import snapshot from rect (globalLoc(the topLeft of field "a") & comma & globalLoc(the bottomRight of field "a"))
+      export last image to file ($OXTB7_SMOKE_TEXT & tSize & "-" & tCase & ".png") as PNG
+      delete last image
+    end repeat
+    put tSize & cr after tOut
   end repeat
   put tOut into URL ("binfile:" & $OXTB7_SMOKE_TEXT & "sizes.txt")
 end smokeText
@@ -261,24 +264,39 @@ def ink_columns(rows, dark=128):
     return [any(r[x] < dark for r in rows) for x in range(width)]
 
 
-def check_text(path, left, width, scale):
-    """Problems with a picture, from the screen, of "Message Box" drawn in a
-    field: its ink must reach the end of the width the engine measures for
-    it, at the screen's pixel scale, less a pixel. On Linux the last glyph
-    of every run was cut short wherever that scale is not 1 (OXT Lite 7 and
-    OXTB7 before 7.4.2; a default Xvfb screen's scale is 1.042)."""
+def check_text(path_a, path_b):
+    """Problems with two pictures, from the screen, of "Message Box" in
+    the same field: alone (a), where its "x" ends a run of text, and with
+    more after it in the same run (b). Its glyphs must be the same in
+    both. On Linux the end of the last glyph of every run was cut off
+    wherever the screen's pixel scale is not exactly 1 (OXT Lite 7 and
+    OXTB7 before 7.4.2; a default Xvfb screen's is 1.042)."""
     try:
-        w, h, rows = read_png(path)
+        wa, ha, a = read_png(path_a)
+        wb, hb, b = read_png(path_b)
     except (OSError, ValueError) as e:
-        return ['the picture of text could not be read: %s' % e]
-    ink = ink_columns(rows)
+        return ['the pictures of text could not be read: %s' % e]
+    if (wa, ha) != (wb, hb):
+        return ['the pictures of text differ in size']
+    ink = ink_columns(b)
     if True not in ink:
         return ['the picture of text shows no text']
-    right = len(ink) - ink[::-1].index(True)
-    end = (left + width) * scale
-    if right < end - 1:
-        return ['the text ends at %d, short of %.1f where the engine measures its end: its last glyph is cut'
-                % (right, end)]
+    # "Message Box" ends where b's widest run of empty columns (before W) begins
+    start = ink.index(True)
+    last = len(ink) - ink[::-1].index(True)
+    best, gap_start, run = 0, None, 0
+    for x in range(start, last):
+        if ink[x]:
+            run = 0
+        else:
+            run += 1
+            if run > best:
+                best, gap_start = run, x - run + 1
+    if gap_start is None:
+        return ['the picture of text has no gap before its W']
+    differ = sum(1 for y in range(ha) for x in range(start, gap_start) if abs(a[y][x] - b[y][x]) > 64)
+    if differ > 3:
+        return ['%d pixels of "Message Box" differ when it ends a run: its last glyph is cut' % differ]
     return []
 
 
@@ -340,9 +358,9 @@ def main(argv):
     elif os.path.isfile(sizes):
         with open(sizes, encoding='utf-8', errors='replace') as f:
             measured = [l.split('\t') for l in f.read().replace('\r', '\n').split('\n') if l.strip()]
-        for size, left, width, scale, _ in measured:
+        for (size,) in measured:
             problems += ['at size %s, %s' % (size, p) for p in
-                         check_text(env['OXTB7_SMOKE_TEXT'] + size + '.png', int(left), float(width), float(scale))]
+                         check_text(*[env['OXTB7_SMOKE_TEXT'] + '%s-%s.png' % (size, k) for k in 'ab'])]
         if len(measured) != len(TEXT_SIZES):
             problems.append('the IDE drew text at %d sizes, not %d' % (len(measured), len(TEXT_SIZES)))
     else:

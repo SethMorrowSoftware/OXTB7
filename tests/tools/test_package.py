@@ -285,10 +285,10 @@ class IdeSmokeToolbarTest(unittest.TestCase):
 
 class IdeSmokeTextTest(unittest.TestCase):
 
-    def picture(self, ink_to):
-        """a white strip 40 wide with dark ink from column 5 to ink_to"""
-        rows = [[0 if 5 <= x < ink_to and 2 <= y < 8 else 255 for x in range(40)] for y in range(10)]
-        path = os.path.join(self.tmp, 'text.png')
+    def picture(self, name, ink):
+        """a white strip 40 wide, dark in the columns of ink"""
+        rows = [[0 if x in ink and 2 <= y < 8 else 255 for x in range(40)] for y in range(10)]
+        path = os.path.join(self.tmp, name)
         with open(path, 'wb') as f:
             f.write(png_bytes(rows))
         return path
@@ -300,19 +300,27 @@ class IdeSmokeTextTest(unittest.TestCase):
     def tearDown(self):
         self.tmpdir.cleanup()
 
-    def test_text_reaching_its_measured_end_passes(self):
-        # starts at 4, measured 25 wide at scale 1.04: ends at 30.2
-        self.assertEqual(ide_smoke.check_text(self.picture(30), 4, 25, 1.04), [])
+    # "Message Box" in columns 3 to 19 (a gap between the words at 10), W at 28
+    WORDS = set(range(3, 9)) | set(range(12, 20))
+    W = set(range(28, 32))
 
-    def test_text_cut_short_fails(self):
-        # the case of OXTB7 before 7.4.2: the ink stops 2 pixels short
-        problems = ide_smoke.check_text(self.picture(28), 4, 25, 1.04)
+    def test_words_drawn_the_same_both_ways_pass(self):
+        a = self.picture('a.png', self.WORDS)
+        b = self.picture('b.png', self.WORDS | self.W)
+        self.assertEqual(ide_smoke.check_text(a, b), [])
+
+    def test_words_cut_short_when_they_end_a_run_fail(self):
+        # the case of OXTB7 before 7.4.2: two columns of the last glyph lost
+        a = self.picture('a.png', self.WORDS - {18, 19})
+        b = self.picture('b.png', self.WORDS | self.W)
+        problems = ide_smoke.check_text(a, b)
         self.assertEqual(len(problems), 1)
         self.assertIn('its last glyph is cut', problems[0])
 
     def test_no_text_and_no_picture_fail(self):
-        self.assertEqual(ide_smoke.check_text(self.picture(0), 4, 25, 1.0), ['the picture of text shows no text'])
-        self.assertTrue(ide_smoke.check_text(os.path.join(self.tmp, 'none.png'), 4, 25, 1.0))
+        a = self.picture('a.png', set())
+        self.assertEqual(ide_smoke.check_text(a, a), ['the picture of text shows no text'])
+        self.assertTrue(ide_smoke.check_text(os.path.join(self.tmp, 'none.png'), a))
 
     def test_read_png_reads_filtered_colour_pictures(self):
         # the toolbar's pictures: RGBA, every row filtered (by CairoSVG)
@@ -322,9 +330,7 @@ class IdeSmokeTextTest(unittest.TestCase):
         width, height, rows = ide_smoke.read_png(path)
         self.assertEqual((width, height), (56, 56))
         self.assertEqual(len(rows), 56)
-        # transparent pixels read as 0 (black) here; the ink is in the middle
         self.assertTrue(any(ide_smoke.ink_columns(rows)))
-
 
 if __name__ == '__main__':
     unittest.main()
