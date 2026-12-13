@@ -587,9 +587,29 @@ bool MCS_getsystemversion(MCStringRef& r_string)
 	return MCsystem->GetVersion(r_string);
 }
 
+#if defined(_LINUX) || defined(__linux__)
+// Defined in lnxgtktheme.cpp, which only the desktop engine links: the
+// server engine has no theme, so the weak reference is null there.
+extern bool MCLinuxThemeGetBackground(MCColor& r_color) __attribute__((weak));
+#endif
+
 bool MCS_getsystemappearance(MCStringRef& r_string)
 {
 #if defined(_LINUX) || defined(__linux__)
+	// OXTB7: what this engine actually paints decides first. It draws its
+	// windows with the GTK 2 theme, which can be light while the desktop
+	// asks GTK 3 programs for dark (KDE Plasma with Breeze Dark). Saying
+	// "dark" then made the IDE put white text on light windows.
+	if (MCLinuxThemeGetBackground != NULL)
+	{
+		MCColor t_back;
+		if (MCLinuxThemeGetBackground(t_back))
+		{
+			// Rec. 601 luma, 16-bit channels
+			uint32_t t_luma = (299 * (uint32_t)t_back . red + 587 * (uint32_t)t_back . green + 114 * (uint32_t)t_back . blue) / 1000;
+			return MCStringCreateWithCString(t_luma < 0x8000 ? "dark" : "light", r_string);
+		}
+	}
 	// Check GNOME color-scheme first (GNOME 42+ - explicit dark/light preference)
 	FILE *fp = popen("gsettings get org.gnome.desktop.interface color-scheme 2>/dev/null", "r");
 	if (fp != NULL)

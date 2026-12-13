@@ -27,7 +27,8 @@ import tempfile
 #   OXTB7_SMOKE_TOOLBAR  the platform, then for each toolbar button and menu
 #                        the name of the picture it shows, its rect, its
 #                        formatted width and whether it is visible, then the
-#                        picture of a few of the Tools palette's buttons
+#                        picture of a few of the Tools palette's buttons,
+#                        then the systemAppearance and the text colour
 #   OXTB7_SMOKE_TEXT     <size>-a.png and <size>-b.png, words on the screen
 #                        at each size, alone and with more text after them
 #                        in the same run: their glyphs must be the same
@@ -68,6 +69,8 @@ on smokeToolbar
           the visible of button tN of group "revMenubar" of card 1 of stack "revMenubar" & cr after tOut
   end repeat
   put "window" & tab & tab & tab & the rect of stack "revMenubar" & cr after tOut
+  -- the look the IDE chose (home.rev's setIDETheme) and its text colour
+  put "look" & tab & the systemAppearance & tab & the effective foregroundColor of stack "revMenubar" & cr after tOut
   -- a few of the Tools palette's buttons: the picture each shows
   if there is a stack "revTools" then
     repeat for each item tButton in "1692,1695,1725,1835,1839,1840,1593,1587"
@@ -76,9 +79,17 @@ on smokeToolbar
       if there is an image id tIcon of stack "revIcons" then put the short name of image id tIcon of stack "revIcons" into tPicture
       put "tool" & tab & tButton & tab & tPicture & cr after tOut
     end repeat
+    put "toolswidth" & tab & the width of stack "revTools" & cr after tOut
   else
     put "tool" & tab & "none" & cr after tOut
   end if
+  -- Preferences' Toolbar look: hunter green shows at once, then back
+  local tLookBefore
+  put the cOxtbToolbarLook of stack "revPreferences" into tLookBefore
+  dispatch "oxtbSetToolbarLook" to stack "oxtbToolbar" with "green"
+  put "lookswitch" & tab & the filename of image id (the icon of button "Message Box" of card 1 of stack "revMenubar") of stack "revIcons" & cr after tOut
+  dispatch "oxtbSetToolbarLook" to stack "oxtbToolbar" with "orange"
+  set the cOxtbToolbarLook of stack "revPreferences" to tLookBefore
   put tOut into URL ("binfile:" & $OXTB7_SMOKE_TOOLBAR)
 end smokeToolbar
 
@@ -181,11 +192,21 @@ def check_toolbar(report):
     if not lines or lines[0].startswith('error'):
         return ['the toolbar report failed: %s' % (lines[0] if lines else 'empty')]
     platform, problems = lines[0].strip(), []
-    buttons, menus, window, tools = [], [], None, []
+    buttons, menus, window, tools, look, tools_width = [], [], None, [], None, None
+    look_switch = None
     for line in lines[1:]:
         f = line.split('\t')
+        if f[0] == 'toolswidth':
+            tools_width = int(float(f[1] or 0)) if len(f) > 1 else 0
+            continue
+        if f[0] == 'look':
+            look = (f[1].strip() if len(f) > 1 else '', f[2].strip() if len(f) > 2 else '')
+            continue
         if f[0] == 'window':
             window = parse_rect(f[3])
+            continue
+        if f[0] == 'lookswitch':
+            look_switch = f[1].replace('\\', '/') if len(f) > 1 else ''
             continue
         if f[0] == 'tool':
             tools.append((f[1], f[2] if len(f) > 2 else ''))
@@ -220,6 +241,32 @@ def check_toolbar(report):
     for button, picture in tools:
         if button != 'none' and not picture.startswith('oxtbTools '):
             problems.append('the Tools palette button %s shows %r, not its OXTB7 picture' % (button, picture))
+    if look is None:
+        problems.append('the toolbar report has no look')
+    else:
+        appearance, colour = look
+        white = colour.replace(' ', '').lower() in ('white', '255,255,255')
+        if appearance == 'light' and white:
+            problems.append('the IDE writes white text on its light windows')
+        # On Linux the smoke test tells the IDE, as KDE's Breeze Dark does,
+        # that the desktop is dark (a gsettings that says so, first on its
+        # PATH), while the engine draws with the light GTK 2 theme of CI:
+        # what the engine paints must win, or the text is white on light
+        if platform == 'Linux' and appearance != 'light':
+            problems.append('the systemAppearance is %r while the engine paints light windows' % appearance)
+    # KDE Plasma's window manager will not drag a window much narrower
+    # than this by its title bar (7.4.2's palette, 87 wide, did not move)
+    if platform == 'Linux' and tools and tools[0][0] != 'none':
+        if tools_width is None:
+            problems.append('the toolbar report has no width of the Tools palette')
+        elif tools_width < TOOLS_LINUX_MIN_WIDTH:
+            problems.append('the Tools palette is %d wide, under the %d KDE needs to move it'
+                            % (tools_width, TOOLS_LINUX_MIN_WIDTH))
+    # Preferences > Appearance > Toolbar look (oxtbSetToolbarLook)
+    if look_switch is None:
+        problems.append('the toolbar report has no look switch')
+    elif '/toolbar-green/' not in look_switch:
+        problems.append('choosing the hunter green look left the toolbar on %r' % look_switch)
     if window and buttons:
         right = max(b[2][2] for b in buttons)
         if right > window[2] - window[0]:
@@ -228,6 +275,9 @@ def check_toolbar(report):
 
 
 TEXT_SIZES = [9, 10, 11, 12, 13, 14]
+
+# (oxtbToolsWiden in libraries/oxtbtoolbar.livecodescript makes it 112)
+TOOLS_LINUX_MIN_WIDTH = 102
 
 
 def read_png(path):
@@ -346,6 +396,15 @@ def main(argv):
         print('the server engine could not make the smoke stack:')
         print(made.stdout.decode('utf-8', 'replace'), made.stderr.decode('utf-8', 'replace'))
         return 1
+
+    if sys.platform.startswith('linux'):
+        # a desktop that asks GTK 3 programs for dark (see check_toolbar)
+        fake = os.path.join(work, 'fake-bin')
+        os.mkdir(fake)
+        with open(os.path.join(fake, 'gsettings'), 'w', newline='\n') as f:
+            f.write("#!/bin/sh\necho \"'prefer-dark'\"\n")
+        os.chmod(os.path.join(fake, 'gsettings'), 0o755)
+        env['PATH'] = fake + os.pathsep + env.get('PATH', '')
 
     ide = ide_paths(package)[0]
     try:

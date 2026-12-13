@@ -31,7 +31,9 @@ sets):
   - the menu bar window's _revSizeToolbarButtons hands the toolbar's
     pictures and spacing to libraries/oxtbtoolbar.livecodescript;
   - the Tools palette's preOpenStack hands the tools' pictures to the same
-    library (oxtbToolsSetup), in room made by dropping commented-out code.
+    library (oxtbToolsSetup), in room made by dropping commented-out code;
+  - Preferences > Appearance asks the same library for its "Toolbar look"
+    menu (oxtbPrefsAppearance), in room made the same way.
 """
 
 import os
@@ -89,6 +91,7 @@ REGIONS = {
     'home.rev': [('home-customization-path.old.txt', 'home-customization-path.new.txt')],
     'palettes/revmenubar.rev': [('menubar-size-toolbar.old.txt', 'menubar-size-toolbar.new.txt')],
     'palettes/revtools.rev': [('tools-preopen.old.txt', 'tools-preopen.new.txt')],
+    'palettes/revpreferencesgui.rev': [('prefs-appearance.old.txt', 'prefs-appearance.new.txt')],
 }
 
 

@@ -284,6 +284,23 @@ static int4 getscrollbarmintracksize()
 
 
 //core theme class functions
+// OXTB7: the colour this engine paints window backgrounds with, from the
+// GTK 2 theme. The systemAppearance (sysspec.cpp) asks for it, so that a
+// desktop that tells GTK 3 programs to be dark, while GTK 2 programs like
+// this one stay light (KDE Plasma's Breeze Dark does this), is reported as
+// the light one this engine draws: the IDE then picks black text, not white
+// on a light window.
+static MCColor s_theme_background;
+static bool s_has_theme_background = false;
+
+bool MCLinuxThemeGetBackground(MCColor& r_color)
+{
+	if (!s_has_theme_background)
+		return false;
+	r_color = s_theme_background;
+	return true;
+}
+
 Boolean MCNativeTheme::load()
 {
 	static Boolean initialised = False;
@@ -311,6 +328,8 @@ Boolean MCNativeTheme::load()
 		                         tbackcolor.red,tbackcolor.green,tbackcolor.blue) ;
 		MCscreen->alloccolor(tbackcolor);
 		MCscreen->background_pixel = tbackcolor;//tcolor = zcolor;
+		s_theme_background = tbackcolor;
+		s_has_theme_background = true;
 		
 		// MW-2012-01-27: [[ Bug 9511 ]] Set the hilite color based on the current GTK theme.
 		MCColor thilitecolor;

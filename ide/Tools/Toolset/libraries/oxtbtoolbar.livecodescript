@@ -34,6 +34,8 @@ script "oxtbtoolbar"
 constant kToolbarStack = "revMenubar"
 constant kIconStack = "revIcons"
 constant kImagePrefix = "oxtbToolbar "
+constant kToolsStack = "revTools"
+constant kToolsPrefix = "oxtbTools "
 
 -- button name, the picture's name (resources/toolbar), and whether the
 -- button is a toggle (its hilited picture shows "on", not "pressed")
@@ -58,7 +60,9 @@ command oxtbToolbarSetup
    if there is no stack kToolbarStack then exit oxtbToolbarSetup
    lock screen
    try
-      oxtbToolbarPictures
+      -- the Classic look keeps the toolbar's own pictures (but is spaced
+      -- as the others: its own places cut and overlapped labels)
+      if oxtbLook() is not "classic" then oxtbToolbarPictures
    catch tError
       oxtbLog "pictures", tError
    end try
@@ -90,10 +94,177 @@ private command oxtbLog pWhat, pError
    end try
 end oxtbLog
 
--- The folder of the toolbar's pictures, with a slash at its end
+-- The folder of the toolbar's pictures in the look chosen, with a slash
+-- at its end
 function oxtbToolbarFolder
-   return oxtbResources() & "toolbar/"
+   return oxtbResources() & oxtbLookFolder("toolbar") & "/"
 end oxtbToolbarFolder
+
+--------------------------------------------------------------- Looks
+
+-- The look of the toolbar and the Tools palette, chosen in Preferences >
+-- Appearance (oxtbPrefsAppearance) and kept in the preferences file as
+-- cOxtbToolbarLook of stack "revPreferences". Each colour is the same
+-- pictures with another accent (tools/branding/draw_toolbar.py, LOOKS):
+-- orange is resources/toolbar and resources/tools, the others
+-- resources/toolbar-<look> and resources/tools-<look>. "classic" leaves
+-- the toolbar's and the Tools palette's pictures as the IDE's own stacks
+-- have them, as OXT Lite 7 showed them; the buttons and menus are still
+-- spaced evenly (OXT Lite 7's own places cut and overlapped labels on
+-- Linux and Windows) and the palette still widened on Linux. A colour takes effect at once;
+-- Classic, or leaving it, when OXTB7 next starts.
+constant kLookPref = "cOxtbToolbarLook"
+constant kLooks = "orange,green,blue,graphite,classic"
+constant kLookNames = "Orange|Hunter green|Blue|Graphite|Classic (OXT Lite 7)"
+
+-- The look chosen: one of kLooks, orange when none or another is set
+function oxtbLook
+   local tLook, tProp
+   put kLookPref into tProp
+   try
+      put the tProp of stack "revPreferences" into tLook
+   end try
+   if tLook is among the items of kLooks then return tLook
+   return "orange"
+end oxtbLook
+
+-- resources/<pBase> for orange, resources/<pBase>-<look> for another
+-- colour whose folder is there (else orange's)
+function oxtbLookFolder pBase
+   local tLook
+   put oxtbLook() into tLook
+   if tLook is among the items of "orange,classic" then return pBase
+   if there is no folder (oxtbResources() & pBase & "-" & tLook) then return pBase
+   return pBase & "-" & tLook
+end oxtbLookFolder
+
+-- The name Preferences shows for pLook, and the look a name stands for
+function oxtbLookName pLook
+   set the itemDelimiter to comma
+   get itemOffset(pLook, kLooks)
+   if it is 0 then return empty
+   set the itemDelimiter to "|"
+   return item it of kLookNames
+end oxtbLookName
+
+function oxtbLookOf pName
+   set the itemDelimiter to "|"
+   get itemOffset(pName, kLookNames)
+   if it is 0 then return empty
+   set the itemDelimiter to comma
+   return item it of kLooks
+end oxtbLookOf
+
+-- Chooses pLook. A colour shows at once; Classic, or leaving it, when
+-- OXTB7 next starts. Returns "restart" then, else empty.
+command oxtbSetToolbarLook pLook
+   local tOld, tProp
+   if pLook is not among the items of kLooks then return empty
+   put oxtbLook() into tOld
+   put kLookPref into tProp
+   set the tProp of stack "revPreferences" to pLook
+   if tOld is "classic" or pLook is "classic" then
+      if tOld is not pLook then return "restart"
+      return empty
+   end if
+   try
+      oxtbLookRefresh
+   catch tError
+      oxtbLog "look", tError
+   end try
+   return empty
+end oxtbSetToolbarLook
+
+-- Points every picture this library made at its file in the look chosen;
+-- the buttons show them at once, as they point at the same images
+command oxtbLookRefresh
+   local tName, tFile, tStack, tIcon
+   if there is no stack kIconStack then exit oxtbLookRefresh
+   lock screen
+   repeat with i = 1 to the number of images of card 1 of stack kIconStack
+      put the short name of image i of card 1 of stack kIconStack into tName
+      if tName begins with kImagePrefix then
+         put oxtbToolbarFolder() & char (the number of chars of kImagePrefix + 1) to -1 of tName & ".png" into tFile
+      else if tName begins with kToolsPrefix then
+         put oxtbResources() & oxtbLookFolder("tools") & "/" & char (the number of chars of kToolsPrefix + 1) to -1 of tName & ".png" into tFile
+      else
+         next repeat
+      end if
+      if there is a file tFile and the filename of image i of card 1 of stack kIconStack is not tFile then
+         set the filename of image i of card 1 of stack kIconStack to tFile
+      end if
+   end repeat
+   -- a button draws its picture again only when its icon is set
+   repeat for each item tStack in kToolbarStack & comma & kToolsStack
+      if there is no stack tStack then next repeat
+      repeat with i = 1 to the number of buttons of card 1 of stack tStack
+         put the icon of button i of card 1 of stack tStack into tIcon
+         if tIcon is not an integer or tIcon is 0 then next repeat
+         set the icon of button i of card 1 of stack tStack to 0
+         set the icon of button i of card 1 of stack tStack to tIcon
+      end repeat
+   end repeat
+   unlock screen
+end oxtbLookRefresh
+
+-- Preferences > Appearance: a "Toolbar look" menu under the tooltip
+-- delay, made each time the card opens (in memory; the Preferences
+-- window's stack is never saved). revpreferencesgui.rev's Appearance card
+-- sends this from its preOpenCard.
+constant kPrefsMenu = "oxtbToolbarLook"
+constant kPrefsLabel = "oxtbToolbarLookLabel"
+constant kPrefsNote = "oxtbToolbarLookNote"
+
+command oxtbPrefsAppearance pCard
+   local tGroup, tMenu, tLabel, tNote, tTop, tNames
+   if pCard is empty then put the long id of the target into pCard
+   put the long id of group "Appearance" of pCard into tGroup
+   put the bottom of field "tooltip delay" of tGroup + 12 into tTop
+   lock messages
+   if there is no button kPrefsMenu of tGroup then
+      clone button "Rulers" of tGroup
+      put it into tMenu
+      set the name of tMenu to kPrefsMenu
+      set the script of tMenu to "on menuPick pName" & cr & \
+            "   dispatch " & quote & "oxtbPrefsLookPicked" & quote & " to stack " & quote & "oxtbToolbar" & quote & " with pName, the long id of me" & cr & \
+            "end menuPick"
+      set the toolTip of tMenu to "The colour of the toolbar's and the Tools palette's pictures, or the classic toolbar"
+      clone field "Label Field" of tGroup
+      put it into tLabel
+      set the name of tLabel to kPrefsLabel
+      set the text of tLabel to "Toolbar look:"
+      clone field "Label Field" of tGroup
+      put it into tNote
+      set the name of tNote to kPrefsNote
+      set the textAlign of tNote to "left"
+      set the text of tNote to "Takes effect when OXTB7 next starts."
+      set the visible of tNote to false
+   end if
+   put the long id of button kPrefsMenu of tGroup into tMenu
+   put the long id of field kPrefsLabel of tGroup into tLabel
+   put the long id of field kPrefsNote of tGroup into tNote
+   set the rect of tLabel to the left of field "Label Field" of tGroup, tTop, \
+         the right of field "Label Field" of tGroup, tTop + the height of field "Label Field" of tGroup
+   set the rect of tMenu to the left of button "Rulers" of tGroup, tTop, \
+         the left of button "Rulers" of tGroup + 150, tTop + the height of button "Rulers" of tGroup
+   set the rect of tNote to the left of tMenu, the bottom of tMenu + 2, \
+         the right of tGroup - 8, the bottom of tMenu + 2 + the height of tLabel
+   put kLookNames into tNames
+   replace "|" with cr in tNames
+   set the text of tMenu to tNames
+   set the label of tMenu to oxtbLookName(oxtbLook())
+   unlock messages
+end oxtbPrefsAppearance
+
+-- The Toolbar look menu's choice: pName as it shows it, pMenu the menu
+command oxtbPrefsLookPicked pName, pMenu
+   local tLook
+   put oxtbLookOf(pName) into tLook
+   if tLook is empty then exit oxtbPrefsLookPicked
+   oxtbSetToolbarLook tLook
+   set the visible of field kPrefsNote of the owner of pMenu to (the result is "restart")
+   set the label of pMenu to pName
+end oxtbPrefsLookPicked
 
 -- Toolset/resources/, with a slash at its end
 private function oxtbResources
@@ -118,10 +289,10 @@ end oxtbToolbarImage
 private function oxtbPicture pFolder, pPrefix, pName
    local tName, tFile, tOldStack, tImage
    put pPrefix & pName into tName
+   put oxtbResources() & oxtbLookFolder(pFolder) & "/" & pName & ".png" into tFile
    if there is an image tName of card 1 of stack kIconStack then
       return the short id of image tName of card 1 of stack kIconStack
    end if
-   put oxtbResources() & pFolder & "/" & pName & ".png" into tFile
    if there is no file tFile then return 0
    put the defaultStack into tOldStack
    lock messages
@@ -308,8 +479,7 @@ end oxtbMenuLayout
 -- does, and revtools.rev and revicons.rev keep their own pictures. If
 -- this file is missing or anything here fails, the palette keeps them.
 
-constant kToolsStack = "revTools"
-constant kToolsPrefix = "oxtbTools "
+-- (kToolsStack and kToolsPrefix are at the top, beside the toolbar's)
 
 -- an object tool's button ID and picture; under the mouse the button is
 -- hilited and shows <picture>-hover
@@ -332,12 +502,55 @@ command oxtbToolsSetup
    if there is no stack kToolsStack or there is no stack kIconStack then exit oxtbToolsSetup
    lock screen
    try
-      oxtbToolsPictures
+      if oxtbLook() is not "classic" then oxtbToolsPictures
    catch tError
       oxtbLog "tools' pictures", tError
    end try
+   try
+      oxtbToolsWiden
+   catch tError
+      oxtbLog "tools' width", tError
+   end try
    unlock screen
 end oxtbToolsSetup
+
+-- Linux: the Tools palette is at least kToolsLinuxWidth wide, its tools
+-- in the middle. KDE Plasma's window manager would not move it by its
+-- title bar, or with Alt, while it was 87 points wide (from 102 it does).
+-- Every control on its card moves right by half of what the palette
+-- grows, and so do the places revTools' own scripts put its groups back
+-- to (cVisibleLoc of the switchers, cOnScreenLoc of the paint tools), so
+-- showing and hiding them keeps them in the middle. The controls the
+-- palette keeps out of sight left or right of its window stay where they
+-- are, out of sight. Done once for each
+-- time the stack is loaded (cOxtbShift says it was), in memory only.
+constant kToolsLinuxWidth = 112
+constant kToolsLocProps = "cVisibleLoc,cOnScreenLoc"
+
+command oxtbToolsWiden
+   local tStack, tShift, tCard, tControl, tProp, tLoc, tRect, tOldWidth
+   if the platform is not "Linux" then exit oxtbToolsWiden
+   put the long id of stack kToolsStack into tStack
+   if the cOxtbShift of tStack is not empty then exit oxtbToolsWiden
+   if the width of tStack >= kToolsLinuxWidth then exit oxtbToolsWiden
+   put the width of tStack into tOldWidth
+   put (kToolsLinuxWidth - tOldWidth) div 2 into tShift
+   put the long id of card 1 of tStack into tCard
+   repeat with i = 1 to the number of controls of tCard
+      put the long id of control i of tCard into tControl
+      if the long id of the owner of tControl is not tCard then next repeat
+      if the left of tControl < 0 or the left of tControl >= tOldWidth then next repeat
+      set the left of tControl to the left of tControl + tShift
+      repeat for each item tProp in kToolsLocProps
+         put the tProp of tControl into tLoc
+         if tLoc is not a point then next repeat
+         set the tProp of tControl to (item 1 of tLoc + tShift) & comma & item 2 of tLoc
+      end repeat
+   end repeat
+   put the rect of tStack into tRect
+   set the rect of tStack to item 1 of tRect, item 2 of tRect, item 1 of tRect + kToolsLinuxWidth, item 4 of tRect
+   set the cOxtbShift of tStack to tShift
+end oxtbToolsWiden
 
 -- The ID of the image showing resources/tools/<pName>.png (0 if none)
 function oxtbToolsImage pName
