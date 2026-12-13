@@ -250,6 +250,7 @@ def toolbar_report(platform='Linux', **changes):
     for i, name in enumerate(['File', 'Edit', 'Help']):
         lines.append('menu\t%s\t\t%d,1,%d,23\t30\ttrue' % (name, 2 + 50 * i, 52 + 50 * i))
     lines.append('window\t\t\t0,57,%d,132' % (left + 10))
+    lines.append('look\t%s\t%s' % changes.get('look', ('light', '0,0,0')))
     for button in ('1692', '1835', '1587'):
         lines.append('tool\t%s\t%s' % (button, changes.get(button, 'oxtbTools x')))
     return '\n'.join(lines) + '\n'
@@ -287,6 +288,22 @@ class IdeSmokeToolbarTest(unittest.TestCase):
     def test_a_tools_palette_not_open_fails(self):
         report = '\n'.join(l for l in toolbar_report().split('\n') if not l.startswith('tool\t')) + '\ntool\tnone\n'
         self.assertEqual(ide_smoke.check_toolbar(report), ['the Tools palette is not open'])
+
+    def test_white_text_on_light_windows_fails(self):
+        problems = ide_smoke.check_toolbar(toolbar_report(look=('light', '255,255,255')))
+        self.assertEqual(problems, ['the IDE writes white text on its light windows'])
+        self.assertEqual(ide_smoke.check_toolbar(toolbar_report(look=('light', 'white'))),
+                         ['the IDE writes white text on its light windows'])
+
+    def test_linux_must_follow_what_the_engine_paints(self):
+        # 7.4.2 said dark on KDE's Breeze Dark and drew white on light
+        problems = ide_smoke.check_toolbar(toolbar_report(look=('dark', '255,255,255')))
+        self.assertEqual(problems, ["the systemAppearance is 'dark' while the engine paints light windows"])
+        self.assertEqual(ide_smoke.check_toolbar(toolbar_report('Win32', look=('dark', '255,255,255'))), [])
+
+    def test_a_report_without_a_look_fails(self):
+        report = '\n'.join(l for l in toolbar_report().split('\n') if not l.startswith('look'))
+        self.assertEqual(ide_smoke.check_toolbar(report), ['the toolbar report has no look'])
 
     def test_a_failed_report_fails(self):
         self.assertEqual(ide_smoke.check_toolbar('error no such object\n'),
