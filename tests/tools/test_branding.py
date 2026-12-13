@@ -79,7 +79,7 @@ class Art(unittest.TestCase):
                          'bf5609d186f8cb35b4f132a58a17d8266237329742a49aae76ea12ecc8587af0')
 
     def test_only_the_ide_engine_takes_the_new_window_icon(self):
-        gyp = read('engine', 'engine.gyp').decode('utf-8')
+        gyp = read('engine', 'engine.gyp').decode('utf-8').replace('\r\n', '\n')  # CRLF in a Windows checkout
         targets = {}
         for m in re.finditer(r"'target_name': '([\w-]+)'", gyp):
             targets[m.group(1)] = m.start()
@@ -153,7 +153,7 @@ class Names(unittest.TestCase):
         self.assertIn('oxtstack', plist['CFBundleDocumentTypes'][0]['CFBundleTypeExtensions'])
 
     def test_engine_keeps_its_file_name(self):
-        gyp = read('engine', 'engine.gyp').decode('utf-8')
+        gyp = read('engine', 'engine.gyp').decode('utf-8').replace('\r\n', '\n')  # CRLF in a Windows checkout
         self.assertIn("'target_name': 'development',\n\t\t\t'product_name': 'oxtl7',", gyp)
 
 
