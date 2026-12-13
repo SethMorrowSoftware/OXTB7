@@ -80,6 +80,22 @@ class Art(unittest.TestCase):
         self.assertEqual(pixels(os.path.join(RSRC, 'appicon-32.png'))[:2], (32, 32))
 
 
+    def test_the_7_stands_out_on_the_icon(self):
+        # People took 7.4.2's icon ("BEYOND 7" in small letters) for
+        # OXT-Beyond's: the "7" in the logo's flame now fills much of the
+        # lower right quarter (7.4.2's 256-pixel icon: 4%; now about 18%)
+        for size in (64, 128, 256, 512, 1024):
+            w, h, rows = pixels(os.path.join(BRANDING, 'png', 'oxtb7-%d.png' % size))
+            flame = 0
+            for y in range(h // 2, h):
+                for x in range(w // 2, w):
+                    r, g, b, a = rows[y][4 * x:4 * x + 4]
+                    flame += a > 200 and r > 230 and 90 < g < 200 and b < 80
+            self.assertGreater(flame / ((w - w // 2) * (h - h // 2)), 0.12, size)
+        with open(os.path.join(BRANDING, 'svg', 'icon.svg'), encoding='utf-8') as f:
+            self.assertNotIn('class="beyond"', f.read())
+
+
 class Names(unittest.TestCase):
     def test_stacks_are_rebranded(self):
         self.assertEqual(subprocess.call([sys.executable, os.path.join(BRANDING, 'patch_stacks.py'), '--check']), 0)
