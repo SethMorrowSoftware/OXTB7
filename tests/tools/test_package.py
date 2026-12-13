@@ -250,8 +250,18 @@ def toolbar_report(platform='Linux', **changes):
     for i, name in enumerate(['File', 'Edit', 'Help']):
         lines.append('menu\t%s\t\t%d,1,%d,23\t30\ttrue' % (name, 2 + 50 * i, 52 + 50 * i))
     lines.append('window\t\t\t0,57,%d,132' % (left + 10))
+    lines.append('look\t%s\t%s' % changes.get('look', ('light', '0,0,0')))
     for button in ('1692', '1835', '1587'):
         lines.append('tool\t%s\t%s' % (button, changes.get(button, 'oxtbTools x')))
+    lines.append('toolswidth\t%s' % changes.get('toolswidth', 112))
+    lines.append('lookdefault\t%s' % changes.get('lookdefault', '/o/resources/toolbar-beyond/message-box.png'))
+    lines.append('lookrestart\t%s' % changes.get('lookrestart', 'restart'))
+    lines.append('modern\t%s' % changes.get('modern', '22\t280'))
+    lines.append('lookmodern\t%s' % changes.get(
+        'lookmodern', '\t/o/resources/toolbar-beyond-green/message-box.png\t53,138,81'))
+    if changes.get('lookswitch', True):
+        lines.append('lookswitch\t%s' % changes.get(
+            'lookswitch_file', '/o/Toolset/resources/toolbar-green/message-box.png'))
     return '\n'.join(lines) + '\n'
 
 
@@ -260,6 +270,38 @@ class IdeSmokeToolbarTest(unittest.TestCase):
     def test_a_toolbar_laid_out_right_passes(self):
         self.assertEqual(ide_smoke.check_toolbar(toolbar_report()), [])
         self.assertEqual(ide_smoke.check_toolbar(toolbar_report().replace('\n', '\r\n')), [])
+
+    def test_the_default_look_is_beyonds_with_its_palette(self):
+        self.assertEqual(ide_smoke.check_toolbar(toolbar_report(lookdefault='/o/resources/toolbar/m.png')),
+                         ["the default look is not Beyond's (Message Box shows '/o/resources/toolbar/m.png')"])
+        self.assertEqual(ide_smoke.check_toolbar(toolbar_report(lookrestart='')),
+                         ["leaving the Beyond look did not wait for a restart ('')"])
+        self.assertEqual(ide_smoke.check_toolbar(toolbar_report(modern='none')),
+                         ["the Tools palette is not laid out as Beyond's"])
+        self.assertEqual(ide_smoke.check_toolbar(toolbar_report(modern='21\t280')),
+                         ["Beyond's Tools palette has 21 rows and is 280 wide"])
+
+    def test_beyonds_colours_show_at_once(self):
+        self.assertEqual(ide_smoke.check_toolbar(toolbar_report(
+            lookmodern='restart\t/o/resources/toolbar-beyond-green/m.png\t53,138,81')),
+            ["Beyond's look in hunter green did not show at once "
+             "('restart|/o/resources/toolbar-beyond-green/m.png|53,138,81')"])
+        self.assertEqual(ide_smoke.check_toolbar(toolbar_report(
+            lookmodern='\t/o/resources/toolbar-beyond/m.png\t53,138,81')),
+            ["Beyond's look in hunter green did not show at once "
+             "('|/o/resources/toolbar-beyond/m.png|53,138,81')"])
+        self.assertEqual(ide_smoke.check_toolbar(toolbar_report(
+            lookmodern='\tC:\\o\\toolbar-beyond-green\\m.png\t53,138,81')), [])
+
+    def test_a_look_that_does_not_switch_fails(self):
+        report = toolbar_report(lookswitch_file='/o/Toolset/resources/toolbar/message-box.png')
+        self.assertEqual(ide_smoke.check_toolbar(report),
+                         ["choosing the hunter green look left the toolbar on "
+                          "'/o/Toolset/resources/toolbar/message-box.png'"])
+        report = toolbar_report(lookswitch_file='C:\\o\\resources\\toolbar-green\\m.png')
+        self.assertEqual(ide_smoke.check_toolbar(report), [])
+        self.assertEqual(ide_smoke.check_toolbar(toolbar_report(lookswitch=False)),
+                         ['the toolbar report has no look switch'])
 
     def test_an_old_picture_fails(self):
         problems = ide_smoke.check_toolbar(toolbar_report(**{'Edit Script': ('scroll.png', 40)}))
@@ -287,6 +329,28 @@ class IdeSmokeToolbarTest(unittest.TestCase):
     def test_a_tools_palette_not_open_fails(self):
         report = '\n'.join(l for l in toolbar_report().split('\n') if not l.startswith('tool\t')) + '\ntool\tnone\n'
         self.assertEqual(ide_smoke.check_toolbar(report), ['the Tools palette is not open'])
+
+    def test_white_text_on_light_windows_fails(self):
+        problems = ide_smoke.check_toolbar(toolbar_report(look=('light', '255,255,255')))
+        self.assertEqual(problems, ['the IDE writes white text on its light windows'])
+        self.assertEqual(ide_smoke.check_toolbar(toolbar_report(look=('light', 'white'))),
+                         ['the IDE writes white text on its light windows'])
+
+    def test_linux_must_follow_what_the_engine_paints(self):
+        # 7.4.2 said dark on KDE's Breeze Dark and drew white on light
+        problems = ide_smoke.check_toolbar(toolbar_report(look=('dark', '255,255,255')))
+        self.assertEqual(problems, ["the systemAppearance is 'dark' while the engine paints light windows"])
+        self.assertEqual(ide_smoke.check_toolbar(toolbar_report('Win32', look=('dark', '255,255,255'))), [])
+
+    def test_a_report_without_a_look_fails(self):
+        report = '\n'.join(l for l in toolbar_report().split('\n') if not l.startswith('look\t'))
+        self.assertEqual(ide_smoke.check_toolbar(report), ['the toolbar report has no look'])
+
+    def test_a_tools_palette_too_narrow_for_kde_fails_on_linux(self):
+        # 7.4.2's palette, 87 wide, could not be dragged under KDE Plasma
+        self.assertEqual(ide_smoke.check_toolbar(toolbar_report(toolswidth=87)),
+                         ['the Tools palette is 87 wide, under the 102 KDE needs to move it'])
+        self.assertEqual(ide_smoke.check_toolbar(toolbar_report('Win32', toolswidth=87)), [])
 
     def test_a_failed_report_fails(self):
         self.assertEqual(ide_smoke.check_toolbar('error no such object\n'),

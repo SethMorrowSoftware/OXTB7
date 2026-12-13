@@ -4,16 +4,16 @@
   python3 tools/branding/draw_branding.py
 
 OXTB7 is the OpenXTalk 7 engine kept going by the OXT community, so its
-look is OXT-Beyond's: the same logo ("OXT" struck by lightning on a dark
-tile with an orange rim), with "BEYOND 7" where Beyond's says "BEYOND".
+look is OXT-Beyond's: the same "OXT" struck by lightning on a dark tile
+with an orange rim, with a large "7" in place of Beyond's "BEYOND" line,
+so the two are not taken for each other.
 beyond-logo.svg here is a copy of OXT-Beyond's own logo
 (tools/pages/games/svg-lab/beyond-logo.svg in that repository).
 
 Writes, from the repository root:
   tools/branding/svg/*.svg              the drawings (the source)
-  tools/branding/png/oxtb7-<n>.png      the icon, 16 to 1024 px; up to
-                                        48 px "OXT", the lightning and a
-                                        large "7" alone, so it reads
+  tools/branding/png/oxtb7-<n>.png      the icon, 16 to 1024 px: "OXT",
+                                        the lightning and a large "7"
   ide/Tools/Toolset/resources/community/ideSkin/
       splash.png                        the IDE's splash (591 x 306)
       about-background.png              the About box (532 x 327)
@@ -65,12 +65,14 @@ LOGO = os.path.join(HERE, 'beyond-logo.svg')
 ICON_SIZES = (16, 24, 32, 48, 64, 128, 256, 512, 1024)
 SMALL_ICON_MAX = 48
 
-# "BEYOND" in the logo spans x 289 to 759 (centre 524) on the 1024 tile,
-# y 772 to 860; with " 7" after it the line is moved left by BEYOND_SHIFT so
-# "BEYOND 7" is centred where "BEYOND" was.
-BEYOND_SHIFT = -52
-SEVEN_X = 760          # where the "7" starts, after the shift
-SEVEN_SIZE = 121       # DejaVu Sans Bold: cap height 0.729 em = 88 px, as BEYOND's
+# Where "OXT" and its lightning go (translate x, y and scale of Beyond's
+# drawing, whose middle is 518,397 on the 1024 tile), and the "7": its
+# left edge, its baseline, its size and its black outline.
+LOGO_PLACE = (350, 320, 0.8)
+SEVEN_X = 560
+SEVEN_BASE = 930
+SEVEN_SIZE = 520       # DejaVu Sans Bold: the 7 is 380 px tall, 37% of the tile
+SEVEN_OUTLINE = 34
 
 
 def logo_lines():
@@ -96,19 +98,11 @@ def seven(x, y, size, outline):
 
 
 def icon():
-    """The logo with "BEYOND 7" on its lower line."""
-    lines = logo_lines()
-    beyond = [line for line in lines if 'class="beyond"' in line]
-    first = lines.index(beyond[0])
-    rest = [line for line in lines if 'class="beyond"' not in line]
-    group = (['<g transform="translate(%d 0)">' % BEYOND_SHIFT] + beyond + ['</g>',
-             SEVEN_DEFS % (772, 860), seven(SEVEN_X, 860, SEVEN_SIZE, 10)])
-    return '\n'.join(rest[:first] + group + rest[first:]) + '\n'
-
-
-def icon_small():
-    """"OXT" and the lightning, larger, with a large "7" in the lower right:
-    the seam, the words, the arcs and the sparks would be a pixel or two."""
+    """"OXT" and the lightning in the upper left, and a large "7" in the
+    logo's flame over the lower right: the 7 is what tells OXTB7's icon
+    from OXT-Beyond's at a glance (7.4.2 had "BEYOND 7" in small letters
+    on the lower line, which people took for Beyond's). The seam, the
+    words, the arcs and the sparks of Beyond's logo are left out."""
     lines = logo_lines()
     keep, body = [], []
     tile_done = False
@@ -123,8 +117,14 @@ def icon_small():
             keep.append(line)
             tile_done = line.startswith('<rect class="rim"')
     return '\n'.join([lines[0]] + keep
-                     + ['<g transform="translate(420 430) scale(0.95) translate(-518 -397)">']
-                     + body + ['</g>', SEVEN_DEFS % (725, 945), seven(735, 945, 300, 28), '</svg>']) + '\n'
+                     + ['<g transform="translate(%d %d) scale(%g) translate(-518 -397)">' % LOGO_PLACE]
+                     + body + ['</g>', SEVEN_DEFS % (SEVEN_BASE - int(SEVEN_SIZE * 0.73), SEVEN_BASE),
+                               seven(SEVEN_X, SEVEN_BASE, SEVEN_SIZE, SEVEN_OUTLINE), '</svg>']) + '\n'
+
+
+def icon_small():
+    """The same drawing: from 16 px up, the 7 is the largest thing on it."""
+    return icon()
 
 
 def nested_logo(x, y, size):
@@ -139,17 +139,21 @@ def svg(w, h, body):
 
 
 def wordmark(x, y, size, fg=INK, anchor='start'):
-    """"OXT" in orange and "B7" in the ink colour. DejaVu Sans Bold: "OXT"
-    is 2.268 em wide and "B7" 1.382 em (two <text>s: CairoSVG does not
-    centre a line of <tspan>s)."""
-    oxt, b7 = 2.268 * size, 1.382 * size
+    """"OXT" in orange, "B" in the ink colour and a "7" in orange a third
+    larger, so the 7 stands out as it does on the icon. DejaVu Sans Bold:
+    "OXT" is 2.268 em wide, "B" 0.762 em and "7" 0.696 em (separate
+    <text>s: CairoSVG does not centre a line of <tspan>s)."""
+    big = round(size * 4 / 3)
+    oxt, b, seven_w = 2.268 * size, 0.762 * size, 0.696 * big
     if anchor == 'middle':
-        x = x - (oxt + b7) / 2
+        x = x - (oxt + b + seven_w) / 2
     join = x + oxt
     return (f'<text x="{join:.1f}" y="{y}" text-anchor="end" font-family="DejaVu Sans" font-weight="bold" '
             f'font-size="{size}" fill="{ORANGE}">OXT</text>'
             f'<text x="{join:.1f}" y="{y}" font-family="DejaVu Sans" font-weight="bold" '
-            f'font-size="{size}" fill="{fg}">B7</text>')
+            f'font-size="{size}" fill="{fg}">B</text>'
+            f'<text x="{join + b:.1f}" y="{y}" font-family="DejaVu Sans" font-weight="bold" '
+            f'font-size="{big}" fill="{ORANGE}">7</text>')
 
 
 # The splash, at 2x (rendered at 591 x 306): a light card, the logo above

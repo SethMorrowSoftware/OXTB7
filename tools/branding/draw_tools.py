@@ -12,7 +12,8 @@ hover picture is the drawing in orange on a soft orange tile; a graphic
 or paint tool, and Run and Edit, are orange when chosen.
 
 Writes ide/Tools/Toolset/resources/tools/<name>[<density>].png, at 1x, 2x
-and 4x like the toolbar's. The toolbar library
+and 4x like the toolbar's, and resources/tools-<look> for each other look
+in draw_toolbar.LOOKS. The toolbar library
 (libraries/oxtbtoolbar.livecodescript, oxtbToolsSetup) points the
 palette's buttons at them each time the palette opens; revtools.rev's own
 pictures, and revicons.rev's, are left as they are.
@@ -311,9 +312,9 @@ def pictures():
 
 
 def main():
-    clear(OUT)
-    n = render_all(pictures(), OUT)
-    print('wrote %d pictures to %s' % (n, os.path.relpath(OUT, REPO)))
+    import draw_toolbar
+    n = draw_toolbar.draw_looks(sys.modules[__name__], OUT)
+    print('wrote %d pictures' % n)
 
 
 if __name__ == '__main__':
