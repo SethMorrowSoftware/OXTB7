@@ -3871,8 +3871,16 @@ IO_stat MCObject::extendedload(MCObjectInputStream& p_stream, uint32_t version, 
 		MCBitmapEffectsRef t_effects;
 		t_effects = NULL;
 		t_stat = MCBitmapEffectsUnpickle(t_effects, p_stream);
-		if (t_stat == IO_NORMAL)
+		// OXTB7 (from OXT-Beyond): only a control has bitmap effects and a
+		//   layerMode, and the engine writes them only for one. A damaged stack
+		//   file can give them to a stack or a card, which this then wrote into
+		//   as if it were a control: over a stack's list of substacks, which
+		//   it then deleted through (a crash). Read them, as before, and keep
+		//   them only for a control.
+		if (t_stat == IO_NORMAL && gettype() >= CT_GROUP)
 			static_cast<MCControl *>(this) -> setbitmapeffects(t_effects);
+		else
+			MCBitmapEffectsClear(t_effects);
 	}
 	
 	// MW-2011-11-24: [[ LayerMode Save ]] If a layerMode byte is present then read it
@@ -3881,7 +3889,7 @@ IO_stat MCObject::extendedload(MCObjectInputStream& p_stream, uint32_t version, 
 	{
 		uint8_t t_mode_hint;
 		t_stat = p_stream . ReadU8(t_mode_hint);
-		if (t_stat == IO_NORMAL)
+		if (t_stat == IO_NORMAL && gettype() >= CT_GROUP)
 			static_cast<MCControl *>(this) -> layer_setmodehint((MCLayerModeHint)t_mode_hint);
 	}
 

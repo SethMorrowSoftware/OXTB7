@@ -2,6 +2,7 @@
 """Start the IDE from a package made by tools/package.py and check it works.
 
     python3 tools/ci/ide_smoke.py OXTB7-linux-x86_64 linux-x86_64-bin
+    python3 tools/ci/ide_smoke.py OXTB7-mac mac-bin
 
 On Linux it needs a display (CI runs it under xvfb-run).
 
@@ -45,8 +46,21 @@ def engine_name(folder, stem):
     return exe if os.path.isfile(exe) else os.path.join(folder, stem)
 
 
+def mac_app(package):
+    app = os.path.join(package, 'oxtl7.app')
+    return app if os.path.isdir(app) else None
+
+
+def ide_paths(package):
+    """(IDE engine executable, folder holding Toolset and Externals)."""
+    app = mac_app(package)
+    if app:
+        return os.path.join(app, 'Contents', 'MacOS', 'oxtl7'), os.path.join(app, 'Contents', 'Tools')
+    return engine_name(package, 'oxtl7'), package
+
+
 def declared_externals(package):
-    path = os.path.join(package, 'Externals', 'Externals.txt')
+    path = os.path.join(ide_paths(package)[1], 'Externals', 'Externals.txt')
     with open(path, encoding='utf-8') as f:
         return [line.split(',', 1)[1].strip() for line in f if ',' in line]
 
@@ -83,7 +97,7 @@ def main(argv):
         print(made.stdout.decode('utf-8', 'replace'), made.stderr.decode('utf-8', 'replace'))
         return 1
 
-    ide = engine_name(package, 'oxtl7')
+    ide = ide_paths(package)[0]
     try:
         run = subprocess.run([ide, env['OXTB7_SMOKE_STACK']], cwd=package, env=env,
                              capture_output=True, timeout=180)

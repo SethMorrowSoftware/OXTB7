@@ -4223,9 +4223,14 @@ static void MCMacGetOSVersion(long &r_major, long &r_minor, long &r_bugfix)
     }
 
 #if !defined(__arm64__)
-    Gestalt(gestaltSystemVersionMajor, &r_major);
-    Gestalt(gestaltSystemVersionMinor, &r_minor);
-    Gestalt(gestaltSystemVersionBugFix, &r_bugfix);
+    // Gestalt answers through an SInt32, which is not a long on 64-bit.
+    SInt32 t_major = 0, t_minor = 0, t_bugfix = 0;
+    Gestalt(gestaltSystemVersionMajor, &t_major);
+    Gestalt(gestaltSystemVersionMinor, &t_minor);
+    Gestalt(gestaltSystemVersionBugFix, &t_bugfix);
+    r_major = t_major;
+    r_minor = t_minor;
+    r_bugfix = t_bugfix;
 #endif
 }
 

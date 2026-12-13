@@ -80,7 +80,7 @@ extern int lstat(const char *path, struct stat *sb);
 
 inline char *pStrcpy(unsigned char *dest, const unsigned char *src)
 {
-  BlockMove(src, dest, (long)*src + 1);
+  memmove(dest, src, ((size_t)*src) + 1); // OXTB7: BlockMove is gone from the SDK
   return (char*)dest;
 }
 

@@ -3,6 +3,7 @@
 
     python3 tools/package.py linux-x86_64-bin            # -> OXTB7-linux-x86_64/
     python3 tools/package.py win-x64-bin --out dist\\OXTB7
+    python3 tools/package.py mac-bin                     # -> OXTB7-mac/oxtl7.app
 
 The engines the build leaves in <platform>-<arch>-bin/ cannot run the IDE
 from there: the IDE (ide/Tools) has to sit beside the engine. This lays the
@@ -16,6 +17,11 @@ two out the way LiveCode 7's own installer did (Installer/package.txt):
         Database Drivers.txt                    with the lists the IDE reads
     Runtime/<Platform>/<arch>/                  what Save as Standalone copies
       Standalone[.exe], Support/, Externals/    for this platform
+
+On macOS the IDE engine is an app bundle and the IDE goes inside it, in
+oxtl7.app/Contents/Tools, with the same Externals/ and Runtime/ folders
+(Runtime/Mac OS X/x86-64 and arm64, both the universal Standalone.app);
+revpdfprinter and revsecurity go in Contents/MacOS.
 
 The package holds only files from the build and from ide/Tools, so it changes
 nothing in how the engine or the IDE behave.
@@ -41,6 +47,8 @@ RUNTIME_FOLDERS = {
     ('win', 'x64'): ('Windows', 'x86-64'),
     ('win', 'x86'): ('Windows', 'x86-32'),
 }
+# The macOS build is universal: one Standalone.app serves both folders.
+MAC_RUNTIME_FOLDERS = [('Mac OS X', 'x86-64'), ('Mac OS X', 'arm64')]
 
 # (name the IDE shows, file stem), in the order Installer/package.txt
 # declares them.
@@ -50,6 +58,9 @@ EXTERNALS = {
             ('XML', 'revxml'), ('Browser', 'revbrowser'),
             ('Revolution Zip', 'revzip'), ('Font Support', 'revfont')],
 }
+# macOS has no Video Grabber: it was built on QuickTime, which macOS 10.15
+# removed (LiveCode 8 and later ship it for Windows only)
+EXTERNALS['mac'] = [e for e in EXTERNALS['win'] if e[1] != 'revvideograbber']
 DATABASE = ('Database', 'revdb')
 DRIVERS = [('MySQL', 'dbmysql'), ('ODBC', 'dbodbc'),
            ('PostgreSQL', 'dbpostgresql'), ('SqLite', 'dbsqlite')]
@@ -61,14 +72,18 @@ WIN_MANIFESTS = ['w32-manifest-template.xml', 'w32-manifest-template-dpiaware.xm
 def platform_of(bin_folder):
     """('linux', 'x86_64') from linux-x86_64-bin, ('win', 'x64') from win-x64-bin."""
     name = os.path.basename(os.path.normpath(bin_folder))
+    if name == 'mac-bin':
+        return 'mac', 'universal'
     parts = name.split('-')
     if len(parts) == 3 and parts[2] == 'bin' and (parts[0], parts[1]) in RUNTIME_FOLDERS:
         return parts[0], parts[1]
     raise SystemExit('cannot tell the platform from the folder name %r '
-                     '(expected linux-<arch>-bin or win-<arch>-bin)' % name)
+                     '(expected linux-<arch>-bin, win-<arch>-bin or mac-bin)' % name)
 
 
 def lib(platform, stem):
+    if platform == 'mac':
+        return stem + ('.dylib' if stem == 'revsecurity' else '.bundle')
     return stem + ('.dll' if platform == 'win' else '.so')
 
 
@@ -76,24 +91,44 @@ def exe(platform, stem):
     return stem + ('.exe' if platform == 'win' else '')
 
 
+# Where the IDE (ide/Tools) goes in the package, and the IDE engine.
+def tools_folder(platform):
+    return 'oxtl7.app/Contents/Tools' if platform == 'mac' else ''
+
+
+def ide_engine(platform):
+    return 'oxtl7.app' if platform == 'mac' else exe(platform, 'oxtl7')
+
+
 def layout(platform, arch):
     """Return ([(source name in the bin folder, path in the package)], {list path: text}).
 
-    Paths in the package use '/'.
+    Paths in the package use '/'. A source may be a folder (a macOS bundle).
     """
-    runtime = 'Runtime/%s/%s' % RUNTIME_FOLDERS[(platform, arch)]
-    files = [(exe(platform, 'oxtl7'), exe(platform, 'oxtl7'))]
-    for h in HELPERS:
-        files.append((lib(platform, h), lib(platform, h)))
-    files.append((exe(platform, 'standalone-community'), runtime + '/' + exe(platform, 'Standalone')))
-    for h in HELPERS:
-        files.append((lib(platform, h), runtime + '/Support/' + lib(platform, h)))
+    tools = tools_folder(platform)
+    prefix = tools + '/' if tools else ''
+    if platform == 'mac':
+        runtimes = [prefix + 'Runtime/%s/%s' % f for f in MAC_RUNTIME_FOLDERS]
+        files = [('oxtl7.app', 'oxtl7.app')]
+        for h in HELPERS:
+            files.append((lib(platform, h), 'oxtl7.app/Contents/MacOS/' + lib(platform, h)))
+        for runtime in runtimes:
+            files.append(('Standalone-Community.app', runtime + '/Standalone.app'))
+    else:
+        runtimes = ['Runtime/%s/%s' % RUNTIME_FOLDERS[(platform, arch)]]
+        files = [(exe(platform, 'oxtl7'), exe(platform, 'oxtl7'))]
+        for h in HELPERS:
+            files.append((lib(platform, h), lib(platform, h)))
+        files.append((exe(platform, 'standalone-community'), runtimes[0] + '/' + exe(platform, 'Standalone')))
+    for runtime in runtimes:
+        for h in HELPERS:
+            files.append((lib(platform, h), runtime + '/Support/' + lib(platform, h)))
 
     externals = EXTERNALS[platform] + [DATABASE]
     ext_list = ''.join('%s,%s\n' % (title, lib(platform, stem)) for title, stem in externals)
     drv_list = ''.join('%s,%s\n' % (title, lib(platform, stem)) for title, stem in DRIVERS)
     lists = {}
-    for base in ('', runtime + '/'):
+    for base in [prefix] + [r + '/' for r in runtimes]:
         for _, stem in externals:
             files.append((lib(platform, stem), base + 'Externals/' + lib(platform, stem)))
         for _, stem in DRIVERS:
@@ -106,7 +141,9 @@ def layout(platform, arch):
 # Copied when the build made them (the Android deploy helper is not built
 # everywhere); the package is complete without them.
 def optional_files(platform):
-    return [(lib(platform, 'revandroid'), 'Externals/' + lib(platform, 'revandroid'))]
+    tools = tools_folder(platform)
+    prefix = tools + '/' if tools else ''
+    return [(lib(platform, 'revandroid'), prefix + 'Externals/' + lib(platform, 'revandroid'))]
 
 
 def _copy_ide(out):
@@ -115,32 +152,42 @@ def _copy_ide(out):
         if os.path.normpath(folder) == os.path.normpath(os.path.join(IDE_TOOLS, 'Externals')):
             return [n for n in names if n == 'Externals.txt']
         return [n for n in names if n == '.DS_Store']
-    shutil.copytree(IDE_TOOLS, out, ignore=ignore)
+    shutil.copytree(IDE_TOOLS, out, ignore=ignore, dirs_exist_ok=True)
+
+
+def _copy(src, target, platform):
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    if os.path.isdir(src):
+        # A macOS bundle: keep its framework links as links.
+        shutil.copytree(src, target, symlinks=True)
+        return
+    shutil.copy2(src, target)
+    if platform != 'win':
+        mode = os.stat(target).st_mode
+        os.chmod(target, mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
 
 
 def package(bin_folder, out):
     platform, arch = platform_of(bin_folder)
     files, lists = layout(platform, arch)
-    missing = sorted({src for src, _ in files if not os.path.isfile(os.path.join(bin_folder, src))})
+    missing = sorted({src for src, _ in files if not os.path.exists(os.path.join(bin_folder, src))})
     if missing:
         raise SystemExit('%s is missing %s' % (bin_folder, ', '.join(missing)))
+    tools = os.path.join(out, *tools_folder(platform).split('/')) if tools_folder(platform) else out
     if os.path.exists(out):
         # Replace an earlier package, never some other folder by mistake.
-        if not (os.path.isdir(os.path.join(out, 'Toolset')) and
-                os.path.isfile(os.path.join(out, exe(platform, 'oxtl7')))):
+        if not (os.path.isdir(os.path.join(tools, 'Toolset')) and
+                os.path.exists(os.path.join(out, ide_engine(platform)))):
             raise SystemExit('%s is there and is not an OXTB7 package; '
                              'remove it or choose another --out' % out)
         shutil.rmtree(out)
-    _copy_ide(out)
     files += [(src, dest) for src, dest in optional_files(platform)
-              if os.path.isfile(os.path.join(bin_folder, src))]
+              if os.path.exists(os.path.join(bin_folder, src))]
+    # The IDE engine first: on macOS the IDE goes inside its bundle.
     for src, dest in files:
-        target = os.path.join(out, *dest.split('/'))
-        os.makedirs(os.path.dirname(target), exist_ok=True)
-        shutil.copy2(os.path.join(bin_folder, src), target)
-        if platform != 'win':
-            mode = os.stat(target).st_mode
-            os.chmod(target, mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+        _copy(os.path.join(bin_folder, src), os.path.join(out, *dest.split('/')), platform)
+        if dest == ide_engine(platform):
+            _copy_ide(tools)
     for dest, text in lists.items():
         target = os.path.join(out, *dest.split('/'))
         os.makedirs(os.path.dirname(target), exist_ok=True)
@@ -172,9 +219,12 @@ def main(argv):
         print(__doc__)
         raise SystemExit(2)
     platform, arch = platform_of(args[0])
-    out = out or os.path.join(ROOT, 'OXTB7-%s-%s' % (platform, arch))
+    if platform == 'mac':
+        out = out or os.path.join(ROOT, 'OXTB7-mac')
+    else:
+        out = out or os.path.join(ROOT, 'OXTB7-%s-%s' % (platform, arch))
     package(args[0], out)
-    print('%s: the IDE is %s' % (out, exe(platform, 'oxtl7')))
+    print('%s: the IDE is %s' % (out, ide_engine(platform)))
 
 
 if __name__ == '__main__':

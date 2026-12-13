@@ -192,8 +192,9 @@ const char *GetExternalFolder(void)
 		if (dladdr((void *)GetExternalFolder, &t_info) == 0)
 			return NULL;
 		
-		s_folder = strdup(t_info . dli_fname);
-		strrchr(s_folder, '/')[0] = '\0';
+		char *t_folder = strdup(t_info . dli_fname);
+		strrchr(t_folder, '/')[0] = '\0';
+		s_folder = t_folder;
 	}
 	return s_folder;
 }

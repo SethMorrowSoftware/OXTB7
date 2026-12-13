@@ -31,6 +31,30 @@ tools/build-linux.sh                    # this machine's architecture
 tools/build-linux.sh --arch arm64 --jobs 4
 ```
 
+32-bit x86 builds on a 64-bit x86 machine with `-m32`, which the script sets
+for you, against Ubuntu's i386 libraries:
+
+```sh
+sudo dpkg --add-architecture i386 && sudo apt-get update
+sudo apt-get -o Dpkg::Options::=--force-overwrite install gcc-multilib g++-multilib \
+  libx11-dev:i386 libxext-dev:i386 libxrender-dev:i386 libxft-dev:i386 \
+  libxinerama-dev:i386 libxv-dev:i386 libxcursor-dev:i386 libfreetype6-dev:i386 \
+  libfontconfig1-dev:i386 libexpat1-dev:i386 libgtk2.0-dev:i386 libpopt-dev:i386 \
+  libgl-dev:i386 libglu1-mesa-dev:i386
+tools/build-linux.sh --arch x86
+```
+
+(`--force-overwrite` because Ubuntu 24.04's i386 and amd64 pango packages
+ship different copies of one shared `.gir` file.)
+
+32-bit ARM (armv7, hard float) cross-compiles on a 64-bit x86 machine with
+the `arm-linux-gnueabihf` toolchain, which the script sets up for you: add
+the `armhf` architecture (on Ubuntu its packages come from
+`ports.ubuntu.com`), install `gcc-arm-linux-gnueabihf`,
+`g++-arm-linux-gnueabihf` and the same libraries with `:armhf`, then run
+`tools/build-linux.sh --arch arm`. With `qemu-user-static` the ARM engines
+also run on that machine, which is how CI tests them.
+
 The engines and externals end up in `linux-<arch>-bin/`.
 
 ## Running the IDE
@@ -42,6 +66,8 @@ installer made, and start the IDE engine in it:
 ```sh
 python3 tools/package.py linux-x86_64-bin    # -> OXTB7-linux-x86_64/
 OXTB7-linux-x86_64/oxtl7
+python3 tools/package.py mac-bin             # -> OXTB7-mac/oxtl7.app
+open OXTB7-mac/oxtl7.app
 ```
 
 ```powershell
@@ -49,15 +75,38 @@ python tools\package.py win-x64-bin         # -> OXTB7-win-x64\
 OXTB7-win-x64\oxtl7.exe
 ```
 
-CI makes the same folders and keeps them as the `OXTB7-linux-<arch>` and
-`OXTB7-windows-x64` artifacts of each build, ready to download and run.
+CI makes the same folders and keeps them, packed (`OXTB7-linux-<arch>.tar.gz`,
+`OXTB7-windows-<arch>.zip`, `OXTB7-mac.zip`), as the `OXTB7-linux-<arch>`,
+`OXTB7-windows-<arch>` and `OXTB7-mac` artifacts of each build, ready to
+download and run.
 
-## macOS, Haiku, FreeBSD, PowerPC Tiger
+## Making a release
 
-OXT Lite 7's scripts are still the way to build these (`build-release.sh`
-for macOS, `build-haiku-x86_64.sh`, `build-freebsd-x86_64.sh`, and
-`tools/ppc/` on the `ppc-tiger-snapshot` branch). They will move to the
-same one-script form.
+Push a tag (`git tag v<version> && git push origin v<version>`), or run the
+Release workflow from the Actions tab with the tag. It builds and tests every
+platform with the same workflows as CI, then makes a draft GitHub release
+with each platform's IDE and a `SHA256SUMS.txt`. Read the draft and publish
+it by hand.
+
+## macOS
+
+Needs Xcode (or its command line tools with a macOS SDK) and Python 3.
+
+```sh
+tools/build-mac.sh                      # universal: x86_64 and arm64
+tools/build-mac.sh --arch arm64
+```
+
+The engines and externals end up in `mac-bin/` (and `_build/mac/Release/`),
+for macOS 10.15 and later (11.0 for arm64). The binaries are not signed;
+`tools/package.py mac-bin` puts the IDE into `OXTB7-mac/oxtl7.app`.
+
+## Haiku, FreeBSD, PowerPC Tiger
+
+OXT Lite 7's scripts are still the way to build these
+(`build-haiku-x86_64.sh`, `build-freebsd-x86_64.sh`, and `tools/ppc/` on
+the `ppc-tiger-snapshot` branch). They will move to the same one-script
+form.
 
 ## Prebuilt libraries
 

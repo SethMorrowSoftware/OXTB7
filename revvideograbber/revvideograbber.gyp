@@ -49,9 +49,14 @@
 			'conditions':
 			[
 				[
-					'OS != "mac" and OS != "win"',
+					# OXTB7: on macOS this external is built on QuickTime and
+					# QTKit, which macOS 10.15 removed, so it can neither be
+					# built nor loaded there; LiveCode 8 and later also ship
+					# it for Windows only
+					'OS != "win"',
 					{
 						'type': 'none',
+						'mac_bundle': 0,
 					},
 					{
 						'all_dependent_settings':
@@ -78,20 +83,6 @@
 						'sources/':
 						[
 							['exclude', '^src/.*\\.(mm|m)$'],
-						],
-					},
-				],
-				[
-					'OS == "mac"',
-					{
-						'libraries':
-						[
-							'$(SDKROOT)/System/Library/Frameworks/Carbon.framework',
-							'$(SDKROOT)/System/Library/Frameworks/Cocoa.framework',
-							'$(SDKROOT)/System/Library/Frameworks/CoreVideo.framework',
-							'$(SDKROOT)/System/Library/Frameworks/QTKit.framework',
-							'$(SDKROOT)/System/Library/Frameworks/Quartz.framework',
-							'$(SDKROOT)/System/Library/Frameworks/QuickTime.framework',
 						],
 					},
 				],

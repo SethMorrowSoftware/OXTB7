@@ -110,7 +110,7 @@ typedef unsigned long  ulg;
 #  if defined(__MWERKS__) && __dest_os != __be_os && __dest_os != __win32_os
 #    include <unix.h> /* for fdopen */
 #  else
-#    ifndef fdopen
+#    if !defined(fdopen) && !defined(__APPLE__) /* OXTB7: macOS has fdopen() */
 #      define fdopen(fd,mode) NULL /* No fdopen() */
 #    endif
 #  endif

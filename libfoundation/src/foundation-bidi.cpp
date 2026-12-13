@@ -709,6 +709,13 @@ void MCBidiResolveTextDirection(MCStringRef p_string, intenum_t p_base_level, ui
                 while (t_stack[t_depth].isolate == false)
                     t_current_level = t_stack[--t_depth].level;
                 t_current_level = t_stack[--t_depth].level;
+                // OXTB7 (from OXT-Beyond): the isolate this PDI closed is no
+                // longer valid (UAX #9, rule X6a). Kept at its old count, the
+                // next PDI after a closed isolate looked for one below the
+                // first entry of the stack: ">>> " FSI PDI PDI " <<<" in a
+                // field read memory below it, and crashed OXT-Beyond's
+                // engine. The levels of every other text are as before.
+                t_valid_isolates--;
             }
             
             t_levels[i] = t_current_level;

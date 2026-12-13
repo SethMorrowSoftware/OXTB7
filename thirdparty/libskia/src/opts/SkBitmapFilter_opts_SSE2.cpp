@@ -1,3 +1,10 @@
+// OXTB7: one source for both slices of a universal macOS build. The
+// Apple Silicon slice compiles OXT Lite 7's arm64 version (opts-arm64/,
+// which its arm-only build swapped in); every other build, the
+// original, unchanged.
+#if defined(__APPLE__) && (defined(__arm64__) || defined(__aarch64__))
+// ARM64 stub: SkBitmapFilter_opts_SSE2.cpp - real implementation in arm/none opts
+#else
 /*
  * Copyright 2013 Google Inc.
  *
@@ -631,3 +638,4 @@ void applySIMDPadding_SSE2(SkConvolutionFilter1D *filter) {
         filter->addFilterValue(static_cast<SkConvolutionFilter1D::ConvolutionFixed>(0));
     }
 }
+#endif

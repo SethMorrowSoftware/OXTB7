@@ -50,6 +50,27 @@ while [ $# -gt 0 ]; do
 done
 [ ${#TARGETS[@]} -gt 0 ] || TARGETS=(all)
 
+# 32-bit x86 on a 64-bit x86 machine: build with -m32 against the i386
+# libraries (Debian/Ubuntu: dpkg --add-architecture i386, gcc-multilib,
+# g++-multilib and the packages above with :i386).
+if [ "$ARCH" = x86 ] && [ "$(uname -m)" = x86_64 ]; then
+    export CC="${CC:-gcc -m32}" CXX="${CXX:-g++ -m32}" LINK="${LINK:-g++ -m32}"
+    export PKG_CONFIG_LIBDIR="${PKG_CONFIG_LIBDIR:-/usr/lib/i386-linux-gnu/pkgconfig:/usr/share/pkgconfig}"
+fi
+
+# 32-bit ARM (armv7, hard float) on a 64-bit x86 machine: cross-compile
+# with Debian/Ubuntu's arm-linux-gnueabihf toolchain against the armhf
+# libraries (dpkg --add-architecture armhf, gcc-arm-linux-gnueabihf,
+# g++-arm-linux-gnueabihf and the packages above with :armhf). The build's
+# own helper programs are still made for, and run on, this machine.
+if [ "$ARCH" = arm ] && [ "$(uname -m)" = x86_64 ]; then
+    T=arm-linux-gnueabihf
+    export CC="${CC:-$T-gcc}" CXX="${CXX:-$T-g++}" LINK="${LINK:-$T-g++}" AR="${AR:-$T-ar}"
+    export OBJCOPY="${OBJCOPY:-$T-objcopy}" STRIP="${STRIP:-$T-strip}"
+    export CC_host="${CC_host:-gcc}" CXX_host="${CXX_host:-g++}" LINK_host="${LINK_host:-g++}" AR_host="${AR_host:-ar}"
+    export PKG_CONFIG_LIBDIR="${PKG_CONFIG_LIBDIR:-/usr/lib/$T/pkgconfig:/usr/share/pkgconfig}"
+fi
+
 echo "== OXTB7 Linux build: $ARCH $BUILDTYPE, $JOBS jobs"
 
 if [ "$FETCH" = 1 ]; then

@@ -33,7 +33,8 @@
 					{
 						'libraries':
 						[
-							'$(SDKROOT)/System/Library/Frameworks/Carbon.framework',
+							'$(SDKROOT)/System/Library/Frameworks/CoreText.framework',
+							'$(SDKROOT)/System/Library/Frameworks/CoreFoundation.framework',
 						],
 					},
 				],

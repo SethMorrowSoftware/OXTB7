@@ -226,6 +226,17 @@ IO_stat IO_fgets(char *ptr, uint4 length, IO_handle stream)
 	uint4 bytes = length;
 	if (MCS_readall(ptr, bytes, stream, bytes) == IO_ERROR)
 		return IO_ERROR;
+	// OXTB7 (from OXT-Beyond): at the end of the stream nothing was read,
+	// and the line was ended at ptr[bytes - 1], 4 GiB past the buffer (one
+	// byte before it in a 32-bit engine): an XBM or XPM picture that ended
+	// before its reader was done crashed the engine. That is an empty line
+	// and the end of the stream now, which the readers take as a picture
+	// that cannot be read.
+	if (bytes == 0)
+	{
+		ptr[0] = '\0';
+		return IO_EOF;
+	}
 	ptr[bytes - 1] = '\0';
 	strtok(ptr, "\n");
 	length = strlen(ptr) + 1;
@@ -438,6 +449,12 @@ IO_stat IO_read_string_legacy_full(char *&r_string, uint32_t &r_length, IO_handl
 	char *t_string = nil;
 	if (t_bytes != 0)
 	{
+		// OXTB7 (from OXT-Beyond): damage, if it is longer than what is left
+		//   of the file: refused before it is made. A damaged length of 2 or
+		//   4 GB was an allocation that could fail, and then a crash.
+		if (IO_too_long_to_read(t_bytes, p_stream))
+			return IO_ERROR;
+
 		t_length = p_includes_null ? t_bytes - 1 : t_bytes;
 		/* UNCHECKED */ t_string = new char[t_bytes];
 		stat = MCStackSecurityRead(t_string, t_length, p_stream);
@@ -448,6 +465,13 @@ IO_stat IO_read_string_legacy_full(char *&r_string, uint32_t &r_length, IO_handl
 			delete t_string;
 			return stat;
 		}
+
+		// OXTB7 (from OXT-Beyond): that byte is the string's nul in a file the
+		//   engine wrote. A damaged file can make it something else, and a
+		//   reader that goes to the nul (strlen, strtok) then ran on past the
+		//   end.
+		if (p_includes_null)
+			t_string[t_length] = '\0';
 
 		if (MCtranslatechars && p_translate)
 		{
@@ -606,6 +630,25 @@ IO_stat IO_write_mccolor(const MCColor& p_color, IO_handle p_stream)
 
 ////////////////////////////////////////////////////////////////////////////////
 
+uint64_t IO_bytes_left(IO_handle p_stream)
+{
+	int64_t t_size, t_place;
+	t_size = MCS_fsize(p_stream);
+	t_place = MCS_tell(p_stream);
+	if (t_size <= 0 || t_place < 0 || t_place > t_size)
+		return UINT64_MAX;
+	return uint64_t(t_size - t_place);
+}
+
+bool IO_too_long_to_read(uint32_t p_length, IO_handle p_stream)
+{
+	// A short one is not asked about: the file's size and place are a
+	// system call each, and its buffer costs nothing.
+	return p_length > kIOLongRead && p_length > IO_bytes_left(p_stream);
+}
+
+////////////////////////////////////////////////////////////////////////////////
+
 // Read/write a variable length integer. The value is either 2 or 4 bytes long.
 // If the top-most bit is set in the first 2 byte word, then the second 2 word
 // is present - this allows values up to 16383 to be represented with 2 bytes
@@ -692,6 +735,11 @@ IO_stat IO_read_stringref_new(MCStringRef& r_string, IO_handle p_stream, bool p_
 	if (IO_read_uint2or4(&t_length, p_stream) != IO_NORMAL)
 		return IO_ERROR;
 	
+	// OXTB7 (from OXT-Beyond): damage, if it is longer than what is left of
+	//   the file: refused before a buffer of it is made.
+	if (IO_too_long_to_read(t_length, p_stream))
+		return IO_ERROR;
+
 	MCAutoPointer<char> t_utf8_string;
 	if (!MCMemoryNewArray(t_length, &t_utf8_string))
 		return IO_ERROR;
@@ -987,6 +1035,12 @@ IO_stat IO_read_valueref_new(MCValueRef& r_value, IO_handle p_stream)
 				uint4 t_length;
 				t_stat = IO_read_uint4(&t_length, p_stream);
 				
+				// OXTB7 (from OXT-Beyond): damage, if it is longer than what
+				//   is left of the file: refused before a buffer of it is
+				//   made and filled with zeros.
+				if (t_stat == IO_NORMAL && IO_too_long_to_read(t_length, p_stream))
+					t_stat = IO_ERROR;
+
 				uint8_t *t_bytes;
 				t_bytes = nil;
 				if (t_stat == IO_NORMAL &&
@@ -1056,9 +1110,14 @@ IO_stat IO_read_valueref_new(MCValueRef& r_value, IO_handle p_stream)
 					t_key = nil;
 					t_stat = IO_read_nameref_new(t_key, p_stream, true);
 					
+					// OXTB7 (from OXT-Beyond): only when the key was read. The
+					//   element's read status replaced the key's, so a damaged
+					//   key (one too long for memory, in a 32-bit engine) went
+					//   on to be stored as nil: a crash.
 					MCValueRef t_element;
 					t_element = nil;
-					t_stat = IO_read_valueref_new(t_element, p_stream);
+					if (t_stat == IO_NORMAL)
+						t_stat = IO_read_valueref_new(t_element, p_stream);
 					if (t_stat == IO_NORMAL &&
 						!MCArrayStoreValue(t_mutable_array, true, t_key, t_element))
 						t_stat = IO_ERROR;
