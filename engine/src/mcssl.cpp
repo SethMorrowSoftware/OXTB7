@@ -34,17 +34,6 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 
 #include "license.h"
 
-#ifdef MCSSL
-#include <openssl/evp.h>
-#include <openssl/err.h>
-#include <openssl/rand.h>
-#include <openssl/ssl.h>
-#include <openssl/x509v3.h>
-#if OPENSSL_VERSION_NUMBER >= 0x30000000L
-#include <openssl/provider.h>
-#endif
-#endif
-
 #ifdef _MACOSX
 #include "osxprefix.h"
 #endif
@@ -55,6 +44,19 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #include <windows.h>
 #include <wincrypt.h>
 #pragma pop_macro("None")
+#endif
+
+// OXTB7: after <windows.h>, which OpenSSL 3's headers include on 32-bit
+// Windows: there the engine's None macro must be out of the way first.
+#ifdef MCSSL
+#include <openssl/evp.h>
+#include <openssl/err.h>
+#include <openssl/rand.h>
+#include <openssl/ssl.h>
+#include <openssl/x509v3.h>
+#if OPENSSL_VERSION_NUMBER >= 0x30000000L
+#include <openssl/provider.h>
+#endif
 #endif
 
 #include "mcssl.h"
