@@ -83,6 +83,13 @@ on smokeToolbar
   else
     put "tool" & tab & "none" & cr after tOut
   end if
+  -- Preferences' Toolbar look: hunter green shows at once, then back
+  local tLookBefore
+  put the cOxtbToolbarLook of stack "revPreferences" into tLookBefore
+  dispatch "oxtbSetToolbarLook" to stack "oxtbToolbar" with "green"
+  put "lookswitch" & tab & the filename of image id (the icon of button "Message Box" of card 1 of stack "revMenubar") of stack "revIcons" & cr after tOut
+  dispatch "oxtbSetToolbarLook" to stack "oxtbToolbar" with "orange"
+  set the cOxtbToolbarLook of stack "revPreferences" to tLookBefore
   put tOut into URL ("binfile:" & $OXTB7_SMOKE_TOOLBAR)
 end smokeToolbar
 
@@ -186,6 +193,7 @@ def check_toolbar(report):
         return ['the toolbar report failed: %s' % (lines[0] if lines else 'empty')]
     platform, problems = lines[0].strip(), []
     buttons, menus, window, tools, look, tools_width = [], [], None, [], None, None
+    look_switch = None
     for line in lines[1:]:
         f = line.split('\t')
         if f[0] == 'toolswidth':
@@ -196,6 +204,9 @@ def check_toolbar(report):
             continue
         if f[0] == 'window':
             window = parse_rect(f[3])
+            continue
+        if f[0] == 'lookswitch':
+            look_switch = f[1].replace('\\', '/') if len(f) > 1 else ''
             continue
         if f[0] == 'tool':
             tools.append((f[1], f[2] if len(f) > 2 else ''))
@@ -251,6 +262,11 @@ def check_toolbar(report):
         elif tools_width < TOOLS_LINUX_MIN_WIDTH:
             problems.append('the Tools palette is %d wide, under the %d KDE needs to move it'
                             % (tools_width, TOOLS_LINUX_MIN_WIDTH))
+    # Preferences > Appearance > Toolbar look (oxtbSetToolbarLook)
+    if look_switch is None:
+        problems.append('the toolbar report has no look switch')
+    elif '/toolbar-green/' not in look_switch:
+        problems.append('choosing the hunter green look left the toolbar on %r' % look_switch)
     if window and buttons:
         right = max(b[2][2] for b in buttons)
         if right > window[2] - window[0]:

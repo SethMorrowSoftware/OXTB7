@@ -14,7 +14,8 @@ Each picture is drawn once as an SVG and written as PNG files at 1x, 2x
 smallest one at least as dense as the screen, so the icons stay sharp at
 every display scale (225% takes the 4x one and shrinks it).
 
-Writes ide/Tools/Toolset/resources/toolbar/<item>[-<state>][<density>].png,
+Writes ide/Tools/Toolset/resources/toolbar/<item>[-<state>][<density>].png
+(and the same in resources/toolbar-<look> for each other look in LOOKS),
 <state> one of hilited, depressed, hilited-depressed, disabled, and
 divide.png, the line between groups of buttons. The toolbar library
 (ide/Tools/Toolset/libraries/oxtbtoolbar.livecodescript) points the
@@ -44,7 +45,14 @@ DENSITIES = (('', 1), ('@extra-high', 2), ('@ultra-high', 4))
 
 # Colours that read on the light look and the dark one alike
 INK = '#8A94A3'       # the lines of every icon
-ACCENT = '#FF7700'    # OXT-Beyond orange
+ACCENT = '#FF7700'    # OXT-Beyond orange, the default look
+# The looks a user can choose in Preferences > Appearance: (name, accent).
+# The default is drawn to resources/toolbar and resources/tools, each other
+# one to resources/toolbar-<name> and resources/tools-<name>, the same
+# pictures with that accent in place of orange. The names are the values
+# of the cOxtbToolbarLook preference (oxtbtoolbar.livecodescript, which
+# also has "classic": the toolbar and palette as OXT Lite 7 drew them).
+LOOKS = [('', ACCENT), ('green', '#358A51'), ('blue', '#2F6FD6'), ('graphite', '#6E7888')]
 RED = '#E5484D'       # the "suppressed" sign
 DISABLED = 0.4        # the opacity of a disabled icon
 
@@ -309,10 +317,38 @@ def clear(out):
                 os.remove(os.path.join(out, f))
 
 
+def folder(base, name):
+    """resources/<base> for the default look, resources/<base>-<name> for another"""
+    return base + ('-' + name if name else '')
+
+
+def draw_looks(module, base):
+    """Draws module's pictures once per look into folder(base, name)."""
+    total = 0
+    try:
+        for name, colour in LOOKS:
+            set_accent(colour, module)
+            out = folder(base, name)
+            clear(out)
+            total += render_all(module.pictures(), out)
+            print('wrote %s' % os.path.relpath(out, REPO))
+    finally:
+        set_accent(LOOKS[0][1], module)
+    return total
+
+
+def set_accent(colour, module=None):
+    """The accent the drawing functions of this module and of module use
+    (draw_tools imports ACCENT, so it has a name of its own)."""
+    global ACCENT
+    ACCENT = colour
+    if module is not None and hasattr(module, 'ACCENT'):
+        module.ACCENT = colour
+
+
 def main():
-    clear(OUT)
-    n = render_all(pictures(), OUT)
-    print('wrote %d pictures to %s' % (n, os.path.relpath(OUT, REPO)))
+    n = draw_looks(sys.modules[__name__], OUT)
+    print('wrote %d pictures' % n)
 
 
 if __name__ == '__main__':

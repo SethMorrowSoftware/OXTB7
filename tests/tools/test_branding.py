@@ -398,5 +398,62 @@ class ToolsPalette(unittest.TestCase, Pictures):
                 self.assertGreater(rgb[0], rgb[2] + 120, name)
 
 
+def hex_rgb(colour):
+    return tuple(int(colour[i:i + 2], 16) for i in (1, 3, 5))
+
+
+class Looks(unittest.TestCase, Pictures):
+    """The toolbar looks chosen in Preferences > Appearance: each colour is
+    every toolbar and Tools palette picture again with its accent
+    (draw_toolbar.LOOKS), and the library knows the same looks."""
+
+    RESOURCES = os.path.join(ROOT, 'ide', 'Tools', 'Toolset', 'resources')
+
+    def test_each_colour_has_every_picture(self):
+        for name, colour in draw_toolbar.LOOKS[1:]:
+            self.check_every_density(draw_toolbar, os.path.join(self.RESOURCES, 'toolbar-' + name))
+            self.check_every_density(draw_tools, os.path.join(self.RESOURCES, 'tools-' + name))
+
+    def test_the_default_is_orange_in_the_old_folders(self):
+        self.assertEqual(draw_toolbar.LOOKS[0], ('', '#FF7700'))
+        self.assertEqual(draw_toolbar.ACCENT, '#FF7700')
+        self.assertEqual(draw_tools.ACCENT, '#FF7700')
+
+    def test_each_colour_is_drawn_in_its_accent(self):
+        for name, colour in draw_toolbar.LOOKS[1:]:
+            want = hex_rgb(colour)
+            for folder, picture in (('toolbar', 'inspector-depressed@ultra-high.png'),
+                                    ('tools', 'draw-rectangle-on@ultra-high.png')):
+                total, rgb = ink(os.path.join(self.RESOURCES, folder + '-' + name, picture))
+                for got, expected in zip(rgb, want):
+                    self.assertLess(abs(got - expected), 30, (name, folder, rgb, colour))
+
+    def test_the_library_knows_the_same_looks(self):
+        looks = library_constant('kLooks').split(',')
+        names = library_constant('kLookNames').split('|')
+        self.assertEqual(len(looks), len(names))
+        self.assertEqual(looks[0], 'orange')
+        self.assertIn('classic', looks)
+        self.assertEqual(sorted(l for l in looks if l not in ('orange', 'classic')),
+                         sorted(n for n, _ in draw_toolbar.LOOKS[1:]))
+        self.assertIn('Hunter green', names)
+
+    def test_the_library_declares_its_constants_before_using_them(self):
+        # a constant used above its declaration reads as its own name
+        text = read(TOOLBAR_LIBRARY).decode('utf-8-sig').replace('\r\n', '\n')
+        text = '\n'.join(l.split('--')[0] for l in text.split('\n'))  # code, not comments
+        for m in re.finditer(r'^constant (k\w+) =', text, re.M):
+            first_use = re.search(r'\b%s\b' % m.group(1), text)
+            self.assertEqual(first_use.start(), m.start() + len('constant '), m.group(1))
+
+    def test_preferences_asks_the_library_for_its_menu(self):
+        data = read('ide', 'Tools', 'Toolset', 'palettes', 'revpreferencesgui.rev')
+        self.assertIn(b'dispatch "oxtbPrefsAppearance" to stack "oxtbToolbar"', data)
+        lib = read(TOOLBAR_LIBRARY).replace(b'\r\n', b'\n')
+        for handler in (b'command oxtbPrefsAppearance', b'command oxtbPrefsLookPicked',
+                        b'command oxtbSetToolbarLook', b'function oxtbLook\n'):
+            self.assertIn(handler, lib)
+
+
 if __name__ == '__main__':
     unittest.main()

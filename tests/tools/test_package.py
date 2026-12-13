@@ -254,6 +254,9 @@ def toolbar_report(platform='Linux', **changes):
     for button in ('1692', '1835', '1587'):
         lines.append('tool\t%s\t%s' % (button, changes.get(button, 'oxtbTools x')))
     lines.append('toolswidth\t%s' % changes.get('toolswidth', 112))
+    if changes.get('lookswitch', True):
+        lines.append('lookswitch\t%s' % changes.get(
+            'lookswitch_file', '/o/Toolset/resources/toolbar-green/message-box.png'))
     return '\n'.join(lines) + '\n'
 
 
@@ -262,6 +265,16 @@ class IdeSmokeToolbarTest(unittest.TestCase):
     def test_a_toolbar_laid_out_right_passes(self):
         self.assertEqual(ide_smoke.check_toolbar(toolbar_report()), [])
         self.assertEqual(ide_smoke.check_toolbar(toolbar_report().replace('\n', '\r\n')), [])
+
+    def test_a_look_that_does_not_switch_fails(self):
+        report = toolbar_report(lookswitch_file='/o/Toolset/resources/toolbar/message-box.png')
+        self.assertEqual(ide_smoke.check_toolbar(report),
+                         ["choosing the hunter green look left the toolbar on "
+                          "'/o/Toolset/resources/toolbar/message-box.png'"])
+        report = toolbar_report(lookswitch_file='C:\\o\\resources\\toolbar-green\\m.png')
+        self.assertEqual(ide_smoke.check_toolbar(report), [])
+        self.assertEqual(ide_smoke.check_toolbar(toolbar_report(lookswitch=False)),
+                         ['the toolbar report has no look switch'])
 
     def test_an_old_picture_fails(self):
         problems = ide_smoke.check_toolbar(toolbar_report(**{'Edit Script': ('scroll.png', 40)}))
@@ -303,7 +316,7 @@ class IdeSmokeToolbarTest(unittest.TestCase):
         self.assertEqual(ide_smoke.check_toolbar(toolbar_report('Win32', look=('dark', '255,255,255'))), [])
 
     def test_a_report_without_a_look_fails(self):
-        report = '\n'.join(l for l in toolbar_report().split('\n') if not l.startswith('look'))
+        report = '\n'.join(l for l in toolbar_report().split('\n') if not l.startswith('look\t'))
         self.assertEqual(ide_smoke.check_toolbar(report), ['the toolbar report has no look'])
 
     def test_a_tools_palette_too_narrow_for_kde_fails_on_linux(self):
