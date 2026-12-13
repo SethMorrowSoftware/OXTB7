@@ -3,6 +3,7 @@
 
     python3 tools/ci/check_build_output.py win-x64-bin
     python3 tools/ci/check_build_output.py linux-x86_64-bin
+    python3 tools/ci/check_build_output.py freebsd-x86_64-bin
 
 The folder's name says the platform. A missing file fails the check, so a
 build that silently skipped a target does not pass CI. With --server-test the
@@ -23,6 +24,11 @@ ENGINES = ['oxtb7', 'standalone-community', 'installer', 'server-community']
 EXTERNALS = ['revsecurity', 'revdb', 'revxml', 'revzip', 'revpdfprinter',
              'dbsqlite', 'dbmysql', 'dbodbc', 'dbpostgresql']
 WINDOWS_ONLY = ['revbrowser', 'revfont', 'revspeech', 'revvideograbber']
+# The libraries tools/build-haiku.sh builds into lib/, which the Haiku
+# engines load when they run
+HAIKU_HELPERS = ['libhaiku_file_dialog.so', 'libhaiku_color_dialog.so',
+                 'libhaiku_menus.so', 'libhaiku_ui_color.so', 'libhaiku_audio.so',
+                 'libhaiku_video.so']
 # On macOS the GUI engines are app bundles and the externals loadable
 # bundles, as the gyp files name them; revsecurity is a plain dylib.
 MAC_ENGINES = ['oxtb7.app', 'Standalone-Community.app', 'Installer.app', 'server-community']
@@ -35,8 +41,10 @@ def expected_files(folder):
     if name.startswith('win-'):
         return ([e + '.exe' for e in ENGINES] +
                 [x + '.dll' for x in EXTERNALS + WINDOWS_ONLY])
-    if name.startswith('linux-'):
+    if name.startswith('linux-') or name == 'freebsd-x86_64-bin':
         return ENGINES + [x + '.so' for x in EXTERNALS]
+    if name == 'haiku-x86_64-bin':
+        return ENGINES + [x + '.so' for x in EXTERNALS] + ['lib/' + h for h in HAIKU_HELPERS]
     if name == 'mac-bin':
         return (MAC_ENGINES + ['revsecurity.dylib'] +
                 [x + '.bundle' for x in EXTERNALS + MAC_ONLY if x != 'revsecurity'])
