@@ -1,7 +1,3 @@
-oxtl7 lets you create apps from one code base that run on every major device and platform.
+OXTB7 (OpenXTalk Beyond 7) is the OpenXTalk 7 engine, kept going by the OpenXTalk community.
 
-In a recent survey, our customers told us that oxtl7 enabled them to get their projects done in less than half the time, compared to the best alternative.
-
-You can achieve your project goals in a fraction of the time with our compile-free workflow. Make iterative, agile changes changes in real time. Plus, use oxtl7 to write code that makes sense. oxtl7's natural programming language is far easier to learn and use than Java, Objective-C, and other traditional languages. 
-
-oxtl7 allows you to write once and deploy everywhere:  iOS, Android, Windows, Mac, Linux, Web and Server.
+Build your app's interface by dragging objects onto a card, add logic in xTalk, an English-like language, and change it while it runs. OXTB7 opens and runs the stacks made with LiveCode Community 7 and OXT Lite 7, and builds standalone apps for Windows, macOS and Linux.

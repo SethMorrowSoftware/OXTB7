@@ -368,7 +368,9 @@ static bool MCDeployThrowOpenSSL(MCDeployError p_error)
 
 // This template simplifies conversion of a object structure to the DER
 // binary encoding.
-template<typename T> static bool i2d(int (*p_i2d)(T *, unsigned char **), T *p_object, uint8_t*& r_data, uint32_t& r_length)
+// The i2d function is a template argument of its own: OpenSSL 3 declares the
+// i2d_ functions with a const object, 1.1.1 without.
+template<typename I2D, typename T> static bool i2d(I2D p_i2d, T *p_object, uint8_t*& r_data, uint32_t& r_length)
 {
 	bool t_success;
 	t_success = true;

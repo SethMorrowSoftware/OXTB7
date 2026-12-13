@@ -93,9 +93,6 @@
 							'libraries':
 							[
 								'-llibcurl_a',
-								# The prebuilt Curl has LDAP support, which
-								# uses the Windows LDAP library.
-								'-lwldap32',
 							],
 						},
 					],

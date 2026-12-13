@@ -1,0 +1,237 @@
+#!/usr/bin/env python3
+"""Draw the OXTB7 artwork and write every file made from it.
+
+  python3 tools/branding/draw_branding.py
+
+OXTB7 is the OpenXTalk 7 engine kept going by the OXT community, so its
+look is OXT-Beyond's: the same logo ("OXT" struck by lightning on a dark
+tile with an orange rim), with "BEYOND 7" where Beyond's says "BEYOND".
+beyond-logo.svg here is a copy of OXT-Beyond's own logo
+(tools/pages/games/svg-lab/beyond-logo.svg in that repository).
+
+Writes, from the repository root:
+  tools/branding/svg/*.svg              the drawings (the source)
+  tools/branding/png/oxtb7-<n>.png      the icon, 16 to 1024 px; up to
+                                        48 px "OXT", the lightning and a
+                                        large "7" alone, so it reads
+  ide/Tools/Toolset/resources/community/ideSkin/
+      splash.png                        the IDE's splash (591 x 306)
+      about-background.png              the About box (532 x 327)
+      logo.png, logo@extra-high.png     the wordmark (201 x 54, 402 x 108)
+      logo-8.png                        the logo with its words (248 x 152)
+  engine/rsrc/development.ico           the IDE's Windows icon
+  engine/rsrc/LiveCode.icns             the IDE's macOS icon
+  engine/rsrc/appicon-dev-32.png        the IDE's Linux window icon
+
+Standalones keep their own icons (standalone.ico, Standalone.icns and
+appicon-32.png are not touched), so an app built with OXTB7 looks as it
+did when built with OXT Lite 7.
+
+Where the IDE writes over the art, the art is left plain (the tests in
+tests/tools/test_branding.py hold it to that):
+  splash.png: field "status" is centred at 187,267, right aligned, in the
+  stack's default (black) text colour, and the splash's alpha is the
+  window's shape (home.rev sets the windowShape to it), so the splash is
+  opaque everywhere and light under the status line.
+  about-background.png: the About box (revabout.rev) puts its fields
+  "version" and "edition" (black), its credits and its icons on the
+  white below and right of the logo, and takes its shape from the image,
+  so it is opaque and white there, as before.
+
+Needs CairoSVG (python3 -m pip install cairosvg) and the DejaVu Sans font;
+only this drawing step needs them. The tests read the committed PNG files.
+"""
+
+import os
+import re
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.normpath(os.path.join(HERE, '..', '..'))
+SKIN = os.path.join(REPO, 'ide', 'Tools', 'Toolset', 'resources', 'community', 'ideSkin')
+RSRC = os.path.join(REPO, 'engine', 'rsrc')
+
+ORANGE = '#FF7700'
+INK = '#17202A'
+GREY = '#5B6672'
+LOGO = os.path.join(HERE, 'beyond-logo.svg')
+
+ICON_SIZES = (16, 24, 32, 48, 64, 128, 256, 512, 1024)
+SMALL_ICON_MAX = 48
+
+# "BEYOND" in the logo spans x 289 to 759 (centre 524) on the 1024 tile,
+# y 772 to 860; with " 7" after it the line is moved left by BEYOND_SHIFT so
+# "BEYOND 7" is centred where "BEYOND" was.
+BEYOND_SHIFT = -52
+SEVEN_X = 760          # where the "7" starts, after the shift
+SEVEN_SIZE = 121       # DejaVu Sans Bold: cap height 0.729 em = 88 px, as BEYOND's
+
+
+def logo_lines():
+    with open(LOGO, encoding='utf-8') as f:
+        lines = f.read().rstrip('\n').split('\n')
+    if not lines[0].startswith('<svg ') or lines[-1] != '</svg>':
+        raise SystemExit('beyond-logo.svg is not one <svg> element a line')
+    for part in ('class="beyond"', 'class="tick"', 'class="arc"', '<rect class="rim"'):
+        if not any(part in line for line in lines):
+            raise SystemExit('beyond-logo.svg has no %s: the logo has changed, so change draw_branding.py too' % part)
+    return lines
+
+
+SEVEN_DEFS = ('<defs><linearGradient id="seven-flame" gradientUnits="userSpaceOnUse" x1="0" y1="%d" x2="0" y2="%d">'
+              '<stop offset="0" stop-color="#FFC04D"/><stop offset="1" stop-color="#FF6A00"/></linearGradient></defs>')
+
+
+def seven(x, y, size, outline):
+    """A bold "7" in the logo's flame, with a black outline drawn behind it."""
+    t = (f'<text x="{x}" y="{y}" font-family="DejaVu Sans" font-weight="bold" font-size="{size}" ')
+    return (t + f'fill="#000" stroke="#000" stroke-width="{outline}" stroke-linejoin="round">7</text>'
+            + t + 'fill="url(#seven-flame)">7</text>')
+
+
+def icon():
+    """The logo with "BEYOND 7" on its lower line."""
+    lines = logo_lines()
+    beyond = [line for line in lines if 'class="beyond"' in line]
+    first = lines.index(beyond[0])
+    rest = [line for line in lines if 'class="beyond"' not in line]
+    group = (['<g transform="translate(%d 0)">' % BEYOND_SHIFT] + beyond + ['</g>',
+             SEVEN_DEFS % (772, 860), seven(SEVEN_X, 860, SEVEN_SIZE, 10)])
+    return '\n'.join(rest[:first] + group + rest[first:]) + '\n'
+
+
+def icon_small():
+    """"OXT" and the lightning, larger, with a large "7" in the lower right:
+    the seam, the words, the arcs and the sparks would be a pixel or two."""
+    lines = logo_lines()
+    keep, body = [], []
+    tile_done = False
+    for line in lines[1:-1]:
+        if 'class="tick"' in line or 'class="beyond"' in line or 'class="arc"' in line:
+            continue
+        if 'fill="#FFF4B0"' in line and line.startswith('<circle cx="850"'):
+            continue
+        if tile_done:
+            body.append(line)
+        else:
+            keep.append(line)
+            tile_done = line.startswith('<rect class="rim"')
+    return '\n'.join([lines[0]] + keep
+                     + ['<g transform="translate(420 430) scale(0.95) translate(-518 -397)">']
+                     + body + ['</g>', SEVEN_DEFS % (725, 945), seven(735, 945, 300, 28), '</svg>']) + '\n'
+
+
+def nested_logo(x, y, size):
+    lines = icon().rstrip('\n').split('\n')
+    return ('<svg x="%g" y="%g" width="%g" height="%g" viewBox="0 0 1024 1024">\n' % (x, y, size, size)
+            + '\n'.join(lines[1:]) + '\n')
+
+
+def svg(w, h, body):
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}">'
+            f'{body}</svg>\n')
+
+
+def wordmark(x, y, size, fg=INK, anchor='start'):
+    """"OXT" in orange and "B7" in the ink colour. DejaVu Sans Bold: "OXT"
+    is 2.268 em wide and "B7" 1.382 em (two <text>s: CairoSVG does not
+    centre a line of <tspan>s)."""
+    oxt, b7 = 2.268 * size, 1.382 * size
+    if anchor == 'middle':
+        x = x - (oxt + b7) / 2
+    join = x + oxt
+    return (f'<text x="{join:.1f}" y="{y}" text-anchor="end" font-family="DejaVu Sans" font-weight="bold" '
+            f'font-size="{size}" fill="{ORANGE}">OXT</text>'
+            f'<text x="{join:.1f}" y="{y}" font-family="DejaVu Sans" font-weight="bold" '
+            f'font-size="{size}" fill="{fg}">B7</text>')
+
+
+# The splash, at 2x (rendered at 591 x 306): a light card, the logo above
+# "OXTB7" and its line, and below SPLASH_ART_BOTTOM (1x) nothing but the
+# card, where the IDE writes its loading status.
+SPLASH_ART_BOTTOM = 232
+SPLASH_STATUS = (0, 255, 591, 280)
+
+
+def splash():
+    return svg(1182, 612, f'''<defs><radialGradient id="desk" gradientUnits="userSpaceOnUse" cx="591" cy="0" r="1000">
+<stop offset="0" stop-color="#FFFFFF"/><stop offset="0.75" stop-color="#DCE3EA"/></radialGradient>
+<radialGradient id="warm" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="{ORANGE}" stop-opacity="0.16"/>
+<stop offset="1" stop-color="{ORANGE}" stop-opacity="0"/></radialGradient>
+<radialGradient id="drop" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#000" stop-opacity="0.22"/>
+<stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient></defs>
+<rect width="1182" height="612" fill="url(#desk)"/>
+<circle cx="591" cy="136" r="200" fill="url(#warm)"/>
+<ellipse cx="591" cy="236" rx="90" ry="18" fill="url(#drop)"/>
+{nested_logo(481, 24, 220)}{wordmark(591, 340, 64, anchor='middle')}
+<text x="591" y="392" text-anchor="middle" font-family="DejaVu Sans" font-size="23" fill="{GREY}">OpenXTalk Beyond 7: the OpenXTalk 7 engine, kept going</text>
+<rect x="391" y="424" width="400" height="3" rx="1.5" fill="{ORANGE}" fill-opacity="0.55"/>''')
+
+
+def about():
+    # 532 x 327, white as before; the logo and the wordmark where OXT Lite 7's
+    # logo was (x 18 to 190, y 20 to 100)
+    return svg(532, 327, f'''<rect width="532" height="327" fill="#FFFFFF"/>
+{nested_logo(14, 16, 84)}{wordmark(104, 76, 38)}''')
+
+
+def logo_wide():
+    # 402 x 108 (logo@extra-high; logo.png is it at half size)
+    return svg(402, 108, f'{nested_logo(4, 4, 100)}{wordmark(114, 74, 60)}')
+
+
+def logo_tall():
+    # 248 x 152 (logo-8)
+    return svg(248, 152, f'{nested_logo(74, 2, 100)}{wordmark(124, 142, 34, anchor="middle")}')
+
+
+DRAWINGS = {
+    'icon.svg': icon,
+    'icon-small.svg': icon_small,
+    'splash.svg': splash,
+    'about.svg': about,
+    'logo-wide.svg': logo_wide,
+    'logo-tall.svg': logo_tall,
+}
+
+
+def render(name, out, width, height):
+    import cairosvg
+    cairosvg.svg2png(url=os.path.join(HERE, 'svg', name), write_to=out,
+                     output_width=width, output_height=height)
+    print('wrote %s (%d x %d)' % (os.path.relpath(out, REPO), width, height))
+
+
+def main():
+    os.makedirs(os.path.join(HERE, 'svg'), exist_ok=True)
+    for name, draw in DRAWINGS.items():
+        with open(os.path.join(HERE, 'svg', name), 'w', encoding='utf-8', newline='\n') as f:
+            f.write(draw())
+    png = os.path.join(HERE, 'png')
+    os.makedirs(png, exist_ok=True)
+    for n in ICON_SIZES:
+        render('icon-small.svg' if n <= SMALL_ICON_MAX else 'icon.svg',
+               os.path.join(png, 'oxtb7-%d.png' % n), n, n)
+    render('splash.svg', os.path.join(SKIN, 'splash.png'), 591, 306)
+    render('about.svg', os.path.join(SKIN, 'about-background.png'), 532, 327)
+    render('logo-wide.svg', os.path.join(SKIN, 'logo.png'), 201, 54)
+    render('logo-wide.svg', os.path.join(SKIN, 'logo@extra-high.png'), 402, 108)
+    render('logo-tall.svg', os.path.join(SKIN, 'logo-8.png'), 248, 152)
+    import shutil
+    shutil.copyfile(os.path.join(png, 'oxtb7-32.png'), os.path.join(RSRC, 'appicon-dev-32.png'))
+    print('wrote engine/rsrc/appicon-dev-32.png')
+
+    sys.path.insert(0, HERE)
+    import ico
+    import icns
+    ico.write(os.path.join(RSRC, 'development.ico'),
+              [os.path.join(png, 'oxtb7-%d.png' % n) for n in (16, 24, 32, 48, 64, 128, 256)])
+    print('wrote engine/rsrc/development.ico')
+    with open(os.path.join(RSRC, 'LiveCode.icns'), 'wb') as f:
+        f.write(icns.build_from_files([os.path.join(png, 'oxtb7-%d.png' % n) for n in (32, 64, 128, 256, 512, 1024)]))
+    print('wrote engine/rsrc/LiveCode.icns')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

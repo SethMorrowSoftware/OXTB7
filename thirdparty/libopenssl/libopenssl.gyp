@@ -192,6 +192,36 @@
 			{
 				'targets':
 				[
+					# revsecurity.def, from ssl.stubs (util/stubs_to_def.pl)
+					{
+						'target_name': 'revsecurity_def',
+						'type': 'none',
+						
+						'actions':
+						[
+							{
+								'action_name': 'revsecurity_def',
+								'inputs':
+								[
+									'../../util/stubs_to_def.pl',
+									'ssl.stubs',
+								],
+								'outputs':
+								[
+									'<(SHARED_INTERMEDIATE_DIR)/src/revsecurity.def',
+								],
+								
+								'action':
+								[
+									'<@(perl)',
+									'../../util/stubs_to_def.pl',
+									'ssl.stubs',
+									'<@(_outputs)',
+								],
+							},
+						],
+					},
+					
 					# Revsecurity is a pre-built on windows
 					{
 						'target_name': 'revsecurity',
@@ -201,6 +231,7 @@
 						'dependencies':
 						[
 							'../../prebuilt/libopenssl.gyp:libopenssl',
+							'revsecurity_def',
 						],
 						
 						'sources':
@@ -221,7 +252,9 @@
 						{
 							'VCLinkerTool':
 							{
-								'ModuleDefinitionFile': '$(ProjectDir)..\\..\\..\\..\\prebuilt\\lib\\win32\\<(target_arch)\\revsecurity.def',
+								# Made from ssl.stubs by the action below, so
+								# the DLL exports what the engine looks up
+								'ModuleDefinitionFile': '<(SHARED_INTERMEDIATE_DIR)/src/revsecurity.def',
 								'SubSystem': '1',
 							},
 							

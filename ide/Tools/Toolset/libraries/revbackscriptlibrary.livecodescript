@@ -989,16 +989,16 @@ on revSaveAs pShortName, pSubstackOnly
       
       switch tStackFileType
          case 5.5
-            ask file "Save stack" && pShortName && "as:" with tStackName with type "Legacy LiveCode Stack (5.5)|livecode,rev|RSTK" or type "oxtl7 Stack|oxtstack,livecode,rev|RSTK" or  type "Legacy LiveCode Stack (2.7)|livecode,rev|RSTK" or type "Legacy LiveCode Stack (2.4)|livecode,rev|RSTK"
+            ask file "Save stack" && pShortName && "as:" with tStackName with type "Legacy LiveCode Stack (5.5)|livecode,rev|RSTK" or type "OXTB7 Stack|oxtstack,livecode,rev|RSTK" or  type "Legacy LiveCode Stack (2.7)|livecode,rev|RSTK" or type "Legacy LiveCode Stack (2.4)|livecode,rev|RSTK"
             break
          case 2.7
-            ask file "Save stack" && pShortName && "as:" with tStackName with type "Legacy LiveCode Stack (2.7)|livecode,rev|RSTK" or type "oxtl7 Stack|oxtstack,livecode,rev|RSTK" or type "Legacy LiveCode Stack (5.5)|livecode,rev|RSTK" or type "Legacy LiveCode Stack (2.4)|livecode,rev|RSTK"
+            ask file "Save stack" && pShortName && "as:" with tStackName with type "Legacy LiveCode Stack (2.7)|livecode,rev|RSTK" or type "OXTB7 Stack|oxtstack,livecode,rev|RSTK" or type "Legacy LiveCode Stack (5.5)|livecode,rev|RSTK" or type "Legacy LiveCode Stack (2.4)|livecode,rev|RSTK"
             break
          case 2.4
-            ask file "Save stack" && pShortName && "as:" with tStackName with type "Legacy LiveCode Stack (2.4)|livecode,rev|RSTK" or type "oxtl7 Stack|oxtstack,livecode,rev|RSTK" or type "Legacy LiveCode Stack (5.5)|livecode,rev|RSTK" or type "Legacy LiveCode Stack (2.7)|livecode,rev|RSTK"
+            ask file "Save stack" && pShortName && "as:" with tStackName with type "Legacy LiveCode Stack (2.4)|livecode,rev|RSTK" or type "OXTB7 Stack|oxtstack,livecode,rev|RSTK" or type "Legacy LiveCode Stack (5.5)|livecode,rev|RSTK" or type "Legacy LiveCode Stack (2.7)|livecode,rev|RSTK"
             break
          default
-            ask file "Save stack" && pShortName && "as:" with tStackName with type "oxtl7 Stack|oxtstack,livecode,rev|RSTK" or type "Legacy LiveCode Stack (5.5)|livecode,rev|RSTK" or type "Legacy LiveCode Stack (2.7)|livecode,rev|RSTK" or type "Legacy LiveCode Stack (2.4)|livecode,rev|RSTK"
+            ask file "Save stack" && pShortName && "as:" with tStackName with type "OXTB7 Stack|oxtstack,livecode,rev|RSTK" or type "Legacy LiveCode Stack (5.5)|livecode,rev|RSTK" or type "Legacy LiveCode Stack (2.7)|livecode,rev|RSTK" or type "Legacy LiveCode Stack (2.4)|livecode,rev|RSTK"
             break
       end switch
       
@@ -1021,7 +1021,7 @@ on revSaveAs pShortName, pSubstackOnly
    else
       # BB:2014/02/20
       # Once LiveCode 7.0 is the main line, this build number check should be removed and the > 10000 variant used
-      ask file "Save stack" && pShortName && "as:" with tStackName with type "oxtl7 Stack|oxtstack,livecode,rev|RSTK" or type "Legacy LiveCode Stack (2.7)|livecode,rev|RSTK" or type "Legacy LiveCode Stack (2.4)|livecode,rev|RSTK"
+      ask file "Save stack" && pShortName && "as:" with tStackName with type "OXTB7 Stack|oxtstack,livecode,rev|RSTK" or type "Legacy LiveCode Stack (2.7)|livecode,rev|RSTK" or type "Legacy LiveCode Stack (2.4)|livecode,rev|RSTK"
       put the result into tType
       
       switch tType

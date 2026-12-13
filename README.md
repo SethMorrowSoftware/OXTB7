@@ -27,7 +27,8 @@ was handed over; there is no OXTB7 release yet. The work ahead:
   opening and running exactly as before.
 - Security and crash fixes, many of them carried over from
   [OXT-Beyond](https://github.com/SethMorrowSoftware/OpenXTalk-Beyond),
-  and current versions of the third-party libraries (OpenSSL first).
+  and current versions of the third-party libraries (OpenSSL 3.5 and Curl 8
+  since 7.4.2).
 - Quality-of-life fixes in the IDE, and the OXTB7 branding.
 - Installers and portable packages for each platform.
 

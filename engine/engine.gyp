@@ -216,6 +216,39 @@
 			],
 		},
 		
+		# OXTB7: the IDE's own window icon (Linux), so the IDE shows OXTB7's icon
+		# while standalones keep appicon-32.png, the icon they had before.
+		{
+			'target_name': 'encode_dev_app_icon',
+			'type': 'none',
+
+			'actions':
+			[
+				{
+					'action_name': 'encode_dev_app_icon',
+					'inputs':
+					[
+						'../util/encode_binary.pl',
+						'rsrc/appicon-dev-32.png',
+					],
+					'outputs':
+					[
+						'<(SHARED_INTERMEDIATE_DIR)/src/appicon-dev.cpp',
+					],
+
+					'action':
+					[
+						'<@(perl)',
+						'../util/encode_binary.pl',
+						'rsrc/appicon-dev-32.png',
+						'<@(_outputs)',
+						# Really nasty hack to prevent this from being treated as a path
+						'$(this_is_an_undefined_variable)MCappicon',
+					],
+				},
+			],
+		},
+
 		{
 			'target_name': 'security-community',
 			'type': 'static_library',
@@ -724,14 +757,14 @@
 			[
 				'kernel-development',
 				'encode_environment_stack',
-				'encode_app_icon',
+				'encode_dev_app_icon',
 				'security-community',
 			],
 
 			'sources':
 			[
 				'<(SHARED_INTERMEDIATE_DIR)/src/startupstack.cpp',
-				'<(SHARED_INTERMEDIATE_DIR)/src/appicon.cpp',
+				'<(SHARED_INTERMEDIATE_DIR)/src/appicon-dev.cpp',
 				'rsrc/development.rc',
 			],
 

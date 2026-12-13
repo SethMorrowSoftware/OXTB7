@@ -115,13 +115,23 @@ OXTB7 keeps them as assets of a GitHub release of this repository, named
 with their checksums in `prebuilt/versions/oxtb7`.
 `python3 tools/prebuilts.py fetch <platform>` downloads, checks and unpacks
 them into `prebuilt/` (the build scripts do this for you;
-`python3 tools/prebuilts.py list` names the platforms). While the repository
-is private, set `GH_TOKEN` (for example `GH_TOKEN=$(gh auth token)`) so the
-download goes through the GitHub API; CI passes its own token.
+`python3 tools/prebuilts.py list` names the platforms). With `GH_TOKEN` set
+(for example `GH_TOKEN=$(gh auth token)`) the download goes through the
+GitHub API; CI passes its own token.
 
-The current set is the one OXT Lite 7 was built with. Replacing it with
-libraries built from current sources (OpenSSL 3, Curl 8) is the next
-security step.
+The current set, `prebuilts-2`, has OpenSSL 3.5 and Curl 8 built from their
+official sources (pinned by SHA-256 in `prebuilt/versions/sources`) by
+`tools/build_prebuilts.py`, which the **Prebuilt libraries** workflow runs
+for every desktop platform; run it by hand with a release name to publish a
+new set. ICU, and the Haiku, FreeBSD and RISC-V libraries, are still the ones
+OXT Lite 7 was built with. The OpenSSL headers are in
+`thirdparty/libopenssl/include/openssl`, with one `configuration-*.h` per
+platform chosen by `configuration.h`.
+
+The engine loads OpenSSL 3's legacy provider as well as the default one, so
+the old ciphers (Blowfish, DES, RC2, RC4, CAST5) still encrypt and decrypt
+as before. `tests/smoke/crypto-compat.lc` holds the output OpenSSL 1.1.1
+gave and CI checks it on every platform.
 
 ## Checking a build
 

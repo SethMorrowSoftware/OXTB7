@@ -52,6 +52,22 @@ jobs:
           sha256sum OXTB7-* > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
+      - name: Read the build number
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: version
+          sparse-checkout-cone-mode: false
+          path: src
+
+      # The IDE's Help > Check for Updates reads buildversion from the latest
+      # release (ide/Tools/Toolset/updates/updateURL.txt), and the Toolset.zip
+      # beside it when a release carries one (none does yet)
+      - name: Write buildversion for the update checker
+        run: |
+          sed -n 's/^BUILD_REVISION = //p' src/version | tr -d '\r\n' > dist/buildversion
+          test -s dist/buildversion
+          cat dist/buildversion
+
       - name: Make the draft release
         env:
           GH_TOKEN: ${{ github.token }}

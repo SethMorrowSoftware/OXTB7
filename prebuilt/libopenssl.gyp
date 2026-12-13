@@ -124,10 +124,14 @@
 								'lib/win32/<(target_arch)',
 							],
 							
+							# OpenSSL 3's libcrypto and libssl, under 1.0's
+							# names (tools/build_prebuilts.py), and what they
+							# need from Windows: bcrypt for the random seed
 							'libraries':
 							[
 								'-llibeay32',
 								'-lssleay32',
+								'-lbcrypt',
 							],
 						},
 					],
