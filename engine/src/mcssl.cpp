@@ -46,7 +46,7 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #pragma pop_macro("None")
 #endif
 
-// OXTB7: after <windows.h>, which OpenSSL 3's headers include on 32-bit
+// OXTB7: after <windows.h>, which OpenSSL 3's headers include on
 // Windows: there the engine's None macro must be out of the way first.
 #ifdef MCSSL
 #include <openssl/evp.h>
