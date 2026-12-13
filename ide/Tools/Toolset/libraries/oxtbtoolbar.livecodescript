@@ -58,11 +58,11 @@ constant kWindowMargin = 8
 
 command oxtbToolbarSetup
    if there is no stack kToolbarStack then exit oxtbToolbarSetup
-   -- the Classic look: the toolbar as the stack itself has it
-   if oxtbLook() is "classic" then exit oxtbToolbarSetup
    lock screen
    try
-      oxtbToolbarPictures
+      -- the Classic look keeps the toolbar's own pictures (but is spaced
+      -- as the others: its own places cut and overlapped labels)
+      if oxtbLook() is not "classic" then oxtbToolbarPictures
    catch tError
       oxtbLog "pictures", tError
    end try
@@ -74,7 +74,6 @@ end oxtbToolbarSetup
 
 command oxtbToolbarLayoutAll
    if there is no stack kToolbarStack then exit oxtbToolbarLayoutAll
-   if oxtbLook() is "classic" then exit oxtbToolbarLayoutAll
    lock screen
    try
       if the platform is not "MacOS" then oxtbMenuLayout
@@ -109,9 +108,10 @@ end oxtbToolbarFolder
 -- pictures with another accent (tools/branding/draw_toolbar.py, LOOKS):
 -- orange is resources/toolbar and resources/tools, the others
 -- resources/toolbar-<look> and resources/tools-<look>. "classic" leaves
--- the toolbar, the menus and the Tools palette's pictures as the IDE's
--- own stacks have them, as OXT Lite 7 showed them (the palette is still
--- widened on Linux, so KDE can move it). A colour takes effect at once;
+-- the toolbar's and the Tools palette's pictures as the IDE's own stacks
+-- have them, as OXT Lite 7 showed them; the buttons and menus are still
+-- spaced evenly (OXT Lite 7's own places cut and overlapped labels on
+-- Linux and Windows) and the palette still widened on Linux. A colour takes effect at once;
 -- Classic, or leaving it, when OXTB7 next starts.
 constant kLookPref = "cOxtbToolbarLook"
 constant kLooks = "orange,green,blue,graphite,classic"
