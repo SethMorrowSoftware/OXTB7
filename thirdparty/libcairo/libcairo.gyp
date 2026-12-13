@@ -323,7 +323,7 @@
 							],
 							[
 								# Use the FreeType support on Linux
-								'OS == "linux" or OS == "freebsd"',
+								'OS == "linux" or OS == "freebsd" or OS == "haiku"',
 								{
 									'sources/':
 									[

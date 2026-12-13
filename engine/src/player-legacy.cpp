@@ -2629,7 +2629,7 @@ void MCPlayer::draw(MCDC *dc, const MCRectangle& p_dirty, bool p_isolated, bool 
 	dc->fillrect(rect);
 	dc->setbackground(MCzerocolor);
 	dc->setfillstyle(FillSolid, nil, 0, 0);
-#ifdef __HAIKU__
+#if defined(__HAIKU__) && defined(FEATURE_MPLAYER)
 	// Native playback draws the last decoded frame scaled into the video
 	// rect - no child window is involved.
 	if (m_hvideo_frame != NULL)

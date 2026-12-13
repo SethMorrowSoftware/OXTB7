@@ -31,8 +31,8 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #include <dirent.h>
 #include <unistd.h>
 
-// FreeBSD's stat is 64-bit already, and it has no separate stat64
-#if defined(__FreeBSD__)
+// FreeBSD's and Haiku's stat is 64-bit already, and they have no stat64
+#if defined(__FreeBSD__) || defined(__HAIKU__)
 #define stat64 stat
 #endif
 
