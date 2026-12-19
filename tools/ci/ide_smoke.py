@@ -68,6 +68,7 @@ on smokeReport
     catch tError
       put "error" && line 1 of tError into URL ("binfile:" & $OXTB7_SMOKE_TOOLBAR)
     end try
+    smokeWindows
     quit 0
   end if
   try
@@ -78,6 +79,7 @@ on smokeReport
   try
     smokeText
   end try
+  smokeWindows
   quit 0
 end smokeReport
 
@@ -120,13 +122,35 @@ function smokeAbout
   return tOut & cr
 end smokeAbout
 
+-- With OXTB7_SMOKE_SHOTS, pictures of more of the IDE's windows, each
+-- opened, drawn and closed in turn (after the reports, which they cannot
+-- change)
+on smokeWindows
+  if $OXTB7_SMOKE_SHOTS is empty then exit smokeWindows
+  local tStack, tName
+  repeat for each item tStack in "Message Box,revPreferencesGUI,revStandaloneSettings,revDictionary,revStartCenter"
+    put tStack into tName
+    replace space with "-" in tName
+    try
+      if tStack is "Message Box" then
+        palette stack tStack
+      else
+        modeless stack tStack
+      end if
+      wait 1 second with messages
+      smokeShot tStack, tName
+      close stack tStack
+    end try
+  end repeat
+end smokeWindows
+
 -- With OXTB7_SMOKE_SHOTS (a folder and the start of a name), a picture of
 -- a window's card as the engine draws it, to look at: drawn offscreen, so
 -- it needs no right to read the screen
 on smokeShot pStack, pName
   if $OXTB7_SMOKE_SHOTS is empty then exit smokeShot
   try
-    export snapshot from card 1 of stack pStack to file ($OXTB7_SMOKE_SHOTS & pName & ".png") as PNG
+    export snapshot from this card of stack pStack to file ($OXTB7_SMOKE_SHOTS & pName & ".png") as PNG
   end try
 end smokeShot
 

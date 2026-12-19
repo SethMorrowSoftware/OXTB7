@@ -382,7 +382,7 @@ class IdeSmokeDarkTest(unittest.TestCase):
         self.assertIn('class "*" style "oxtb7dark"', ide_smoke.DARK_GTKRC)
         # pictures only when asked for, of the card, drawn offscreen
         self.assertIn('if $OXTB7_SMOKE_SHOTS is empty then exit smokeShot', script)
-        self.assertIn('export snapshot from card 1 of stack pStack to file', script)
+        self.assertIn('export snapshot from this card of stack pStack to file', script)
 
 
 class IdeSmokeToolbarTest(unittest.TestCase):
