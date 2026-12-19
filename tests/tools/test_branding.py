@@ -218,6 +218,11 @@ def library_constant(name):
     return m.group(1)
 
 
+def library_constant_number(name):
+    text = read(TOOLBAR_LIBRARY).decode('utf-8-sig')
+    return re.search(r'^constant %s = (\d+)' % name, text, re.M).group(1)
+
+
 def ink(path):
     """how much a picture paints: the sum of its alpha, and the mean
     colour of what it paints"""
@@ -596,6 +601,13 @@ class DarkLooks(unittest.TestCase, Pictures):
         dark = text[text.index('function oxtbIdeDark'):text.index('end oxtbIdeDark')]
         self.assertIn('put (the systemAppearance is "dark") into tDark', dark)
         self.assertIn('try', dark)  # an engine without the property says light
+        # asked for every picture, and on macOS and Linux the engine may
+        # start a program to answer: the answer is kept a moment (asked
+        # each time, a slow Haiku was still setting pictures when the IDE
+        # smoke test read the toolbar)
+        self.assertIn('if sIdeDarkAt is a number and abs(the milliseconds - sIdeDarkAt) < kIdeDarkKeep then return sIdeDark', dark)
+        self.assertIn('put the milliseconds into sIdeDarkAt', dark)
+        self.assertLessEqual(int(library_constant_number('kIdeDarkKeep')), 5000)
         # one place decides it, for the bar, the palette and the pictures
         code = '\n'.join(l.split('--')[0] for l in text.split('\n'))
         self.assertEqual(code.count('the systemAppearance'), 1)

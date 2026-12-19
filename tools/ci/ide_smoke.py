@@ -455,14 +455,16 @@ def check_toolbar(report):
         problems.append('the toolbar report has no look switch')
     elif '/toolbar-green/' not in look_switch:
         problems.append('choosing the hunter green look left the toolbar on %r' % look_switch)
-    # the default look is OXT-Beyond's, with its Tools palette
-    if look_default is None or '/toolbar-beyond-green/' not in look_default:
+    # the default look is OXT-Beyond's, with its Tools palette, in the
+    # pictures for the IDE's look (light lines while it is dark)
+    green = '/toolbar-beyond-green-dark/' if look and look[0] == 'dark' else '/toolbar-beyond-green/'
+    if look_default is None or green not in look_default:
         problems.append('the default look is not Beyond\'s (Message Box shows %r)' % look_default)
     if look_restart != 'restart':
         problems.append('leaving the Beyond look did not wait for a restart (%r)' % look_restart)
     if look_modern is None:
         problems.append("the toolbar report has no change of Beyond's colour")
-    elif (look_modern[0].strip() or '/toolbar-beyond-green/' not in look_modern[1]
+    elif (look_modern[0].strip() or green not in look_modern[1]
           or look_modern[2].strip() != '53,138,81'):
         problems.append("Beyond's look in hunter green did not show at once (%r)" % '|'.join(look_modern[:3]))
     if not modern or modern[0] == 'none':
@@ -786,9 +788,11 @@ def main(argv):
     with open(env['OXTB7_SMOKE_OUT'], encoding='utf-8', errors='replace') as f:
         report = f.read()
     problems = check_report(report, declared_externals(package))
+    toolbar_report = '(none)'
     if os.path.isfile(env['OXTB7_SMOKE_TOOLBAR']):
         with open(env['OXTB7_SMOKE_TOOLBAR'], encoding='utf-8', errors='replace') as f:
-            problems += check_toolbar(f.read())
+            toolbar_report = f.read()
+        problems += check_toolbar(toolbar_report)
     else:
         problems.append('the IDE wrote no toolbar report')
     # (the text is drawn by lnxtext.cpp on Linux alone; Windows and macOS
@@ -837,7 +841,7 @@ def main(argv):
             log += '\n--- log in a dark theme\n' + dark_log
     if problems:
         print('IDE smoke test failed:\n  ' + '\n  '.join(problems))
-        print('--- report\n' + report + '\n--- log\n' + log)
+        print('--- report\n' + report + '\n--- toolbar report\n' + toolbar_report + '\n--- log\n' + log)
         return 1
     print('IDE smoke test passed: version %s, externals %s; the toolbar, the About box and the text look right'
           % (report.splitlines()[0].strip(), ', '.join(declared_externals(package))))

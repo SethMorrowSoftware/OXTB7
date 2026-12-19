@@ -183,13 +183,22 @@ end oxtbLookFolder
 
 -- Whether the IDE has its dark look: it chooses it from the
 -- systemAppearance (home.rev's setIDETheme: lookAndFeel "Dark" and dark
--- windows on macOS and Windows, the GTK theme's own on Linux)
+-- windows on macOS and Windows, the GTK theme's own on Linux). Asked once
+-- for every picture, and the engine may start a program to answer (macOS's
+-- defaults, gsettings), so the answer is kept for a second: the toolbar's
+-- and the palette's pictures, set together, take one answer, and a change
+-- of the desktop's look shows the next time they are set.
+local sIdeDark, sIdeDarkAt
+constant kIdeDarkKeep = 2000
 function oxtbIdeDark
    local tDark
+   if sIdeDarkAt is a number and abs(the milliseconds - sIdeDarkAt) < kIdeDarkKeep then return sIdeDark
    put false into tDark
    try
       put (the systemAppearance is "dark") into tDark
    end try
+   put tDark into sIdeDark
+   put the milliseconds into sIdeDarkAt
    return tDark
 end oxtbIdeDark
 

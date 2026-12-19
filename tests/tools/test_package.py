@@ -391,6 +391,22 @@ class IdeSmokeToolbarTest(unittest.TestCase):
         self.assertEqual(ide_smoke.check_toolbar(toolbar_report()), [])
         self.assertEqual(ide_smoke.check_toolbar(toolbar_report().replace('\n', '\r\n')), [])
 
+    def test_a_dark_ide_shows_the_dark_pictures_of_the_default_look(self):
+        # (Haiku's smoke run: the fake gsettings makes it dark)
+        dark = toolbar_report('Haiku', look=('dark', '255,255,255'),
+                              lookdefault='/o/resources/toolbar-beyond-green-dark/message-box.png',
+                              lookmodern='\t/o/resources/toolbar-beyond-green-dark/m.png\t53,138,81')
+        self.assertEqual(ide_smoke.check_toolbar(dark), [])
+        light_pictures = toolbar_report('Haiku', look=('dark', '255,255,255'))
+        self.assertEqual(ide_smoke.check_toolbar(light_pictures), [
+            "the default look is not Beyond's (Message Box shows "
+            "'/o/resources/toolbar-beyond-green/message-box.png')",
+            "Beyond's look in hunter green did not show at once "
+            "('|/o/resources/toolbar-beyond-green/message-box.png|53,138,81')"])
+        # and a light one, the light pictures
+        self.assertEqual(len(ide_smoke.check_toolbar(toolbar_report(
+            lookdefault='/o/resources/toolbar-beyond-green-dark/message-box.png'))), 1)
+
     def test_the_default_look_is_beyonds_with_its_palette(self):
         self.assertEqual(ide_smoke.check_toolbar(toolbar_report(lookdefault='/o/resources/toolbar/m.png')),
                          ["the default look is not Beyond's (Message Box shows '/o/resources/toolbar/m.png')"])
@@ -473,9 +489,12 @@ class IdeSmokeToolbarTest(unittest.TestCase):
 
     def test_linux_must_follow_what_the_engine_paints(self):
         # 7.4.2 said dark on KDE's Breeze Dark and drew white on light
-        problems = ide_smoke.check_toolbar(toolbar_report(look=('dark', '255,255,255')))
+        dark = dict(look=('dark', '255,255,255'),
+                    lookdefault='/o/resources/toolbar-beyond-green-dark/message-box.png',
+                    lookmodern='\t/o/resources/toolbar-beyond-green-dark/m.png\t53,138,81')
+        problems = ide_smoke.check_toolbar(toolbar_report(**dark))
         self.assertEqual(problems, ["the systemAppearance is 'dark' while the engine paints light windows"])
-        self.assertEqual(ide_smoke.check_toolbar(toolbar_report('Win32', look=('dark', '255,255,255'))), [])
+        self.assertEqual(ide_smoke.check_toolbar(toolbar_report('Win32', **dark)), [])
 
     def test_a_report_without_a_look_fails(self):
         report = '\n'.join(l for l in toolbar_report().split('\n') if not l.startswith('look\t'))
