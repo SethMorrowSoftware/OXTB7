@@ -26,6 +26,13 @@ The bugs, all from OXT Lite 7 (7.4.1) by Tom Perry, imported in 3464cd7:
     no \\tmp folder, a good export showed an error, and on macOS and Linux
     a failed export showed none. The lines that write the trace are taken
     out; nothing else in the three handlers changes.
+  - Home, on Linux: the IDE's windows, and stacks that set no font of
+    their own while the IDE is open, take their font from the Home stack.
+    LiveCode 7.1.4 set it to Helvetica 12 on Linux; Lite 7 set DejaVu Sans
+    10, which its engine drew as points at 96 dpi (13 pixels). Drawn at the
+    size asked for, as LiveCode draws it again, that is 10 pixel text, so
+    Home is Helvetica 12 again, as in LiveCode. Two spaces after the font's
+    name keep the script's length. Windows and macOS are unchanged.
 """
 
 import os
@@ -48,8 +55,19 @@ REGIONS = {
 }
 
 
+# stack file (relative to Toolset) -> [(old, new, count)]: same-length text
+EDITS = {
+    'home.rev': [
+        (b'set the textFont of stack "Home" to "DejaVu Sans"\n'
+         b'         set the textSize of stack "Home" to 10\n',
+         b'set the textFont of stack "Home" to "Helvetica"  \n'
+         b'         set the textSize of stack "Home" to 12\n', 1),
+    ],
+}
+
+
 def changes_for(name):
-    changes = []
+    changes = list(EDITS.get(name, []))
     for old_file, new_file in REGIONS.get(name, []):
         old = patch_stacks.read(os.path.join(HERE, 'scripts', old_file))
         new = patch_stacks.read(os.path.join(HERE, 'scripts', new_file))
@@ -60,7 +78,7 @@ def changes_for(name):
 def main(argv):
     check = '--check' in argv
     stale = []
-    for name in sorted(REGIONS):
+    for name in sorted(set(REGIONS) | set(EDITS)):
         path = os.path.join(TOOLSET, name)
         with open(path, 'rb') as f:
             data = f.read()

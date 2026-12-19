@@ -7,7 +7,9 @@ how the Linux engine sets text, each away from LiveCode 7.1.4:
     measures at 96 dpi, so textSize 12 drew 16 pixel text
     (engine/src/lnxflst.cpp, pango_font_description_set_size);
   - the default font became DejaVu Sans 14 (engine/src/globals.cpp);
-  - every line got 3 more pixels above it (lnxflst.cpp, ascent + 3).
+  - every line got 3 more pixels above it (lnxflst.cpp, ascent + 3);
+  - the IDE's Home stack, whose font the IDE's windows take, became DejaVu
+    Sans 10 in place of Helvetica 12 (tools/ide_fixes/fix_stacks.py).
 
 Together a word was about half again as wide as LiveCode draws it, and the
 IDE's windows and stacks laid out in LiveCode cut their words off. OXTB7
@@ -64,6 +66,20 @@ class TextSizes(unittest.TestCase):
         branch = code(linux_branch(read('engine', 'src', 'globals.cpp')))
         self.assertIn('setfontattrs(MCSTR("Helvetica"), 12, FA_DEFAULT_STYLE)', branch)
         self.assertNotIn('DejaVu', branch)
+
+    def test_the_ides_home_stack_is_helvetica_12_on_linux(self):
+        # the IDE's windows, and stacks with no font of their own while the
+        # IDE is open, take the Home stack's font (tools/ide_fixes)
+        with open(os.path.join(ROOT, 'ide', 'Tools', 'Toolset', 'home.rev'), 'rb') as f:
+            home = f.read()
+        # revInternal__InitialiseDefaults' Linux case
+        branch = home[home.index(b'case "Linux"\n         set the hidePalettes to false'):]
+        branch = branch[:branch.index(b'break')]
+        self.assertIn(b'set the textFont of stack "Home" to "Helvetica"', branch)
+        self.assertIn(b'set the textSize of stack "Home" to 12', branch)
+        self.assertNotIn(b'DejaVu', branch)
+        windows = home[home.index(b'case "Windows"\n         set the hidePalettes to false'):]
+        self.assertIn(b'set the textFont of stack "Home" to "Segoe UI"', windows[:windows.index(b'break')])
 
     def test_windows_and_macos_keep_their_fonts(self):
         src = read('engine', 'src', 'globals.cpp')
