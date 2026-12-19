@@ -1234,7 +1234,11 @@ bool X_open(int argc, MCStringRef argv[], MCStringRef envp[])
         MCttfont = MCSTR("Helvetica Neue");
     }
 #elif defined(TARGET_PLATFORM_LINUX)
-	MCdispatcher -> setfontattrs(MCSTR("DejaVu Sans"), 14, FA_DEFAULT_STYLE);
+	// OXTB7: Helvetica 12, LiveCode 7.1.4's Linux default, which fontconfig
+	// gives as Liberation Sans or Nimbus Sans (Helvetica's widths). OXT Lite
+	// 7 made it DejaVu Sans 14, a wider face two sizes up, and the IDE's
+	// windows, laid out for Segoe UI 12 and Lucida Grande 11, cut it off.
+	MCdispatcher -> setfontattrs(MCSTR("Helvetica"), 12, FA_DEFAULT_STYLE);
 #else
 	MCdispatcher -> setfontattrs(MCSTR(DEFAULT_TEXT_FONT), DEFAULT_TEXT_SIZE, FA_DEFAULT_STYLE);
 #endif

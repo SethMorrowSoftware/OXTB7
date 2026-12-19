@@ -184,7 +184,14 @@ MCFontStruct *MCNewFontlist::getfont(MCNameRef p_family, uint2& p_size, uint2 p_
     MCAutoStringRefAsSysString t_font_family;
     /* UNCHECKED */ t_font_family.Lock(t_family_string);
     pango_font_description_set_family(t_font -> description, *t_font_family);
-	pango_font_description_set_size(t_font -> description, p_size * PANGO_SCALE);
+	// OXTB7: a textSize is pixels, as in LiveCode 7.1.4 and on Windows and
+	// macOS: textSize 12 draws 12 pixel text. OXT Lite 7 set it as points
+	// (pango_font_description_set_size), which lnxtext.cpp draws and
+	// measures at 96 dpi, so Linux text came out a third larger than the
+	// size asked for, and stacks and IDE windows laid out in LiveCode cut
+	// their words off. An absolute size takes no resolution, so the font
+	// maps' 72 and 96 dpi no longer change it.
+	pango_font_description_set_absolute_size(t_font -> description, p_size * PANGO_SCALE);
 	if ((p_style & (FA_ITALIC | FA_OBLIQUE)) != 0)
 		pango_font_description_set_style(t_font -> description, PANGO_STYLE_ITALIC);
 	if ((p_style & FA_WEIGHT) > 0x05)
@@ -208,11 +215,16 @@ MCFontStruct *MCNewFontlist::getfont(MCNameRef p_family, uint2& p_size, uint2 p_
 	t_descent = t_face -> size -> metrics . descender / -64;  // negate: FT descender is negative
 	t_height = t_face -> size -> metrics . height / 64;
 
-	// Total line height = ascent + descent + leading = t_height
-	// Fold leading into descent, plus 20% extra line spacing for readability
-	t_font -> ascent = t_ascent + 3;
+	// OXTB7: a line is as high as in LiveCode 7.1.4: the font's ascent
+	// (7/8 of the size when the font's own is taller than the size) and the
+	// rest of its height below. OXT Lite 7 added 3 pixels above every line,
+	// which kept its larger glyphs from being cut at the top; drawn at the
+	// size asked for, they fit as they do in LiveCode.
+	if (t_ascent <= p_size)
+		t_font -> ascent = t_ascent;
+	else
+		t_font -> ascent = p_size * 7 / 8;
 	t_font -> descent = (t_height - t_ascent);
-	//t_font -> ascent = t_ascent - 1;
 
 	pango_fc_font_unlock_face((PangoFcFont*)t_p_font);
 
