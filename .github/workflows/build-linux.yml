@@ -1,7 +1,8 @@
 # Builds the OXTB7 engines and externals for Linux x86_64, arm64, x86 and arm with
 # tools/build-linux.sh, the script developers run, makes the portable IDE
 # folder with tools/package.py, starts that IDE under a virtual display
-# (tools/ci/ide_smoke.py), and keeps both as artifacts.
+# (tools/ci/ide_smoke.py), compiles its scripts and runs the IDE tests
+# with its engine (tools/ci/ide_checks.py), and keeps both as artifacts.
 #
 # Ubuntu 24.04 with GCC 13, the toolchain OXT Lite 7's Linux builds used.
 # The prebuilt OpenSSL, Curl and ICU libraries come from the release named
@@ -125,6 +126,11 @@ jobs:
         run: >
           xvfb-run -a -s "-screen 0 1280x800x24"
           python3 tools/ci/ide_smoke.py OXTB7-linux-${{ matrix.arch }} linux-${{ matrix.arch }}-bin
+
+      # Every IDE script compiles (a script that does not has no handlers
+      # in the IDE at all), and the IDE tests in tests/ide pass
+      - name: Compile the IDE's scripts and run the IDE tests
+        run: python3 tools/ci/ide_checks.py OXTB7-linux-${{ matrix.arch }}
 
       # Save as Standalone, as a user would, for SteamOS; the app must take
       # GTK 2 from its own lib/ folder. On x86_64 it also runs in Arch Linux

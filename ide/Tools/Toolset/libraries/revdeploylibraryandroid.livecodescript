@@ -7,9 +7,7 @@ local sAvailableDevices
 ////////////////////////////////////////////////////////////////////////////////
 
 command deployInitialize
-   put "DEPINIT: top" & return & "=====" & return after url ("file:/tmp/androidbuild.log")
    deployAutoconfigure
-   put "DEPINIT: after autoconf sdkroot=" & sAndroidRoot & " javaroot=" & sJavaRoot & return & "=====" & return after url ("file:/tmp/androidbuild.log")
    
    -- The revandroid external is 32-bit only and cannot load on modern
    --   engines; a missing external aborts the calling handler chain with
@@ -18,7 +16,6 @@ command deployInitialize
       try
          revAndroidSetADBPath pathToAdb()
       end try
-      put "DEPINIT: after adbpath" & return & "=====" & return after url ("file:/tmp/androidbuild.log")
    else
       try
          revAndroidSetADBPath empty

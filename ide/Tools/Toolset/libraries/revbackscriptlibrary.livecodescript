@@ -4446,6 +4446,12 @@ end revIDEEscapeStackNameForMenu
 local sBlockMouseUp
 local sPopupMenuUp
 
+# OXTB7: true while the last middle-button mouseDown was taken to toggle
+# the browse and pointer tools (revIDEHandleMouseDown), so that the
+# mouseUp, mouseRelease and mouseDoubleUp of the same click are not passed
+# on either. False when the click went to a user's stack in run mode.
+local sMiddleClickTaken
+
 command revClearMouseUpBlock
   put false into sBlockMouseUp
 end revClearMouseUpBlock
@@ -4465,8 +4471,8 @@ command revIDEHandleMouseUp pWhich, pTarget
   local tTarget
   put the long id of pTarget into tTarget
   
-  # Middle mouse button clicks are swallowed here - they toggle the tool in revIDEHandleMouseDown.
-  if pWhich is 2 then return "exit to top"
+  # Middle mouse button clicks are swallowed here when they toggled the tool in revIDEHandleMouseDown.
+  if pWhich is 2 and sMiddleClickTaken then return "exit to top"
   
   if sBlockMouseUp then 
     put false into sBlockMouseUp
@@ -4545,9 +4551,17 @@ command revIDEHandleMouseDown pWhich, pTarget
    global gREVPopups, gREVScriptShortcut, gREVUIScriptShortcut, gREVPaintImage
    
    # Middle mouse button toggles between the browse (run) tool and the pointer (edit) tool.
+   # OXTB7: except over a user's stack with the browse tool, which gets the
+   # click as it did in LiveCode, so a stack that uses the middle button
+   # works while the IDE is open (OXT Lite 7 took every middle click).
    if pWhich is 2 then
-      revIDEToggleBrowsePointer
-      return "exit to top"
+      if the tool is "browse tool" and not revOKTarget(tTarget) then
+         put false into sMiddleClickTaken
+      else
+         put true into sMiddleClickTaken
+         revIDEToggleBrowsePointer
+         return "exit to top"
+      end if
    end if
    
    if the platform is "MacOS" and the commandKey is down and the shiftKey is down and pWhich is 3 and (not revOKTarget(tTarget) or (revOKTarget(tTarget) and gREVPopups)) then
@@ -4588,6 +4602,12 @@ command revIDEHandleMouseDown pWhich, pTarget
       return "exit to top"
    end if
 end revIDEHandleMouseDown
+
+# OXTB7: true when the last middle-button mouseDown toggled the tool, so
+# the front script does not pass that click's mouseRelease or mouseDoubleUp
+function revIDEMiddleClickTaken
+   return sMiddleClickTaken is true
+end revIDEMiddleClickTaken
 
 # Toggles between the browse (run) tool and the pointer (edit) tool.
 # Called when the middle mouse button is clicked. Keeps the tools palette

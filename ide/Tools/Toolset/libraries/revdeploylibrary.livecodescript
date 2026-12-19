@@ -330,9 +330,7 @@ function revIDEDeployAndroidGetJDK
 end revIDEDeployAndroidGetJDK
 
 command revIDEDeployAndroidInitialize
-   put "IDEINIT: dispatching" & return & "=====" & return after url ("file:/tmp/androidbuild.log")
    dispatch "deployInitialize" to stack "revDeployLibraryAndroid"
-   put "IDEINIT: result=" & the result & return & "=====" & return after url ("file:/tmp/androidbuild.log")
 end revIDEDeployAndroidInitialize
 
 
