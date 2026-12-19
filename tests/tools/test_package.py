@@ -1,12 +1,15 @@
 """Tests for tools/package.py and tools/ci/ide_smoke.py:
 python3 -m unittest discover -s tests/tools"""
 
+import contextlib
 import io
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
 from contextlib import redirect_stdout
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'tools'))
@@ -265,7 +268,121 @@ def toolbar_report(platform='Linux', **changes):
     if changes.get('lookswitch', True):
         lines.append('lookswitch\t%s' % changes.get(
             'lookswitch_file', '/o/Toolset/resources/toolbar-green/message-box.png'))
+    if changes.get('about', ABOUT) is not None:
+        lines.append(changes.get('about', ABOUT))
     return '\n'.join(lines) + '\n'
+
+
+# the About box in the dark look, as 7.4.4 reports it (smokeAbout)
+ABOUT = ('about\tCopyright=125,125,126=true=true\tdisplayData=125,125,126=true=true'
+         '\tCredits=125,125,126=true=true\tPause=125,125,126=true=false'
+         '\tVersion=125,125,126=true=true\tEdition=125,125,126=true=true\tLicense=125,125,126=false=true')
+# and as 7.4.3 reported it: no colour of their own, so white on white
+ABOUT_743 = ('about\tCopyright==true=true\tdisplayData==true=true\tCredits==true=true'
+             '\tPause==true=false\tVersion==true=true\tEdition==true=true\tLicense==false=true')
+
+
+def dark_report(**changes):
+    """the report of the IDE started in a dark theme (smokeDark)"""
+    return '\n'.join([
+        'look\t%s' % changes.get('look', 'dark'),
+        'folders\t%s' % changes.get('folders', 'toolbar-beyond-green-dark\ttools-beyond-green-dark'),
+        'picture\t%s' % changes.get('picture', '/o/Toolset/resources/toolbar-beyond-green-dark/message-box.png'),
+        changes.get('about', ABOUT)]) + '\n'
+
+
+class IdeSmokeDarkTest(unittest.TestCase):
+    """The About box and the pictures in the IDE's dark look (richmond's
+    Mac in dark mode, 7.4.3: a blank About box, toolbar icons hidden)"""
+
+    def test_the_about_boxs_words_have_a_colour_in_the_dark_look(self):
+        self.assertEqual(ide_smoke.check_about(ABOUT.split('\t')[1:]), [])
+        problems = ide_smoke.check_about(ABOUT_743.split('\t')[1:])
+        self.assertEqual(len(problems), 5)
+        self.assertEqual(problems[0], "the About box's field 'Copyright' is drawn white in the dark look ('')")
+        white = ABOUT.replace('Credits=125,125,126', 'Credits=255,255,255')
+        self.assertEqual(ide_smoke.check_about(white.split('\t')[1:]),
+                         ["the About box's field 'Credits' is drawn white in the dark look ('255,255,255')"])
+        light = ABOUT.replace('Version=125,125,126', 'Version=230,230,230')
+        self.assertEqual(ide_smoke.check_about(light.split('\t')[1:]),
+                         ["the About box's field 'Version' is drawn white in the dark look ('230,230,230')"])
+        self.assertFalse(ide_smoke.is_white('black'))
+        self.assertTrue(ide_smoke.is_white('White'))
+        # a field that is hidden or has no words is not drawn
+        self.assertEqual(ide_smoke.check_about(['Pause==true=false', 'License==false=true', 'A=1,1,1=true=true',
+                                                'B=1,1,1=true=true', 'C=1,1,1=true=true']), [])
+
+    def test_an_about_box_that_did_not_open_or_show_fails(self):
+        self.assertEqual(ide_smoke.check_about(None), ['the toolbar report has no About box'])
+        self.assertEqual(ide_smoke.check_about(['error 219,4,7']),
+                         ['the About box did not open in the dark look: error 219,4,7'])
+        self.assertEqual(ide_smoke.check_about([]), ['the About box showed 0 fields of words in the dark look'])
+
+    def test_the_toolbar_report_carries_the_about_box(self):
+        self.assertEqual(ide_smoke.check_toolbar(toolbar_report(about=None)),
+                         ['the toolbar report has no About box'])
+        self.assertEqual(len(ide_smoke.check_toolbar(toolbar_report(about=ABOUT_743))), 5)
+
+    def test_a_dark_desktop_takes_the_light_pictures(self):
+        self.assertEqual(ide_smoke.check_dark(dark_report()), [])
+        self.assertEqual(ide_smoke.check_dark(dark_report().replace('\n', '\r\n')), [])
+        self.assertEqual(ide_smoke.check_dark(dark_report(
+            picture='C:\\o\\resources\\toolbar-beyond-green-dark\\m.png')), [])
+        # 7.4.3: the Beyond look's slate lines, on a dark bar
+        self.assertEqual(ide_smoke.check_dark(dark_report(
+            folders='toolbar-beyond-green\ttools-beyond-green',
+            picture='/o/resources/toolbar-beyond-green/message-box.png')),
+            ["in the dark look the pictures come from ['toolbar-beyond-green', 'tools-beyond-green']",
+             "in the dark look Message Box shows '/o/resources/toolbar-beyond-green/message-box.png'"])
+        self.assertEqual(ide_smoke.check_dark(dark_report(look='light')),
+                         ["in a dark GTK theme the systemAppearance is 'light'"])
+        self.assertEqual(len(ide_smoke.check_dark(dark_report(about=ABOUT_743))), 5)
+        self.assertEqual(ide_smoke.check_dark('error 219\n'), ['the dark report failed: error 219'])
+        self.assertEqual(ide_smoke.check_dark(''), ['the dark report failed: empty'])
+
+    def test_the_arguments(self):
+        here = os.path.abspath
+        self.assertEqual(ide_smoke.parse_args(['x', 'pkg', 'bin']), (here('pkg'), here('bin'), False, None))
+        self.assertEqual(ide_smoke.parse_args(['x', '--dark-desktop', 'pkg', 'bin', '--shots', 'pics']),
+                         (here('pkg'), here('bin'), True, here('pics')))
+        for wrong in (['x', 'pkg'], ['x', 'pkg', 'bin', '--what'], ['x', 'pkg', 'bin', '--shots']):
+            with self.assertRaises(SystemExit):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    ide_smoke.parse_args(wrong)
+
+    def test_a_dark_desktop_is_put_back(self):
+        # on Linux the dark theme is the run's own environment: nothing of
+        # the user's is changed
+        if sys.platform in ('darwin', 'win32'):
+            self.skipTest('changes the desktop')
+        with mock.patch.object(ide_smoke.subprocess, 'run') as run:
+            with ide_smoke.dark_desktop():
+                pass
+        run.assert_not_called()
+        # on macOS the setting is written, then put back as it was
+        calls = []
+
+        def fake(cmd, **kw):
+            calls.append(cmd)
+            return subprocess.CompletedProcess(cmd, 1, '', '')
+        with mock.patch.object(ide_smoke.sys, 'platform', 'darwin'), \
+                mock.patch.object(ide_smoke.subprocess, 'run', side_effect=fake):
+            with ide_smoke.dark_desktop():
+                self.assertEqual(calls[-1], ['defaults', 'write', '-g', 'AppleInterfaceStyle', 'Dark'])
+        self.assertEqual(calls[-1], ['defaults', 'delete', '-g', 'AppleInterfaceStyle'])
+
+    def test_the_smoke_stack_reports_what_the_checks_read(self):
+        script = ide_smoke.SMOKE_SCRIPT
+        self.assertIn('put smokeAbout() after tOut\n  put tOut into URL ("binfile:" & $OXTB7_SMOKE_TOOLBAR)\nend smokeToolbar',
+                      script)
+        self.assertIn('if $OXTB7_SMOKE_DARK is "1" then', script)
+        for word in ('"look"', '"folders"', '"picture"', '"about"', 'set the lookAndFeel to "Dark"',
+                     'set the lookAndFeel to tLook'):
+            self.assertIn(word, script)
+        self.assertIn('class "*" style "oxtb7dark"', ide_smoke.DARK_GTKRC)
+        # pictures only when asked for, of the card, drawn offscreen
+        self.assertIn('if $OXTB7_SMOKE_SHOTS is empty then exit smokeShot', script)
+        self.assertIn('export snapshot from this card of stack pStack to file', script)
 
 
 class IdeSmokeToolbarTest(unittest.TestCase):
@@ -273,6 +390,22 @@ class IdeSmokeToolbarTest(unittest.TestCase):
     def test_a_toolbar_laid_out_right_passes(self):
         self.assertEqual(ide_smoke.check_toolbar(toolbar_report()), [])
         self.assertEqual(ide_smoke.check_toolbar(toolbar_report().replace('\n', '\r\n')), [])
+
+    def test_a_dark_ide_shows_the_dark_pictures_of_the_default_look(self):
+        # (Haiku's smoke run: the fake gsettings makes it dark)
+        dark = toolbar_report('Haiku', look=('dark', '255,255,255'),
+                              lookdefault='/o/resources/toolbar-beyond-green-dark/message-box.png',
+                              lookmodern='\t/o/resources/toolbar-beyond-green-dark/m.png\t53,138,81')
+        self.assertEqual(ide_smoke.check_toolbar(dark), [])
+        light_pictures = toolbar_report('Haiku', look=('dark', '255,255,255'))
+        self.assertEqual(ide_smoke.check_toolbar(light_pictures), [
+            "the default look is not Beyond's (Message Box shows "
+            "'/o/resources/toolbar-beyond-green/message-box.png')",
+            "Beyond's look in hunter green did not show at once "
+            "('|/o/resources/toolbar-beyond-green/message-box.png|53,138,81')"])
+        # and a light one, the light pictures
+        self.assertEqual(len(ide_smoke.check_toolbar(toolbar_report(
+            lookdefault='/o/resources/toolbar-beyond-green-dark/message-box.png'))), 1)
 
     def test_the_default_look_is_beyonds_with_its_palette(self):
         self.assertEqual(ide_smoke.check_toolbar(toolbar_report(lookdefault='/o/resources/toolbar/m.png')),
@@ -356,9 +489,12 @@ class IdeSmokeToolbarTest(unittest.TestCase):
 
     def test_linux_must_follow_what_the_engine_paints(self):
         # 7.4.2 said dark on KDE's Breeze Dark and drew white on light
-        problems = ide_smoke.check_toolbar(toolbar_report(look=('dark', '255,255,255')))
+        dark = dict(look=('dark', '255,255,255'),
+                    lookdefault='/o/resources/toolbar-beyond-green-dark/message-box.png',
+                    lookmodern='\t/o/resources/toolbar-beyond-green-dark/m.png\t53,138,81')
+        problems = ide_smoke.check_toolbar(toolbar_report(**dark))
         self.assertEqual(problems, ["the systemAppearance is 'dark' while the engine paints light windows"])
-        self.assertEqual(ide_smoke.check_toolbar(toolbar_report('Win32', look=('dark', '255,255,255'))), [])
+        self.assertEqual(ide_smoke.check_toolbar(toolbar_report('Win32', **dark)), [])
 
     def test_a_report_without_a_look_fails(self):
         report = '\n'.join(l for l in toolbar_report().split('\n') if not l.startswith('look\t'))

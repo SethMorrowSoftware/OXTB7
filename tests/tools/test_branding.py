@@ -218,6 +218,11 @@ def library_constant(name):
     return m.group(1)
 
 
+def library_constant_number(name):
+    text = read(TOOLBAR_LIBRARY).decode('utf-8-sig')
+    return re.search(r'^constant %s = (\d+)' % name, text, re.M).group(1)
+
+
 def ink(path):
     """how much a picture paints: the sum of its alpha, and the mean
     colour of what it paints"""
@@ -509,6 +514,132 @@ class Looks(unittest.TestCase, Pictures):
                         b'command oxtbSetToolbarLook', b'function oxtbLook\n'):
             self.assertIn(handler, lib)
 
+
+def contrast(a, b):
+    """the WCAG contrast ratio of two colours (r, g, b), 0-255"""
+    def lum(rgb):
+        c = [v / 255.0 for v in rgb]
+        c = [v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4 for v in c]
+        return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+    hi, lo = sorted((lum(a), lum(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+class DarkLooks(unittest.TestCase, Pictures):
+    """The Beyond looks' pictures for the IDE's dark look: the same
+    pictures in light lines (draw_beyond.py and draw_tools.py --dark),
+    which the toolbar library takes while the systemAppearance is dark.
+    Beyond's own slate lines were near invisible on a Mac in dark mode
+    (richmond, 7.4.3)."""
+
+    RESOURCES = Looks.RESOURCES
+    # the bars they are drawn on in the dark look: home.rev's setIDETheme
+    # (macOS 56,56,56; Windows 30,30,30), the Tools palette's body
+    # (oxtbTmColours) and a dark GTK theme's
+    BARS = [(56, 56, 56), (30, 30, 30), (30, 41, 59), (43, 43, 43)]
+
+    def test_each_beyond_look_has_every_picture_in_the_dark(self):
+        self.assertEqual([n for n, _ in draw_toolbar.dark_looks()], [n + '-dark' for n, _ in draw_toolbar.BEYOND])
+        for name, _ in draw_toolbar.dark_looks():
+            toolbar = os.path.join(self.RESOURCES, 'toolbar-' + name)
+            self.check_every_density(draw_beyond, toolbar)
+            self.assertTrue(os.path.isfile(os.path.join(toolbar, 'LICENSE')), name)
+            self.check_every_density(draw_tools, os.path.join(self.RESOURCES, 'tools-' + name))
+            # and the same names as its light look's, so any picture the
+            # library asks for is in both
+            for base in ('toolbar-', 'tools-'):
+                self.assertEqual(sorted(os.listdir(os.path.join(self.RESOURCES, base + name))),
+                                 sorted(os.listdir(os.path.join(self.RESOURCES, base + name[:-len('-dark')]))))
+
+    def test_only_the_beyond_looks_have_dark_pictures(self):
+        dark = sorted(f for f in os.listdir(self.RESOURCES) if f.endswith('-dark'))
+        want = sorted(base + n for n, _ in draw_toolbar.dark_looks() for base in ('toolbar-', 'tools-'))
+        self.assertEqual(dark, want)
+
+    def test_the_dark_lines_read_on_every_dark_bar(self):
+        for name, _ in draw_toolbar.dark_looks():
+            for folder, picture in (('toolbar-', 'message-box@ultra-high.png'),
+                                    ('toolbar-', 'inspector@ultra-high.png'),
+                                    ('tools-', 'draw-rectangle@ultra-high.png')):
+                total, rgb = ink(os.path.join(self.RESOURCES, folder + name, picture))
+                for bar in self.BARS:
+                    self.assertGreater(contrast(rgb, bar), 7, (name, picture, bar, rgb))
+            # the light look's own lines are the ones that do not
+            total, rgb = ink(os.path.join(self.RESOURCES, 'toolbar-' + name[:-5], 'message-box@ultra-high.png'))
+            self.assertLess(contrast(rgb, (56, 56, 56)), 2, name)
+
+    def test_disabled_dark_pictures_are_fainter(self):
+        folder = os.path.join(self.RESOURCES, 'toolbar-beyond-green-dark')
+        for item in ('group', 'edit-group', 'test'):
+            normal, _ = ink(os.path.join(folder, item + '@ultra-high.png'))
+            faint, _ = ink(os.path.join(folder, item + '-disabled@ultra-high.png'))
+            self.assertLess(faint, normal * 0.5, item)
+            self.assertGreater(faint, normal * 0.2, item)
+
+    def test_a_toggle_that_is_on_shows_its_colour_in_the_dark(self):
+        for (name, accent), (dark, _) in zip(draw_toolbar.BEYOND, draw_toolbar.dark_looks()):
+            on = draw_beyond.dark_toggle_style(draw_toolbar.ACCENT if name == 'beyond' else accent)['hilited']
+            path = os.path.join(self.RESOURCES, 'toolbar-' + dark, 'errors-hilited@ultra-high.png')
+            self.assertGreater(Looks.near(path, on[0]), 50, dark)
+            self.assertGreater(contrast(hex_rgb(on[0]), hex_rgb(on[1])), 3, dark)
+
+    def test_the_palettes_chosen_tool_is_its_colour_lightened(self):
+        for name, colour in draw_toolbar.dark_looks():
+            total, rgb = ink(os.path.join(self.RESOURCES, 'tools-' + name, 'draw-rectangle-on@ultra-high.png'))
+            for got, expected in zip(rgb, hex_rgb(colour)):
+                self.assertLess(abs(got - expected), 30, (name, rgb, colour))
+
+    def test_the_library_takes_them_only_while_the_ide_is_dark(self):
+        text = read(TOOLBAR_LIBRARY).decode('utf-8-sig').replace('\r\n', '\n')
+        body = text[text.index('function oxtbLookFolder'):text.index('end oxtbLookFolder')]
+        code = '\n'.join(l.split('--')[0] for l in body.split('\n'))
+        self.assertIn('if char 1 to 6 of tLook is "beyond" and oxtbIdeDark() then', code)
+        self.assertIn('if there is a folder (oxtbResources() & pBase & "-" & tLook & "-dark") then '
+                      'return pBase & "-" & tLook & "-dark"', code)
+        # the light look's folder is still the answer otherwise
+        self.assertTrue(code.rstrip().endswith('return pBase & "-" & tLook'))
+        dark = text[text.index('function oxtbIdeDark'):text.index('end oxtbIdeDark')]
+        self.assertIn('put (the systemAppearance is "dark") into tDark', dark)
+        self.assertIn('try', dark)  # an engine without the property says light
+        # asked for every picture, and on macOS and Linux the engine may
+        # start a program to answer: the answer is kept a moment (asked
+        # each time, a slow Haiku was still setting pictures when the IDE
+        # smoke test read the toolbar)
+        self.assertIn('if sIdeDarkAt is a number and abs(the milliseconds - sIdeDarkAt) < kIdeDarkKeep then return sIdeDark', dark)
+        self.assertIn('put the milliseconds into sIdeDarkAt', dark)
+        self.assertLessEqual(int(library_constant_number('kIdeDarkKeep')), 5000)
+        # one place decides it, for the bar, the palette and the pictures
+        code = '\n'.join(l.split('--')[0] for l in text.split('\n'))
+        self.assertEqual(code.count('the systemAppearance'), 1)
+        self.assertEqual(code.count('oxtbIdeDark()'), 3)
+
+    def test_the_about_box_gives_each_field_its_grey(self):
+        # (patch_stacks.py --check, in Names, holds the stack to the text)
+        # (the scripts as patch_stacks.py reads them: a checkout on Windows
+        # may have given them CRLF line ends)
+        old = read('tools', 'branding', 'scripts', 'about-preopen.old.txt').replace(b'\r\n', b'\n')
+        new = read('tools', 'branding', 'scripts', 'about-preopen.new.txt').replace(b'\r\n', b'\n')
+        stack = read('ide', 'Tools', 'Toolset', 'palettes', 'revabout.rev')
+        self.assertNotIn(old, stack)
+        self.assertIn(b'   repeat for each item tField in "Copyright,displayData,Credits,Pause,Version,Edition,License"\n'
+                      b'      get the effective foregroundColor of field tField of me\n'
+                      b'      set the foregroundColor of field tField of me to it\n'
+                      b'   end repeat\n', new)
+        # what the box did before is kept, in the same order: all of it but
+        # the branch for engines before 7, which never runs
+        lines = [l.strip() for l in old.decode('latin-1').split('\n') if l.strip()]
+        branch = lines.index('if char 1 of the version < 7 then')
+        other = lines.index('else', branch)
+        done = lines.index('end if', other)
+        self.assertIn('about-background_legacy.png', lines[branch + 1])
+        kept = lines[:branch] + lines[other + 1:done] + lines[done + 1:]
+        now = iter(l.strip() for l in new.decode('latin-1').split('\n') if l.strip())
+        for line in kept:
+            if not line.startswith('local '):
+                self.assertIn(line, now, line)
+        # and the new lines run before the background is set and shown
+        text = new.decode('latin-1')
+        self.assertLess(text.index('end repeat'), text.index('setBackgroundImage tPath'))
 
 if __name__ == '__main__':
     unittest.main()

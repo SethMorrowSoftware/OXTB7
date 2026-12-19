@@ -63,6 +63,27 @@ LOOKS = [('', ACCENT)] + COLOURS + BEYOND
 # and the look's colour, as OXT-Beyond's palette marks the tool chosen.
 OWN_TOOLBAR = {n for n, _ in BEYOND}
 LOOK_INK = {n: '#3B4554' for n, _ in BEYOND}
+# Each Beyond look's pictures for the IDE's dark look (the systemAppearance
+# is "dark": macOS and Windows in dark mode, a dark GTK theme on Linux),
+# drawn to resources/<base>-<name>-dark: Beyond's slate ink would be dark
+# lines on a dark bar, so these are light lines, and the colour a little
+# lighter. The toolbar library takes them only while the IDE is dark.
+DARK_INK = '#CBD5E1'
+DARK_LIGHTEN = 0.2
+
+
+def dark_looks():
+    """(name, accent) of each Beyond look's dark pictures"""
+    return [(n + '-dark', mix(c, '#FFFFFF', DARK_LIGHTEN)) for n, c in BEYOND]
+
+
+def mix(colour, other, amount):
+    """colour moved amount (0-1) of the way to other, as #rrggbb"""
+    a = [int(colour[i:i + 2], 16) for i in (1, 3, 5)]
+    b = [int(other[i:i + 2], 16) for i in (1, 3, 5)]
+    return '#%02x%02x%02x' % tuple(round(x + (y - x) * amount) for x, y in zip(a, b))
+
+
 RED = '#E5484D'       # the "suppressed" sign
 DISABLED = 0.4        # the opacity of a disabled icon
 
@@ -332,14 +353,14 @@ def folder(base, name):
     return base + ('-' + name if name else '')
 
 
-def draw_looks(module, base, skip=()):
+def draw_looks(module, base, skip=(), looks=None):
     """Draws module's pictures once per look into folder(base, name)."""
     total = 0
     try:
-        for name, colour in LOOKS:
+        for name, colour in (LOOKS if looks is None else looks):
             if name in skip:
                 continue
-            set_accent(colour, module, LOOK_INK.get(name, INK_DEFAULT))
+            set_accent(colour, module, DARK_INK if name.endswith('-dark') else LOOK_INK.get(name, INK_DEFAULT))
             out = folder(base, name)
             clear(out)
             total += render_all(module.pictures(), out)
