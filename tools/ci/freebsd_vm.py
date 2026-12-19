@@ -221,6 +221,15 @@ def bundle(path, package, bin_folder):
             t.add(os.path.join(ROOT, rel), arcname=rel)
 
 
+def install_command():
+    """The packages the tests need, from FreeBSD's repositories. A download
+    can fail for a moment (Haiku's did in 7.4.3's tag build), so each step
+    is tried again, up to five times, before the run gives up."""
+    env = 'env ASSUME_ALWAYS_YES=yes IGNORE_OSVERSION=yes '
+    steps = [env + 'pkg bootstrap -f', env + 'pkg update -f', env + 'pkg install -y ' + ' '.join(PACKAGES)]
+    return ' && '.join('(for i in 1 2 3 4 5; do %s && exit 0; sleep 15; done; exit 1)' % step for step in steps)
+
+
 def main(argv):
     if len(argv) != 3:
         print(__doc__)
@@ -237,10 +246,7 @@ def main(argv):
         machine.wait()
         log('the machine is up')
         # (nothing may wait for an answer: ssh -n, and pkg's own yes)
-        machine.run('env ASSUME_ALWAYS_YES=yes IGNORE_OSVERSION=yes pkg bootstrap -f && '
-                    'env ASSUME_ALWAYS_YES=yes IGNORE_OSVERSION=yes pkg update -f && '
-                    'env ASSUME_ALWAYS_YES=yes IGNORE_OSVERSION=yes pkg install -y %s' % ' '.join(PACKAGES),
-                    timeout=5400)
+        machine.run(install_command(), timeout=5400)
         machine.put(tgz, '/root/test.tgz')
         pkg, binf = os.path.basename(package), os.path.basename(bin_folder)
         machine.run('mkdir -p /root/t && tar -xzf /root/test.tgz -C /root/t')

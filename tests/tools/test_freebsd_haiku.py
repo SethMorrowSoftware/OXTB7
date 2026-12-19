@@ -9,6 +9,8 @@ import hashlib
 import io
 import json
 import os
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -274,6 +276,60 @@ class VirtualMachineTest(Temp):
         self.assertIn('ide_smoke.py OXTB7-haiku-x86_64 haiku-x86_64-bin', script)
         self.assertIn('pkgman install -y xlibe', script)
         self.assertTrue(script.rstrip().endswith('shutdown -q'))
+
+
+@unittest.skipUnless(os.name == 'posix' and shutil.which('sh'), 'needs a POSIX sh')
+class PackageInstallRetryTest(Temp):
+    """The machines fetch their packages over the network, which can fail
+    for a moment: 7.4.3's tag build lost its Haiku test to one "Server not
+    found". Each install is tried again before the run gives up. These run
+    the very shell the machines run, with fake pkgman, pkg and sleep."""
+
+    def fakes(self, tool, fails):
+        """a fake `tool` whose install (or any call, for pkg's bootstrap and
+        update) fails the first `fails` times; it counts its calls"""
+        bin_dir = os.path.join(self.tmp, 'bin')
+        os.makedirs(bin_dir, exist_ok=True)
+        count = os.path.join(self.tmp, tool + '.count')
+        write(os.path.join(bin_dir, tool),
+              '#!/bin/sh\n'
+              'case "$*" in *install*) ;; *) exit 0 ;; esac\n'
+              'n=$(cat %s 2>/dev/null || echo 0); n=$((n + 1)); echo $n > %s\n'
+              '[ $n -gt %d ]\n' % (count, count, fails))
+        write(os.path.join(bin_dir, 'sleep'), '#!/bin/sh\nexit 0\n')
+        for name in (tool, 'sleep'):
+            os.chmod(os.path.join(bin_dir, name), 0o755)
+        env = dict(os.environ, PATH=bin_dir + os.pathsep + os.environ['PATH'])
+        return env, count
+
+    def haiku_install(self, fails):
+        script = haiku_vm.boot_script('P', 'B')
+        start = script.index('for i in $(seq 30)')
+        end = script.index('echo "pkgman: $OK"') + len('echo "pkgman: $OK"')
+        env, count = self.fakes('pkgman', fails)
+        out = subprocess.run(['sh', '-c', script[start:end]], env=env, capture_output=True, text=True)
+        return out.stdout, int(read(count))
+
+    def test_haiku_tries_the_install_again(self):
+        out, tries = self.haiku_install(fails=2)
+        self.assertIn('pkgman: 0', out)
+        self.assertEqual(tries, 3)
+
+    def test_haiku_gives_up_after_five_tries(self):
+        out, tries = self.haiku_install(fails=99)
+        self.assertIn('pkgman: 1', out)
+        self.assertEqual(tries, 5)
+
+    def freebsd_install(self, fails):
+        env, count = self.fakes('pkg', fails)
+        r = subprocess.run(['sh', '-c', freebsd_vm.install_command()], env=env, capture_output=True)
+        return r.returncode, int(read(count))
+
+    def test_freebsd_tries_the_install_again(self):
+        self.assertEqual(self.freebsd_install(fails=2), (0, 3))
+
+    def test_freebsd_gives_up_after_five_tries(self):
+        self.assertEqual(self.freebsd_install(fails=99), (1, 5))
 
 
 if __name__ == '__main__':

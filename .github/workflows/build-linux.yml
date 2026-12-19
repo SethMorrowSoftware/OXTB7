@@ -19,8 +19,11 @@ on:
   # release.yml builds every platform through this workflow.
   workflow_call:
 
+# One group for each workflow that runs this one: a release (which calls
+# it) and CI on a push to main must not cancel each other (a release made
+# from main cancelled main's CI for 7.4.3)
 concurrency:
-  group: build-linux-${{ github.ref }}
+  group: build-linux-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
