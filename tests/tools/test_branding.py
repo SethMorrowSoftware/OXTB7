@@ -603,8 +603,10 @@ class DarkLooks(unittest.TestCase, Pictures):
 
     def test_the_about_box_gives_each_field_its_grey(self):
         # (patch_stacks.py --check, in Names, holds the stack to the text)
-        old = read('tools', 'branding', 'scripts', 'about-preopen.old.txt')
-        new = read('tools', 'branding', 'scripts', 'about-preopen.new.txt')
+        # (the scripts as patch_stacks.py reads them: a checkout on Windows
+        # may have given them CRLF line ends)
+        old = read('tools', 'branding', 'scripts', 'about-preopen.old.txt').replace(b'\r\n', b'\n')
+        new = read('tools', 'branding', 'scripts', 'about-preopen.new.txt').replace(b'\r\n', b'\n')
         stack = read('ide', 'Tools', 'Toolset', 'palettes', 'revabout.rev')
         self.assertNotIn(old, stack)
         self.assertIn(b'   repeat for each item tField in "Copyright,displayData,Credits,Pause,Version,Edition,License"\n'
