@@ -81,5 +81,28 @@ class BuildConcurrencyTest(unittest.TestCase):
             self.assertIn('workflow_call:', text, name)
 
 
+class DarkModeTest(unittest.TestCase):
+
+    def test_the_desktop_builds_start_the_ide_in_dark_mode_and_keep_pictures(self):
+        # richmond's Mac in dark mode (7.4.3): toolbar icons and the About
+        # box that no light-mode run would show
+        for name, flags in (('mac', '--dark-desktop --shots screens'),
+                            ('windows', '--dark-desktop --shots screens'),
+                            ('linux', '--shots screens')):
+            text = read('build-%s.yml' % name)
+            smoke = [l for l in text.splitlines() if 'tools/ci/ide_smoke.py' in l and not l.lstrip().startswith('#')]
+            self.assertEqual(len(smoke), 1, name)
+            # (Linux's run goes on to the next line of a folded block)
+            at = text.index(smoke[0])
+            self.assertIn(flags, text[at:at + len(smoke[0]) + 80], name)
+            self.assertRegex(text, r'name: screens-%s' % name)
+            self.assertIn('path: screens', text)
+
+    def test_the_pictures_never_reach_a_release(self):
+        text = read('release.yml')
+        patterns = re.findall(r'pattern: (\S+)', text)
+        self.assertEqual(sorted(patterns), ['OXTB7-*', 'runtime-*'])
+
+
 if __name__ == '__main__':
     unittest.main()

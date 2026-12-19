@@ -125,6 +125,18 @@ jobs:
         run: >
           xvfb-run -a -s "-screen 0 1280x800x24"
           python3 tools/ci/ide_smoke.py OXTB7-linux-${{ matrix.arch }} linux-${{ matrix.arch }}-bin
+          --shots screens
+
+      # pictures of the toolbar, the Tools palette and the About box, in a
+      # light and a dark desktop, to look at
+      - name: Upload the pictures of the IDE
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: screens-linux-${{ matrix.arch }}
+          path: screens
+          if-no-files-found: ignore
+          retention-days: 14
 
       # Save as Standalone, as a user would, for SteamOS; the app must take
       # GTK 2 from its own lib/ folder. On x86_64 it also runs in Arch Linux

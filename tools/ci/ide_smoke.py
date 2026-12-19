@@ -19,9 +19,15 @@ last glyph of a word is drawn whole (check_text).
 
 On Linux the IDE then starts again in a dark GTK theme, the way a dark
 desktop starts it, and the check passes when it chose its dark look and the
-light pictures drawn for it (check_dark).
+light pictures drawn for it (check_dark). On macOS and Windows it does the
+same with --dark-desktop, which turns the user's own setting to dark mode
+for that run and back after (CI passes it).
+
+    --shots DIR   pictures of the toolbar, the Tools palette and the About
+                  box, light-*.png and dark-*.png, to look at
 """
 
+import contextlib
 import os
 import subprocess
 import sys
@@ -42,6 +48,8 @@ X11_PLATFORMS = ('linux', 'freebsd', 'haiku')
 #                        (smokeAbout); with OXTB7_SMOKE_DARK 1, only the
 #                        look, the toolbar library's picture folders and
 #                        the About box (smokeDark)
+#   OXTB7_SMOKE_SHOTS    with --shots: the folder and start of the name of
+#                        the pictures of the windows (smokeShot)
 #   OXTB7_SMOKE_TEXT     <size>-a.png and <size>-b.png, words on the screen
 #                        at each size, alone and with more text after them
 #                        in the same run: their glyphs must be the same
@@ -82,6 +90,8 @@ on smokeDark
   put "folders" & tab & value("oxtbLookFolder(" & quote & "toolbar" & quote & ")", stack "oxtbToolbar") & tab & \
         value("oxtbLookFolder(" & quote & "tools" & quote & ")", stack "oxtbToolbar") & cr after tOut
   put "picture" & tab & the filename of image id (the icon of button "Message Box" of card 1 of stack "revMenubar") of stack "revIcons" & cr after tOut
+  smokeShot "revMenubar", "toolbar"
+  smokeShot "revTools", "tools"
   put smokeAbout() after tOut
   put tOut into URL ("binfile:" & $OXTB7_SMOKE_TOOLBAR)
 end smokeDark
@@ -96,6 +106,7 @@ function smokeAbout
   try
     set the lookAndFeel to "Dark"
     modeless stack "revAbout"
+    smokeShot "revAbout", "about"
     repeat with i = 1 to the number of fields of card 1 of stack "revAbout"
       put the long id of field i of card 1 of stack "revAbout" into tField
       put tab & the short name of tField & "=" & the foregroundColor of tField & "=" & \
@@ -108,6 +119,16 @@ function smokeAbout
   set the lookAndFeel to tLook
   return tOut & cr
 end smokeAbout
+
+-- With OXTB7_SMOKE_SHOTS (a folder and the start of a name), a picture of
+-- a window's card as the engine draws it, to look at: drawn offscreen, so
+-- it needs no right to read the screen
+on smokeShot pStack, pName
+  if $OXTB7_SMOKE_SHOTS is empty then exit smokeShot
+  try
+    export snapshot from card 1 of stack pStack to file ($OXTB7_SMOKE_SHOTS & pName & ".png") as PNG
+  end try
+end smokeShot
 
 on smokeToolbar
   local tOut, tButton, tIcon, tPicture
@@ -140,6 +161,8 @@ on smokeToolbar
   else
     put "tool" & tab & "none" & cr after tOut
   end if
+  smokeShot "revMenubar", "toolbar"
+  smokeShot "revTools", "tools"
   -- the default look, OXT-Beyond's: its toolbar pictures and its Tools palette
   put "lookdefault" & tab & the filename of image id (the icon of button "Message Box" of card 1 of stack "revMenubar") of stack "revIcons" & cr after tOut
   if there is a group "oxtbModern" of card 1 of stack "revTools" then
@@ -632,11 +655,70 @@ def run_ide(ide, package, env):
     return '\n'.join(l for l in log.splitlines() if not l.startswith('[stub]')), code
 
 
-def main(argv):
-    if len(argv) != 3:
+PERSONALIZE = r'Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
+
+
+@contextlib.contextmanager
+def dark_desktop():
+    """The desktop asks for dark mode while the block runs, and is put back
+    after: macOS's AppleInterfaceStyle, Windows' AppsUseLightTheme, which
+    the engine's systemAppearance reads (sysspec.cpp)"""
+    if sys.platform == 'darwin':
+        before = subprocess.run(['defaults', 'read', '-g', 'AppleInterfaceStyle'],
+                                capture_output=True, text=True)
+        subprocess.run(['defaults', 'write', '-g', 'AppleInterfaceStyle', 'Dark'], check=True)
+        try:
+            yield
+        finally:
+            if before.returncode == 0 and before.stdout.strip():
+                subprocess.run(['defaults', 'write', '-g', 'AppleInterfaceStyle', before.stdout.strip()])
+            else:
+                subprocess.run(['defaults', 'delete', '-g', 'AppleInterfaceStyle'])
+    elif sys.platform == 'win32':
+        import winreg
+        key = winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, PERSONALIZE, 0,
+                                 winreg.KEY_QUERY_VALUE | winreg.KEY_SET_VALUE)
+        try:
+            before = winreg.QueryValueEx(key, 'AppsUseLightTheme')
+        except OSError:
+            before = None
+        winreg.SetValueEx(key, 'AppsUseLightTheme', 0, winreg.REG_DWORD, 0)
+        try:
+            yield
+        finally:
+            if before is None:
+                winreg.DeleteValue(key, 'AppsUseLightTheme')
+            else:
+                winreg.SetValueEx(key, 'AppsUseLightTheme', 0, before[1], before[0])
+            winreg.CloseKey(key)
+    else:
+        yield
+
+
+def parse_args(argv):
+    """(package, build folder, whether to turn the desktop dark, the folder
+    for pictures or None)"""
+    args, dark, shots = [], False, None
+    rest = list(argv[1:])
+    while rest:
+        a = rest.pop(0)
+        if a == '--dark-desktop':
+            dark = True
+        elif a == '--shots' and rest:
+            shots = rest.pop(0)
+        elif a.startswith('--'):
+            args = []
+            break
+        else:
+            args.append(a)
+    if len(args) != 2:
         print(__doc__)
         raise SystemExit(2)
-    package, bin_folder = (os.path.abspath(a) for a in argv[1:])
+    return os.path.abspath(args[0]), os.path.abspath(args[1]), dark, shots and os.path.abspath(shots)
+
+
+def main(argv):
+    package, bin_folder, dark_wanted, shots = parse_args(argv)
     work = tempfile.mkdtemp(prefix='oxtb7-ide-smoke-')
     def place(name):
         return os.path.join(work, name).replace('\\', '/')
@@ -646,6 +728,9 @@ def main(argv):
                OXTB7_SMOKE_OUT=place('report.txt'),
                OXTB7_SMOKE_TOOLBAR=place('toolbar.txt'),
                OXTB7_SMOKE_TEXT=place('text-'))
+    if shots:
+        os.makedirs(shots, exist_ok=True)
+        env['OXTB7_SMOKE_SHOTS'] = os.path.join(shots, 'light-').replace('\\', '/')
     with open(env['OXTB7_SMOKE_SCRIPT'], 'w', encoding='utf-8', newline='\n') as f:
         f.write(SMOKE_SCRIPT)
     maker = os.path.join(work, 'make-stack.lc')
@@ -703,16 +788,23 @@ def main(argv):
             problems.append('the IDE drew text at %d sizes, not %d' % (len(measured), len(TEXT_SIZES)))
     else:
         problems.append('the IDE made no pictures of text')
-    if sys.platform.startswith('linux'):
-        # again in a dark GTK 2 theme, which makes the systemAppearance
-        # dark as a dark desktop does (the fake gsettings above asks too)
-        gtkrc = place('dark-gtkrc')
-        with open(gtkrc, 'w', newline='\n') as f:
-            f.write(DARK_GTKRC)
-        dark_env = dict(env, OXTB7_SMOKE_DARK='1', GTK2_RC_FILES=gtkrc,
+    # Again in a dark desktop. On Linux a dark GTK 2 theme makes the
+    # systemAppearance dark as a dark desktop does (the fake gsettings above
+    # asks too), for this run alone; on macOS and Windows the user's own
+    # setting is changed for the run, so only when asked (CI)
+    if sys.platform.startswith('linux') or (dark_wanted and sys.platform in ('darwin', 'win32')):
+        dark_env = dict(env, OXTB7_SMOKE_DARK='1',
                         OXTB7_SMOKE_OUT=place('report-dark.txt'),
                         OXTB7_SMOKE_TOOLBAR=place('dark.txt'))
-        dark_log, dark_code = run_ide(ide, package, dark_env)
+        if shots:
+            dark_env['OXTB7_SMOKE_SHOTS'] = os.path.join(shots, 'dark-').replace('\\', '/')
+        if sys.platform.startswith('linux'):
+            gtkrc = place('dark-gtkrc')
+            with open(gtkrc, 'w', newline='\n') as f:
+                f.write(DARK_GTKRC)
+            dark_env['GTK2_RC_FILES'] = gtkrc
+        with dark_desktop():
+            dark_log, dark_code = run_ide(ide, package, dark_env)
         if os.path.isfile(dark_env['OXTB7_SMOKE_TOOLBAR']):
             with open(dark_env['OXTB7_SMOKE_TOOLBAR'], encoding='utf-8', errors='replace') as f:
                 problems += check_dark(f.read())

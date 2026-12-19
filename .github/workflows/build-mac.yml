@@ -66,8 +66,18 @@ jobs:
       - name: Make the IDE app
         run: python3 tools/package.py mac-bin --out OXTB7-mac
 
+      # and again in dark mode (the runner's setting, put back after)
       - name: Start the IDE and check its externals and toolbar
-        run: python3 tools/ci/ide_smoke.py OXTB7-mac mac-bin
+        run: python3 tools/ci/ide_smoke.py OXTB7-mac mac-bin --dark-desktop --shots screens
+
+      - name: Upload the pictures of the IDE
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: screens-mac
+          path: screens
+          if-no-files-found: ignore
+          retention-days: 14
 
       # ditto keeps the bundles' links, executable bits and metadata.
       - name: Pack the IDE

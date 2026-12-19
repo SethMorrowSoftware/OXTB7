@@ -1,12 +1,15 @@
 """Tests for tools/package.py and tools/ci/ide_smoke.py:
 python3 -m unittest discover -s tests/tools"""
 
+import contextlib
 import io
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
 from contextlib import redirect_stdout
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'tools'))
@@ -337,6 +340,37 @@ class IdeSmokeDarkTest(unittest.TestCase):
         self.assertEqual(ide_smoke.check_dark('error 219\n'), ['the dark report failed: error 219'])
         self.assertEqual(ide_smoke.check_dark(''), ['the dark report failed: empty'])
 
+    def test_the_arguments(self):
+        here = os.path.abspath
+        self.assertEqual(ide_smoke.parse_args(['x', 'pkg', 'bin']), (here('pkg'), here('bin'), False, None))
+        self.assertEqual(ide_smoke.parse_args(['x', '--dark-desktop', 'pkg', 'bin', '--shots', 'pics']),
+                         (here('pkg'), here('bin'), True, here('pics')))
+        for wrong in (['x', 'pkg'], ['x', 'pkg', 'bin', '--what'], ['x', 'pkg', 'bin', '--shots']):
+            with self.assertRaises(SystemExit):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    ide_smoke.parse_args(wrong)
+
+    def test_a_dark_desktop_is_put_back(self):
+        # on Linux the dark theme is the run's own environment: nothing of
+        # the user's is changed
+        if sys.platform in ('darwin', 'win32'):
+            self.skipTest('changes the desktop')
+        with mock.patch.object(ide_smoke.subprocess, 'run') as run:
+            with ide_smoke.dark_desktop():
+                pass
+        run.assert_not_called()
+        # on macOS the setting is written, then put back as it was
+        calls = []
+
+        def fake(cmd, **kw):
+            calls.append(cmd)
+            return subprocess.CompletedProcess(cmd, 1, '', '')
+        with mock.patch.object(ide_smoke.sys, 'platform', 'darwin'), \
+                mock.patch.object(ide_smoke.subprocess, 'run', side_effect=fake):
+            with ide_smoke.dark_desktop():
+                self.assertEqual(calls[-1], ['defaults', 'write', '-g', 'AppleInterfaceStyle', 'Dark'])
+        self.assertEqual(calls[-1], ['defaults', 'delete', '-g', 'AppleInterfaceStyle'])
+
     def test_the_smoke_stack_reports_what_the_checks_read(self):
         script = ide_smoke.SMOKE_SCRIPT
         self.assertIn('put smokeAbout() after tOut\n  put tOut into URL ("binfile:" & $OXTB7_SMOKE_TOOLBAR)\nend smokeToolbar',
@@ -346,6 +380,9 @@ class IdeSmokeDarkTest(unittest.TestCase):
                      'set the lookAndFeel to tLook'):
             self.assertIn(word, script)
         self.assertIn('class "*" style "oxtb7dark"', ide_smoke.DARK_GTKRC)
+        # pictures only when asked for, of the card, drawn offscreen
+        self.assertIn('if $OXTB7_SMOKE_SHOTS is empty then exit smokeShot', script)
+        self.assertIn('export snapshot from card 1 of stack pStack to file', script)
 
 
 class IdeSmokeToolbarTest(unittest.TestCase):
