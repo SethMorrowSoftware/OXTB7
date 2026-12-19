@@ -5,7 +5,11 @@
 # A person reads the draft and publishes it; nothing here publishes.
 #
 # Start it by pushing a tag (git tag v7.4.2 && git push origin v7.4.2) or
-# from the Actions tab with the tag to use.
+# from the Actions tab with the tag to use. Publishing a draft that a run
+# from the Actions tab made creates its tag, and that push starts this
+# workflow again: the first job sees the tag's release is already there and
+# the run builds nothing (7.4.3's publishing rebuilt every platform for no
+# use, and would have drafted a second v7.4.3).
 
 name: Release
 
@@ -22,15 +26,47 @@ permissions:
   contents: read
 
 jobs:
+  # Whether to make a release: always from the Actions tab; for a pushed
+  # tag, only when no release has it yet
+  check:
+    name: Is there a release to make
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      make: ${{ steps.look.outputs.make }}
+    steps:
+      - name: Look for a release with this tag
+        id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ] && gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "The release $TAG is already there (published from a draft): nothing to build."
+            echo make=false >> "$GITHUB_OUTPUT"
+          else
+            echo make=true >> "$GITHUB_OUTPUT"
+          fi
+
   linux:
+    needs: check
+    if: needs.check.outputs.make == 'true'
     uses: ./.github/workflows/build-linux.yml
   windows:
+    needs: check
+    if: needs.check.outputs.make == 'true'
     uses: ./.github/workflows/build-windows.yml
   mac:
+    needs: check
+    if: needs.check.outputs.make == 'true'
     uses: ./.github/workflows/build-mac.yml
   freebsd:
+    needs: check
+    if: needs.check.outputs.make == 'true'
     uses: ./.github/workflows/build-freebsd.yml
   haiku:
+    needs: check
+    if: needs.check.outputs.make == 'true'
     uses: ./.github/workflows/build-haiku.yml
 
   draft:

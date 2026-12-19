@@ -60,8 +60,16 @@ exec > $D/run.log 2>&1
 echo "Haiku $(uname -v)"
 # the network first: DHCP takes a moment (QEMU's network passes no ping)
 for i in $(seq 30); do pkgman refresh && break; sleep 5; done
-pkgman install -y %(packages)s
-echo "pkgman: $?"
+# a download can still fail ("Server not found" took 7.4.3's tag build):
+# try again, from a fresh list of the repositories, before giving up
+OK=1
+for i in $(seq 5); do
+  pkgman install -y %(packages)s && { OK=0; break; }
+  echo "pkgman install failed (try $i), trying again"
+  sleep 15
+  pkgman refresh
+done
+echo "pkgman: $OK"
 cd $D
 PY=$(ls /bin/python3* /boot/system/bin/python3* 2>/dev/null | head -1)
 $PY tools/ci/check_build_output.py %(bin)s --server-test > $D/server.log 2>&1
