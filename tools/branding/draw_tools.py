@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Draw the pictures of the OXTB7 Tools palette.
 
-  python3 tools/branding/draw_tools.py
+  python3 tools/branding/draw_tools.py          every look
+  python3 tools/branding/draw_tools.py --dark   only the Beyond looks' dark pictures
 
 The Tools palette (revtools.rev) showed bitmaps of 2008, 9 to 54 pixels
 across, which a screen at 150% or more blows up into blurred, jagged
@@ -311,11 +312,15 @@ def pictures():
     return out
 
 
-def main():
+def main(argv=()):
+    """Every look's pictures; with --dark, only the Beyond looks' dark ones"""
     import draw_toolbar
-    n = draw_toolbar.draw_looks(sys.modules[__name__], OUT)
+    n = 0
+    if '--dark' not in argv:
+        n += draw_toolbar.draw_looks(sys.modules[__name__], OUT)
+    n += draw_toolbar.draw_looks(sys.modules[__name__], OUT, looks=draw_toolbar.dark_looks())
     print('wrote %d pictures' % n)
 
 
 if __name__ == '__main__':
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))

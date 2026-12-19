@@ -13,8 +13,13 @@ externals the IDE loaded to a file, reports the toolbar and draws a word
 twice, then quits. The check passes when the IDE started at all (an engine
 that cannot find its Toolset stops with "Startup error"), loaded every
 external the package lists in Externals.txt, the toolbar shows OXTB7's
-pictures with no button or menu cut or overlapping (check_toolbar), and the
+pictures with no button or menu cut or overlapping (check_toolbar), the
+About box's words have a colour in the IDE's dark look (check_about), and the
 last glyph of a word is drawn whole (check_text).
+
+On Linux the IDE then starts again in a dark GTK theme, the way a dark
+desktop starts it, and the check passes when it chose its dark look and the
+light pictures drawn for it (check_dark).
 """
 
 import os
@@ -32,7 +37,11 @@ X11_PLATFORMS = ('linux', 'freebsd', 'haiku')
 #                        the name of the picture it shows, its rect, its
 #                        formatted width and whether it is visible, then the
 #                        picture of a few of the Tools palette's buttons,
-#                        then the systemAppearance and the text colour
+#                        then the systemAppearance and the text colour,
+#                        then the About box's fields in the dark look
+#                        (smokeAbout); with OXTB7_SMOKE_DARK 1, only the
+#                        look, the toolbar library's picture folders and
+#                        the About box (smokeDark)
 #   OXTB7_SMOKE_TEXT     <size>-a.png and <size>-b.png, words on the screen
 #                        at each size, alone and with more text after them
 #                        in the same run: their glyphs must be the same
@@ -45,6 +54,14 @@ on smokeReport
   local tOut
   put the version & cr & the externals of stack "home" into tOut
   put tOut into URL ("binfile:" & $OXTB7_SMOKE_OUT)
+  if $OXTB7_SMOKE_DARK is "1" then
+    try
+      smokeDark
+    catch tError
+      put "error" && line 1 of tError into URL ("binfile:" & $OXTB7_SMOKE_TOOLBAR)
+    end try
+    quit 0
+  end if
   try
     smokeToolbar
   catch tError
@@ -55,6 +72,42 @@ on smokeReport
   end try
   quit 0
 end smokeReport
+
+-- the IDE started in a dark desktop: the look it chose, the folders the
+-- toolbar library takes its pictures from and the picture Message Box
+-- shows, then the About box
+on smokeDark
+  local tOut
+  put "look" & tab & the systemAppearance & cr into tOut
+  put "folders" & tab & value("oxtbLookFolder(" & quote & "toolbar" & quote & ")", stack "oxtbToolbar") & tab & \
+        value("oxtbLookFolder(" & quote & "tools" & quote & ")", stack "oxtbToolbar") & cr after tOut
+  put "picture" & tab & the filename of image id (the icon of button "Message Box" of card 1 of stack "revMenubar") of stack "revIcons" & cr after tOut
+  put smokeAbout() after tOut
+  put tOut into URL ("binfile:" & $OXTB7_SMOKE_TOOLBAR)
+end smokeDark
+
+-- The About box opened in the IDE's dark look (lookAndFeel "Dark", which
+-- macOS and Windows take in dark mode): each field, the colour of its
+-- words, whether it shows, and whether it has any
+function smokeAbout
+  local tOut, tLook, tField
+  put the lookAndFeel into tLook
+  put "about" into tOut
+  try
+    set the lookAndFeel to "Dark"
+    modeless stack "revAbout"
+    repeat with i = 1 to the number of fields of card 1 of stack "revAbout"
+      put the long id of field i of card 1 of stack "revAbout" into tField
+      put tab & the short name of tField & "=" & the foregroundColor of tField & "=" & \
+            the visible of tField & "=" & (the number of chars of the text of tField > 0) after tOut
+    end repeat
+    close stack "revAbout"
+  catch tError
+    put tab & "error" && item 1 to 3 of line 1 of tError after tOut
+  end try
+  set the lookAndFeel to tLook
+  return tOut & cr
+end smokeAbout
 
 on smokeToolbar
   local tOut, tButton, tIcon, tPicture
@@ -148,6 +201,7 @@ on smokeToolbar
   dispatch "oxtbSetToolbarLook" to stack "oxtbToolbar" with "green"
   put "lookswitch" & tab & the filename of image id (the icon of button "Message Box" of card 1 of stack "revMenubar") of stack "revIcons" & cr after tOut
   set the cOxtbToolbarLook of stack "revPreferences" to tLookBefore
+  put smokeAbout() after tOut
   put tOut into URL ("binfile:" & $OXTB7_SMOKE_TOOLBAR)
 end smokeToolbar
 
@@ -259,8 +313,12 @@ def check_toolbar(report):
     platform, problems = lines[0].strip(), []
     buttons, menus, window, tools, look, tools_width = [], [], None, [], None, None
     look_switch = look_default = look_restart = modern = look_modern = tm_modes = tm_footer = None
+    about = None
     for line in lines[1:]:
         f = line.split('\t')
+        if f[0] == 'about':
+            about = f[1:]
+            continue
         if f[0] == 'toolswidth':
             tools_width = int(float(f[1] or 0)) if len(f) > 1 else 0
             continue
@@ -378,10 +436,71 @@ def check_toolbar(report):
         problems.append("the toolbar report has no check of the Tools palette's footer")
     elif tm_footer != '0':
         problems.append("the Tools palette's footer is cut off in %s of its layouts" % tm_footer)
+    problems += check_about(about)
     if window and buttons:
         right = max(b[2][2] for b in buttons)
         if right > window[2] - window[0]:
             problems.append('the toolbar (to %d) is wider than its window (%d)' % (right, window[2] - window[0]))
+    return problems
+
+
+def is_white(colour):
+    """whether a colour as the engine gives it is white, or near enough
+    that it would not read on the About box's white picture"""
+    colour = colour.replace(' ', '').lower()
+    if colour in ('white', '#ffffff'):
+        return True
+    parts = colour.split(',')
+    if len(parts) == 3 and all(p.isdigit() for p in parts):
+        return min(int(p) for p in parts) >= 220
+    return False
+
+
+def check_about(about):
+    """Problems with the About box's fields in the IDE's dark look
+    (smokeAbout): the look takes no colour from a card or a stack, so a
+    field of words with no colour of its own is drawn white, on the box's
+    white picture (7.4.3's About box was blank on a Mac in dark mode)"""
+    if about is None:
+        return ['the toolbar report has no About box']
+    if about and about[0].startswith('error'):
+        return ['the About box did not open in the dark look: %s' % about[0]]
+    problems, shown = [], 0
+    for entry in about:
+        name, colour, visible, has_text = (entry.split('=') + ['', '', ''])[:4]
+        if visible.strip() != 'true' or has_text.strip() != 'true':
+            continue
+        shown += 1
+        if not colour.strip() or is_white(colour):
+            problems.append("the About box's field %r is drawn white in the dark look (%r)" % (name, colour))
+    if shown < 3:
+        problems.append('the About box showed %d fields of words in the dark look' % shown)
+    return problems
+
+
+def check_dark(report):
+    """Problems with the IDE started in a dark desktop (smokeDark): it chose
+    its dark look, and the toolbar and Tools palette take the pictures drawn
+    in light lines for it (the Beyond looks' own are dark slate, which a
+    dark bar hides)"""
+    lines = [l for l in report.replace('\r\n', '\n').replace('\r', '\n').split('\n') if l.strip()]
+    if not lines or lines[0].startswith('error'):
+        return ['the dark report failed: %s' % (lines[0] if lines else 'empty')]
+    fields = {}
+    for line in lines:
+        f = line.split('\t')
+        fields[f[0]] = [x.replace('\\', '/').strip() for x in f[1:]]
+    problems = []
+    look = (fields.get('look') or [''])[0]
+    if look != 'dark':
+        problems.append('in a dark GTK theme the systemAppearance is %r' % look)
+    folders = fields.get('folders') or []
+    if folders != ['toolbar-beyond-green-dark', 'tools-beyond-green-dark']:
+        problems.append('in the dark look the pictures come from %r' % folders)
+    picture = (fields.get('picture') or [''])[0]
+    if '/toolbar-beyond-green-dark/' not in picture:
+        problems.append('in the dark look Message Box shows %r' % picture)
+    problems += check_about(fields.get('about'))
     return problems
 
 
@@ -485,6 +604,34 @@ def check_text(path_a, path_b):
     return []
 
 
+# A dark GTK 2 theme for every widget, as a dark desktop gives the engine
+DARK_GTKRC = '''style "oxtb7dark" {
+  bg[NORMAL] = "#2b2b2b"
+  bg[PRELIGHT] = "#3a3a3a"
+  bg[ACTIVE] = "#333333"
+  bg[SELECTED] = "#355a8c"
+  base[NORMAL] = "#1e1e1e"
+  fg[NORMAL] = "#e6e6e6"
+  text[NORMAL] = "#e6e6e6"
+}
+class "*" style "oxtb7dark"
+widget_class "*" style "oxtb7dark"
+'''
+
+
+def run_ide(ide, package, env):
+    """(log, exit code) of the IDE opening the smoke stack"""
+    try:
+        run = subprocess.run([ide, env['OXTB7_SMOKE_STACK']], cwd=package, env=env,
+                             capture_output=True, timeout=180)
+        log = (run.stdout + run.stderr).decode('utf-8', 'replace')
+        code = run.returncode
+    except subprocess.TimeoutExpired as e:
+        log = ((e.stdout or b'') + (e.stderr or b'')).decode('utf-8', 'replace')
+        code = 'timeout'
+    return '\n'.join(l for l in log.splitlines() if not l.startswith('[stub]')), code
+
+
 def main(argv):
     if len(argv) != 3:
         print(__doc__)
@@ -521,15 +668,7 @@ def main(argv):
         env['PATH'] = fake + os.pathsep + env.get('PATH', '')
 
     ide = ide_paths(package)[0]
-    try:
-        run = subprocess.run([ide, env['OXTB7_SMOKE_STACK']], cwd=package, env=env,
-                             capture_output=True, timeout=180)
-        log = (run.stdout + run.stderr).decode('utf-8', 'replace')
-        code = run.returncode
-    except subprocess.TimeoutExpired as e:
-        log = ((e.stdout or b'') + (e.stderr or b'')).decode('utf-8', 'replace')
-        code = 'timeout'
-    log = '\n'.join(l for l in log.splitlines() if not l.startswith('[stub]'))
+    log, code = run_ide(ide, package, env)
 
     if not os.path.isfile(env['OXTB7_SMOKE_OUT']):
         print('IDE smoke test failed: the IDE never ran the smoke stack (exit %s)' % code)
@@ -564,11 +703,27 @@ def main(argv):
             problems.append('the IDE drew text at %d sizes, not %d' % (len(measured), len(TEXT_SIZES)))
     else:
         problems.append('the IDE made no pictures of text')
+    if sys.platform.startswith('linux'):
+        # again in a dark GTK 2 theme, which makes the systemAppearance
+        # dark as a dark desktop does (the fake gsettings above asks too)
+        gtkrc = place('dark-gtkrc')
+        with open(gtkrc, 'w', newline='\n') as f:
+            f.write(DARK_GTKRC)
+        dark_env = dict(env, OXTB7_SMOKE_DARK='1', GTK2_RC_FILES=gtkrc,
+                        OXTB7_SMOKE_OUT=place('report-dark.txt'),
+                        OXTB7_SMOKE_TOOLBAR=place('dark.txt'))
+        dark_log, dark_code = run_ide(ide, package, dark_env)
+        if os.path.isfile(dark_env['OXTB7_SMOKE_TOOLBAR']):
+            with open(dark_env['OXTB7_SMOKE_TOOLBAR'], encoding='utf-8', errors='replace') as f:
+                problems += check_dark(f.read())
+        else:
+            problems.append('the IDE in a dark theme wrote no report (exit %s)' % dark_code)
+            log += '\n--- log in a dark theme\n' + dark_log
     if problems:
         print('IDE smoke test failed:\n  ' + '\n  '.join(problems))
         print('--- report\n' + report + '\n--- log\n' + log)
         return 1
-    print('IDE smoke test passed: version %s, externals %s; the toolbar and the text look right'
+    print('IDE smoke test passed: version %s, externals %s; the toolbar, the About box and the text look right'
           % (report.splitlines()[0].strip(), ', '.join(declared_externals(package))))
     return 0
 

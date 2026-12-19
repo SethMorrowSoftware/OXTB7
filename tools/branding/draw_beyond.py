@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Draw the toolbar's pictures in OXT-Beyond's look.
 
-  python3 tools/branding/draw_beyond.py
+  python3 tools/branding/draw_beyond.py          every Beyond look
+  python3 tools/branding/draw_beyond.py --dark   only their dark pictures
 
 The Beyond look (Preferences > Appearance > Toolbar look, the default) is
 OXT-Beyond's own toolbar: Lucide icons (lucide-static 0.469.0, ISC licence,
@@ -59,6 +60,18 @@ STYLE = {
 STROKE = 1.85
 ICON = 20
 
+# The same pictures for the IDE's dark look (draw_toolbar.DARK_INK): light
+# lines on the dark bar, a pressed button's tile a lighter slate, a toggle
+# that is on a light tint of its colour on a dark one. Written to
+# toolbar-beyond[-<colour>]-dark; the toolbar library takes them while the
+# IDE is dark.
+DARK_STYLE = {
+    '': (draw_toolbar.DARK_INK, None, 1.0),
+    'disabled': (draw_toolbar.DARK_INK, None, 0.32),
+    'depressed': ('#F1F5F9', '#475569', 1.0),
+}
+DARK_DIVIDER = '#566173'
+
 
 def lucide_body(name):
     """The drawing inside a Lucide SVG, without its <svg> element."""
@@ -89,9 +102,12 @@ def icon_svg(item, state):
     return svg(BOX, BOX, tile + body)
 
 
+DIVIDER_INK = ['#d3d9e0']
+
+
 def divider_svg():
     w, h = DIVIDER
-    return svg(w, h, '<line x1="1" y1="8" x2="1" y2="%d" stroke="#d3d9e0" stroke-width="1"/>' % (h - 8))
+    return svg(w, h, '<line x1="1" y1="8" x2="1" y2="%d" stroke="%s" stroke-width="1"/>' % (h - 8, DIVIDER_INK[0]))
 
 
 def pictures():
@@ -118,6 +134,15 @@ def toggle_style(accent):
     }
 
 
+def dark_toggle_style(accent):
+    """The on and on-pressed styles for the dark look: light lines of the
+    colour on a dark tile of it"""
+    return {
+        'hilited': (mix(accent, '#ffffff', 0.45), mix(accent, '#000000', 0.55), 1.0),
+        'hilited-depressed': (mix(accent, '#ffffff', 0.65), mix(accent, '#000000', 0.4), 1.0),
+    }
+
+
 def write(out):
     clear(out)
     n = render_all(pictures(), out)
@@ -126,19 +151,28 @@ def write(out):
     return n
 
 
-def main():
+def main(argv=()):
+    """Every Beyond look's toolbar; with --dark, only their dark pictures"""
     own = dict(STYLE)
     try:
-        write(OUT)
+        if '--dark' not in argv:
+            write(OUT)
+            for name, accent in draw_toolbar.BEYOND:
+                if name == 'beyond':
+                    continue
+                STYLE.update(toggle_style(accent))
+                write(OUT + name[len('beyond'):])
+        # the dark look: plain Beyond's toggles are OXT-Beyond's orange
+        STYLE.update(DARK_STYLE)
+        DIVIDER_INK[0] = DARK_DIVIDER
         for name, accent in draw_toolbar.BEYOND:
-            if name == 'beyond':
-                continue
-            STYLE.update(toggle_style(accent))
-            write(OUT + name[len('beyond'):])
+            STYLE.update(dark_toggle_style(draw_toolbar.ACCENT if name == 'beyond' else accent))
+            write(OUT + name[len('beyond'):] + '-dark')
     finally:
         STYLE.clear()
         STYLE.update(own)
+        DIVIDER_INK[0] = '#d3d9e0'
 
 
 if __name__ == '__main__':
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))

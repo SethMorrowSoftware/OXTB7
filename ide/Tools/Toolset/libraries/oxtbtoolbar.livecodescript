@@ -80,12 +80,7 @@ end oxtbToolbarSetup
 -- The Beyond look's bar: OXT-Beyond's light slate behind the toolbar and
 -- the menus, where the IDE's look is light (its dark look keeps its own)
 command oxtbBeyondBar
-   local tDark
-   put false into tDark
-   try
-      put (the systemAppearance is "dark") into tDark
-   end try
-   if tDark then exit oxtbBeyondBar
+   if oxtbIdeDark() then exit oxtbBeyondBar
    set the backgroundColor of stack kToolbarStack to "241,245,249"
 end oxtbBeyondBar
 
@@ -177,8 +172,26 @@ function oxtbLookFolder pBase
    put oxtbLook() into tLook
    if tLook is among the items of "orange,classic" then return pBase
    if there is no folder (oxtbResources() & pBase & "-" & tLook) then return pBase
+   -- a Beyond look's lines are dark slate, drawn for its light bar: while
+   -- the IDE is dark, its pictures drawn in light lines (draw_beyond.py
+   -- and draw_tools.py --dark), where they are there
+   if char 1 to 6 of tLook is "beyond" and oxtbIdeDark() then
+      if there is a folder (oxtbResources() & pBase & "-" & tLook & "-dark") then return pBase & "-" & tLook & "-dark"
+   end if
    return pBase & "-" & tLook
 end oxtbLookFolder
+
+-- Whether the IDE has its dark look: it chooses it from the
+-- systemAppearance (home.rev's setIDETheme: lookAndFeel "Dark" and dark
+-- windows on macOS and Windows, the GTK theme's own on Linux)
+function oxtbIdeDark
+   local tDark
+   put false into tDark
+   try
+      put (the systemAppearance is "dark") into tDark
+   end try
+   return tDark
+end oxtbIdeDark
 
 -- The name Preferences shows for pLook, and the look a name stands for
 function oxtbLookName pLook
@@ -741,12 +754,8 @@ end oxtbTmWidth
 -- the systemAppearance): head, Run/Edit off, Run/Edit on, body, text,
 -- quiet text, row under the mouse, filter field, field border
 function oxtbTmColours
-   local tDark, tA
-   put false into tDark
-   try
-      put (the systemAppearance is "dark") into tDark
-   end try
-   if tDark then
+   local tA
+   if oxtbIdeDark() then
       put "15,23,42" into tA["head"]
       put "30,41,59" into tA["headLine"]
       put "30,41,59" into tA["pillOff"]

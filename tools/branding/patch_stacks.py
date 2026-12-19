@@ -33,7 +33,12 @@ sets):
   - the Tools palette's preOpenStack hands the tools' pictures to the same
     library (oxtbToolsSetup), in room made by dropping commented-out code;
   - Preferences > Appearance asks the same library for its "Toolbar look"
-    menu (oxtbPrefsAppearance), in room made the same way.
+    menu (oxtbPrefsAppearance), in room made the same way;
+  - the About box's words keep their grey in the IDE's dark look
+    (lookAndFeel "Dark", macOS and Windows in dark mode), which takes no
+    colour from a card and drew them white on the box's white picture:
+    each field is given the grey it inherits. The room is the branch for
+    engines before 7, which never runs.
 """
 
 import os
@@ -92,6 +97,7 @@ REGIONS = {
     'palettes/revmenubar.rev': [('menubar-size-toolbar.old.txt', 'menubar-size-toolbar.new.txt')],
     'palettes/revtools.rev': [('tools-preopen.old.txt', 'tools-preopen.new.txt')],
     'palettes/revpreferencesgui.rev': [('prefs-appearance.old.txt', 'prefs-appearance.new.txt')],
+    'palettes/revabout.rev': [('about-preopen.old.txt', 'about-preopen.new.txt')],
 }
 
 
