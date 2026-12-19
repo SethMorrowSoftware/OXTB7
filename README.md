@@ -58,6 +58,23 @@ See [BUILDING.md](BUILDING.md): `tools/build-windows.ps1` on Windows and
 `tools/build-linux.sh` on Linux fetch the prebuilt libraries and build every
 engine and external. CI builds Windows and Linux on every pull request.
 
+## Running on Linux
+
+OXTB7 needs GTK 2 (`libgtk2.0-0` on Debian and Ubuntu). Started from a
+terminal, it can print two messages that come from GTK 2 and change nothing
+in OXTB7:
+
+- `Unable to locate theme engine in module_path: "adwaita"`: the desktop's
+  theme is Adwaita and GTK 2's engine for it is not installed (Debian and
+  Ubuntu have it in `gnome-themes-extra`). Controls are then drawn in GTK
+  2's plain look.
+- `GLib-GObject-CRITICAL ... GtkSettings ... instance finalization` when it
+  quits: GTK 2 tidying up as the engine closes its connection to the
+  display, after every window has closed.
+
+To see which system libraries the engine loads, and from where, start it
+with `OXTB7_STUB_LOG=1` set.
+
 ## Community
 
 Questions and discussion: the [OpenXTalk forums](https://openxtalk.org/forum/).

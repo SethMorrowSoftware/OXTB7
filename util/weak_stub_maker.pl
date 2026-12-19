@@ -313,15 +313,23 @@ sub generateModule
     output "{";
     output "  module_$module = NULL;";
 	
+    # OXTB7: the lines saying which library loaded from where are printed
+    # only when OXTB7_STUB_LOG is set, as LiveCode 7.1.4 printed none. OXT
+    # Lite 7 printed one or two for every library, on every start, among
+    # them a failure for each library the package does not carry in lib/
+    # and for liblcms.so.1, which few systems still have and which only
+    # adds colour profiles to pictures.
     output "  if (!module_load(p_path, &module_$module))";
     output "  {";
-    output "    fprintf(stderr, \"[stub] Unable to load library: %s\\n\", p_path);";
+    output "    if (getenv(\"OXTB7_STUB_LOG\") != NULL)";
+    output "      fprintf(stderr, \"[stub] Unable to load library: %s\\n\", p_path);";
     output "  #ifdef _DEBUG";
     output "    fprintf(stderr, \"Unable to load library: $unixLibrary\\n\");";
     output "  #endif";
     output "    goto err;";
     output "  }";
-    output "  fprintf(stderr, \"[stub] Loaded library: %s\\n\", p_path);";
+    output "  if (getenv(\"OXTB7_STUB_LOG\") != NULL)";
+    output "    fprintf(stderr, \"[stub] Loaded library: %s\\n\", p_path);";
 	
 	foreach my $symbol (@symbols)
 	{
