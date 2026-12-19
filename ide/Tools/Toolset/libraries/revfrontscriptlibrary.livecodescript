@@ -762,17 +762,17 @@ on mouseUp pWhich
   end switch
 end mouseUp
 
-# Middle mouse button releases are swallowed - they toggle the tool in revIDEHandleMouseDown
-# and must not reach controls (e.g. the tools palette "mac switcher" button).
+# Middle mouse button releases are swallowed when the click toggled the tool in
+# revIDEHandleMouseDown: they must not reach controls (e.g. the tools palette
+# "mac switcher" button). Every other mouseRelease goes on as in LiveCode,
+# where the front script had no mouseRelease handler.
 on mouseRelease pWhich
-  if pWhich is 2 then exit to top
-  if not gREVSuppressMessages or (gREVSuppressMessages and revOKTarget()) then
-    pass mouseRelease
-  end if
+  if pWhich is 2 and revIDEMiddleClickTaken() then exit to top
+  pass mouseRelease
 end mouseRelease
 
 on mouseDoubleUp pButtonNo, pTarget
-  if pButtonNo is 2 then exit to top
+  if pButtonNo is 2 and revIDEMiddleClickTaken() then exit to top
   if revCheckEdit(pTarget) then send "revBuildPropertyPalette" to stack "revTemplatePalette"
   else if not gREVSuppressMessages or (gREVSuppressMessages and revOKTarget()) then pass mouseDoubleUp
 end mouseDoubleUp

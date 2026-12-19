@@ -13,12 +13,8 @@ command revSaveAsMobileStandalone pStack, pApkFile, pTarget
       put "android test" into tTargetType
    end if
    
-   -- temp diagnostic: reset build log + record entry params
-   put empty into url ("file:/tmp/androidbuild.log")
-   
    try
       put the cMobileSupport["android.jdk"] of stack "revPreferences" into sJavaRoot
-      put "ENTRY: stack=" & pStack & " apk=" & pApkFile & " target=" & pTarget & " jdk=" & sJavaRoot & return & "=====" & return after url ("file:/tmp/androidbuild.log")
       dispatch "savingMobileStandalone" to stack pStack with tTargetType, pApkFile
    end try
    
@@ -26,7 +22,6 @@ command revSaveAsMobileStandalone pStack, pApkFile, pTarget
       revSaveAsMobileStandaloneMain pStack, pApkFile, pTarget
    catch tError
    end try
-   put "AFTER-MAIN: err=" & tError & return & "=====" & return after url ("file:/tmp/androidbuild.log")
    
    try
       if tError is not empty then
@@ -89,12 +84,9 @@ private function badAndroidApiMessage
 end badAndroidApiMessage
 
 private command revSaveAsMobileStandaloneMain pStack, pApkFile, pTarget
-   put "MAIN-TOP: stack=" & pStack & " apk=" & pApkFile & " target=" & pTarget & return & "=====" & return after url ("file:/tmp/androidbuild.log")
-   
    start using stack "revSBLibrary"
    
    dispatch "revIDEDeployAndroidInitialize" to stack "revDeployLibrary"
-   put "MAIN: jdk=" & revIDEDeployAndroidGetJDK() & return & "=====" & return after url ("file:/tmp/androidbuild.log")
    
    local tSettings
    put the customProperties["cRevStandaloneSettings"] of stack pStack into tSettings
@@ -881,9 +873,6 @@ private command revSaveAsMobileStandaloneMain pStack, pApkFile, pTarget
    if there is a folder tClassesBuildFolder then delete folder tClassesBuildFolder
    if there is a folder tBuildFolder then delete folder tBuildFolder
    
-   -- temp diagnostic: record outcome
-   put "DONE: err=" & tError & " apkfile=" & pApkFile & " exists=" & (there is a file pApkFile) & return & "=====" & return after url ("file:/tmp/androidbuild.log")
-   
    if tError is not empty then
       throw tError
    end if
@@ -1126,9 +1115,6 @@ private function doShellCommand pCommand, pArguments
    set the hideConsoleWindows to true
    write item -1 of pCommand && pArguments & return to stderr
    get shell(item -1 of pCommand && pArguments)
-   
-   -- temp diagnostic: log every shell step + output
-   put "CMD: " & pCommand && pArguments & return & "OUT: " & it & return & "=====" & return after url ("file:/tmp/androidbuild.log")
    
    put tOldPath into $PATH
    
