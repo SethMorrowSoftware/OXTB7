@@ -136,6 +136,51 @@ class MiddleClick(unittest.TestCase):
         self.assertTrue(os.path.isfile(os.path.join(ROOT, 'tests', 'ide', 'middle-click.livecodescript')))
 
 
+class IdeStacks(unittest.TestCase):
+    """Home's table of the IDE's stacks: name, folder, file. The IDE finds a
+    stack it opens by name there (Tools > Project Browser opens
+    "revProjectBrowser"), so a stack named there whose file is missing opens
+    nothing. Lite 7 deleted palettes/revProjectBrowser.livecode; OXTB7 puts
+    LiveCode 7.1.4's back (tests/ide/project-browser.livecodescript opens
+    it with the engine)."""
+
+    # in the table with no file: LiveCode 7.1.4 shipped none of the first
+    # three (commercial or retired), and nothing uses Lite 7's theme library
+    NO_FILE = {'revTemplateScriptEditor', 'revLicensing', 'revSupport', 'oxtThemeLibrary'}
+
+    def table(self):
+        with open(os.path.join(TOOLSET, 'home.rev'), 'rb') as f:
+            home = f.read().decode('latin-1')
+        return re.findall(r'([A-Za-z][A-Za-z0-9 ]+)\t(Toolset|Unsupported)\t([^\r\t]+)\r', home)
+
+    def test_every_stack_in_the_table_has_its_file(self):
+        files = set()
+        for _, _, names in os.walk(TOOLSET):
+            files.update(names)
+        table = self.table()
+        self.assertGreater(len(table), 50)
+        missing = {name for name, _, file in table if file not in files}
+        self.assertEqual(missing, self.NO_FILE)
+
+    def test_the_project_browser_is_livecode_7s(self):
+        self.assertIn(('revProjectBrowser', 'Toolset', 'revProjectBrowser.livecode'), self.table())
+        path = os.path.join(TOOLSET, 'palettes', 'revProjectBrowser.livecode')
+        with open(path, 'rb') as f:
+            data = f.read()
+        # byte for byte the file of the LiveCode Community 7.1.4 import (172b1e75)
+        import hashlib
+        self.assertEqual(hashlib.sha1(data).hexdigest(), '4194ae0f94b13fe3d3c337dbba014b14d3764565')
+        self.assertIn(b'revProjectBrowser', data[:64])
+
+    def test_the_tools_menu_opens_it(self):
+        with open(os.path.join(TOOLSET, 'palettes', 'revmenubar.rev'), 'rb') as f:
+            self.assertIn(b'modeless "revProjectBrowser"', f.read())
+
+    def test_the_engine_tests_are_there(self):
+        for name in ('project-browser.livecodescript', 'tools-palette.livecodescript'):
+            self.assertTrue(os.path.isfile(os.path.join(ROOT, 'tests', 'ide', name)), name)
+
+
 class IdeChecks(unittest.TestCase):
     def test_the_baseline_is_livecodes_own_errors(self):
         allowed = ide_checks.read_baseline()

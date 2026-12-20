@@ -575,8 +575,16 @@ command oxtbToolsSetup
       oxtbLog "tools' pictures", tError
    end try
    if oxtbModern() then
-      -- OXT-Beyond's palette, laid out once revTools' preOpenStack has put
-      -- its own groups where it wants them
+      -- OXT-Beyond's palette, made and laid out now, before the window
+      -- shows, so it opens as itself at its own size. It was laid out only
+      -- after the window opened: on a slow machine (a Raspberry Pi) the
+      -- classic palette showed first, then the window grew and was drawn
+      -- part by part. revTools' preOpenStack then shows or hides the paint
+      -- tools after this, and those set the window's height from the
+      -- cMaxHeight or cMinHeight of its button "paint and draw", which the
+      -- layout sets to the palette's own height (oxtbTmLayout); its
+      -- groups' places are put back by laying it out once more after.
+      oxtbToolsModern
       send "oxtbToolsModern" to me in 0 milliseconds
    else
       try
@@ -1368,6 +1376,12 @@ private command oxtbTmLayout pCard
    if item 1 of tRect < item 3 of tScreen and item 1 of tRect + tWidth > item 3 of tScreen then put max(item 1 of tScreen, item 3 of tScreen - tWidth) into item 1 of tRect
    if item 2 of tRect < item 4 of tScreen and item 2 of tRect + tY > item 4 of tScreen then put max(item 2 of tScreen, item 4 of tScreen - tY) into item 2 of tRect
    set the rect of tStack to item 1 of tRect, item 2 of tRect, item 1 of tRect + tWidth, item 2 of tRect + tY
+   -- revTools' paintToolsShow and paintToolsHide set the window's height
+   -- from these: the palette's own height, so they keep it
+   if there is a button "paint and draw" of pCard then
+      set the cMaxHeight of button "paint and draw" of pCard to tY
+      set the cMinHeight of button "paint and draw" of pCard to tY
+   end if
    oxtbTmShowTool
 end oxtbTmLayout
 
@@ -1394,10 +1408,12 @@ private command oxtbTmShowTool
    set the backgroundColor of button ("oxtbTm" & tOff) of tGroup to tA["pillOff"]
    set the textColor of button ("oxtbTm" & tOff) of tGroup to tA["pillText"]
    set the backgroundColor of graphic ("oxtbTm" & tOff & "Mark") of tGroup to tA["pillText"]
+   -- each picture is over its button already: oxtbTmBuild makes it just
+   -- after. (Setting its layer here threw "can't set layer" each time Run
+   -- or Edit was clicked: the engine moves no control inside a group.)
    repeat for each item tKey in "Run,Edit"
       set the opaque of button ("oxtbTm" & tKey) of tGroup to true
       set the borderColor of button ("oxtbTm" & tKey) of tGroup to the backgroundColor of button ("oxtbTm" & tKey) of tGroup
-      set the layer of graphic ("oxtbTm" & tKey & "Mark") of tGroup to the layer of button ("oxtbTm" & tKey) of tGroup + 1
    end repeat
    unlock screen
 end oxtbTmShowTool
