@@ -56,6 +56,14 @@ class Picking(unittest.TestCase):
     def test_versions_are_compared_as_numbers(self):
         self.assertEqual(self.tags([release('v7.4.10'), release('v7.4.9')]), ('v7.4.10', None))
 
+    def test_a_prereleases_numbers_are_compared_as_numbers(self):
+        self.assertEqual(self.tags([release('v7.4.3'), release('v7.5.0-rc.9', prerelease=True),
+                                    release('v7.5.0-rc.10', prerelease=True)]), ('v7.4.3', 'v7.5.0-rc.10'))
+        self.assertEqual(self.tags([release('v7.4.3'), release('v7.5.0-beta.3', prerelease=True),
+                                    release('v7.5.0-rc.1', prerelease=True)]), ('v7.4.3', 'v7.5.0-rc.1'))
+        # the release itself is newer than any of its pre-releases
+        self.assertEqual(self.tags([release('v7.5.0'), release('v7.5.0-rc.10', prerelease=True)]), ('v7.5.0', None))
+
     def test_no_release_at_all(self):
         self.assertEqual(self.tags([release('prebuilts-1', prerelease=True)]), (None, None))
 

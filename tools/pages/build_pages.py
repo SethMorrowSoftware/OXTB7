@@ -71,7 +71,11 @@ def version_key(tag):
         return ((), 0, tag)
     nums = tuple(int(x) for x in m.group(1).split('.'))
     nums += (0,) * (4 - len(nums))
-    return (nums, 0 if m.group(2) else 1, m.group(2))
+    # the suffix's parts compared one by one, a number as a number
+    # (rc.10 after rc.9), as semantic versioning compares them
+    suffix = tuple((0, int(x), '') if x.isdigit() else (1, 0, x)
+                   for x in re.split(r'[.-]', m.group(2).lstrip('-')) if x)
+    return (nums, 0 if m.group(2) else 1, suffix)
 
 
 def pick(releases):
