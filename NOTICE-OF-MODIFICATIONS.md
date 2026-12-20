@@ -22,3 +22,8 @@ to say that it was modified, and when. This file says so.
   each file; its history shows those changes.
 - **Other projects' libraries** in `thirdparty/` keep their own licences.
   Changes to them are listed in the history in the same way.
+
+This file, [CREDITS.md](CREDITS.md) and the notices at the top of the
+files taken from OpenXTalk-Beyond are among the attribution notices that
+[ADDITIONAL-TERMS.md](ADDITIONAL-TERMS.md) (GPLv3 section 7(b)) asks
+those who pass on the OXTB7 contributors' work to keep.
