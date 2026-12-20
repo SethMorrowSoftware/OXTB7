@@ -177,7 +177,7 @@ class IdeStacks(unittest.TestCase):
             self.assertIn(b'modeless "revProjectBrowser"', f.read())
 
     def test_the_engine_tests_are_there(self):
-        for name in ('project-browser.livecodescript', 'tools-palette.livecodescript'):
+        for name in ('project-browser.livecodescript', 'tools-palette.livecodescript', 'inspector-sections.livecodescript'):
             self.assertTrue(os.path.isfile(os.path.join(ROOT, 'tests', 'ide', name)), name)
 
 
