@@ -234,9 +234,20 @@ class TheCutoff(unittest.TestCase):
 
     def test_none_when_only_ignored_files_changed_since_a_build(self):
         runs = every_platform()
-        runs['build-mac.yml'] = [run(5, DOCS)]
+        runs['build-mac.yml'] = [run(6, DOCS)]
         _, _, _, started = self.cut(FakeGitHub(runs=runs))
         self.assertEqual(started, [])
+
+    def test_a_build_whose_packages_are_gone_is_built_again(self):
+        # GitHub keeps a build's packages for 30 days: the plan would never
+        # take that run, so the cutoff starts a new build of the commit
+        api = FakeGitHub(runs=every_platform(), artifacts={2: []})
+        status, _, _, started = self.cut(api)
+        self.assertEqual((status, started), (0, ['build-mac.yml']))
+        runs = every_platform()
+        runs['build-mac.yml'] = [run(7, DOCS)]
+        _, _, _, started = self.cut(FakeGitHub(runs=runs, artifacts={7: ['other']}))
+        self.assertEqual(started, ['build-mac.yml'])
 
     def test_a_dry_run_changes_nothing(self):
         status, why, writes, started = self.cut(FakeGitHub(), dry_run=True)

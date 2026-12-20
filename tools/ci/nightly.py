@@ -418,10 +418,20 @@ def decide_cutoff(api, repo, ignores):
                  % (last[0][:10], sha[:10])]
 
 
-def needs_build(api, repo, workflow, ignore):
+def missing_packages(api, repo, run_id, artifacts):
+    """The artifacts the run no longer has (GitHub keeps a build's
+    packages for 30 days); every one of them when it cannot say."""
+    have = api('repos/%s/actions/runs/%s/artifacts?per_page=100' % (repo, run_id))
+    present = set(a.get('name') for a in (have or {}).get('artifacts', []) if not a.get('expired'))
+    return [a for a in artifacts if a not in present]
+
+
+def needs_build(api, repo, workflow, ignore, artifacts=()):
     """(start, why): whether main's newest commit has no build of the
     workflow yet, started as main's are and not cancelled, nor one of an
-    earlier commit from which only files the build leaves out changed."""
+    earlier commit from which only files the build leaves out changed. A
+    run that passed counts only while it still has its packages: the plan
+    would not take one without them, and nothing else would start one."""
     head = api('repos/%s/commits/%s' % (repo, BRANCH))
     if not isinstance(head, dict) or not head.get('sha'):
         return True, ['%s\'s newest commit could not be read: the build starts' % BRANCH]
@@ -430,7 +440,8 @@ def needs_build(api, repo, workflow, ignore):
     if not isinstance(answer, dict) or not isinstance(answer.get('workflow_runs'), list):
         return True, ['the runs could not be read: the build starts']
     built = [r for r in answer['workflow_runs']
-             if r.get('event') in EVENTS and r.get('conclusion') not in NOT_BUILT]
+             if r.get('event') in EVENTS and r.get('conclusion') not in NOT_BUILT
+             and not (r.get('conclusion') == 'success' and missing_packages(api, repo, r.get('id'), artifacts))]
     for r in built:
         if r.get('head_sha') == sha:
             return False, ['%s has its build already: run %s (%s)'
@@ -483,8 +494,8 @@ def cutoff(args, api=gh_api, write=gh_write, start=start_build, now=None):
     # this runs, the newer commit becomes the night's and its builds are
     # looked at again
     for attempt in range(1, ROUNDS + 1):
-        for platform, wf, _ in PLATFORMS:
-            go, reasons = needs_build(api, args.repo, wf, ignores[wf])
+        for platform, wf, artifacts in PLATFORMS:
+            go, reasons = needs_build(api, args.repo, wf, ignores[wf], artifacts)
             for line in reasons:
                 log('%s: %s' % (wf, line))
             if not go:
@@ -608,9 +619,7 @@ def find_build(api, repo, wf, artifacts, commit, ignore, retry=None):
         if run.get('conclusion') != 'success':
             failed = failed or run
             continue
-        have = api('repos/%s/actions/runs/%s/artifacts?per_page=100' % (repo, run['id']))
-        present = set(a.get('name') for a in (have or {}).get('artifacts', []) if not a.get('expired'))
-        missing = [a for a in artifacts if a not in present]
+        missing = missing_packages(api, repo, run['id'], artifacts)
         if missing:
             skipped.append('run %s no longer has %s' % (run['id'], ', '.join(missing)))
             continue
