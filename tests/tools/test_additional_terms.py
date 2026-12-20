@@ -38,7 +38,9 @@ class TheTerms(unittest.TestCase):
             self.assertTrue(os.path.isfile(os.path.join(ROOT, name)), name)
 
     def test_licence_is_unchanged(self):
-        self.assertEqual(hashlib.sha256(read('LICENSE')).hexdigest(), LICENSE_SHA256)
+        # a Windows checkout may turn its line endings into CRLF
+        data = read('LICENSE').replace(b'\r\n', b'\n')
+        self.assertEqual(hashlib.sha256(data).hexdigest(), LICENSE_SHA256)
 
     def test_the_notices_point_to_the_terms(self):
         for parts in (('README.md',), ('CREDITS.md',), ('NOTICE-OF-MODIFICATIONS.md',),
