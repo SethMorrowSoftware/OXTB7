@@ -127,6 +127,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag || github.ref_name }}
+        # The notes list the changes since the newest published release
+        # whose tag begins with v, named here: left to GitHub, the start
+        # could be a nightly (nightly.yml), whose tags begin nightly-
         run: |
+          prev=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+              --jq '.[] | select(.draft == false and (.tag_name | startswith("v"))) | "\(.published_at) \(.tag_name)"' |
+            sort | tail -n 1 | cut -d' ' -f2)
+          start=()
+          if [ -n "$prev" ] && [ "$prev" != "$TAG" ]; then start=(--notes-start-tag "$prev"); fi
           gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" \
-            --draft --target "$GITHUB_SHA" --title "OXTB7 $TAG" --generate-notes
+            --draft --target "$GITHUB_SHA" --title "OXTB7 $TAG" --generate-notes "${start[@]}"

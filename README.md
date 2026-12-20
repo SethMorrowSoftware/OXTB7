@@ -60,6 +60,12 @@ release on [the releases page](https://github.com/SethMorrowSoftware/OXTB7/relea
 The site is built by `tools/pages/build_pages.py`
 (`.github/workflows/pages.yml`).
 
+A nightly build of main, for trying fixes before they are released, is
+published every night as a pre-release on
+[the releases page](https://github.com/SethMorrowSoftware/OXTB7/releases?q=nightly&expanded=true)
+(`.github/workflows/nightly.yml`, `tools/ci/nightly.py`). Each one replaces
+the one before; Check for Updates and the site offer only releases.
+
 ## Building
 
 See [BUILDING.md](BUILDING.md): `tools/build-windows.ps1` on Windows and
