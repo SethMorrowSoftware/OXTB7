@@ -36,6 +36,11 @@ REPO = os.path.normpath(os.path.join(HERE, '..', '..'))
 TESTS = os.path.join(REPO, 'tests', 'lcs')
 BASELINE = os.path.join(HERE, 'lcs-tests-baseline.txt')
 RUNNER = '_testrunner.livecodescript'
+# The runner asks tput for its colours and prints whatever comes back, an
+# error included: with no TERM (as on a CI runner) every result line read
+# "PASStput: No value for $TERM and no -T specified". A dumb terminal has
+# no colours, so tput prints nothing.
+RUNNER_TERM = 'dumb'
 
 # colours, and the shift-in (\x0f) that the runner's "reset" prints after them
 ANSI = re.compile(r'\x1b\[[0-9;]*m|\x1b\(B|[\x00-\x08\x0e-\x1f]')
@@ -102,6 +107,7 @@ def run(engine, timeout):
         env = dict(os.environ)
         for var in ('DISPLAY', 'WAYLAND_DISPLAY'):
             env.pop(var, None)
+        env['TERM'] = RUNNER_TERM
         try:
             p = subprocess.run([os.path.abspath(engine), '-ui', RUNNER, 'run'], cwd=folder, env=env,
                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=timeout)
@@ -146,7 +152,9 @@ def main(argv=None):
         print('error: the runner stopped without its summary (exit status %s)' % status)
         ok = False
     if not results:
-        print('error: no test ran')
+        print('error: no test ran; the runner\'s last lines were:')
+        for line in ANSI.sub('', output).splitlines()[-10:]:
+            print('  | ' + line)
         ok = False
     if new:
         print('%d failed that are not in the baseline (%s):' % (len(new), args.baseline))

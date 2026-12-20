@@ -133,6 +133,41 @@ class MainTest(unittest.TestCase):
             self.assertEqual(lcs_tests.main(['/no/such/engine']), 2)
 
 
+class RunTest(unittest.TestCase):
+    """The runner prints what tput gives it as its colours, an error too:
+    with no TERM, as on a CI runner, no result line could be read."""
+
+    def env_of_run(self, environ):
+        seen = {}
+
+        def fake_run(cmd, cwd, env, **kw):
+            seen.update(env)
+            return mock.Mock(returncode=0, stdout=b'')
+        with mock.patch.dict(os.environ, environ, clear=True), \
+                mock.patch.object(lcs_tests.subprocess, 'run', fake_run):
+            lcs_tests.run(os.path.abspath(__file__), 10)
+        return seen
+
+    def test_the_runner_has_a_terminal_with_no_colours(self):
+        for environ in ({}, {'TERM': 'xterm-256color', 'DISPLAY': ':0'}):
+            env = self.env_of_run(environ)
+            self.assertEqual(env.get('TERM'), 'dumb')
+            self.assertNotIn('DISPLAY', env)
+
+    def test_tput_prints_nothing_for_that_terminal(self):
+        import shutil
+        import subprocess
+        if not shutil.which('tput'):
+            self.skipTest('no tput here')
+        env = dict(os.environ, TERM=lcs_tests.RUNNER_TERM)
+        for args in (['colors'], ['sgr0'], ['bold'], ['setaf', '1']):
+            p = subprocess.run(['tput'] + args, env=env, stdout=subprocess.PIPE,
+                               stderr=subprocess.STDOUT)
+            out = p.stdout.decode()
+            # "colors" answers -1 or nothing; the rest print nothing
+            self.assertIn(out.strip(), ('', '-1', '0'), args)
+
+
 class WorkflowTest(unittest.TestCase):
 
     def test_build_linux_runs_them_on_x86_64(self):
