@@ -189,6 +189,16 @@ checks that every engine and external was built and runs
 `tests/smoke/server-smoke.lc` with the server engine.
 
 ```sh
+python3 tools/ci/lcs_tests.py linux-x86_64-bin/standalone-community
+```
+
+runs LiveCode 7's own engine tests (`tests/lcs`, about 320 test handlers,
+under a minute) with the standalone engine and `-ui`, so no display is
+needed, and compares the failures with `tools/ci/lcs-tests-baseline.txt`. A
+failure that is not in the baseline fails the check; a baseline entry that
+passed is listed, to be removed. CI runs it on Linux x86_64.
+
+```sh
 xvfb-run -a python3 tools/ci/ide_smoke.py OXTB7-linux-x86_64 linux-x86_64-bin
 ```
 
