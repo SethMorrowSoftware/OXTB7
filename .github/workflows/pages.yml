@@ -1,0 +1,108 @@
+# OXTB7's GitHub Pages site: one front page with the downloads of the
+# newest release, and of the newest pre-release while there is one newer
+# than it (tools/pages/build_pages.py says what it writes and how).
+#
+# A release is made as a draft and a person publishes it (release.yml), and
+# publishing it starts no workflow that could rebuild the site, so this
+# looks every six hours: it builds the page from the releases GitHub lists
+# and deploys it only when what the page offers (downloads.json) differs
+# from the live site's, or when the run was started by hand (Actions > Web
+# pages > Run workflow), which always deploys.
+#
+# Why it is safe: it runs only on a schedule or by hand, never on a pull
+# request; the build job reads the releases with a read-only token and
+# runs only this repository's own script; only the deploy job may write,
+# and only to Pages. It needs GitHub Pages turned on with "GitHub Actions"
+# as its source (Settings > Pages); until then the deploy job fails and
+# nothing else is touched. It changes no release, package or build.
+
+name: Web pages
+
+on:
+  # (minute 17: away from the top of the hour, when GitHub's schedules crowd)
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deploy at a time, and a newer one waits instead of cancelling one
+# that has started
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  site:
+    name: Build the site
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.compare.outputs.changed }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build the page from the releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh api "repos/$REPO/releases?per_page=50" > "$RUNNER_TEMP/releases.json"
+          python3 tools/pages/build_pages.py "$RUNNER_TEMP/releases.json" "$RUNNER_TEMP/site" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Compare the downloads with the site's
+        id: compare
+        env:
+          OWNER: ${{ github.repository_owner }}
+          NAME: ${{ github.event.repository.name }}
+        run: |
+          # A run by hand always deploys. A site without the file (none
+          # yet) or a list that cannot be read is a change
+          if [ "$GITHUB_EVENT_NAME" != schedule ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          site="https://${OWNER,,}.github.io/$NAME/downloads.json"
+          live=0
+          curl -fsSL --retry 3 --retry-all-errors "$site" -o "$RUNNER_TEMP/live.json" || live=$?
+          if [ "$live" = 0 ] &&
+             python3 -c 'import json, sys; sys.exit(json.load(open(sys.argv[1])) != json.load(open(sys.argv[2])))' \
+               "$RUNNER_TEMP/site/downloads.json" "$RUNNER_TEMP/live.json"; then
+            echo "The site's downloads are the newest; nothing to deploy" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "The downloads changed (or the site's list could not be read): deploying" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload the site
+        if: ${{ steps.compare.outputs.changed == 'true' }}
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: ${{ runner.temp }}/site
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: site
+    if: ${{ needs.site.outputs.changed == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deploy
+        uses: actions/deploy-pages@v5

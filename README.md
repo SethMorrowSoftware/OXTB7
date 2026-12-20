@@ -52,6 +52,14 @@ See [CREDITS.md](CREDITS.md) and
 LiveCode's own README for this source is kept at
 [docs/history/README-LiveCode-7.md](docs/history/README-LiveCode-7.md).
 
+## Downloads
+
+The newest release for every platform is on
+[OXTB7's site](https://sethmorrowsoftware.github.io/OXTB7/), and every
+release on [the releases page](https://github.com/SethMorrowSoftware/OXTB7/releases).
+The site is built by `tools/pages/build_pages.py`
+(`.github/workflows/pages.yml`).
+
 ## Building
 
 See [BUILDING.md](BUILDING.md): `tools/build-windows.ps1` on Windows and
