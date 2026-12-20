@@ -517,7 +517,13 @@ function revFilterStacksList pStacks
       if char 1 to 3 of l is "rev" then
          next repeat
       end if
-      
+      -- OXTB7: the IDE's own stacks whose names do not begin with "rev"
+      -- (libraries/oxtbtoolbar, updates/oxtUpdater) are files in the
+      -- Toolset folder; the Project Browser listed them as the user's
+      if revFilterIsToolsetStack(l) then
+         next repeat
+      end if
+
       -- This allows a hook function somewhere in the message path to do extra filtering on stacks.
       dispatch function "revHookIsUserStack" to me with the long id of stack l
       if it is not "handled" or the result then
@@ -527,6 +533,19 @@ function revFilterStacksList pStacks
    delete last char of tReturnValue
    return tReturnValue
 end revFilterStacksList
+
+-- True when stack pStack is a file in the IDE's Toolset folder
+private function revFilterIsToolsetStack pStack
+   local tToolset, tFile
+   try
+      put revEnvironmentToolsetPath() into tToolset
+      put the effective filename of stack pStack into tFile
+   catch tError
+      return false
+   end try
+   if tToolset is empty or tFile is empty then return false
+   return char 1 to (the number of chars of tToolset + 1) of tFile is (tToolset & "/")
+end revFilterIsToolsetStack
 
 
 # OK-2007-07-05: Rewrote revRotatePoly and revPoints to fix bug 4882

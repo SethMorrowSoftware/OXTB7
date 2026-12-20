@@ -372,7 +372,11 @@ end revSetActiveStacks
 # handler that deals with the opening of new stacks.
 on preOpenStack
    revIDEHandleNewStack the long id of the target
-   
+
+   try
+      oxtbInspectorSections the long id of the target
+   end try
+
    local tScaleFactor
    put the cREVGeneral["scalefactor"] of this stack into tScaleFactor
    if tScaleFactor is a number and tScaleFactor is not 1 then
@@ -393,6 +397,34 @@ on preOpenStack
    
    if not gREVSuppressMessages or (gREVSuppressMessages and revOKTarget()) then pass preOpenStack
 end preOpenStack
+
+# OXTB7: the Inspector's Section menu, as in LiveCode 7.1.4. OXT Lite 7 hid
+# it (button "Section" of background "revBackdrop") and put a row of nine
+# icons (group "sectionTabs") in its place, one for each of a stack's
+# sections, whatever was selected. So the panes only a control has
+# (Graphic Effects, Icons & Border, Geometry, Contents, Table and more)
+# could not be reached at all. revUpdateTabs still fills the menu with the
+# sections of the object inspected (revPopulateSectionMenu), so showing it
+# again and hiding the icons gives every pane back. In memory only, on each
+# inspector (the template and its clones, "revPropertyPalette <n>") as it
+# opens: revpalette.rev is not changed.
+command oxtbInspectorSections pTarget
+   local tStack
+   if word 1 of pTarget is "stack" then
+      put the short name of pTarget into tStack
+   else
+      put the short name of the owner of pTarget into tStack
+   end if
+   if not (tStack is "revTemplatePalette" or tStack begins with "revPropertyPalette") then exit oxtbInspectorSections
+   if there is a background "revBackdrop" of stack tStack then
+      if there is a group "sectionTabs" of background "revBackdrop" of stack tStack then
+         set the visible of group "sectionTabs" of background "revBackdrop" of stack tStack to false
+      end if
+      if there is a button "Section" of background "revBackdrop" of stack tStack then
+         set the visible of button "Section" of background "revBackdrop" of stack tStack to true
+      end if
+   end if
+end oxtbInspectorSections
 
 # OK-2007-07-06 : Reworked recent paths system
 command revUpdateRecentFiles pStack
