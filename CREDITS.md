@@ -41,3 +41,10 @@ The prebuilt OpenSSL, Curl and ICU libraries that builds download (see
 [BUILDING.md](BUILDING.md)) are the work of the OpenSSL Project, Daniel
 Stenberg and the Curl contributors, and the Unicode Consortium, under
 their own licences.
+
+## Keeping these credits
+
+The OXTB7 contributors' own work carries one additional term under
+section 7(b) of the GPLv3: whoever passes it on keeps these credits and
+the credit to OXTB7 and its contributors in the About box. See
+[ADDITIONAL-TERMS.md](ADDITIONAL-TERMS.md).

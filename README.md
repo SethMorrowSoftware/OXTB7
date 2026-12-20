@@ -86,3 +86,11 @@ OXTB7 is free software under the GNU General Public License version 3, with
 the exception for OpenSSL and ATL that LiveCode Ltd granted; see
 [LICENSE](LICENSE). Third-party libraries in `thirdparty/` keep their own
 licences.
+
+The OXTB7 contributors' own work also carries one additional term under
+section 7(b) of the GPLv3: whoever passes it on keeps its attribution
+notices, and keeps the credit to OXTB7 and its contributors, with the
+link to this repository, in the About box or whatever shows the
+program's legal notices. It covers only their own work, not LiveCode
+Ltd's, Tom Perry's or anyone else's code, and asks nothing of apps made
+with OXTB7. See [ADDITIONAL-TERMS.md](ADDITIONAL-TERMS.md).
