@@ -515,6 +515,17 @@ PICTURES = {
         ('f249e4c589093e97f2817f724a3d1e407e04f3138ab5ca6746a9dcde6ca6f5d4', 'oxtb7-32.png', 1),
         ('0dd0bc132d5454a98490c3c451104eb4b12d1e856996260cb4861d764cd77b1a', 'oxtb7-63x64.png', 1),
     ],
+    'palettes/revicons.rev': [
+        # the grey "x" in a circle of the Standalone Settings' Clear Icon,
+        # Clear Splash, Clear Key and Clear Status Bar Icon buttons (image
+        # 205493, "Screen shot 2010-11-29 at 17.06.20.png"): a screenshot
+        # with a white square round its circle, which showed in a dark IDE
+        # on its dark field. clear-12x16.png is the same circle and "x"
+        # with what was round the circle (its white, and the edge of the
+        # field it was taken from) made clear, its rim's grey shades turned
+        # into the circle's grey, partly clear
+        ('598ab9b6e7feeb7ad6103785ccbe18a3093462c2a4c6de7afe30662880186eef', 'clear-12x16.png', 1),
+    ],
 }
 
 PNG_SIGNATURE = b'\x89PNG\r\n\x1a\n'
@@ -555,7 +566,9 @@ def picture_changes(name, data):
         with open(os.path.join(HERE, 'png', new_file), 'rb') as f:
             new = f.read()
         found = [png for png in pngs(data) if hashlib.sha256(png).hexdigest() == digest]
-        done = [png for png in pngs(data) if len(png) > len(new) and png == pad_png(new, len(png))]
+        # (a picture too short to hold new and its padding is not it)
+        done = [png for png in pngs(data)
+                if len(png) >= len(new) + 20 and png == pad_png(new, len(png))]
         if found:
             changes.append((found[0], pad_png(new, len(found[0])), count))
         elif done:

@@ -281,7 +281,7 @@ class StackPictures(unittest.TestCase):
             for _, new_file, count in pictures:
                 new = read('tools', 'branding', 'png', new_file)
                 found = [png for png in patch_stacks.pngs(data)
-                         if len(png) > len(new) and png == patch_stacks.pad_png(new, len(png))]
+                         if len(png) >= len(new) + 20 and png == patch_stacks.pad_png(new, len(png))]
                 self.assertEqual(len(found), count, (name, new_file))
                 for png in found:
                     self.assertEqual(ico.png_rgba(png), ico.png_rgba(new), (name, new_file))
@@ -290,10 +290,37 @@ class StackPictures(unittest.TestCase):
 
     def test_each_picture_is_the_size_of_the_one_it_replaces(self):
         # the old ones' sizes, as the stacks' images are laid out
-        sizes = {'oxtb7-64.png': (64, 64), 'oxtb7-32.png': (32, 32), 'oxtb7-63x64.png': (63, 64)}
+        sizes = {'oxtb7-64.png': (64, 64), 'oxtb7-32.png': (32, 32), 'oxtb7-63x64.png': (63, 64),
+                 'clear-12x16.png': (12, 16)}
         for pictures in patch_stacks.PICTURES.values():
             for _, new_file, _ in pictures:
                 self.assertEqual(ico.png_size(read('tools', 'branding', 'png', new_file)), sizes[new_file])
+
+    def test_the_clear_buttons_icon_has_no_white_square(self):
+        # in a dark IDE the Standalone Settings' Clear buttons showed a
+        # white square round their grey circle: what is round it is clear
+        # now, and the circle and its "x" are as they were
+        width, height, rows = ico.png_rgba(read('tools', 'branding', 'png', 'clear-12x16.png'))
+        self.assertEqual((width, height), (12, 16))
+
+        def pixel(x, y):
+            return rows[y][x * 4:x * 4 + 4]
+        for x, y in ((0, 0), (11, 0), (0, 15), (11, 15), (11, 7), (0, 2), (5, 0)):
+            self.assertEqual(pixel(x, y)[3], 0, (x, y))
+        # the circle's grey, and the white "x" in it
+        self.assertEqual(tuple(pixel(1, 7)), (0xac, 0xac, 0xac, 255))
+        self.assertEqual(tuple(pixel(5, 7)), (0xff, 0xff, 0xff, 255))
+        self.assertEqual(tuple(pixel(3, 5)), (0xff, 0xff, 0xff, 255))
+
+    def test_a_picture_too_short_for_the_new_one_is_passed_over(self):
+        # revicons.rev holds pictures shorter than clear-12x16.png and its
+        # padding: looking for the replaced one must not stop at them
+        data = read('ide', 'Tools', 'Toolset', 'palettes', 'revicons.rev')
+        new = read('tools', 'branding', 'png', 'clear-12x16.png')
+        self.assertTrue(any(len(new) <= len(png) < len(new) + 20 for png in patch_stacks.pngs(data)))
+        changes = patch_stacks.picture_changes('palettes/revicons.rev', data)
+        self.assertEqual(len(changes), 1)
+        self.assertEqual(changes[0][0], changes[0][1])
 
     def test_padding_is_a_comment_before_the_end(self):
         png = read('tools', 'branding', 'png', 'oxtb7-16.png')
