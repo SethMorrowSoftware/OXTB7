@@ -313,7 +313,11 @@ Boolean MCScreenDC::open()
         exit(1);
     }
     
-    gdk_init(0, NULL);
+    // gdk_init quits the program with only "cannot open display" when
+    // there is no display; gdk_init_check leaves it to the message below,
+    // which says why and what to do
+    bool t_gdk_ready;
+    t_gdk_ready = gdk_init_check(0, NULL);
     //gdk_threads_init();
     
     // Check to see if we are in a UTF8 locale
@@ -322,7 +326,8 @@ Boolean MCScreenDC::open()
 	
 	MCimagecache = new MCXImageCache ;
 	
-    if (MCdisplayname == NULL)
+    // (with no display, GDK has none to name)
+    if (MCdisplayname == NULL && t_gdk_ready)
         MCdisplayname = gdk_get_display();
     
 	if ((dpy = gdk_display_open(MCdisplayname)) == NULL)
@@ -336,7 +341,8 @@ Boolean MCScreenDC::open()
         if (t_display_env == NULL || t_display_env[0] == '\0')
         {
             snprintf(t_message, sizeof(t_message),
-                "LiveCode could not start because the X11 display is not set.\n\n"
+                "This application could not start because the X11 display\n"
+                "is not set.\n\n"
                 "The DISPLAY environment variable is not set, which means\n"
                 "X11 (the graphical desktop) is not running.\n\n"
                 "To start X11 on Raspberry Pi, run:\n"
@@ -348,8 +354,8 @@ Boolean MCScreenDC::open()
         else
         {
             snprintf(t_message, sizeof(t_message),
-                "LiveCode could not start because it cannot connect to\n"
-                "the X11 display: %s\n\n"
+                "This application could not start because it cannot connect\n"
+                "to the X11 display: %s\n\n"
                 "This usually means the X server is not running.\n\n"
                 "To start X11 on Raspberry Pi, run:\n"
                 "  startx\n\n"
@@ -357,25 +363,47 @@ Boolean MCScreenDC::open()
                 t_display_env);
         }
 
-        // Try whiptail (pre-installed on Raspberry Pi OS, works in console)
-        char t_whiptail_cmd[1400];
-        snprintf(t_whiptail_cmd, sizeof(t_whiptail_cmd),
-            "whiptail --title 'LiveCode: X11 Not Available' "
+        // Try whiptail (pre-installed on Raspberry Pi OS, works in console).
+        // The message goes into single quotes, so a quote in it (from
+        // DISPLAY) is written as '\'' and cannot end them.
+        char t_quoted[4096];
+        size_t t_quoted_length = 0;
+        for (const char *t_char = t_message; *t_char != '\0' && t_quoted_length + 5 < sizeof(t_quoted); t_char++)
+        {
+            if (*t_char == '\'')
+            {
+                memcpy(t_quoted + t_quoted_length, "'\\''", 4);
+                t_quoted_length += 4;
+            }
+            else
+                t_quoted[t_quoted_length++] = *t_char;
+        }
+        t_quoted[t_quoted_length] = '\0';
+
+        char t_whiptail_cmd[4400];
+        bool t_showed_dialog = false;
+        if (snprintf(t_whiptail_cmd, sizeof(t_whiptail_cmd),
+            "whiptail --title 'X11 Not Available' "
             "--msgbox '%s' 20 70 2>/dev/null",
-            t_message);
-        bool t_showed_dialog = (system(t_whiptail_cmd) == 0);
+            t_quoted) < (int)sizeof(t_whiptail_cmd))
+            t_showed_dialog = (system(t_whiptail_cmd) == 0);
 
         // Fall back to stderr
         if (!t_showed_dialog)
         {
             fprintf(stderr, "\n========================================\n");
-            fprintf(stderr, "  LiveCode: Cannot open X11 display\n");
+            fprintf(stderr, "  Cannot open the X11 display\n");
             fprintf(stderr, "========================================\n\n");
             fprintf(stderr, "%s: Can't open display %s\n\n",
-                    *t_cmd, MCdisplayname ? MCdisplayname : "(none)");
+                    *t_cmd, MCdisplayname ? MCdisplayname : (t_display_env != NULL && t_display_env[0] != '\0' ? t_display_env : "(none)"));
             fprintf(stderr, "%s\n", t_message);
             fprintf(stderr, "\n");
         }
+
+        // gdk_init quit with status 1 when there was no display: a
+        // launcher that reads the status sees what it saw before
+        if (!t_gdk_ready)
+            exit(1);
 
 		return False;
 	}

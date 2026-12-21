@@ -72,6 +72,7 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #include "globals.h"
 
 #include "odt.h"
+#include "revbuild.h"
 
 #include "zlib.h"
 
@@ -1379,7 +1380,7 @@ static void odt_emit_meta(MCStack *p_stack, MCOdtBuf &b)
 		" xmlns:dc=\"http://purl.org/dc/elements/1.1/\""
 		" office:version=\"1.2\">\n"
 		"<office:meta>"
-		"<meta:generator>LiveCode Community 7.4.1</meta:generator>");
+		"<meta:generator>OXTB7/" MC_BUILD_ENGINE_SHORT_VERSION "</meta:generator>");
 
 	odt_puts(b, "<dc:title>");
 	if (p_stack -> isunnamed())

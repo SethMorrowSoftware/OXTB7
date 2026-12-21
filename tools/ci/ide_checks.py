@@ -17,6 +17,11 @@ without the IDE, so no window opens and no display is needed.
    A test writes a PASS or FAIL line for each thing it checks, then DONE;
    any FAIL, or no DONE, fails the check.
 
+3. On Linux and FreeBSD, the engine is started with no display, and with
+   a display whose name holds a quote and a command: it must say what is
+   wrong (with no product's name: a standalone says it too) and run
+   nothing that was in the name.
+
 The exit code is 0 when everything passed.
 """
 
@@ -106,6 +111,57 @@ def ide_tests(engine, package, work):
     return ok
 
 
+# what the engine says when it cannot open a display (lnxdcs.cpp)
+NO_DISPLAY_WORDS = 'This application could not start because'
+
+
+def no_display_check(engine, work):
+    """The engine with no display, and with one whose name would run a
+    command if it reached a shell unquoted: True when each says why it
+    cannot start, names no product, runs nothing, and quits with status 1,
+    as it did before it said why."""
+    if not sys.platform.startswith(('linux', 'freebsd')):
+        return True
+    marker = os.path.join(work, 'display-name-ran')
+    script = os.path.join(work, 'quit.livecodescript')
+    with open(script, 'w', encoding='utf-8') as f:
+        f.write('script "noDisplay"\non startup\n   quit\nend startup\n')
+    ok = True
+    for display in (None, "nohost:9'; touch '%s'; echo '" % marker):
+        env = dict(os.environ)
+        env.pop('WAYLAND_DISPLAY', None)
+        if display is None:
+            env.pop('DISPLAY', None)
+        else:
+            env['DISPLAY'] = display
+        try:
+            proc = subprocess.run([engine, script], env=env, cwd=os.path.dirname(engine),
+                                  stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                  stderr=subprocess.STDOUT, timeout=60)
+            said = proc.stdout.decode('utf-8', 'replace')
+            code = proc.returncode
+        except subprocess.TimeoutExpired:
+            said, code = '(still running after 60 seconds)', None
+        what = 'no display' if display is None else 'a display name with a quote'
+        problems = []
+        # (1, as gdk_init quit: a launcher that reads it sees what it did)
+        if code != 1:
+            problems.append('exit code %s, not 1' % code)
+        if NO_DISPLAY_WORDS not in said:
+            problems.append('no "%s"' % NO_DISPLAY_WORDS)
+        if 'LiveCode' in said:
+            problems.append('it names LiveCode')
+        if os.path.exists(marker):
+            problems.append('it ran the command in the display name')
+        if problems:
+            ok = False
+            print('::error title=Start with %s::%s' % (what, '; '.join(problems)))
+            print(said[-2000:])
+        else:
+            print('start with %s: says why, exit code %d' % (what, code))
+    return ok
+
+
 def main(argv):
     if len(argv) != 1:
         print(__doc__)
@@ -115,7 +171,8 @@ def main(argv):
     with tempfile.TemporaryDirectory() as work:
         compiled = compile_check(engine, package, work)
         tested = ide_tests(engine, package, work)
-    return 0 if compiled and tested else 1
+        displayed = no_display_check(engine, work)
+    return 0 if compiled and tested and displayed else 1
 
 
 if __name__ == '__main__':
