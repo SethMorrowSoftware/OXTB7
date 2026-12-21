@@ -551,6 +551,48 @@ class TheDarkWordsTest(unittest.TestCase):
         self.assertNotIn('save stack', text)
 
 
+class TheDarkMessageFieldsTest(unittest.TestCase):
+    """The Message Box's Multiple Lines card fills its two fields white; in
+    a dark IDE they take the theme's field colours as the box opens
+    (tests/ide/dark-words.livecodescript runs the handler)."""
+
+    def setUp(self):
+        self.front = library('revfrontscriptlibrary.livecodescript')
+
+    def body(self, name):
+        m = re.search(r'(?ms)^(?:on|command|function) %s\b.*?^end %s\b' % (name, name), self.front)
+        self.assertTrue(m, name)
+        return m.group(0)
+
+    def test_each_opening_stack_asks_whether_the_ide_is_dark(self):
+        text = self.body('preOpenStack')
+        self.assertIn('   try\n      oxtbDarkMessageFields the long id of the target, the systemAppearance is "dark"\n   end try\n', text)
+        self.assertLess(text.index('oxtbDarkMessageFields'), text.index('pass preOpenStack'))
+
+    def test_its_constant_comes_before_its_handler(self):
+        self.assertIn('constant kOxtbMessageFields = "Message Field,Results"', self.front)
+        self.assertLess(self.front.index('constant kOxtbMessageFields'),
+                        self.front.index('command oxtbDarkMessageFields'))
+
+    def test_only_the_toolset_message_box_and_only_dark(self):
+        text = self.body('oxtbDarkMessageFields')
+        self.assertIn('if pDark is not true then exit oxtbDarkMessageFields', text)
+        self.assertIn('if the short name of pTarget is not "Message Box" then exit oxtbDarkMessageFields', text)
+        self.assertIn('if not (the effective filename of pTarget begins with revEnvironmentToolsetPath() & slash) then exit oxtbDarkMessageFields', text)
+        self.assertIn('if there is not a card "Multiple Lines" of pTarget then exit oxtbDarkMessageFields', text)
+        # white only, emptied: the theme's; never saved
+        self.assertIn('if tColour is "255,255,255" or tColour is "white" or tColour is "#FFFFFF" then\n'
+                      '         set the backgroundColor of tField to empty', text)
+        self.assertNotIn('opaque', text)
+        self.assertNotIn('save stack', text)
+
+    def test_the_two_fields_are_the_stacks_own(self):
+        box = stack('revmessagebox.rev')
+        for name in (b'Message Field', b'Results'):
+            self.assertIn(name, box)
+        self.assertIn(b'Multiple Lines', box)
+
+
 class TheDarkIconsTest(unittest.TestCase):
     """The Inspector's three dark icons (the table grid, Center, the
     Geometry pane's arrows) in a dark IDE: a light copy with the same id in

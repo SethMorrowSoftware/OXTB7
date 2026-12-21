@@ -537,6 +537,20 @@ class TourScriptTest(unittest.TestCase):
         self.assertIn('Global Variables,pendingMessages,frontScripts,backScripts', box)
         self.assertIn('send "mouseUp" to button tCard of tGroup', box)
 
+    def test_the_message_box_is_pictured_with_a_line_and_its_result(self):
+        box = self.handler('tour_message_box')
+        # typed before the first picture and the Multiple Lines one, and
+        # taken away before the box closes
+        self.assertLess(box.index('tourMessageWords true'), box.index('tourShot "Message Box", "message-box"'))
+        self.assertIn('if tCard is "Multiple Lines" then tourMessageWords true', box)
+        self.assertLess(box.index('tourMessageWords false'), box.index('close stack "Message Box"'))
+        words = self.handler('tourMessageWords')
+        self.assertIn('repeat for each item tCard in "Single Line,Multiple Lines"', words)
+        # without its handlers, as a script would not type
+        self.assertIn('lock messages', words)
+        self.assertIn('put kTourMessage into field "Message Field" of card tCard of stack "Message Box"', words)
+        self.assertEqual(tour_constant('kTourMessage'), 'put 6 * 7')
+
     def test_script_errors_go_to_the_log_not_a_dialog(self):
         self.assertIn('on errorDialog', self.script)
         self.assertIn('on tourScriptError', self.script)
