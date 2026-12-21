@@ -29,6 +29,12 @@ BRAND	preferences-script-editor	button "Colorization Scheme" (10)	Revolution
 FIT	linux	about	field "Credits" (3)
 FIT	linux	script-editor	field "Numbers" (4)
 
+# Lists whose long lines run past their right edge, as a list's do: the
+# Message Box's globals (the IDE's own have long names) and its pending
+# messages (each line a message's time, name and object)
+FIT	linux	message-box-global-variables	field "Type" (2)
+FIT	linux	message-box-pendingmessages	field "display" (2)
+
 # Words that are meant to be where they are: the Find window's "Search
 # ... cards only" check box, whose label leaves spaces for the Marked or
 # Unmarked menu put over them, and the Script Editor's words for a script

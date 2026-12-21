@@ -253,6 +253,12 @@ DICTIONARY_OPEN_NEW = (
     b'   end try\n')
 
 # stack file (relative to Toolset) -> [(old, new, count)]
+# the answer when a stack being closed has unsaved changes or open
+# windows, in the menu bar, the Application Browser and the Project Browser
+REMOVE = (b'"Before Revolution can remove this stack from memory please:"',
+          b'"Before OXTB7 can remove this stack from memory please:"')
+
+
 PATCHES = {
     'palettes/revdocumentationlibrary.rev': [
         # the Dictionary's headings and syntax while the IDE is dark: OXT
@@ -262,6 +268,17 @@ PATCHES = {
         (b'      put "#808080" into tColor\n', b'      put "#B0B0B0" into tColor\n', 1),
     ],
     'palettes/revpalette.rev': [
+        # words of the Inspector's answers: an id reserved by the IDE, a
+        # stack name beginning with "rev", and the file types of a
+        # Windows file dialog (the IDE reads .rev stacks as before)
+        same(b'" by Revolution."', b'" by OXTB7."'),
+        same(b'"Using rev in the first three characters of a stack name is reserved for use by the '
+             b'Revolution  development environment and advanced users creating Plug-ins. If you use '
+             b'these characters, your stack may not behave as expected."',
+             b'"Using rev in the first three characters of a stack name is reserved for use by the '
+             b'OXTB7 development environment and advanced users creating Plug-ins. If you use '
+             b'these characters, your stack may not behave as expected."'),
+        same(b'put "Revolution Stacks" & cr', b'put "OXTB7 Stacks" & cr'),
         # the Blending pane's preview, put back each time the pane opens
         # from a custom property that holds Revolution's logo; the image
         # "OXTB7 Logo Large 64px.png" next to it holds OXTB7's icon
@@ -271,6 +288,10 @@ PATCHES = {
         (b'\x19Revolution Logo Large.png\x01', b'\x19OXTB7 Logo Large 64px.png\x01', 2),
     ],
     'palettes/revscripteditor.rev': [
+        # the words over the list of handlers to start debugging with: its
+        # field's text, and the custom property it is put back from
+        same(b'Please choose the handler that Revolution should invoke to start debugging this script. ',
+             b'Please choose the handler that OXTB7 should run to start debugging this script.', 2),
         # the Script Editor's Help menu: About OXTB7, as built, saved and
         # answered
         (b'          "About LiveCode" into tText\n   \n', b'          "About OXTB7" into tText\n      \n', 1),
@@ -278,15 +299,24 @@ PATCHES = {
         (b'User Guide\nAbout LiveCode\n', b'User Guide\nAbout OXTB7   \n', 1),
     ],
     'palettes/revapplicationoverview.rev': [
+        # the answer when a stack being closed from the list has unsaved
+        # changes or open windows (the same in the menu bar and the
+        # Project Browser)
+        same(*REMOVE),
         # the saved tooltips of two of its lists (each set as the pointer
         # moves over them): a path of LiveCode's own machine
         (b'stack "C:/Projects/LiveCode/IDE Overhaul into 554/', b'stack "C:/Projects/OXTB7IDE/IDE Overhaul into 554/', 2),
     ],
+    'palettes/ideProjectBrowser.livecode': [
+        same(*REMOVE),
+    ],
     'palettes/revProjectBrowser.livecode': [
+        same(*REMOVE),
         (b'   set the rect of me to the cProjectBrowserRect of stack "revPreferences"\n   \n'
          b'   ## If the Project Browser is off screen the replace it\n', PROJECT_BROWSER_RECT, 1),
     ],
     'palettes/revmenubar.rev': [
+        same(*REMOVE),
         (b'put "OXTL7" into tTitle', b'put "OXTB7" into tTitle', 1),
         # the toolbar's Dictionary button
         (b'Launch LiveCode Dictionary', b'Opens the OXTB7 Dictionary', 1),
@@ -328,6 +358,10 @@ PATCHES = {
                b'   hide group "Comment Viewer" of me\n'), 2),
     ],
     'palettes/revresourcecenter.rev': [
+        # the sample "Detecting whether the system is OS X" answers
+        # "OXTB7 is running on an OS X system" (the script it runs; the
+        # copy of its script kept for the old Script Editor is left alone)
+        same(b'answer "Revolution" && myAnswer', b'answer "OXTB7" && myAnswer'),
         # its saved title is "LiveCode Resource Center"; it was set to
         # itself to show (bug 7851)
         (b'   # OK-2009-03-27: Bug 7851.\n   set the title of me to the title of me\n',
@@ -444,6 +478,56 @@ PATCHES = {
         # that fills it, are left alone)
         (b'\x0c\x00\x11Custom URL Scheme', b'\x0c\x00\x11       URL Scheme', 1),
     ],
+    'palettes/revmenumanager.rev': [
+        # the Menu Builder's answers when the item before Quit, Preferences
+        # or About is not a divider (a standalone removes that divider on
+        # macOS, where the item moves to the application menu)
+        same(b'"As the Quit menu item is moved to the Application menu on Mac OS X, Revolution expects '
+             b'this menu item to be a divider, and removes it on Mac OS X.  Are you sure you don\'t '
+             b'want a divider here?"',
+             b'"As the Quit menu item is moved to the Application menu on macOS, OXTB7 expects '
+             b'this menu item to be a divider, and removes it on macOS. Are you sure you don\'t '
+             b'want a divider here?"'),
+        same(b'"As the Preferences menu item is moved to the Application menu on Mac OS X, Revolution expects '
+             b'this menu item to be a divider, and removes it on Mac OS X.  Are you sure you don\'t '
+             b'want a divider here?"',
+             b'"As the Preferences menu item is moved to the Application menu on macOS, OXTB7 expects '
+             b'this menu item to be a divider, and removes it on macOS. Are you sure you don\'t '
+             b'want a divider here?"'),
+        same(b'"As the About menu item is moved to a different menu on Mac OS, Revolution expects '
+             b'this menu item to be a divider, and removes it on Mac OS.  Are you sure you don\'t '
+             b'want a divider here?"',
+             b'"As the About menu item is moved to a different menu on macOS, OXTB7 expects '
+             b'this menu item to be a divider, and removes it on macOS. Are you sure you don\'t '
+             b'want a divider here?"'),
+    ],
+    'palettes/revmessagebox.rev': [
+        # the labels of the check boxes that show the IDE's own globals,
+        # pending messages, front scripts and back scripts, in words as
+        # long as Revolution's, so no spaces follow them (their names,
+        # which scripts use, are left alone)
+        (b'\x1cShow Revolution UI Variables', b'\x1cShow the IDE\'s own Variables', 1),
+        (b'\x1bShow Revolution UI Messages', b'\x1bShow the IDE\'s own Messages', 1),
+        (b'\x20Show Revolution UI Front Scripts', b'\x20Show the IDE\'s own Front Scripts', 1),
+        (b'\x1fShow Revolution UI Back Scripts', b'\x1fShow the IDE\'s own Back Scripts', 1),
+    ],
+    'palettes/revsearchengine.rev': [
+        # what the help's web references say when a new build has changed
+        # them
+        same(b'"<p><b>New Revolution build"', b'"<p><b>New OXTB7 build"'),
+    ],
+    'palettes/revsearch.rev': [
+        # Find and Replace's answers when there is no stack it may search:
+        # the View menu's item has been "OXTB7 UI Elements in Lists"
+        same(b'"There are no open user stacks. Please open a stack or, to enable searching of Revolution '
+             b'UI stacks instead, select \'Revolution UI Stacks in Lists\' from the View menu."',
+             b'"There are no open user stacks. Please open a stack or, to search the IDE\'s own '
+             b'stacks instead, choose \'OXTB7 UI Elements in Lists\' from the View menu."'),
+        same(b'"The stack you have specified is not open or is a Revolution UI stack. To search a '
+             b'Revolution UI stack you must first select \'Revolution UI Stacks in Lists\' from the View menu."',
+             b'"The stack you have specified is not open or is one of the IDE\'s own stacks. To search '
+             b'one of those, first choose \'OXTB7 UI Elements in Lists\' from the View menu."'),
+    ],
     'palettes/revabout.rev': [
         # the credits field's saved text (loadText replaces it from about.txt
         # when the box opens); the image's saved file path is left alone
@@ -457,6 +541,12 @@ PATCHES = {
         (b'on which oxtl7 is based', b'on which OXTB7 is based', 2),
     ],
     'home.rev': [
+        # the answers when the screen is too small or has too few colours
+        same(b'"Revolution requires a 1024x768 display for editing (but not playback). If you continue, '
+             b'you may not be able to use all of the editing tools."',
+             b'"OXTB7 requires a 1024x768 display for editing (but not playback). If you continue, '
+             b'you may not be able to use all of the editing tools."'),
+        same(b'"Revolution requires a full-colour display."', b'"OXTB7 requires a full-colour display."'),
         # the preferences file, logs and crash reports
         (b'constant kProductName = "OXTL"', b'constant kProductName = "OXTB"', 1),
         # the older preferences file copied when there is none: OXT Lite 7's

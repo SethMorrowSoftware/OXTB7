@@ -460,9 +460,10 @@ end oxtbInspectorEffectsColors
 
 # OXTB7: labels cut off on Linux and Windows. The IDE's windows were laid
 # out with macOS's fonts, and Linux's and Windows' are wider, so in the
-# Standalone Settings and Find and Replace a few words lost letters
-# ("Print Dialo", "Case Sensitiv", "egal Trademarks:"). As each card of
-# those windows opens (each pane of the Standalone Settings is a card), a
+# Standalone Settings, Find and Replace and the Message Box a few words
+# lost letters ("Print Dialo", "Case Sensitiv", "egal Trademarks:", "Show
+# the IDE's own Variable"). As each card of those windows opens (each pane
+# of the Standalone Settings is a card, and each mode of the Message Box), a
 # label button or a locked one-line field on it whose words need up to
 # kOxtbFitMost more pixels than it has is made that much wider, on the side
 # its words grow to: to the right, or to the left for a right-aligned one
@@ -470,12 +471,14 @@ end oxtbInspectorEffectsColors
 # a user can see with it meets the strip it takes (a hidden one, or one in
 # another pane of a card that shows one pane at a time, is not seen with
 # it; nor is a neighbour whose edge only touches the strip's top or bottom
-# by kOxtbFitEdge pixels), and the strip is inside the window. A label that
+# by kOxtbFitEdge pixels), and the strip is inside the window. A label in
+# a locked group is measured by the part of it the group shows, and the
+# group is made as wide as the label's new place. A label that
 # fits, as every one does with macOS's fonts, is left as it is. Only the
 # card that is open is measured: a closed card's words have no font yet,
 # and measure narrower than they draw. In memory only, as
 # oxtbInspectorSections; the stacks are not changed.
-constant kOxtbFitStacks = "revStandaloneSettings,revSearch"
+constant kOxtbFitStacks = "revStandaloneSettings,revSearch,Message Box"
 constant kOxtbFitMost = 40
 constant kOxtbFitEdge = 3
 constant kOxtbFitStyles = "standard,default,rectangle,roundrect,shadow,transparent,opaque,checkbox,radioButton"
@@ -515,8 +518,9 @@ command oxtbFitLabels pTarget
       put the long id of control i of tCard into tControl
       put oxtbFitNeeds(tControl) into tNeeds
       if tNeeds <= 0 or tNeeds > kOxtbFitMost then next repeat
-      -- the strip the label takes, beside it on the side its words grow to
-      put the rect of tControl into tStrip
+      -- the strip the label takes, beside the part of it its groups show,
+      -- on the side its words grow to
+      put oxtbFitShown(tControl) into tStrip
       switch the textAlign of tControl
          case "right"
             put item 1 of tStrip into item 3 of tStrip
@@ -533,6 +537,7 @@ command oxtbFitLabels pTarget
       if oxtbFitBlocked(tCard, tControl, tStrip) then next repeat
       set the rect of tControl to min(item 1 of tStrip, item 1 of the rect of tControl), item 2 of tStrip, \
             max(item 3 of tStrip, item 3 of the rect of tControl), item 4 of tStrip
+      oxtbFitWidenGroups tControl, tStrip
    end repeat
    repeat with i = 1 to the number of controls of tCard
       oxtbFitUncover tCard, the long id of control i of tCard
@@ -603,13 +608,13 @@ function oxtbFitNeeds pControl
       case "button"
          if not the showName of pControl or the icon of pControl is not 0 then return 0
          if the style of pControl is not among the items of kOxtbFitStyles then return 0
-         put the formattedWidth of pControl - oxtbFitMargin(pControl, 3) - the width of pControl into tNeeds
+         put the formattedWidth of pControl - oxtbFitMargin(pControl, 3) - oxtbFitShownWidth(pControl) into tNeeds
          break
       case "field"
          if not the lockText of pControl or not the dontWrap of pControl or the hScrollbar of pControl then return 0
          if the number of lines of the text of pControl is not 1 then return 0
          put the formattedWidth of pControl - oxtbFitMargin(pControl, 3) \
-               - (the width of pControl - the borderWidth of pControl) into tNeeds
+               - (oxtbFitShownWidth(pControl) - the borderWidth of pControl) into tNeeds
          break
       default
          return 0
@@ -617,6 +622,59 @@ function oxtbFitNeeds pControl
    if tNeeds > 0 then return tNeeds + 2
    return 0
 end oxtbFitNeeds
+
+-- the part of pControl's rect that the locked groups it is in show: a
+-- locked group cuts off what is outside it ("Show the IDE's own Messag"
+-- in the Message Box, whose check box is a little wider than its group)
+function oxtbFitShown pControl
+   local tRect, tOwner
+   put the rect of pControl into tRect
+   put the long id of the owner of pControl into tOwner
+   repeat 100 times
+      if word 1 of tOwner is not "group" then exit repeat
+      if the lockLoc of tOwner then
+         put max(item 1 of tRect, item 1 of the rect of tOwner) into item 1 of tRect
+         put min(item 3 of tRect, item 3 of the rect of tOwner) into item 3 of tRect
+      end if
+      put the long id of the owner of tOwner into tOwner
+   end repeat
+   if item 3 of tRect < item 1 of tRect then put item 1 of tRect into item 3 of tRect
+   return tRect
+end oxtbFitShown
+
+function oxtbFitShownWidth pControl
+   local tRect
+   put oxtbFitShown(pControl) into tRect
+   return item 3 of tRect - item 1 of tRect
+end oxtbFitShownWidth
+
+-- each locked group pControl is in made as wide as pStrip, where it was
+-- narrower, so it shows the label's words; its controls are kept where
+-- they are (a group with one control sizes that control with it)
+command oxtbFitWidenGroups pControl, pStrip
+   local tOwner, tRect, tRects
+   put the long id of the owner of pControl into tOwner
+   repeat 100 times
+      if word 1 of tOwner is not "group" then exit repeat
+      if the lockLoc of tOwner then
+         put the rect of tOwner into tRect
+         if item 1 of pStrip < item 1 of tRect or item 3 of pStrip > item 3 of tRect then
+            put empty into tRects
+            repeat with i = 1 to the number of controls of tOwner
+               put the rect of control i of tOwner & return after tRects
+            end repeat
+            set the rect of tOwner to min(item 1 of pStrip, item 1 of tRect), item 2 of tRect, \
+                  max(item 3 of pStrip, item 3 of tRect), item 4 of tRect
+            repeat with i = 1 to the number of controls of tOwner
+               if the rect of control i of tOwner is not line i of tRects then
+                  set the rect of control i of tOwner to line i of tRects
+               end if
+            end repeat
+         end if
+      end if
+      put the long id of the owner of tOwner into tOwner
+   end repeat
+end oxtbFitWidenGroups
 
 function oxtbFitMargin pObject, pSide
    local tMargins
@@ -1461,7 +1519,7 @@ on revCheckStackCollision pStack
       if m is among the lines of tStacks then
         if tFilePath2 is not empty then put "in file" && tFilePath2 & space into tFileInfo
         answer warning "A stack" && quote & m & quote && tFileInfo & \
-            "is already in memory.  The LiveCode UI does not distinguish stacks which have identical names, so editing these stack files while both are in memory could result in data loss."
+            "is already in memory.  The OXTB7 IDE does not distinguish stacks which have identical names, so editing these stack files while both are in memory could result in data loss."
             exit repeat
          end if
       end repeat

@@ -186,6 +186,44 @@ class Names(unittest.TestCase):
         self.assertIn('type "OXTB7 Stacks|oxtstack,livecode,rev,mc,livecodescript|RSTK,MSTK"', common)
         self.assertNotIn('oxtl7 Stack', back + common)
 
+    def test_no_answer_or_ask_in_the_ide_names_livecode_or_revolution(self):
+        # The IDE's answers, questions and errors (in its scripts and in the
+        # scripts of its stacks) say OXTB7. Only the file types of stacks
+        # saved for older engines keep LiveCode's name, which is the
+        # format's; the coloured copies of old scripts kept in stacks
+        # (lines that start with "<") are never shown.
+        statement = re.compile(rb'^[ \t]*(answer|ask|throw)\b[^\n]*$', re.M)
+        brand = re.compile(rb'"[^"\n]*(LiveCode|Livecode|Revolution|RunRev|OXT Lite)[^"\n]*"')
+        allowed = re.compile(rb'"Legacy LiveCode Stack \([0-9.]+\)\|')
+        found = []
+        for dirpath, _, files in os.walk(os.path.join(ROOT, 'ide', 'Tools', 'Toolset')):
+            for name in files:
+                with open(os.path.join(dirpath, name), 'rb') as f:
+                    data = f.read()
+                for m in statement.finditer(data):
+                    words = allowed.sub(b'', m.group())
+                    if brand.search(words):
+                        found.append((name, m.group().strip()[:100]))
+        self.assertEqual(found, [])
+
+    def test_the_message_boxs_check_boxes_name_the_ide(self):
+        stack = read('ide', 'Tools', 'Toolset', 'palettes', 'revmessagebox.rev')
+        self.assertFalse(b'Show Revolution UI' in stack)
+        for words in (b'Variables', b'Messages', b'Front Scripts', b'Back Scripts'):
+            label = b"Show the IDE's own " + words
+            # a whole label, its length before it and nothing after it
+            self.assertTrue(struct.pack('>H', len(label)) + label + b'\x00' in stack, label)
+
+    def test_find_and_replace_names_the_view_menus_item(self):
+        # it pointed at "Revolution UI Stacks in Lists", an item the View
+        # menu no longer has
+        search = read('ide', 'Tools', 'Toolset', 'palettes', 'revsearch.rev')
+        menubar = read('ide', 'Tools', 'Toolset', 'palettes', 'revmenubar.rev')
+        # (the coloured copy of the old script kept in the stack is left)
+        self.assertFalse(b"'Revolution UI Stacks in Lists' from the View menu.\"" in search)
+        self.assertEqual(search.count(b"choose 'OXTB7 UI Elements in Lists' from the View menu.\""), 2)
+        self.assertIn(b'toggleMenuItem("OXTB7 UI Elements in Lists"', menubar)
+
     def test_windows_version_info(self):
         rc = read('engine', 'rsrc', 'development.rc').decode('latin-1')
         self.assertIn('"ProductName",\t\t"OXTB7\\0"', rc)

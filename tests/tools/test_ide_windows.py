@@ -415,11 +415,33 @@ class TheCutLabelsTest(unittest.TestCase):
         self.assertLess(ask, text.index('if lNoRecurse then'))
         self.assertEqual(self.front.count('oxtbFitLabelsLater the long id of the target'), 1)
 
-    def test_only_the_two_windows_are_fitted(self):
-        self.assertIn('constant kOxtbFitStacks = "revStandaloneSettings,revSearch"', self.front)
+    def test_only_the_three_windows_are_fitted(self):
+        # the Standalone Settings, Find and Replace and the Message Box
+        self.assertIn('constant kOxtbFitStacks = "revStandaloneSettings,revSearch,Message Box"', self.front)
         for name in ('oxtbFitLabelsLater', 'oxtbFitLabels'):
             text = self.body(name)
             self.assertIn('is not among the items of kOxtbFitStacks then exit %s' % name, text)
+
+    def test_a_label_is_measured_by_what_its_locked_groups_show(self):
+        # the Message Box's check boxes were a little wider than their
+        # locked groups, which cut their last letters off
+        needs = self.body('oxtbFitNeeds')
+        self.assertIn('oxtbFitMargin(pControl, 3) - oxtbFitShownWidth(pControl) into tNeeds', needs)
+        self.assertIn('(oxtbFitShownWidth(pControl) - the borderWidth of pControl)', needs)
+        self.assertNotIn('the width of pControl', needs)
+        shown = self.body('oxtbFitShown')
+        self.assertIn('if the lockLoc of tOwner then', shown)
+        fit = self.body('oxtbFitLabels')
+        self.assertIn('put oxtbFitShown(tControl) into tStrip', fit)
+        self.assertLess(fit.index('if oxtbFitBlocked(tCard, tControl, tStrip) then next repeat'),
+                        fit.index('oxtbFitWidenGroups tControl, tStrip'))
+
+    def test_a_widened_group_keeps_its_controls_where_they_are(self):
+        widen = self.body('oxtbFitWidenGroups')
+        self.assertIn('put the rect of control i of tOwner & return after tRects', widen)
+        self.assertIn('set the rect of control i of tOwner to line i of tRects', widen)
+        self.assertLess(widen.index('after tRects'), widen.index('set the rect of tOwner'))
+        self.assertLess(widen.index('set the rect of tOwner'), widen.index('to line i of tRects'))
 
     def test_a_users_card_is_sent_nothing(self):
         text = self.body('oxtbFitLabelsLater')
