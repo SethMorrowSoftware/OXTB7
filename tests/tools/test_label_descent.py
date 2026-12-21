@@ -50,7 +50,7 @@ class LabelDescent(unittest.TestCase):
     def test_a_one_line_label_that_would_be_cut_moves_up(self):
         self.assertIn(
             'if (nlines == 1) { int32_t t_tails, t_cut, t_room; '
-            't_tails = MCMax(fdescent, (fascent + 3) / 4); '
+            't_tails = MCMax(fdescent, (fascent + 3) / 4) + 1; '
             't_cut = (sy + t_tails) - (t_content_rect . y + t_content_rect . height); '
             't_room = (sy - fascent) - t_content_rect . y + fascent / 6; '
             'if (t_cut > 0 && t_room > 0) sy -= MCMin(t_cut, t_room); } '
@@ -62,18 +62,30 @@ class LabelDescent(unittest.TestCase):
         # sy as LiveCode 7.1.4 places the line)
         def moved(ascent, descent, height):
             sy = 17 - (height >> 1) + ascent + descent - 2
-            tails = max(descent, (ascent + 3) // 4)
+            tails = max(descent, (ascent + 3) // 4) + 1
             cut = (sy + tails) - 24
             room = (sy - ascent) - 10 + ascent // 6
             return min(cut, room) if cut > 0 and room > 0 else 0
-        # Liberation Sans 12 (ascent 11, descent 3, height 15): up 1, as
-        # the first version of this did
-        self.assertEqual(moved(11, 3, 15), 1)
-        # DejaVu Sans 12 (ascent 12, descent 2, height 15): up 1; the
+        # Liberation Sans 12 (ascent 11, descent 3, height 15): up 2. Up 1
+        # left a hinted g (Ubuntu's default) its 4th row cut, in CI
+        self.assertEqual(moved(11, 3, 15), 2)
+        # DejaVu Sans 12 (ascent 12, descent 2, height 15): up 2 too; the
         # first version moved it none, and its g lost its bottom row
-        self.assertEqual(moved(12, 2, 15), 1)
-        # Liberation Sans 11 in the same box fits: not moved
-        self.assertEqual(moved(10, 3, 14), 0)
+        self.assertEqual(moved(12, 2, 15), 2)
+        # Liberation Sans 11 in the same box: up 1, for its tail's soft
+        # edge
+        self.assertEqual(moved(10, 3, 14), 1)
+        # and in a box 2 pixels taller, as Find and Replace's are, up 1
+        # where hinting put a 4th row below its line
+        def moved16(ascent, descent, height):
+            sy = 18 - (height >> 1) + ascent + descent - 2
+            tails = max(descent, (ascent + 3) // 4) + 1
+            cut = (sy + tails) - 26
+            room = (sy - ascent) - 10 + ascent // 6
+            return min(cut, room) if cut > 0 and room > 0 else 0
+        self.assertEqual(moved16(11, 3, 15), 1)
+        # a box with room below its line is not moved
+        self.assertEqual(moved16(9, 2, 12), 0)
 
     def test_it_is_placed_as_before_first(self):
         # the line is placed as LiveCode 7.1.4 places it, and by the icon
