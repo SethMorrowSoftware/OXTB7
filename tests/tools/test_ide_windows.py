@@ -1,7 +1,8 @@
 """What the pictures of the IDE's windows (tools/ci/ui_tour.py) found wrong,
 as tools/branding/patch_stacks.py leaves the stacks: the toolbar's menu
-widths, the Project Browser on a first start, and words of LiveCode's and
-Revolution's in the windows. tests/ide/ide-windows.livecodescript and
+widths, the Project Browser on a first start and its colours, the Script
+Editor's menus and docs pane, and words of LiveCode's and Revolution's in
+the windows. tests/ide/ide-windows.livecodescript and
 tests/ide/resource-center.livecodescript run the same handlers with the
 engine.
 
@@ -77,6 +78,16 @@ class TheProjectBrowserTest(unittest.TestCase):
         # and goes on to register for the IDE's messages
         self.assertLess(guard, text.index(b'registerForMessages'))
         self.assertTrue(text.rstrip().endswith(b'registerForMessages'))
+
+    def test_it_colours_itself_as_it_opens(self):
+        # it opened in the light colours it was saved in, whatever the
+        # IDE's: only ideMessageRecolor, a change while it was open, sent
+        # its reColorStack
+        data = stack('revProjectBrowser.livecode')
+        text = handler(data, 'preOpenStack')
+        recolour = text.index(b'   if it is a rect then set the rect of me to it\n   reColorStack\n')
+        self.assertLess(recolour, text.index(b'registerForMessages'))
+        self.assertTrue(re.search(rb'\non reColorStack\b', data))
 
 
 class WordsTest(unittest.TestCase):
@@ -276,6 +287,52 @@ class TheScriptEditorTest(unittest.TestCase):
         self.assertEqual(self.new.count(end), 1)
         self.assertLess(self.new.index(end), self.new.index(b'command seForDark'))
         self.assertIn(b'case "default"', self.data)
+
+
+class TheScriptEditorLayoutTest(unittest.TestCase):
+
+    def setUp(self):
+        self.data = stack('revscripteditor.rev')
+
+    def contains(self, part, whole):
+        # a stack is megabytes: say only what was looked for
+        self.assertTrue(part in whole, '%r is not there' % part)
+
+    def test_its_menus_are_as_wide_as_their_titles_off_the_mac(self):
+        # nothing sent sizeMenubarButtons, and each title (laid out for the
+        # Mac's font) was cut off by the next one on Linux and Windows. It
+        # is the first handler of its group's script
+        start = self.data.index(b'command sizeMenubarButtons\n')
+        text = self.data[start:self.data.index(b'\nend resize', start)]
+        self.contains(b'if not (the platform contains "linux" or the platform contains "win") '
+                      b'then exit sizeMenubarButtons', text)
+        self.contains(b'set the width of button i of me to the formattedWidth of button i of me\n'
+                      b'      set the left of button i of me to tLeft\n'
+                      b'      put the right of button i of me into tLeft', text)
+        # the Script Editor's layout sends resize to its menu bar's group,
+        # which sizes them and passes it on as before
+        self.contains(b'\ncommand resize\n   sizeMenubarButtons\n   pass resize', text)
+        self.contains(b'send "resize" to group "Menubar" of me', self.data)
+
+    def docs_metrics(self):
+        start = self.data.index(b'private command metricsInit\n  put "8,20,110,8" into sMetrics["viewFieldMargins"]')
+        return self.data[start:self.data.index(b'\nend metricsInit', start)]
+
+    def test_the_docs_panes_buttons_fit_their_words(self):
+        text = self.docs_metrics()
+        self.contains(b'put 116 into sMetrics["toggleButtonWidth"]', text)
+        self.contains(b'put 132 into sMetrics["launchButtonWidth"]', text)
+        # the Mac's margin for its resizer, as it was
+        self.contains(b'put 0 into sMetrics["toggleButtonMargin"]\n'
+                      b'  if seGetPlatform() is "MacOS" then put -30 into sMetrics["toggleButtonMargin"]', text)
+        self.assertFalse(b'put 96 into sMetrics["toggleButtonWidth"]' in self.data)
+
+    def test_the_docs_links_are_light_in_a_dark_ide(self):
+        # the window's links were the olive it was saved with, unreadable on
+        # the dark pane; light, it keeps that olive
+        self.contains(b'  get "58,64,43"\n'
+                      b'  if the systemAppearance is "dark" then get "150,190,255"\n'
+                      b'  set the linkColor of stack revTargetStack(the long id of me) to it', self.docs_metrics())
 
 
 class TheStartCenterLogoTest(unittest.TestCase):

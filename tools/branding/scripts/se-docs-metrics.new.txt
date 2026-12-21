@@ -1,0 +1,15 @@
+command metricsInit
+  put "8,20,110,8" into sMetrics["viewFieldMargins"]
+  put 116 into sMetrics["toggleButtonWidth"]
+  put 24 into sMetrics["toggleButtonHeight"]
+  put 132 into sMetrics["launchButtonWidth"]
+  put 24 into sMetrics["launchButtonHeight"]
+  put 26 into sMetrics["bottombarHeight"]
+  put 1 into sMetrics["launchButtonMargin"]
+  # OXTB7: buttons wider for Linux's fonts, links light if dark
+  put 0 into sMetrics["toggleButtonMargin"]
+  if seGetPlatform() is "MacOS" then put -30 into sMetrics["toggleButtonMargin"]
+  get "58,64,43"
+  if the systemAppearance is "dark" then get "150,190,255"
+  set the linkColor of stack revTargetStack(the long id of me) to it
+end metricsInit

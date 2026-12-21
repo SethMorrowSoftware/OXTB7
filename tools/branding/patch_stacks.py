@@ -86,7 +86,14 @@ sets):
   - the Dictionary's preOpenStack ends by sending oxtbDictionarySetup to
     the Help library, which gives its list's alternate rows a grey while
     the IDE is dark, in place of the data grid library's dark navy, the
-    colour of a selected row.
+    colour of a selected row;
+  - the Project Browser colours itself as it opens (reColorStack): it
+    opened in the light colours it was saved with, whatever the IDE's;
+  - the Script Editor's menus are each as wide as their title on Linux and
+    Windows (sizeMenubarButtons, which nothing sent, now sent by its
+    group's resize; REGIONS), and its docs pane's two buttons are wider
+    for those fonts, its links light blue while the IDE is dark in place
+    of the olive it was saved with (its metricsInit; REGIONS).
 """
 
 import os
@@ -124,12 +131,17 @@ def lines(old, new):
 
 # The Project Browser's preOpenStack set its rect to the one Preferences
 # kept, which a first start has not: the error ended the handler before
-# registerForMessages, so the browser stayed empty (until closed once)
+# registerForMessages, so the browser stayed empty (until closed once).
+# And it opened in the colours it was saved in, light, whatever the IDE's:
+# only a change of the IDE's colours while it was open (ideMessageRecolor)
+# sent its reColorStack, so in a dark IDE its rows were dark with black
+# words on a light window. It now colours itself as it opens.
 PROJECT_BROWSER_RECT = lines(
     b'   set the rect of me to the cProjectBrowserRect of stack "revPreferences"\n   \n'
     b'   ## If the Project Browser is off screen the replace it\n',
     b'   get the cProjectBrowserRect of stack "revPreferences"\n'
-    b'   if it is a rect then set the rect of me to it\n')
+    b'   if it is a rect then set the rect of me to it\n'
+    b'   reColorStack\n')
 
 VIEW_MENU_PICK_OLD = (
     b'      case "LiveCode UI Elements In Lists"\n'
@@ -378,7 +390,9 @@ REGIONS = {
                                 ('menubar-button-widths.old.txt', 'menubar-button-widths.new.txt')],
     'palettes/revtools.rev': [('tools-preopen.old.txt', 'tools-preopen.new.txt')],
     'palettes/revscripteditor.rev': [('se-colorization-init.old.txt', 'se-colorization-init.new.txt'),
-                                     ('se-colorization-schemes.old.txt', 'se-colorization-schemes.new.txt')],
+                                     ('se-colorization-schemes.old.txt', 'se-colorization-schemes.new.txt'),
+                                     ('se-menubar-widths.old.txt', 'se-menubar-widths.new.txt'),
+                                     ('se-docs-metrics.old.txt', 'se-docs-metrics.new.txt')],
     'palettes/revpreferencesgui.rev': [('prefs-appearance.old.txt', 'prefs-appearance.new.txt'),
                                        ('prefs-updates-open.old.txt', 'prefs-updates-open.new.txt')],
     'palettes/revabout.rev': [('about-preopen.old.txt', 'about-preopen.new.txt'),

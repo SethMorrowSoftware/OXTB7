@@ -1,0 +1,17 @@
+command metricsInit
+   put "8,20,110,8" into sMetrics["viewFieldMargins"]
+   put 96 into sMetrics["toggleButtonWidth"]
+   put 24 into sMetrics["toggleButtonHeight"]
+   put 124 into sMetrics["launchButtonWidth"]
+   put 24 into sMetrics["launchButtonHeight"]
+   put 26 into sMetrics["bottombarHeight"]
+   put 1 into sMetrics["launchButtonMargin"]
+   
+   # OK-2008-06-29 : Bug 6566 - On Macs, the "Full Document" toggle button is overlapped by the stack resizer triangle,
+   # add a platform specific margin setting to fix this.
+   if seGetPlatform() is "MacOS" then
+      put -30 into sMetrics["toggleButtonMargin"]
+   else
+      put 0 into sMetrics["toggleButtonMargin"]
+   end if
+end metricsInit

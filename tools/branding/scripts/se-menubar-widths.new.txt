@@ -1,0 +1,19 @@
+command sizeMenubarButtons
+   -- OXTB7: on Linux and Windows, whose fonts are wider than the Mac's it
+   -- was laid out with, each menu's title as wide as its words, one after
+   -- another, as the Script Editor lays itself out (resize). Nothing sent
+   -- it, and its titles were cut off by the next one
+   local tLeft
+   if not (the platform contains "linux" or the platform contains "win") then exit sizeMenubarButtons
+   put the left of button 1 of me into tLeft
+   repeat with i = 1 to the number of buttons of me
+      set the width of button i of me to the formattedWidth of button i of me
+      set the left of button i of me to tLeft
+      put the right of button i of me into tLeft
+   end repeat
+end sizeMenubarButtons
+
+command resize
+   sizeMenubarButtons
+   pass resize
+end resize

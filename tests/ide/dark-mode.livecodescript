@@ -17,6 +17,11 @@ script "oxtb7DarkModeTest"
 --   its grid a grey a shade lighter while the IDE is dark, and the data
 --   grid library's own colour (empty, as the stack was saved) while it is
 --   light.
+-- * The Script Editor's docs pane drew its links in the dark olive it was
+--   saved with, unreadable on the dark pane: its metricsInit gives the
+--   Script Editor's window light blue links while the IDE is dark, and
+--   the olive while it is light. Its "Full Document" and "Launch
+--   Documentation" buttons are wider, for Linux's and Windows' fonts.
 -- * Preferences' Updates pane, on a first start (its four settings not
 --   set yet), set a checkbox's hilite to empty: the error stopped the
 --   card's preOpenCard and the pane did not open. One not set is false.
@@ -45,8 +50,10 @@ on startup
       get the name of stack ($OXTB7_TOOLSET & "/palettes/revCore.livecode")
       get the name of stack ($OXTB7_TOOLSET & "/palettes/revdictionary.rev")
       get the name of stack ($OXTB7_TOOLSET & "/palettes/revpreferencesgui.rev")
+      get the name of stack ($OXTB7_TOOLSET & "/libraries/revcommonlibrary.livecodescript")
       unlock messages
       insert the script of me into back
+      insert the script of stack "revcommonlibrary" into back
       checkTheUpdatesPane
       checkTheNoColorizationScheme
       if the platform is "Linux" then
@@ -55,11 +62,13 @@ on startup
          checkTheEditorColours false
          checkTheLogo false
          checkTheDictionary false
+         checkTheDocsPane false
          appearance "dark"
          check "the desktop is dark", the systemAppearance is "dark"
          checkTheEditorColours true
          checkTheLogo true
          checkTheDictionary true
+         checkTheDocsPane true
       end if
    catch tError
       put "FAIL error:" && line 1 of tError & return after sOut
@@ -211,6 +220,33 @@ command checkTheDictionary pDark
       check "light: its alternate rows are the library's, as it was saved", the dgProps["alternate row color"] of tGrid is empty
    end if
 end checkTheDictionary
+
+-- The Script Editor's docs pane, as a Script Editor's window has it, closed
+-- and opened again: its metricsInit sets its window's link colour
+command checkTheDocsPane pDark
+   local tPane, tWindow, tError, tMain
+   put the linkColor of stack "revNewScriptEditor" into tMain
+   put the long id of group "Documentation" of group "Panes" of card "Main" of stack "revSETemplate" into tPane
+   put the long id of stack "revSETemplate" into tWindow
+   set the linkColor of tWindow to "1,2,3"
+   lock messages
+   try
+      dispatch "paneCloseControl" to tPane
+      dispatch "paneOpenControl" to tPane
+   catch tError
+   end try
+   unlock messages
+   check "the docs pane opens without an error", tError is empty
+   if tError is not empty then put "  " & line 1 of tError & return after sOut
+   if pDark then
+      check "dark: its links are light blue", the linkColor of tWindow is "150,190,255"
+   else
+      check "light: its links are the olive it was saved with", the linkColor of tWindow is "58,64,43"
+   end if
+   check "the Full Document checkbox is 116 wide", the width of button "FullMode" of tPane is 116
+   check "Launch Documentation is 132 wide", the width of button "LaunchDocs" of tPane is 132
+   check "the main stack's links are left as they were", the linkColor of stack "revNewScriptEditor" is tMain
+end checkTheDocsPane
 
 -- The Updates pane's preOpenCard with its four settings not set, and set
 command checkTheUpdatesPane

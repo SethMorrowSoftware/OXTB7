@@ -31,8 +31,6 @@ FIT	linux	script-editor	field "Numbers" (4)
 # are longer than their field (the Windows icons) show their start, as
 # they should
 FIT	linux	inspector-basic-properties	button "sharedHilite" (19)
-FIT	linux	script-editor	button "FullMode" (45)
-FIT	linux	script-editor	button "LaunchDocs" (46)
 FIT	linux	standalone-settings-general	button "selected" (24)
 FIT	linux	standalone-settings-general	button "Print Dialogs" (34)
 FIT	linux	standalone-settings-general	button "PDF Printer" (36)
