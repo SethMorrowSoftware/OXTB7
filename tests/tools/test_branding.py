@@ -214,6 +214,15 @@ class Names(unittest.TestCase):
             # a whole label, its length before it and nothing after it
             self.assertTrue(struct.pack('>H', len(label)) + label + b'\x00' in stack, label)
 
+    def test_preferences_name_windows_and_macos_as_they_are_now(self):
+        prefs = read('ide', 'Tools', 'Toolset', 'palettes', 'revpreferencesgui.rev')
+        self.assertFalse(b'Windows XP' in prefs)
+        # a right-aligned label: its spaces before its words, which show as
+        # nothing; the field's text and the copy it is put back from
+        self.assertEqual(prefs.count(b'\x00\x1e   Crash reporting on Windows:'), 2)
+        self.assertFalse(b'saving files on MacOS' in prefs)
+        self.assertTrue(b'2Add .oxtstack extension when saving files on macOS\x00' in prefs)
+
     def test_find_and_replace_names_the_view_menus_item(self):
         # it pointed at "Revolution UI Stacks in Lists", an item the View
         # menu no longer has
@@ -329,7 +338,7 @@ class StackPictures(unittest.TestCase):
     def test_each_picture_is_the_size_of_the_one_it_replaces(self):
         # the old ones' sizes, as the stacks' images are laid out
         sizes = {'oxtb7-64.png': (64, 64), 'oxtb7-32.png': (32, 32), 'oxtb7-63x64.png': (63, 64),
-                 'clear-12x16.png': (12, 16)}
+                 'clear-12x16.png': (12, 16), 'geometry-window-220x167.png': (220, 167)}
         for pictures in patch_stacks.PICTURES.values():
             for _, new_file, _ in pictures:
                 self.assertEqual(ico.png_size(read('tools', 'branding', 'png', new_file)), sizes[new_file])
@@ -350,6 +359,18 @@ class StackPictures(unittest.TestCase):
         self.assertEqual(tuple(pixel(5, 7)), (0xff, 0xff, 0xff, 255))
         self.assertEqual(tuple(pixel(3, 5)), (0xff, 0xff, 0xff, 255))
 
+    def test_the_geometry_panes_window_is_flat_grey_round_the_same_body(self):
+        # no Windows XP blue, and the diagram's grey where it was
+        width, height, rows = ico.png_rgba(read('tools', 'branding', 'png', 'geometry-window-220x167.png'))
+        self.assertEqual((width, height), (220, 167))
+        for y in range(height):
+            for x in range(width):
+                r, g, b, a = rows[y][4 * x:4 * x + 4]
+                self.assertEqual(a, 255)
+                self.assertLessEqual(max(r, g, b) - min(r, g, b), 2, (x, y))
+        for (x, y) in ((5, 25), (110, 80), (110, 160), (214, 140)):
+            self.assertEqual(tuple(rows[y][4 * x:4 * x + 3]), (162, 162, 162), (x, y))
+
     def test_a_picture_too_short_for_the_new_one_is_passed_over(self):
         # revicons.rev holds pictures shorter than clear-12x16.png and its
         # padding: looking for the replaced one must not stop at them
@@ -357,8 +378,9 @@ class StackPictures(unittest.TestCase):
         new = read('tools', 'branding', 'png', 'clear-12x16.png')
         self.assertTrue(any(len(new) <= len(png) < len(new) + 20 for png in patch_stacks.pngs(data)))
         changes = patch_stacks.picture_changes('palettes/revicons.rev', data)
-        self.assertEqual(len(changes), 1)
-        self.assertEqual(changes[0][0], changes[0][1])
+        self.assertEqual(len(changes), len(patch_stacks.PICTURES['palettes/revicons.rev']))
+        for change in changes:
+            self.assertEqual(change[0], change[1])
 
     def test_padding_is_a_comment_before_the_end(self):
         png = read('tools', 'branding', 'png', 'oxtb7-16.png')

@@ -394,6 +394,11 @@ PATCHES = {
         (b'http://lessons.runrev.com', b'https://www.openxtalk.org', 4),
     ],
     'palettes/revpreferencesgui.rev': [
+        # General: the crash report style applies to every Windows, not
+        # only XP (its right-aligned label, and the copy it is put back
+        # from); Files & Memory: macOS's name as it is written now
+        same_right(b'Crash reporting on Windows XP:', b'Crash reporting on Windows:', 2),
+        (b'saving files on MacOS', b'saving files on macOS', 1),
         # its labels, tooltips and messages: OXTB7 where OXT Lite 7 said
         # OXTL and LiveCode said Revolution (each string padded with
         # spaces at its end, or a line with one space less of indent)
@@ -615,6 +620,14 @@ PICTURES = {
         # field it was taken from) made clear, its rim's grey shades turned
         # into the circle's grey, partly clear
         ('598ab9b6e7feeb7ad6103785ccbe18a3093462c2a4c6de7afe30662880186eef', 'clear-12x16.png', 1),
+        # the window the Inspector's Geometry pane draws its diagram in
+        # (image 202855, "winwindow1.png", the icon of its "Window"
+        # button): Windows XP's blue frame, title bar and red close box,
+        # which stood out in a dark IDE. geometry-window-220x167.png is a
+        # flat grey frame and title bar with a light close mark, round the
+        # same grey body in the same place, so the diagram's labels and
+        # arrows on it read as before
+        ('8f1db4dc7d0369e888110af49dea0356d714707facc1e5ebc251ba2bc45d41e4', 'geometry-window-220x167.png', 1),
     ],
 }
 

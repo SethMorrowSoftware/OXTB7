@@ -17,6 +17,10 @@ script "oxtb7DarkModeTest"
 --   its grid a grey a shade lighter while the IDE is dark, and the data
 --   grid library's own colour (empty, as the stack was saved) while it is
 --   light.
+-- * The Dictionary's toolbar, footer and list header were light grey
+--   gradients, the header's light words on them: oxtbDictionaryBars draws
+--   them inverted (ink notSrcCopy) while the IDE is dark, and with srcCopy,
+--   as they were saved, while it is light.
 -- * The Script Editor's docs pane drew its links in the dark olive it was
 --   saved with, unreadable on the dark pane: its metricsInit gives the
 --   Script Editor's window light blue links while the IDE is dark, and
@@ -220,7 +224,28 @@ command checkTheDictionary pDark
    else
       check "light: its alternate rows are the library's, as it was saved", the dgProps["alternate row color"] of tGrid is empty
    end if
+   checkTheDictionaryBars pDark
 end checkTheDictionary
+
+-- its toolbar, footer and list header: inverted while the IDE is dark
+command checkTheDictionaryBars pDark
+   local tCard, tGrid, tInk, tWhat
+   put the long id of card "Index" of stack "revDictionary" into tCard
+   put the long id of group "Grid" of tCard into tGrid
+   if pDark then
+      put "notSrcCopy" into tInk
+      put "dark: " into tWhat
+   else
+      put "srcCopy" into tInk
+      put "light: " into tWhat
+   end if
+   check tWhat & "the Dictionary's toolbar is drawn with " & tInk, the ink of image "toolbar-backing" of tCard is tInk
+   check tWhat & "its footer", the ink of image "Footbar" of tCard is tInk
+   check tWhat & "its list's header", the ink of graphic "dgBackground" of group "dgHeaderMask" of tGrid is tInk
+   check tWhat & "the sorted column's header", the ink of graphic "Background" of group "Keyword" of group "dgHeader" of tGrid is tInk
+   check tWhat & "another column's", the ink of graphic "Background" of group "Syntax" of group "dgHeader" of tGrid is tInk
+   check tWhat & "the header's words are not changed", the ink of field "HeaderLabel" of group "Keyword" of group "dgHeader" of tGrid is "srcCopy"
+end checkTheDictionaryBars
 
 -- LiveCode's user notes under each Dictionary entry, kept on RunRev's
 -- servers, which are gone: their viewer is hidden as the Dictionary opens
@@ -232,6 +257,8 @@ command checkTheDictionaryNotes
    put the long id of card "Index" of stack "revDictionary" into tCard
    put the long id of group "Content" of tCard into tGroup
    check "the Dictionary's notes viewer is saved visible", the visible of group "Comment Viewer" of card "Templates" of stack "revDictionary"
+   check "its toolbar is saved drawn with srcCopy", the ink of image "toolbar-backing" of tCard is "srcCopy"
+   check "and its list's header", the ink of graphic "dgBackground" of group "dgHeaderMask" of group "Grid" of tCard is "srcCopy"
    -- a copy under the Index card's entry, as its content group makes one
    dispatch "ensureCommentViewer" to tGroup
    check "its entry gets a copy of the notes viewer", there is a group "Comment Viewer" of tCard

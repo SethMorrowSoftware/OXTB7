@@ -470,14 +470,48 @@ constant kDictionary = "revDictionary"
 constant kDictionaryDarkAlternate = "78,80,84"
 
 function oxtbDictionaryAlternateRowColour
+   if oxtbDictionaryDark() then return kDictionaryDarkAlternate
+   return empty
+end oxtbDictionaryAlternateRowColour
+
+function oxtbDictionaryDark
    local tDark
    put false into tDark
    try
       put value("oxtbIdeDark()", stack "oxtbToolbar") into tDark
    end try
-   if tDark is true then return kDictionaryDarkAlternate
-   return empty
-end oxtbDictionaryAlternateRowColour
+   return tDark is true
+end oxtbDictionaryDark
+
+-- Its toolbar and footer are pictures of a light grey gradient, and its
+-- list's header is drawn on light grey gradients (the header's, and each
+-- column's own, which shows under the column it is sorted by): while the
+-- IDE is dark, the header's light words were on light grey, between two
+-- light bars. While it is dark they are drawn inverted (their ink
+-- notSrcCopy), the same gradients dark; while it is light, with srcCopy,
+-- the ink they were saved with.
+command oxtbDictionaryBars pDark
+   local tCard, tHeader, tObjects, tObject
+   put the long id of card "Index" of stack kDictionary into tCard
+   if there is an image "toolbar-backing" of tCard then put the long id of image "toolbar-backing" of tCard & return after tObjects
+   if there is an image "Footbar" of tCard then put the long id of image "Footbar" of tCard & return after tObjects
+   if there is a group "dgHeaderMask" of group "Grid" of tCard then
+      put the long id of group "dgHeaderMask" of group "Grid" of tCard into tHeader
+      repeat with i = 1 to the number of controls of tHeader
+         if word 1 of the name of control i of tHeader is "graphic" \
+               and the short name of control i of tHeader is among the items of "dgBackground,Background" then
+            put the long id of control i of tHeader & return after tObjects
+         end if
+      end repeat
+   end if
+   repeat for each line tObject in tObjects
+      if pDark then
+         set the ink of tObject to "notSrcCopy"
+      else
+         set the ink of tObject to "srcCopy"
+      end if
+   end repeat
+end oxtbDictionaryBars
 
 -- LiveCode's user notes, under each entry: a bar ("User contributed
 -- notes", About notes, Add Note) and the notes RunRev's servers kept, which
@@ -496,6 +530,9 @@ command oxtbDictionarySetup
    try
       set the dgProp["alternate row color"] of group "Grid" of card "Index" of stack kDictionary \
             to oxtbDictionaryAlternateRowColour()
+   end try
+   try
+      oxtbDictionaryBars oxtbDictionaryDark()
    end try
    repeat for each item tCard in kDictionaryNotesCards
       try
