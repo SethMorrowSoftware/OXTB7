@@ -1,0 +1,3 @@
+on openCard
+   send "revStartScroll" to field "Credits"
+end openCard

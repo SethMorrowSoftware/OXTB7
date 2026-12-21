@@ -1,0 +1,7 @@
+on menuPick pWhich
+   if dispatchMenuPick("Help", pWhich) then
+      exit menuPick
+   end if
+   -- OXTB7: every item is OXTB7's own (libraries/oxtbhelp.livecodescript)
+   dispatch "oxtbHelpMenuPick" to stack "oxtbHelp" with pWhich
+end menuPick

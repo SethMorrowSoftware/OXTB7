@@ -1,0 +1,11 @@
+command buildHelpMenu pContext
+   local tHelp
+   -- OXTB7: the menu is OXTB7's own (libraries/oxtbhelp.livecodescript)
+   try
+      send "oxtbHelpBuildMenu" to stack "oxtbHelp"
+      put the result into tHelp
+   catch tError
+      put "About OXTB7/|About" into tHelp
+   end try
+   set the text of button "help" of stack "revMenuBar" to modifyMenu("Help", tHelp)
+end buildHelpMenu

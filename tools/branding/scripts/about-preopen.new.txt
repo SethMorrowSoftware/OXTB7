@@ -1,27 +1,19 @@
 on preOpenStack
-   local tEdition, tPath, tField
+   local tPath, tField
    lock screen
-   switch revLicenseType()
-      case "commercial"
-         put "Indy Edition" into field "Edition"
-         break
-      case "community"
-         put "Community Edition" into field "Edition"
-         break
-      case "professional"
-         put "Business Edition" into field "Edition"
-         break
-      default
-         put "Commercial Edition" into field "Edition"
-   end switch
+   -- OXTB7: its own edition, copyright and title, in fields wide enough
+   put "OpenXTalk Beyond 7" into field "Edition"
+   set the rect of field "Edition" of me to 260,22,493,50
+   set the rect of field "displayData" of me to 395,275,500,295
+   set the rect of field "Copyright" of me to 26,275,390,295
    put the version && "| Build" && the buildNumber into field "version"
    set the blendLevel of field "version" to 40
-   set the htmlText of field "Copyright" of me to "<p>&copy; 2000-2010 RunRev Ltd.</p>"
+   set the htmlText of field "Copyright" of me to "<p>&copy; LiveCode Ltd. and the OXTB7 contributors</p>"
    revFontApplySystemStyle the long id of field "Copyright" of me, empty, empty
    set the textColor of char 1 to -1 of field "displayData" of me to empty
    set the textColor of char 1 to 5 of field "displayData" of me to aboutHiliteColor()
    loadText "about"
-   set the title of this stack to "About Revolution" && line 4 of the revLicenseInfo
+   set the title of this stack to "About OXTB7"
    put ideCoreFolderPath("skin", "about-background.png") into tPath
    set the textColor of field "version" of me to empty
    set the textColor of field "edition" of me to empty

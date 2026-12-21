@@ -1,0 +1,4 @@
+on openCard
+   send "revStartScroll" to field "Credits"
+   set the title of this stack to "About"
+end openCard

@@ -1,0 +1,15 @@
+command buildHelpMenu pContext
+   local tHelp
+   put "More Information..." & return after tHelp
+   put "-" & return after tHelp
+   put "Dictionary (API)/|Dictionary" & return after tHelp
+   put "Start Center/|Start Center" & return after tHelp
+   put "-" & return after tHelp
+   put "User Guide" & return after tHelp
+   put "Forums" & return after tHelp
+   put "-" & return after tHelp
+   put "Release Notes/|Release Notes" & return after tHelp
+   put "License Agreement/|License Agreement" after tHelp
+   
+   set the text of button "help" of stack "revMenuBar" to modifyMenu("Help", tHelp)
+end buildHelpMenu

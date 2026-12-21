@@ -633,9 +633,15 @@ class DarkLooks(unittest.TestCase, Pictures):
         done = lines.index('end if', other)
         self.assertIn('about-background_legacy.png', lines[branch + 1])
         kept = lines[:branch] + lines[other + 1:done] + lines[done + 1:]
+        # but the edition, copyright and title, which are OXTB7's own
+        # (test_help_menu.py)
+        edition = kept.index('switch revLicenseType()')
+        kept = kept[:edition] + kept[kept.index('end switch', edition) + 1:]
+        replaced = ('set the htmlText of field "Copyright" of me to "<p>&copy; 2000-2010 RunRev Ltd.</p>"',
+                    'set the title of this stack to "About Revolution" && line 4 of the revLicenseInfo')
         now = iter(l.strip() for l in new.decode('latin-1').split('\n') if l.strip())
         for line in kept:
-            if not line.startswith('local '):
+            if not line.startswith('local ') and line not in replaced:
                 self.assertIn(line, now, line)
         # and the new lines run before the background is set and shown
         text = new.decode('latin-1')

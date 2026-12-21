@@ -1,0 +1,90 @@
+on menuPick pWhich
+   if dispatchMenuPick("Help", pWhich) then
+      exit menuPick
+   end if
+   
+   set the itemDel to "|"
+   switch item 1 of pWhich
+      case "Dictionary"
+         revIDEShowDictionary
+         break
+      case "Resource Center"
+         revIDEShowResourceCenter
+         break
+      case "Start Center"
+         revIDEShowStartCenter
+         break
+      case "Search"
+         revIDEShowSearchEngine
+         break
+      case "Buy"
+         launch url "http://www.runrev.com/links/livecode/tools-buy"
+         break
+      case "More Information..."
+         modeless "revAbout"
+         break
+      case "Support"
+         launch url "http://www.runrev.com/links/livecode/tools-help"
+         break
+      case "Relicense"
+         answer question "Are you sure you want to re-license? Clicking " & quote & "Ok" & quote & " will restart LiveCode and you will be asked re-activate." with "Cancel" or "OK"
+         if it is "OK" then
+            revReLicense
+         end if
+         break
+      case "User Guide"
+         revDocumentationLaunchUserGuide
+         break
+      case "License Agreement"
+         launch document (revEnvironmentToolsPath() & slash & "License Agreement.txt")
+         break
+      case "Release Notes"
+         launch document (revEnvironmentToolsPath() & slash & "Release Notes.pdf")
+         break
+      case "iOS Release Notes"
+         launch document (revEnvironmentToolsPath() & slash & "iOS Release Notes.pdf")
+         break
+      case "Android Release Notes"
+         launch document (revEnvironmentToolsPath() & slash & "Android Release Notes.pdf")
+         break
+      case "Resources"
+         launch document revEnvironmentToolsPath() & slash & "Resources"
+         break
+      case "Template Projects"
+         
+         break
+      case "Sample Stacks"
+         launch url "http://livecode.com/links/livecode/revonline"
+         break
+      case "Sample Scripts"
+         launch url "http://lessons.runrev.com/m/2592"
+         break
+      case "Beginners Guide"
+         launch url "http://livecode.com/links/livecode/beginners-course"
+         break
+      case "Tutorials"
+         launch url "http://livecode.com/links/livecode/tutorials"
+         break
+      case "All Guides"
+         launch url "http://livecode.com/links/livecode/guides"
+         break
+      case "API"
+         launch url "http://livecode.com/links/livecode/api"
+         break
+      case "Forums"
+         launch url "https://www.openxtalk.org/forum/"
+         break
+      case "Technical Questions"
+         launch url "http://livecode.com/links/stackoverflow"
+         break
+      case "Use List"
+         launch url "http://livecode.com/links/lists"
+         break
+      case "Newsletters"
+         launch url "http://livecode.com/links/livecode/newsletters"
+         break
+      case "Update"
+         revIDECheckForUpdates
+         break
+   end switch
+end menuPick
