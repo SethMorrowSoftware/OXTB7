@@ -291,6 +291,48 @@ def dark_report(**changes):
         changes.get('about', ABOUT)]) + '\n'
 
 
+class IdeSmokeStepsTest(unittest.TestCase):
+    """An IDE that ends before it writes its toolbar report says where it
+    was and how it ended (the 7.4.4 release's Windows x64 build once wrote
+    the first report and never the toolbar's, and the log said neither)"""
+
+    def test_the_toolbar_steps_are_marked_in_order(self):
+        script = ide_smoke.SMOKE_SCRIPT
+        steps = ['smokeStep "toolbar"', 'smokeStep "toolbar: pictures"', 'smokeStep "toolbar: palette"',
+                 'smokeStep "toolbar: looks"', 'smokeStep "toolbar: about box"', 'smokeStep "toolbar: written"',
+                 'smokeStep "text"', 'smokeStep "windows"', 'smokeStep "quit"']
+        places = [script.index(s) for s in steps[:6]]
+        self.assertEqual(places, sorted(places))
+        for s in steps:
+            self.assertIn(s, script)
+        self.assertIn('on smokeStep pStep', script)
+        # a step is written after the report, so "written" means it is there
+        self.assertLess(script.index('put tOut into URL ("binfile:" & $OXTB7_SMOKE_TOOLBAR)'),
+                        script.index('smokeStep "toolbar: written"'))
+
+    def test_steps_are_read_in_order_whatever_the_line_endings(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, 'steps.txt')
+            with open(path, 'w', newline='') as f:
+                f.write('toolbar\rtoolbar: pictures\r\ntoolbar: looks\n')
+            self.assertEqual(ide_smoke.read_steps({'OXTB7_SMOKE_STEPS': path}),
+                             ['toolbar', 'toolbar: pictures', 'toolbar: looks'])
+            self.assertEqual(ide_smoke.read_steps({'OXTB7_SMOKE_STEPS': os.path.join(tmp, 'none.txt')}), [])
+
+    def test_how_the_ide_ended(self):
+        self.assertEqual(ide_smoke.describe_end(0, ['toolbar', 'toolbar: looks']), 'exit 0, last step: toolbar: looks')
+        self.assertEqual(ide_smoke.describe_end('timeout', []), 'exit timeout, last step: none')
+        # an access violation, as Windows reports it
+        self.assertEqual(ide_smoke.describe_end(3221225477, ['toolbar: pictures']),
+                         'exit 3221225477 (0xC0000005), last step: toolbar: pictures')
+
+    def test_a_negative_status_on_windows_is_shown_as_windows_does(self):
+        with mock.patch.object(ide_smoke.sys, 'platform', 'win32'):
+            self.assertEqual(ide_smoke.describe_end(-1073741819, []), 'exit 3221225477 (0xC0000005), last step: none')
+        with mock.patch.object(ide_smoke.sys, 'platform', 'linux'):
+            self.assertEqual(ide_smoke.describe_end(-11, []), 'exit -11, last step: none')
+
+
 class IdeSmokeDarkTest(unittest.TestCase):
     """The About box and the pictures in the IDE's dark look (richmond's
     Mac in dark mode, 7.4.3: a blank About box, toolbar icons hidden)"""
@@ -373,7 +415,7 @@ class IdeSmokeDarkTest(unittest.TestCase):
 
     def test_the_smoke_stack_reports_what_the_checks_read(self):
         script = ide_smoke.SMOKE_SCRIPT
-        self.assertIn('put smokeAbout() after tOut\n  put tOut into URL ("binfile:" & $OXTB7_SMOKE_TOOLBAR)\nend smokeToolbar',
+        self.assertIn('put smokeAbout() after tOut\n  put tOut into URL ("binfile:" & $OXTB7_SMOKE_TOOLBAR)\n  smokeStep "toolbar: written"\nend smokeToolbar',
                       script)
         self.assertIn('if $OXTB7_SMOKE_DARK is "1" then', script)
         for word in ('"look"', '"folders"', '"picture"', '"about"', 'set the lookAndFeel to "Dark"',

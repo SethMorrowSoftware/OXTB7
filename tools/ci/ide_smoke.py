@@ -71,15 +71,19 @@ on smokeReport
     smokeWindows
     quit 0
   end if
+  smokeStep "toolbar"
   try
     smokeToolbar
   catch tError
     put "error" && line 1 of tError into URL ("binfile:" & $OXTB7_SMOKE_TOOLBAR)
   end try
+  smokeStep "text"
   try
     smokeText
   end try
+  smokeStep "windows"
   smokeWindows
+  smokeStep "quit"
   quit 0
 end smokeReport
 
@@ -185,6 +189,7 @@ on smokeToolbar
   else
     put "tool" & tab & "none" & cr after tOut
   end if
+  smokeStep "toolbar: pictures"
   smokeShot "revMenubar", "toolbar"
   smokeShot "revTools", "tools"
   -- the default look, OXT-Beyond's: its toolbar pictures and its Tools palette
@@ -206,6 +211,7 @@ on smokeToolbar
   local tFooter, tCut
   put 0 into tCut
   repeat for each item tMode in "List,Two columns,Icons only,List,Large text,Small text"
+    smokeStep "toolbar: palette" && tMode
     dispatch "oxtbTmMenuPicked" to stack "oxtbToolbar" with tMode
     put tab & the width of stack "revTools" after tModes
     if there is a field "oxtbTmFooter" of card 1 of stack "revTools" then
@@ -235,6 +241,7 @@ on smokeToolbar
   put "tmfooter" & tab & tCut & cr after tOut
   -- Preferences' Toolbar look: leaving Beyond for hunter green waits for a
   -- restart; from orange, green shows at once
+  smokeStep "toolbar: looks"
   local tLookBefore
   put the cOxtbToolbarLook of stack "revPreferences" into tLookBefore
   dispatch "oxtbSetToolbarLook" to stack "oxtbToolbar" with "green"
@@ -248,9 +255,21 @@ on smokeToolbar
   dispatch "oxtbSetToolbarLook" to stack "oxtbToolbar" with "green"
   put "lookswitch" & tab & the filename of image id (the icon of button "Message Box" of card 1 of stack "revMenubar") of stack "revIcons" & cr after tOut
   set the cOxtbToolbarLook of stack "revPreferences" to tLookBefore
+  smokeStep "toolbar: about box"
   put smokeAbout() after tOut
   put tOut into URL ("binfile:" & $OXTB7_SMOKE_TOOLBAR)
+  smokeStep "toolbar: written"
 end smokeToolbar
+
+-- OXTB7_SMOKE_STEPS: a line for each step as it starts, so that an IDE that
+-- ends before it writes its report says where it was (on Windows x64 the
+-- 7.4.4 release build once wrote the first report and never the toolbar's)
+on smokeStep pStep
+  if $OXTB7_SMOKE_STEPS is empty then exit smokeStep
+  try
+    put pStep & cr after URL ("binfile:" & $OXTB7_SMOKE_STEPS)
+  end try
+end smokeStep
 
 on smokeText
   local tOut, tText
@@ -668,6 +687,28 @@ widget_class "*" style "oxtb7dark"
 '''
 
 
+def read_steps(env):
+    """The steps the smoke stack started (smokeStep), in order"""
+    try:
+        with open(env['OXTB7_SMOKE_STEPS'], encoding='utf-8', errors='replace') as f:
+            return [l.strip() for l in f.read().replace('\r', '\n').split('\n') if l.strip()]
+    except OSError:
+        return []
+
+
+def describe_end(code, steps):
+    """How the IDE ended, for a report it did not write: its exit status
+    (a Windows crash is a large number, shown in hex too) and the last step
+    the smoke stack started"""
+    if isinstance(code, int) and code < 0 and sys.platform == 'win32':
+        code += 1 << 32
+    if isinstance(code, int) and code > 0xFFFF:
+        status = 'exit %d (0x%08X)' % (code, code)
+    else:
+        status = 'exit %s' % code
+    return '%s, last step: %s' % (status, steps[-1] if steps else 'none')
+
+
 def run_ide(ide, package, env):
     """(log, exit code) of the IDE opening the smoke stack"""
     try:
@@ -753,7 +794,8 @@ def main(argv):
                OXTB7_SMOKE_SCRIPT=place('smoke-script.txt'),
                OXTB7_SMOKE_OUT=place('report.txt'),
                OXTB7_SMOKE_TOOLBAR=place('toolbar.txt'),
-               OXTB7_SMOKE_TEXT=place('text-'))
+               OXTB7_SMOKE_TEXT=place('text-'),
+               OXTB7_SMOKE_STEPS=place('steps.txt'))
     if shots:
         os.makedirs(shots, exist_ok=True)
         env['OXTB7_SMOKE_SHOTS'] = os.path.join(shots, 'light-').replace('\\', '/')
@@ -782,7 +824,7 @@ def main(argv):
     log, code = run_ide(ide, package, env)
 
     if not os.path.isfile(env['OXTB7_SMOKE_OUT']):
-        print('IDE smoke test failed: the IDE never ran the smoke stack (exit %s)' % code)
+        print('IDE smoke test failed: the IDE never ran the smoke stack (%s)' % describe_end(code, read_steps(env)))
         print(log)
         return 1
     with open(env['OXTB7_SMOKE_OUT'], encoding='utf-8', errors='replace') as f:
@@ -794,7 +836,7 @@ def main(argv):
             toolbar_report = f.read()
         problems += check_toolbar(toolbar_report)
     else:
-        problems.append('the IDE wrote no toolbar report')
+        problems.append('the IDE wrote no toolbar report (%s)' % describe_end(code, read_steps(env)))
     # (the text is drawn by lnxtext.cpp on Linux alone; Windows and macOS
     # draw it their own way, and their light grey edges of glyphs would
     # make a pixel's count a matter of taste)
