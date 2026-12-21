@@ -57,6 +57,7 @@ on startup
       get the name of stack ($OXTB7_TOOLSET & "/palettes/revCore.livecode")
       get the name of stack ($OXTB7_TOOLSET & "/palettes/revdictionary.rev")
       get the name of stack ($OXTB7_TOOLSET & "/palettes/revpreferencesgui.rev")
+      get the name of stack ($OXTB7_TOOLSET & "/palettes/reverrordisplay.rev")
       get the name of stack ($OXTB7_TOOLSET & "/libraries/revcommonlibrary.livecodescript")
       unlock messages
       insert the script of me into back
@@ -72,6 +73,7 @@ on startup
          checkTheStartCenterWords false
          checkTheDictionary false
          checkTheDocsPane false
+         checkTheErrorWords false
          appearance "dark"
          check "the desktop is dark", the systemAppearance is "dark"
          checkTheEditorColours true
@@ -79,6 +81,7 @@ on startup
          checkTheStartCenterWords true
          checkTheDictionary true
          checkTheDocsPane true
+         checkTheErrorWords true
       end if
    catch tError
       put "FAIL error:" && line 1 of tError & return after sOut
@@ -115,6 +118,22 @@ command appearance pLook
    put sFolder & ":" & sPath into $PATH
    wait 2100 milliseconds
 end appearance
+
+-- The script error window's words (oxtbErrorWords, which its preOpenCard
+-- and revLineColors colour an error with): black, and dark grey once it is
+-- older, while the desktop is light, as before; while it is dark, the
+-- theme's words and a light grey, which read on its dark field
+command checkTheErrorWords pDark
+   local tCard
+   put the long id of card 1 of stack "revErrorDisplay" into tCard
+   if pDark then
+      check "dark: a new error's words are the theme's", value("oxtbErrorWords(false)", tCard) is empty
+      check "dark: an older error's words are light grey", value("oxtbErrorWords(true)", tCard) is "150,150,150"
+   else
+      check "light: a new error's words are black, as before", value("oxtbErrorWords(false)", tCard) is "black"
+      check "light: an older error's words are dark grey, as before", value("oxtbErrorWords(true)", tCard) is "64,64,64"
+   end if
+end checkTheErrorWords
 
 -- home.rev's, which ideCoreFolderPath reads
 function revLicenseType

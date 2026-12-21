@@ -1,0 +1,8 @@
+      put tErrorString into line 1 to 5 of fld "error"
+   else
+      put tErrorString & cr & cr before fld "error"
+   end if
+   set the imageSource of char 1 of fld "error" to 202696
+   set the textStyle of line 1 of fld "error" to "bold"
+   set the textStyle of line 2 to 5 of fld "error" to "plain"
+   set the textColor of line 1 to 5 of fld "error" to oxtbErrorWords(false)

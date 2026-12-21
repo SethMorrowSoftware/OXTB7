@@ -596,8 +596,25 @@ on tour_error_display
    modeless "revErrorDisplay"
    tourWait 600
    tourShot "revErrorDisplay", "error-display"
+   -- the same error 20 seconds on, when the window greys it as older
+   -- (revLineColors, which it sends itself then, here at once, with none
+   -- pending, so it greys the newest), and with nothing selected: the
+   -- words as they are drawn, not as a selection
+   tourCancelPending "revLineColors"
+   send "revLineColors" to this card of stack "revErrorDisplay"
+   select empty
+   tourWait 200
+   tourShot "revErrorDisplay", "error-display-older"
    close stack "revErrorDisplay"
 end tour_error_display
+
+-- Cancel the messages pMessage pending
+command tourCancelPending pMessage
+   local tLine
+   repeat for each line tLine in the pendingMessages
+      if item 3 of tLine is pMessage then cancel item 1 of tLine
+   end repeat
+end tourCancelPending
 
 -- Development > Plugins > Plugin Settings
 on tour_plugin_settings
