@@ -149,8 +149,10 @@ command checkAUsersStack
 end checkAUsersStack
 
 -- the Standalone Settings themselves: on the Windows and OS X panes, every
--- one-line label that needs a little room fits once its card is open (on
--- macOS each did already), and no other control moves
+-- one-line label that needs a little room, and has it, fits once its card
+-- is open (on macOS each did already), and no other control moves. (Which
+-- labels have room depends on the fonts: on Linux on ARM, "field id 1307"
+-- of the OS X pane needs room a neighbour takes.)
 command checkTheStandaloneSettings
    local tCard, tBefore, tNeeds, tNeedsBefore, tCut, tMoved
    lock messages
@@ -169,14 +171,14 @@ command checkTheStandaloneSettings
       put empty into tMoved
       repeat with i = 1 to the number of controls of tCard
          put oxtbFitNeeds(the long id of control i of tCard) into tNeeds
-         if tNeeds > 0 and tNeeds <= 40 then put the name of control i of tCard & ";" after tCut
+         if tNeeds > 0 and tNeeds <= 40 and hasRoom(the long id of control i of tCard, tNeeds) then put the name of control i of tCard & ";" after tCut
          if the rect of control i of tCard is item 2 to 5 of line i of tBefore then next repeat
          -- (a group that is not locked grows round its controls)
          if word 1 of the name of control i of tCard is "group" and not the lockLoc of control i of tCard then next repeat
          if line i of tNeedsBefore > 0 and line i of tNeedsBefore <= 40 and tNeeds is 0 then next repeat
          put the name of control i of tCard & ";" after tMoved
       end repeat
-      check tPane & ": no label is cut by a little", tCut, empty
+      check tPane & ": no label that has room is cut by a little", tCut, empty
       check tPane & ": only a label that needed room changed, and fits", tMoved, empty
    end repeat
    go card "Stacks" of stack "revStandaloneSettings"
@@ -188,6 +190,31 @@ command checkTheStandaloneSettings
    close stack "revStandaloneSettings"
    unlock messages
 end checkTheStandaloneSettings
+
+-- whether pControl could take pNeeds pixels beside it, on the side its
+-- words grow to: inside the window, and not blocked (oxtbFitBlocked)
+function hasRoom pControl, pNeeds
+   local tStrip, tStack
+   put the long id of the owner of the owner of pControl into tStack
+   repeat while word 1 of tStack is not "stack"
+      put the long id of the owner of tStack into tStack
+   end repeat
+   put the rect of pControl into tStrip
+   switch the textAlign of pControl
+      case "right"
+         put item 1 of tStrip into item 3 of tStrip
+         subtract pNeeds from item 1 of tStrip
+         if item 1 of tStrip < 0 then return false
+         break
+      case "center"
+         return false
+      default
+         put item 3 of tStrip into item 1 of tStrip
+         add pNeeds to item 3 of tStrip
+         if item 3 of tStrip > the width of tStack then return false
+   end switch
+   return not oxtbFitBlocked(the long id of this card of tStack, pControl, tStrip)
+end hasRoom
 
 -- a label pNeeds pixels (and oxtbFitNeeds' two) narrower than its words,
 -- at pTopLeft, 20 pixels high, on the defaultStack's current card or in
