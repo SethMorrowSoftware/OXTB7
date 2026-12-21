@@ -11,7 +11,13 @@ script "oxtbhelp"
 -- "About", so on macOS the application menu's "About OXTB7" showed the
 -- system's plain panel. Now:
 --
---   Start Center, Dictionary, User Guide   the IDE's own, as before
+--   Start Center, Dictionary              the IDE's own, as before
+--   User Guide                             OXTB7's guide to the IDE
+--                                          (Documentation/guide), in the
+--                                          system's web browser, or on
+--                                          GitHub when it is not there;
+--                                          it was Revolution 4.5's PDF
+--                                          of 2010
 --   Resource Center                        the IDE's tutorials, sample
 --                                          scripts and projects, which
 --                                          OXT Lite 7's menu had left out
@@ -45,6 +51,10 @@ script "oxtbhelp"
 constant kWebsite = "https://sethmorrowsoftware.github.io/OXTB7/"
 constant kRepository = "https://github.com/SethMorrowSoftware/OXTB7"
 constant kForums = "https://www.openxtalk.org/forum/"
+-- The User Guide as GitHub shows it, for a copy of OXTB7 whose Toolset
+-- came from Check for Updates (which brings the Toolset, not the
+-- Documentation folder) before the guide was in its download
+constant kUserGuideOnline = "https://github.com/SethMorrowSoftware/OXTB7/blob/main/ide/Tools/Documentation/guide/user-guide.md"
 
 -- The menu's text: one item a line, "label/|tag" (no shortcut key), "-"
 -- for a line between items. About OXTB7 is last, where the engine finds
@@ -106,7 +116,8 @@ function oxtbHelpAction pWhich
       case "Search"
          return "command" & tab & "revIDEShowSearchEngine"
       case "User Guide"
-         return "document" & tab & revEnvironmentDocumentationPath() & "/pdf/the IDE User Guide.pdf"
+         if there is a file oxtbUserGuideFile() then return "document" & tab & oxtbUserGuideFile()
+         return "url" & tab & kUserGuideOnline
       case "Forums"
          return "url" & tab & kForums
       case "Website"
@@ -132,6 +143,12 @@ function oxtbHelpAction pWhich
    end switch
    return empty
 end oxtbHelpAction
+
+-- OXTB7's User Guide: a page of the IDE's documentation, made from
+-- guide/user-guide.md by tools/user_guide.py
+function oxtbUserGuideFile
+   return revEnvironmentDocumentationPath() & "/guide/index.html"
+end oxtbUserGuideFile
 
 -- A choice from the Help menu: does what oxtbHelpAction says
 command oxtbHelpMenuPick pWhich
@@ -239,7 +256,7 @@ function oxtbStartCenterLinks
    local tLinks
    -- Getting Started
    put "intro_video" & tab & "Welcome to OXTB7" & tab & "OpenXTalk Beyond 7 on the web" & tab & "welcome" & tab & "Website" & return after tLinks
-   put "beginners_guide" & tab & "User Guide" & tab & "How the IDE works, as a PDF" & tab & "user-guide" & tab & "User Guide" & return after tLinks
+   put "beginners_guide" & tab & "User Guide" & tab & "Your first stack, and every window" & tab & "user-guide" & tab & "User Guide" & return after tLinks
    put "first_app" & tab & "What's New" & tab & "The notes of every OXTB7 release" & tab & "whats-new" & tab & "Release Notes" & return after tLinks
    put "university" & tab & "Dictionary" & tab & "Every command, function and property" & tab & "dictionary" & tab & "Dictionary" & return after tLinks
    -- Resources
@@ -419,10 +436,10 @@ function oxtbResourceCenterWords pPage
       case "GettingStarted"
          return "The OpenXTalk community is the place to ask, learn and share:"
       case "UserGuide"
-         return "The User Guide explains the IDE: its windows, menus and tools, " & \
-               "and how to build stacks and standalone applications. It was written " & \
-               "for the engine OXTB7 grew from, and most of it holds for OXTB7. " & \
-               "Launch PDF, below, opens it."
+         return "Help > User Guide opens OXTB7's User Guide in your web browser: " & \
+               "your first stack, the IDE's windows, menus and tools, and how to " & \
+               "build standalone applications. Launch PDF, below, opens the longer " & \
+               "guide of the engine OXTB7 grew from, written in 2010, for more on the language."
    end switch
    return empty
 end oxtbResourceCenterWords

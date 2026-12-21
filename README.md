@@ -66,6 +66,16 @@ published every night as a pre-release on
 (`.github/workflows/nightly.yml`, `tools/ci/nightly.py`). Each one replaces
 the one before; Check for Updates and the site offer only releases.
 
+## User Guide
+
+Help > User Guide opens OXTB7's guide in the system's web browser: a first
+stack, the IDE's windows, finding errors, standalones and keyboard
+shortcuts. It is written in
+[ide/Tools/Documentation/guide/user-guide.md](ide/Tools/Documentation/guide/user-guide.md),
+which GitHub shows with its pictures, and `tools/user_guide.py` makes the
+page beside it (`--check` says whether the page is up to date). Its
+pictures come from the screenshot tour (`tools/ci/ui_tour.py`).
+
 ## Building
 
 See [BUILDING.md](BUILDING.md): `tools/build-windows.ps1` on Windows and

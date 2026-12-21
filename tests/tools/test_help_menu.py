@@ -78,7 +78,8 @@ class TheMenu(unittest.TestCase):
         self.assertIn('constant kForums = "https://www.openxtalk.org/forum/"', text)
 
     def test_the_files_it_opens_ship_with_the_ide(self):
-        for path in (os.path.join(TOOLS, 'Documentation', 'pdf', 'the IDE User Guide.pdf'),
+        for path in (os.path.join(TOOLS, 'Documentation', 'guide', 'index.html'),
+                     os.path.join(TOOLS, 'Documentation', 'pdf', 'the IDE User Guide.pdf'),
                      os.path.join(TOOLS, 'Release Notes.pdf'),
                      os.path.join(TOOLS, 'License Agreement.txt'),
                      os.path.join(TOOLSET, 'updates', 'oxtUpdater.livecodescript')):
