@@ -100,6 +100,17 @@ class TheMenu(unittest.TestCase):
         self.assertIn('if pMenuName is "Help" and "/|oxtCheckForUpdates" is not in pMenu then', updater)
         self.assertIn('"Check for Updates/|oxtCheckForUpdates"', library())
 
+    def test_the_updaters_words_say_oxtb7(self):
+        updater = read(os.path.join(TOOLSET, 'updates', 'oxtUpdater.livecodescript')).decode('utf-8')
+        self.assertNotIn('OpenXTalk Update', updater)
+        self.assertNotIn('The OpenXTalk toolset is up to date', updater)
+        self.assertIn('constant kOxtDialogTitle = "OXTB7 Update"', updater)
+        self.assertIn('answer "OXTB7\'s IDE is up to date (build" && tLocalVer & ")." with "OK"', updater)
+        # the dialog shipped in updates/ keeps its saved title: each showing
+        # sets OXTB7's
+        show = updater[updater.index('private command oxtShowDialog'):updater.index('end oxtShowDialog')]
+        self.assertIn('set the title of stack "oxtUpdateDialog" to kOxtDialogTitle', show)
+
     def test_the_stacks_are_patched(self):
         script = os.path.join(ROOT, 'tools', 'branding', 'patch_stacks.py')
         self.assertEqual(subprocess.call([sys.executable, script, '--check']), 0)

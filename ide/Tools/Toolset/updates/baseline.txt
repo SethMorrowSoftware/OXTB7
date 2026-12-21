@@ -5348,6 +5348,6 @@ resources/tools/tool-table-hover@ultra-high.png	1966aca00b3002c9d1d946f81ac7d718
 resources/tools/tool-table.png	faedc3c68d483a355ae29e8ebd951893b39a2de7
 resources/tools/tool-table@extra-high.png	5988146435c30f190ef9cfda680cc41b5fce252a
 resources/tools/tool-table@ultra-high.png	5b600c3d875ecbf3ced52a94ec30411ede79aae9
-updates/oxtUpdater.livecodescript	e9b0fae5db9abaa107bbfca9b22a8fae2e1b9c62
+updates/oxtUpdater.livecodescript	63d8b96539be9991edb6927cf8a0fb01d23e5b34
 updates/oxtb7-update.oxtstack	03a2ae7df77de48a180e2e2e1861cd211b057b0c
 updates/updateURL.txt	5d568ad7dd328c79090068827dd1eb794b941ad0
