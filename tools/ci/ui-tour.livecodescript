@@ -353,6 +353,9 @@ on tour_message_box
    go stack kSample
    send "menuPick" && quote & "Message Box" & quote to button "Tools" of stack "revMenubar"
    tourWait 500
+   -- with a line typed and its result, as a user sees them: an empty
+   -- field shows nothing of the colour its words are drawn in
+   tourMessageWords true
    tourShot "Message Box", "message-box"
    -- its other cards, as the buttons along its top show them (the ones
    -- that list the IDE's own globals and scripts have check boxes that
@@ -365,11 +368,36 @@ on tour_message_box
       end if
       send "mouseUp" to button tCard of tGroup
       tourWait 400
+      if tCard is "Multiple Lines" then tourMessageWords true
       tourShot "Message Box", "message-box-" & tourFileName(tCard)
    end repeat
    send "mouseUp" to button "Single Line" of tGroup
+   tourMessageWords false
    close stack "Message Box"
 end tour_message_box
+
+-- A line in the Message Box's Single Line and Multiple Lines cards and its
+-- result (pWords true), or none (false), as the box was
+constant kTourMessage = "put 6 * 7"
+command tourMessageWords pWords
+   local tCard
+   repeat for each item tCard in "Single Line,Multiple Lines"
+      if there is not a card tCard of stack "Message Box" then next repeat
+      if there is not a field "Message Field" of card tCard of stack "Message Box" then next repeat
+      if there is not a field "Results" of card tCard of stack "Message Box" then next repeat
+      lock messages
+      if pWords then
+         put kTourMessage into field "Message Field" of card tCard of stack "Message Box"
+         put 6 * 7 into field "Results" of card tCard of stack "Message Box"
+      else
+         put empty into field "Message Field" of card tCard of stack "Message Box"
+         put empty into field "Results" of card tCard of stack "Message Box"
+      end if
+      unlock messages
+   end repeat
+   -- (its words as they are drawn, not as a selection)
+   select empty
+end tourMessageWords
 
 -- each section of the inspector for a button
 on tour_inspector

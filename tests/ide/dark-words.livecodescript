@@ -9,6 +9,11 @@ script "oxtb7DarkWordsTest"
 -- they were saved. The pictures of Replicate and the error window in
 -- tools/ci/ui-tour.livecodescript show them, light and dark.
 --
+-- The Message Box's Multiple Lines card fills its two fields white. As the
+-- box opens while the IDE is dark, the front script (oxtbDarkMessageFields)
+-- empties their backgroundColor, so they take the theme's; in a light IDE,
+-- and in a user's stack of the same name, they are white as saved.
+--
 -- Run by tools/ci/ide_checks.py with the IDE engine, no IDE:
 --
 --    oxtb7 -ui tests/ide/dark-words.livecodescript
@@ -27,10 +32,12 @@ on startup
       get the name of stack ($OXTB7_TOOLSET & "/palettes/reverrordisplay.rev")
       get the name of stack ($OXTB7_TOOLSET & "/palettes/revpalette.rev")
       get the name of stack ($OXTB7_TOOLSET & "/palettes/revrulersh.rev")
+      get the name of stack ($OXTB7_TOOLSET & "/palettes/revmessagebox.rev")
       unlock messages
       insert the script of me into back
       checkTheStacks
       checkOtherStacks
+      checkTheMessageBox
    catch tError
       put "FAIL error:" && line 1 of tError & return after sOut
    end try
@@ -86,3 +93,44 @@ command checkOtherStacks
    darkWords the long id of card 1 of stack "revReplicateUser", true
    check "a user's stack keeps its black", the foregroundColor of stack "revReplicateUser", "black"
 end checkOtherStacks
+
+command messageFields pTarget, pDark
+   dispatch "oxtbDarkMessageFields" to stack "revfrontscriptlibrary" with pTarget, pDark
+end messageFields
+
+command checkTheMessageBox
+   local tCard, tName
+   put the long id of card "Multiple Lines" of stack "Message Box" into tCard
+   repeat for each item tName in "Message Field,Results"
+      check "the Message Box's" && tName && "is saved white", the backgroundColor of field tName of tCard, "255,255,255"
+      check "and filled", the opaque of field tName of tCard, true
+   end repeat
+   messageFields the long id of stack "Message Box", false
+   repeat for each item tName in "Message Field,Results"
+      check "light, the" && tName && "is white as saved", the backgroundColor of field tName of tCard, "255,255,255"
+   end repeat
+   messageFields the long id of card 1 of stack "Message Box", true
+   repeat for each item tName in "Message Field,Results"
+      check "dark, the" && tName && "takes the theme's colour", the backgroundColor of field tName of tCard, empty
+      check "and is still filled", the opaque of field tName of tCard, true
+      -- a stack's file is not changed
+      set the backgroundColor of field tName of tCard to "255,255,255"
+   end repeat
+   -- the Single Line card's fields, not filled, are left as they are
+   check "the Single Line's field keeps its colour", the backgroundColor of field "Message Field" of card "Single Line" of stack "Message Box", "255,255,255"
+   -- a user's stack of the same name, not in the Toolset
+   local tUser
+   lock messages
+   set the name of stack "Message Box" to "oxtb7 Toolset Message Box"
+   create stack "oxtbUserMessageBox"
+   put the long id of it into tUser
+   set the defaultStack to "oxtbUserMessageBox"
+   create card "Multiple Lines"
+   create field "Results"
+   set the backgroundColor of field "Results" to "255,255,255"
+   set the name of stack "oxtbUserMessageBox" to "Message Box"
+   unlock messages
+   check "the look-alike is named Message Box", the short name of stack "Message Box", "Message Box"
+   messageFields the long id of card "Multiple Lines" of stack "Message Box", true
+   check "a user's Message Box keeps its white", the backgroundColor of field "Results" of card "Multiple Lines" of stack "Message Box", "255,255,255"
+end checkTheMessageBox

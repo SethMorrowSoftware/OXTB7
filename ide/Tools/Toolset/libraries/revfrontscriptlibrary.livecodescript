@@ -386,6 +386,9 @@ on preOpenStack
       oxtbDarkStackWords the long id of the target, the systemAppearance is "dark"
    end try
    try
+      oxtbDarkMessageFields the long id of the target, the systemAppearance is "dark"
+   end try
+   try
       oxtbStandaloneNames the long id of the target
    end try
 
@@ -636,6 +639,34 @@ command oxtbDarkStackWords pTarget, pDark
       set the foregroundColor of pTarget to empty
    end if
 end oxtbDarkStackWords
+
+# OXTB7: the Message Box's Multiple Lines card fills its two fields (the
+# lines typed and their result) white, where the Single Line card's are
+# not filled, so in a dark IDE they were two white boxes in a dark window.
+# While the IDE is dark, they take the theme's field colours, as the box's
+# other cards' lists do: their backgroundColor, white as saved, is emptied
+# as the box opens. In memory only, as oxtbDarkStackWords; in a light IDE
+# they are white as before, and a user's stack of the same name is left.
+constant kOxtbMessageFields = "Message Field,Results"
+
+command oxtbDarkMessageFields pTarget, pDark
+   local tCard, tName, tField, tColour
+   if pDark is not true then exit oxtbDarkMessageFields
+   if word 1 of pTarget is "card" then put the long id of the owner of pTarget into pTarget
+   if word 1 of pTarget is not "stack" then exit oxtbDarkMessageFields
+   if the short name of pTarget is not "Message Box" then exit oxtbDarkMessageFields
+   if not (the effective filename of pTarget begins with revEnvironmentToolsetPath() & slash) then exit oxtbDarkMessageFields
+   if there is not a card "Multiple Lines" of pTarget then exit oxtbDarkMessageFields
+   put the long id of card "Multiple Lines" of pTarget into tCard
+   repeat for each item tName in kOxtbMessageFields
+      if there is not a field tName of tCard then next repeat
+      put the long id of field tName of tCard into tField
+      put the backgroundColor of tField into tColour
+      if tColour is "255,255,255" or tColour is "white" or tColour is "#FFFFFF" then
+         set the backgroundColor of tField to empty
+      end if
+   end repeat
+end oxtbDarkMessageFields
 
 # OXTB7: the Standalone Settings name macOS as Apple has since 2016: its
 # tab says "macOS" (it said "OS X") and its build targets "macOS x86-64"
