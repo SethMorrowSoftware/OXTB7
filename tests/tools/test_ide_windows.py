@@ -683,6 +683,25 @@ class TheMessageWatcherTest(unittest.TestCase):
     def test_the_engine_test_is_there(self):
         self.assertTrue(os.path.isfile(os.path.join(ROOT, 'tests', 'ide', 'message-watcher.livecodescript')))
 
+    def test_the_message_type_field_starts_after_its_labels_words(self):
+        # it started 10 pixels inside "Message Type:", where Linux's fonts
+        # draw the colon; it starts after the words, or there when they
+        # are narrower, and ends 8 pixels from the window's edge as before
+        text = handler(stack('revmessagewatcher.rev'), 'resizeStack')
+        self.assertIn(b'get max(the formattedWidth of fld "Type Label" - 4, '
+                      b'the right of fld "Type Label" - 10)', text)
+        self.assertIn(b'set the rect of fld "Message Type" to it, the top of fld "Type Label", '
+                      b'the width of me - 8, the top of fld "Type Label" + 23', text)
+        self.assertNotIn(b'set the left of field "Message Type"', text)
+        self.assertNotIn(b'set the width of field "Message Type"', text)
+        # the rest of the window is laid out as before
+        for line in (b'set the width of field "Object Name" to the width of this card - the left of field '
+                     b'"Object Name" - 8',
+                     b'set the right of fld "object name" to the right of this cd - 8',
+                     b'set the top of fld "Type Label" to the bottom of fld "Messages" + 40',
+                     b'# OK-2008-03-14 : Bug 6064'):
+            self.assertIn(line, text)
+
 
 class ThePreferencesTest2(unittest.TestCase):
     """Reset All Preferences to Defaults, which stopped on an error after

@@ -126,7 +126,12 @@ sets):
     database drivers (REGIONS, and the address its installer came from):
     Download Now fetched a stack from OXT Lite 7's www.openxtalk.net and
     ran it. The pane says why there is none; drivers already installed are
-    offered and used as before.
+    offered and used as before;
+  - the Message Watcher's Message Type field starts after its label's
+    words (REGIONS): it started 10 pixels inside the label, where Linux's
+    fonts put the colon, so the words touched its border. Where they are
+    narrower it stays where it was; the room is a width the next line
+    always replaced, set again by the field's rect.
 
 A picture (PICTURES) is replaced by the same number of bytes too: the
 new PNG is shorter, and a tEXt chunk (a "Comment" of spaces) before its
@@ -772,6 +777,7 @@ REGIONS = {
     'palettes/revstandalonesettings.rev': [('settings-windows-hidpi.old.txt', 'settings-windows-hidpi.new.txt')],
     'palettes/reverrordisplay.rev': [('errordisplay-words.old.txt', 'errordisplay-words.new.txt'),
                                      ('errordisplay-line-colours.old.txt', 'errordisplay-line-colours.new.txt')],
+    'palettes/revmessagewatcher.rev': [('watcher-type-field.old.txt', 'watcher-type-field.new.txt')],
     'palettes/revCore.livecode': [('core-edition-colour.old.txt', 'core-edition-colour.new.txt'),
                                   ('core-folder-path.old.txt', 'core-folder-path.new.txt')],
 }
