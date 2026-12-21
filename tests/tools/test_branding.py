@@ -105,6 +105,8 @@ OLDER_FORMATS = {
     '../Resources/Start Center/samples/sample_2/BookLibrary.livecode': b'REVO5500',
     '../Resources/Start Center/samples/sample_3/mobileTemplate.livecode': b'REVO5500',
     '../Resources/Start Center/samples/sample_4/balloon.livecode': b'REVO5500',
+    # MetaCard 2.4's format, which starts with a shell script's lines
+    '../Plugins/revexample.rev': b'#!/bin/s',
 }
 
 
