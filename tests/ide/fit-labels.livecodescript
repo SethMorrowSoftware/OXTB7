@@ -1,7 +1,8 @@
 script "oxtb7FitLabelsTest"
 -- Labels the IDE's windows cut off on Linux and Windows, whose fonts are
 -- wider than the macOS ones the windows were laid out with: as each card
--- of the Standalone Settings or Find and Replace opens, a label whose
+-- of the Standalone Settings, Find and Replace or the Message Box opens,
+-- a label whose
 -- words need a little more room is made wider where nothing is
 -- (oxtbFitLabels in revfrontscriptlibrary). A user's stack is not
 -- touched, and is sent no message it was not sent before.
@@ -36,6 +37,7 @@ command checkFitLabels
    checkALookAlike
    checkAUsersStack
    checkTheStandaloneSettings
+   checkTheMessageBox
 end checkFitLabels
 
 -- a stack named as Find and Replace is, with a label of each kind
@@ -152,11 +154,59 @@ command checkALookAlike
    wait 50 milliseconds with messages
    fits "and fitted when it is open", the long id of button "Label on a closed card" of card "Second" of stack "revSearch", true, "10"
    check "nothing is left queued", "oxtbFitPendingLabels" is in the pendingMessages, false
+   checkLockedGroups
    lock messages
    close stack "revSearch"
    delete stack "revSearch"
    unlock messages
 end checkALookAlike
+
+-- A label that fits its own rect but sticks out of the locked group it
+-- is in, which cuts its words off there: measured by what the group
+-- shows, widened, and the group widened with it, its other controls kept
+-- where they are (also in a group of one control, which a script that
+-- sizes the group sizes its control with)
+command checkLockedGroups
+   local tCard, tLabel, tOther, tOtherRect, tGroup, tRect, tOnly, tOnlyGroup
+   lock messages
+   create card "Grouped"
+   put the long id of card "Grouped" of stack "revSearch" into tCard
+   create group "Cut group"
+   put the long id of group "Cut group" of tCard into tGroup
+   set the lockLoc of tGroup to true
+   set the rect of tGroup to 4, 4, 396, 60
+   makeLabel "checkbox", "A label its group cuts off", "10,10", 0, "Cut group"
+   create button "Other in group" in group "Cut group"
+   set the rect of button "Other in group" to 10, 35, 80, 55
+   put the long id of button "A label its group cuts off" of tCard into tLabel
+   put the rect of button "Other in group" of tCard into tOtherRect
+   set the rect of tGroup to 4, 4, item 3 of the rect of tLabel - 10, 60
+   create group "One group"
+   put the long id of group "One group" of tCard into tOnlyGroup
+   set the lockLoc of tOnlyGroup to true
+   set the rect of tOnlyGroup to 4, 80, 396, 110
+   makeLabel "checkbox", "The only control of its group", "10,84", 0, "One group"
+   put the long id of button "The only control of its group" of tCard into tOnly
+   put the rect of tOnly into tRect
+   set the rect of tOnlyGroup to 4, 80, item 3 of tRect - 10, 110
+   set the rect of tOnly to tRect
+   go card "Grouped" of stack "revSearch"
+   unlock messages
+   check "a label its locked group cuts off needs room", oxtbFitNeeds(tLabel) > 0, true
+   check "its group's right edge before", item 3 of the rect of tGroup < item 3 of the rect of tLabel, true
+   dispatch "oxtbFitLabels" to stack "revfrontscriptlibrary" with tCard
+   check "it fits once fitted", oxtbFitNeeds(tLabel), 0
+   check "its group shows the whole label", item 3 of the rect of tGroup >= item 3 of the rect of tLabel, true
+   check "its group keeps its left, top and bottom", item 1 to 2 of the rect of tGroup & comma & item 4 of the rect of tGroup, "4,4,60"
+   check "the group's other control is not moved", the rect of button "Other in group" of tCard, tOtherRect
+   check "the only control of a group fits", oxtbFitNeeds(tOnly), 0
+   check "it keeps its left, top and bottom", item 1 to 2 of the rect of tOnly & comma & item 4 of the rect of tOnly, \
+         item 1 to 2 of tRect & comma & item 4 of tRect
+   check "and its group shows all of it", item 3 of the rect of tOnlyGroup >= item 3 of the rect of tOnly, true
+   lock messages
+   go card 1 of stack "revSearch"
+   unlock messages
+end checkLockedGroups
 
 -- a user's stack with the same cut label
 command checkAUsersStack
@@ -262,6 +312,48 @@ command checkTheAndroidPane
    check "Android: the In App Purchasing box is after its heading's words", item 1 of the rect of tBox >= item 3 of tWords, true
    check "Android: and inside the window", item 3 of the rect of tBox <= the width of stack "revStandaloneSettings", true
 end checkTheAndroidPane
+
+-- The Message Box's check boxes that show the IDE's own globals, pending
+-- messages and scripts: their words name the IDE (not Revolution), and
+-- each fits once its card is open, where it had room
+command checkTheMessageBox
+   local tCard, tBox, tMode
+   lock messages
+   get the name of stack ($OXTB7_TOOLSET & "/palettes/revmessagebox.rev")
+   -- (its preOpenStack runs even with messages locked, and stops without
+   -- the IDE's preferences; the window opens all the same)
+   try
+      go stack "Message Box"
+   end try
+   check "Message Box: it opened", the mode of stack "Message Box" > 0, true
+   set the itemDelimiter to "|"
+   repeat for each line tLine in "Global Variables|Show Revolution Variables|Show the IDE's own Variables" & return & \
+         "pendingMessages|Show Revolution Messages|Show the IDE's own Messages" & return & \
+         "frontScripts|Show Revolution frontScripts|Show the IDE's own Front Scripts" & return & \
+         "backScripts|Show Revolution backScripts|Show the IDE's own Back Scripts"
+      put item 1 of tLine into tMode
+      go card tMode of stack "Message Box"
+      put the long id of card tMode of stack "Message Box" into tCard
+      check "Message Box: " & tMode & " has its box", there is a button (item 2 of tLine) of tCard, true
+      if there is not a button (item 2 of tLine) of tCard then next repeat
+      put the long id of button (item 2 of tLine) of tCard into tBox
+      check "Message Box: " & tMode & "'s box says", the label of tBox, item 3 of tLine
+      dispatch "oxtbFitLabels" to stack "revfrontscriptlibrary" with tCard
+      check "Message Box: " & tMode & "'s box fits", oxtbFitNeeds(tBox), 0
+      set the itemDelimiter to comma
+      check "Message Box: " & tMode & "'s box is in the window", \
+            item 3 of the rect of tBox <= the width of stack "Message Box", true
+      if word 1 of the owner of tBox is "group" then
+         check "Message Box: " & tMode & "'s box's group shows all of it", \
+               item 3 of the rect of the owner of tBox >= item 3 of the rect of tBox, true
+      end if
+      set the itemDelimiter to "|"
+   end repeat
+   set the itemDelimiter to comma
+   go card "Single Line" of stack "Message Box"
+   close stack "Message Box"
+   unlock messages
+end checkTheMessageBox
 
 -- whether pControl could take pNeeds pixels beside it, on the side its
 -- words grow to: inside the window, and not blocked (oxtbFitBlocked)

@@ -70,7 +70,7 @@ private function updateMinimumAPI pVersionSet, pLimit
    
    answer "The minimum Android API is currently set to" && \
          pVersionSet && \
-         "but the" & tLimitType & " Android API available from LiveCode" && the version && \
+         "but the" & tLimitType & " Android API available from OXTB7" && the version && \
          "is" && pLimit & "." & LF & \
          "Do you want to update the minimum Android API to" && pLimit & "?" \
          with "No" or "Yes" \
@@ -504,7 +504,7 @@ private command revSaveAsMobileStandaloneMain pStack, pApkFile, pTarget
       put tBuildFolder & slash & "LiveCode.jar" into tLiveCodeClassesFile
       put url ("binfile:" & mapFilePath(revMobileRuntimeFolder(pTarget) & slash & "Classes")) into url ("binfile:" & tLiveCodeClassesFile)
       if the result is not empty then
-         throw "could not prepare LiveCode classes"
+         throw "could not prepare the engine's classes"
       end if
       
       local tClassPath

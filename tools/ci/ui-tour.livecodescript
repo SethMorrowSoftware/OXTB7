@@ -21,7 +21,8 @@ script "oxtbUiTour"
 --           tooltip, with "LiveCode", "Revolution", "RunRev", "Rev" as a
 --           word, "OXT Lite" or "OpenXTalk Lite"
 --    FIT    a control whose words do not fit: a button's label wider than
---           the button, a field's line wider than the field that has no
+--           the button (or than the part of it a locked group it is in
+--           shows), a field's line wider than the field that has no
 --           scroll bar for it, or more lines than it shows; a control
 --           past the window's right or bottom edge, or words before its
 --           left one; or two controls with words on each other
@@ -256,9 +257,24 @@ on tour_resource_center
 end tour_resource_center
 
 on tour_message_box
+   local tGroup
    send "menuPick" && quote & "Message Box" & quote to button "Tools" of stack "revMenubar"
    tourWait 500
    tourShot "Message Box", "message-box"
+   -- its other cards, as the buttons along its top show them (the ones
+   -- that list the IDE's own globals and scripts have check boxes that
+   -- name the IDE)
+   put the long id of group "button tabs" of card 1 of stack "Message Box" into tGroup
+   repeat for each item tCard in "Multiple Lines,Global Properties,Global Variables,pendingMessages,frontScripts,backScripts,stacksInUse"
+      if there is not a button tCard of tGroup then
+         tourRecord "INFO message box has no button" && tCard
+         next repeat
+      end if
+      send "mouseUp" to button tCard of tGroup
+      tourWait 400
+      tourShot "Message Box", "message-box-" & tourFileName(tCard)
+   end repeat
+   send "mouseUp" to button "Single Line" of tGroup
    close stack "Message Box"
 end tour_message_box
 
@@ -552,8 +568,26 @@ function tourInScroller pControl
    return false
 end tourInScroller
 
+-- the width of the part of pControl that the locked groups it is in
+-- show: a locked group cuts off what is outside it (not a scrolling
+-- one's, whose controls are meant to go past it)
+function tourShownWidth pControl
+   local tLeft, tRight, tOwner
+   put item 1 of the rect of pControl into tLeft
+   put item 3 of the rect of pControl into tRight
+   put the long id of the owner of pControl into tOwner
+   repeat while word 1 of tOwner is "group"
+      if the lockLoc of tOwner and not (the vScrollbar of tOwner or the hScrollbar of tOwner) then
+         put max(tLeft, item 1 of the rect of tOwner) into tLeft
+         put min(tRight, item 3 of the rect of tOwner) into tRight
+      end if
+      put the long id of the owner of tOwner into tOwner
+   end repeat
+   return max(0, tRight - tLeft)
+end tourShownWidth
+
 command tourLookButton pShot, pButton, pName
-   local tLabel, tNeeds
+   local tLabel, tNeeds, tHas
    put the label of pButton into tLabel
    if tLabel is empty then put the short name of pButton into tLabel
    if the style of pButton is "menu" then
@@ -579,8 +613,9 @@ command tourLookButton pShot, pButton, pName
    if the icon of pButton is not 0 then exit tourLookButton
    -- (its formattedWidth counts the margin after the label too)
    put the formattedWidth of pButton - tourMargin(pButton, 3) into tNeeds
-   if tNeeds > the width of pButton + 2 then
-      tourRecord "FIT" && pShot & tab & pName & tab & "its label needs" && tNeeds && "pixels and has" && the width of pButton
+   put tourShownWidth(pButton) into tHas
+   if tNeeds > tHas + 2 then
+      tourRecord "FIT" && pShot & tab & pName & tab & "its label needs" && tNeeds && "pixels and has" && tHas
    end if
 end tourLookButton
 
@@ -599,7 +634,7 @@ command tourLookField pShot, pField, pName
    if the long name of pField contains "group" && quote & "dgList" & quote then exit tourLookField
    if the dontWrap of pField and not the hScrollbar of pField and the width of pField > 4 then
       put the formattedWidth of pField - tourMargin(pField, 3) into tNeeds
-      put the width of pField - the borderWidth of pField into tHas
+      put tourShownWidth(pField) - the borderWidth of pField into tHas
       if tNeeds > tHas + 2 then
          tourRecord "FIT" && pShot & tab & pName & tab & "its words need" && tNeeds && "pixels and it has" && tHas
       end if

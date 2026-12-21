@@ -330,6 +330,19 @@ class TourScriptTest(unittest.TestCase):
         look = self.handler('tourLookAt')
         self.assertIn('if tWords is not empty and item 1 of tWords < -1 and item 3 of tWords > 1', look)
 
+    def test_a_label_is_measured_by_what_its_locked_groups_show(self):
+        shown = self.handler('tourShownWidth')
+        self.assertIn('if the lockLoc of tOwner and not (the vScrollbar of tOwner or the hScrollbar of tOwner) then', shown)
+        button = self.handler('tourLookButton')
+        self.assertIn('put tourShownWidth(pButton) into tHas', button)
+        self.assertIn('if tNeeds > tHas + 2 then', button)
+        self.assertIn('put tourShownWidth(pField) - the borderWidth of pField into tHas', self.handler('tourLookField'))
+
+    def test_the_message_boxs_other_cards_are_pictured(self):
+        box = self.handler('tour_message_box')
+        self.assertIn('Global Variables,pendingMessages,frontScripts,backScripts', box)
+        self.assertIn('send "mouseUp" to button tCard of tGroup', box)
+
     def test_script_errors_go_to_the_log_not_a_dialog(self):
         self.assertIn('on errorDialog', self.script)
         self.assertIn('on tourScriptError', self.script)

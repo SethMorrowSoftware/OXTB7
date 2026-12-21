@@ -1050,7 +1050,7 @@ on revSaveAs pShortName, pSubstackOnly
    
    # Display warning if user has not selected the latest file format
    if (the buildnumber > 10000 and tType < 7) or (the buildnumber < 10000 and tType < 5.5) then
-      answer "Saving in legacy format may result in loss of data if you are using recent LiveCode features. Are you sure you wish to continue?" with "No" and "Yes"
+      answer "Saving in legacy format may result in loss of data if you are using newer features. Are you sure you wish to continue?" with "No" and "Yes"
       if it is not "Yes" then
          put "edited" into gREVStackStatus[pShortName]
          return "Cancelled"
@@ -2319,7 +2319,7 @@ on errorDialog pWhatError, pWhatError2
   if gREVSuppressErrors then exit errorDialog
   filter pWhatError without "*,0,0"
   if (item 1 of pWhatError is not a number or item 2 of pWhatError is not a number) and the number of words in pWhatError is not 0 then
-    answer "The following user thrown error was generated and not handled, so it was intercepted by LiveCode:" & cr & cr & the params
+    answer "The following user thrown error was generated and not handled, so it was intercepted by OXTB7:" & cr & cr & the params
     exit errorDialog
   end if
   if the number of lines in pWhatError is 0 then exit errorDialog -- bogus error
@@ -2596,7 +2596,7 @@ on revReloadBreakpoints
       local tList
       put the cREVGeneral["debugObjects"] of stack l into tList
       if the number of lines in tList > 250 then
-         answer error "It appears your breakPoint information has been corrupted.  Fixing this will remove all breakPoints from this stack.  If you don't fix this, LiveCode may not work correctly.  Please file a bug report as this problem should not occur." with "Don't fix" or "Fix"
+         answer error "It appears your breakPoint information has been corrupted.  Fixing this will remove all breakPoints from this stack.  If you don't fix this, OXTB7 may not work correctly.  Please file a bug report as this problem should not occur." with "Don't fix" or "Fix"
          if it is "fix" then
             set the cREVGeneral["debugObjects"] of stack l to empty
             put empty into tList
@@ -3182,8 +3182,8 @@ on revImportImageFile pStack
           put true into tConvertPICT
           if not (the cNOPICTWarning of stack "revPreferences") then
             answer warning "This file is in Macintosh PICT format, which can only be displayed on Mac OS systems.  " & \
-                "LiveCode can convert the imported image to PNG format, which can be displayed cross platform. " & \
-                "Would you like LiveCode to convert the imported image to PNG format?" \
+                "OXTB7 can convert the imported image to PNG format, which can be displayed cross platform. " & \
+                "Would you like OXTB7 to convert the imported image to PNG format?" \
                 with "Don't Show Again" or "Cancel" or "Don't Convert" or "Convert to PNG Format"
              
             if it is "Cancel" then
@@ -4746,7 +4746,7 @@ command revOpenStacks
    if the systemFileSelector then
       switch the platform
          case "Win32"
-            put "LiveCode Stacks" & cr & "*.rev" & cr & "MetaCard Stacks" & cr & "*.mc" & cr & "All Files" & cr & "*.*" into filterstring
+            put "OXTB7 Stacks" & cr & "*.rev" & cr & "MetaCard Stacks" & cr & "*.mc" & cr & "All Files" & cr & "*.*" into filterstring
          break
          case "MacOS"
             put "MSTKSTAKTEXTRSTK" into filterstring

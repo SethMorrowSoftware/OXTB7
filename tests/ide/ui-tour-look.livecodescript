@@ -1,7 +1,8 @@
 script "oxtb7UiTourLookTest"
 -- The screenshot tour's look at a window (tools/ci/ui-tour.livecodescript):
 -- a control's words under another control drawn in front of them, and
--- words that start past the window's left edge. Its overlap check read
+-- words that start past the window's left edge, and a control a locked
+-- group cuts off. Its overlap check read
 -- each control's rect with the wrong item delimiter, so it never found
 -- two controls on each other; these checks give it controls that are,
 -- and controls that only look as if they might be.
@@ -114,12 +115,44 @@ command checkControls
    check "words before the window's left edge start past it", item 1 of tourWordsRect(tLabel) < -1, true
    set the rect of tLabel to 10, 120, 200, 141
    check "words inside it do not", item 1 of tourWordsRect(tLabel) >= 0, true
+   -- a check box a little wider than the locked group it is in (the
+   -- Message Box's), and one in a scrolling group
+   checkGroupsCut
    -- (closed, not deleted: the engine crashes on quitting after a stack
    -- that was the defaultStack is deleted)
    lock messages
    close stack "oxtbTourLookTest"
    unlock messages
 end checkControls
+
+-- tourShownWidth: the part of a control its locked groups show
+command checkGroupsCut
+   local tGroup, tBox, tOther
+   create group "Cut"
+   put it into tGroup
+   set the lockLoc of tGroup to true
+   set the rect of tGroup to 10, 200, 150, 240
+   create button "A check box its group cuts" in tGroup
+   put it into tBox
+   set the style of tBox to "checkbox"
+   set the rect of tBox to 20, 205, 170, 225
+   create button "Other" in tGroup
+   put it into tOther
+   set the rect of tOther to 20, 226, 60, 238
+   check "a locked group shows only its part of a control", tourShownWidth(tBox), 130
+   check "a control inside it shows all its width", tourShownWidth(tOther), 40
+   set the lockLoc of tGroup to false
+   check "an unlocked group is not counted", tourShownWidth(tBox), 150
+   set the lockLoc of tGroup to true
+   set the vScrollbar of tGroup to true
+   check "nor a scrolling one", tourShownWidth(tBox), 150
+   set the vScrollbar of tGroup to false
+   check "a control in no group shows all of it", tourShownWidth(urlLabel()), the width of urlLabel()
+end checkGroupsCut
+
+function urlLabel
+   return the long id of field "URL" of this card of stack "oxtbTourLookTest"
+end urlLabel
 
 -- a locked one-line label field of the defaultStack, by its long id
 function makeField pName, pText, pLeft, pTop, pRight, pBottom, pAlign
