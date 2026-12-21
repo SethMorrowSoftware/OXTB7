@@ -1,0 +1,7 @@
+function aboutHiliteColor
+   -- OXTB7: the colour of the look chosen (libraries/oxtbhelp)
+   try
+      return value("oxtbAccent()", stack "oxtbHelp")
+   end try
+   return "53,138,81"
+end aboutHiliteColor

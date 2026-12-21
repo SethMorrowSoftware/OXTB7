@@ -211,6 +211,11 @@ command checkTheAboutBox
    check "its text is about.txt, with the link to OXTB7", \
          "https://github.com/SethMorrowSoftware/OXTB7" is in field "Credits" of stack "revAbout", true
    check "its version line is this engine's", field "Version" of stack "revAbout", the version && "| Build" && the buildNumber
+   -- About | Legal: the one shown in the colour of the look, not
+   -- LiveCode's Community green
+   check "About is in the look's colour", the textColor of char 1 to 5 of field "displayData" of stack "revAbout", \
+         value("oxtbAccent()", stack "oxtbHelp")
+   check "and not LiveCode's green", "135,183,43" is in the htmlText of field "displayData" of stack "revAbout", false
 end checkTheAboutBox
 
 -- whether a field's text, unwrapped, is no wider than the field

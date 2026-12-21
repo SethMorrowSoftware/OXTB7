@@ -41,7 +41,8 @@ sets):
     engines before 7, which never runs;
   - the Help menu is built and answered by libraries/oxtbhelp.livecodescript,
     and the About box is titled "About OXTB7" with OXTB7's edition and
-    copyright line;
+    copyright line, its About | Legal links in the colour of the look
+    chosen (oxtbAccent) in place of LiveCode's Community green;
   - the Start Center's preOpenStack sends oxtbStartCenterSetup to the same
     library (OXTB7's links' words and pictures) in place of OXT Lite 7's
     call of setStackTheme, a handler no library has, whose error stopped
@@ -162,7 +163,8 @@ REGIONS = {
     'palettes/revtools.rev': [('tools-preopen.old.txt', 'tools-preopen.new.txt')],
     'palettes/revpreferencesgui.rev': [('prefs-appearance.old.txt', 'prefs-appearance.new.txt')],
     'palettes/revabout.rev': [('about-preopen.old.txt', 'about-preopen.new.txt'),
-                              ('about-open-card.old.txt', 'about-open-card.new.txt')],
+                              ('about-open-card.old.txt', 'about-open-card.new.txt'),
+                              ('about-hilite.old.txt', 'about-hilite.new.txt')],
     'palettes/revstartcenter.livecode': [('startcenter-preopen.old.txt', 'startcenter-preopen.new.txt'),
                                          ('startcenter-launch.old.txt', 'startcenter-launch.new.txt')],
     'palettes/revCore.livecode': [('core-edition-colour.old.txt', 'core-edition-colour.new.txt')],
