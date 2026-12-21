@@ -5,6 +5,9 @@
 #   FIT <platform> <window> <control>    words that do not fit, on a platform
 #   READ <platform> <window> <control>   a list's selected line whose words
 #                                        do not read on its hilite
+#   ICON <platform> <window> <control>   a button that is its icon alone,
+#                                        whose icon does not show on what
+#                                        it is drawn on
 #
 # A finding that is not here fails the tour; one here that is no longer
 # found is printed, to be taken out. Fix a finding rather than add it.

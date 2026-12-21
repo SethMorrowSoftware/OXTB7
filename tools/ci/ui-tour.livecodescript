@@ -33,6 +33,10 @@ script "oxtbUiTour"
 --           in a picture of them, the pixels farthest in lightness from
 --           the hilite's colour (the commonest) are less than
 --           kReadContrast from it (dark grey words on a dark blue row)
+--    ICON   a button that is a picture alone, with no words, whose picture
+--           does not show on its window: in a picture of the card, the
+--           pixels inside it farthest in lightness from the commonest
+--           are less than kIconContrast from it (black arrows on dark grey)
 --
 -- ui_tour.py compares them with tools/ci/ui-tour-baseline.txt: one that is
 -- not there fails the tour, so a window cannot take LiveCode's name back,
@@ -56,6 +60,7 @@ script "oxtbUiTour"
 --    BRAND <shot> <tab> <control> <tab> <word> <tab> <the words around it>
 --    FIT <shot> <tab> <control> <tab> <what does not fit>
 --    READ <shot> <tab> <control> <tab> <how far its words are from the hilite>
+--    ICON <shot> <tab> <control> <tab> <how far its picture is from what is behind it>
 --    STEP <name> ok | STEP <name> FAILED <error>
 --    DONE
 -- The script leaves the IDE running; ui_tour.py ends it.
@@ -76,6 +81,9 @@ local sOut, sLog, sOnly, sWork, sStarted, sCount, sWatchdog, sStep
 -- the controls with words of the card looked at, a line each: owner,
 -- where its words are, name, and what of it is drawn (tourOverlapsIn)
 local sWorded
+-- a picture of the card looked at, for tourIconCheck: the shot it is of,
+-- its imageData and its width (taken once a card, when a button needs it)
+local sIconShot, sIconData, sIconWidth
 
 on openStack
    if sStarted is not true then
@@ -615,6 +623,7 @@ command tourLook pStack, pShot, pTitle
    put the height of stack pStack into tHeight
    tourBrandCheck pShot, "title", pTitle
    put empty into sWorded
+   put empty into sIconShot
    repeat with i = 1 to the number of controls of tCard
       put the long id of control i of tCard into tControl
       try
@@ -714,7 +723,10 @@ command tourLookButton pShot, pButton, pName
       end if
       exit tourLookButton
    end if
-   if not the showName of pButton then exit tourLookButton
+   if not the showName of pButton then
+      tourIconCheck pShot, pButton, pName
+      exit tourLookButton
+   end if
    tourBrandCheck pShot, pName, tLabel
    if the style of pButton is not among the items of kLabelStyles then exit tourLookButton
    if the icon of pButton is not 0 then exit tourLookButton
@@ -811,6 +823,123 @@ command tourReadCheck pShot, pField, pName
       tourRecord "READ" && pShot & tab & pName & tab & "its selected line's words are" && tFar && "from its hilite in lightness (" & kReadContrast && "needed)"
    end if
 end tourReadCheck
+
+-- A button that is a picture alone (its icon, with no words): the picture
+-- must show on its window. In a picture of the card, where the engine
+-- draws the icon (centred in the button) and 2 pixels round it, the
+-- commonest lightness is what the icon is drawn on; the lightness farthest
+-- from it, the icon's. Less than kIconContrast (of 255) apart, a user
+-- cannot see it: an ICON (black arrows on a dark grey window). Left out:
+-- a button that is disabled, in itself or in a group (drawn faint on
+-- purpose); one wider or taller than kIconMost, which is not an icon but a
+-- bar or a picture (the Message Box's drag bar, the Image Library's
+-- pictures); and one whose picture is one lightness all through (0 apart),
+-- which draws nothing there on purpose (the Message Box's "wraptext", the
+-- Inspector's empty pattern wells).
+constant kIconContrast = 45
+constant kIconMost = 64
+command tourIconCheck pShot, pButton, pName
+   local tFar
+   put tourIconFar(pShot, pButton) into tFar
+   if tFar is an integer and tFar > 0 and tFar < kIconContrast then
+      tourRecord "ICON" && pShot & tab & pName & tab & "its picture (icon" && the icon of pButton & ", at" && the rect of pButton & ") is" && tFar && "from what it is drawn on in lightness (" & kIconContrast && "needed)"
+   end if
+end tourIconCheck
+
+-- How far, of 255, pButton's icon is in lightness from what it is drawn on
+-- in a picture of its card (tourIconCheck), or empty for a button that is
+-- left out. The picture is taken once for each pShot.
+function tourIconFar pShot, pButton
+   local tObject, tRect, tBox, tSize, tStack, tPicture, tImage, tLuma, tCount, tFace, tFar, tInset, i
+   if the icon of pButton is 0 then return empty
+   if the width of pButton > kIconMost or the height of pButton > kIconMost then return empty
+   put pButton into tObject
+   repeat while word 1 of tObject is among the items of "button,group"
+      if not the enabled of tObject then return empty
+      put word 5 to -1 of tObject into tObject
+   end repeat
+   -- inside its border, if it draws one
+   put the rect of pButton into tBox
+   put 1 into tInset
+   if the showBorder of pButton then add the borderWidth of pButton to tInset
+   add tInset to item 1 of tBox
+   add tInset to item 2 of tBox
+   subtract tInset from item 3 of tBox
+   subtract tInset from item 4 of tBox
+   -- where its icon is drawn, if the engine finds it as tourIconSize does
+   put tBox into tRect
+   put tourIconSize(pButton) into tSize
+   if tSize is not empty then
+      put item 1 of the loc of pButton - item 1 of tSize div 2 - 2 into item 1 of tRect
+      put item 2 of the loc of pButton - item 2 of tSize div 2 - 2 into item 2 of tRect
+      put item 1 of tRect + item 1 of tSize + 4 into item 3 of tRect
+      put item 2 of tRect + item 2 of tSize + 4 into item 4 of tRect
+      put max(item 1 of tRect, item 1 of tBox) into item 1 of tRect
+      put max(item 2 of tRect, item 2 of tBox) into item 2 of tRect
+      put min(item 3 of tRect, item 3 of tBox) into item 3 of tRect
+      put min(item 4 of tRect, item 4 of tBox) into item 4 of tRect
+   end if
+   if item 3 of tRect - item 1 of tRect < 3 or item 4 of tRect - item 2 of tRect < 3 then return empty
+   if sIconShot is not pShot then
+      -- the button's stack: what follows the first "of stack" in its long id
+      put the long id of pButton into tStack
+      delete char 1 to offset(" of stack ", tStack) + 3 of tStack
+      export snapshot from this card of stack (the short name of tStack) to tPicture as PNG
+      put the long id of image "oxtbUiTourPicture" of card 1 of stack "oxtbUiTour" into tImage
+      set the text of tImage to tPicture
+      put the imageData of tImage into sIconData
+      put the width of tImage into sIconWidth
+      put pShot into sIconShot
+   end if
+   -- (only what is in the picture: the card's width, and its rows)
+   put max(0, item 1 of tRect) into item 1 of tRect
+   put max(0, item 2 of tRect) into item 2 of tRect
+   put min(sIconWidth, item 3 of tRect) into item 3 of tRect
+   put min(item 4 of tRect, the number of bytes of sIconData div (4 * sIconWidth)) into item 4 of tRect
+   if item 3 of tRect - item 1 of tRect < 3 or item 4 of tRect - item 2 of tRect < 3 then return empty
+   repeat with y = item 2 of tRect to item 4 of tRect - 1
+      repeat with x = item 1 of tRect to item 3 of tRect - 1
+         put (y * sIconWidth + x) * 4 into i
+         put round((299 * byteToNum(byte i + 2 of sIconData) + 587 * byteToNum(byte i + 3 of sIconData) \
+               + 114 * byteToNum(byte i + 4 of sIconData)) / 1000) into tLuma
+         add 1 to tCount[tLuma]
+      end repeat
+   end repeat
+   put empty into tFace
+   repeat for each key k in tCount
+      if tFace is empty or tCount[k] > tCount[tFace] then put k into tFace
+   end repeat
+   put 0 into tFar
+   repeat for each key k in tCount
+      put max(tFar, abs(k - tFace)) into tFar
+   end repeat
+   return tFar
+end tourIconFar
+
+-- The width and height of pButton's icon, found where the engine looks
+-- (engine/src/object.cpp, MCObject::resolveimage): its stack, that stack's
+-- main stack and substacks, then each main stack in memory and its
+-- substacks. Empty if none has it.
+function tourIconSize pButton
+   local tId, tStack, tMain, tStacks, tImage
+   put the icon of pButton into tId
+   put the long id of pButton into tStack
+   delete char 1 to offset(" of stack ", tStack) + 3 of tStack
+   put the short name of tStack into tStack
+   put the mainStack of stack tStack into tMain
+   put tStack & return & tMain & return & the substacks of stack tMain into tStacks
+   repeat for each line tMain in the mainStacks
+      put return & tMain & return & the substacks of stack tMain after tStacks
+   end repeat
+   repeat for each line tStack in tStacks
+      if tStack is empty then next repeat
+      if there is an image id tId of stack tStack then
+         put the long id of image id tId of stack tStack into tImage
+         return the width of tImage & comma & the height of tImage
+      end if
+   end repeat
+   return empty
+end tourIconSize
 
 -- A control's words under another control drawn in front of them, in
 -- the same group or card ("Debug" under "Handler" in the Script Editor's

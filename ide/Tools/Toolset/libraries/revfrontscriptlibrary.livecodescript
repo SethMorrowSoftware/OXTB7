@@ -380,6 +380,9 @@ on preOpenStack
       oxtbInspectorEffectsColors the long id of the target, the systemAppearance is "dark"
    end try
    try
+      oxtbInspectorDarkIcons the long id of the target, the systemAppearance is "dark"
+   end try
+   try
       oxtbDarkStackWords the long id of the target, the systemAppearance is "dark"
    end try
    try
@@ -463,6 +466,151 @@ command oxtbInspectorEffectsColors pTarget, pDark
       set the backColor of graphic "selection" of tGroup to "181,213,255"
    end if
 end oxtbInspectorEffectsColors
+
+# OXTB7: three of the Inspector's icons were drawn dark for a light IDE:
+# the grid of the Contents and Custom Properties panes' table buttons
+# (black: revIcons' image 202672, "table.gif"), the Text Formatting pane's
+# Center (dark blue lines: 200451, "centrealign.gif") and the arrows of the
+# Geometry pane's four object menus (black: 200888, "miniarrow.gif"). On
+# the dark buttons of a dark IDE they could not be seen (the screenshot
+# tour's ICON check, tools/ci/ui-tour.livecodescript). While the IDE is
+# dark, each inspector has a light copy of each (oxtbLightIcon) with the
+# same id, in an invisible group "oxtbDarkIcons" of the card it opens on.
+# The engine looks for a button's icon in the button's own stack before
+# any other (MCObject::resolveimage), so every button of the inspector
+# that names the icon shows the copy, also when the pane's script sets
+# it again (revResetIcons, as each object is inspected). While it is
+# light, the copies are deleted and the buttons show revIcons' own. In
+# memory only, on each inspector as it opens, as oxtbInspectorSections:
+# revpalette.rev and revIcons are not changed, and a user's stack that
+# uses these icons sees revIcons' own. (The work is oxtbDarkIconsMake's,
+# with messages locked and the inspector the defaultStack, where create
+# puts the copies.)
+constant kOxtbDarkIcons = "202672,200451,200888"
+
+command oxtbInspectorDarkIcons pTarget, pDark
+   local tStack, tDefault, tLocked, tError
+   if word 1 of pTarget is "stack" then
+      put the short name of pTarget into tStack
+   else
+      put the short name of the owner of pTarget into tStack
+   end if
+   if not (tStack is "revTemplatePalette" or tStack begins with "revPropertyPalette") then exit oxtbInspectorDarkIcons
+   put the lockMessages into tLocked
+   put the defaultStack into tDefault
+   set the lockMessages to true
+   set the defaultStack to tStack
+   try
+      oxtbDarkIconsMake tStack, pDark
+   catch tError
+   end try
+   set the defaultStack to tDefault
+   set the lockMessages to tLocked
+   if tError is not empty then throw tError
+end oxtbInspectorDarkIcons
+
+command oxtbDarkIconsMake pStack, pDark
+   local tChanged, tGroup, tCopy, tOriginal, tButton, tCards, tButtons, tIcon, tError, c, b
+   repeat for each item tIcon in kOxtbDarkIcons
+      put oxtbDarkIconCopy(pStack, tIcon) into tCopy
+      if pDark and tCopy is empty then
+         if there is not a stack "revIcons" then exit repeat
+         if there is not an image id tIcon of stack "revIcons" then next repeat
+         put the long id of image id tIcon of stack "revIcons" into tOriginal
+         if tGroup is empty then
+            create invisible group "oxtbDarkIcons"
+            put it into tGroup
+         end if
+         create invisible image ("oxtbDarkIcon" && tIcon) in tGroup
+         put it into tCopy
+         set the width of tCopy to the width of tOriginal
+         set the height of tCopy to the height of tOriginal
+         set the topLeft of tCopy to 0,0
+         set the imageData of tCopy to oxtbLightIcon(the imageData of tOriginal)
+         set the alphaData of tCopy to the alphaData of tOriginal
+         try
+            set the id of tCopy to tIcon
+            put tIcon & comma after tChanged
+         catch tError
+            -- (an object of the inspector has the id: it keeps revIcons')
+            delete tCopy
+         end try
+      else if not pDark and tCopy is not empty then
+         put the long id of the owner of tCopy into tGroup
+         delete tCopy
+         if the number of controls of tGroup is 0 then delete tGroup
+         put empty into tGroup
+         put tIcon & comma after tChanged
+      end if
+   end repeat
+   -- each button of each card (a background's on each card it is on)
+   -- that has already found its picture finds it again
+   if tChanged is not empty then
+      put the number of cards of stack pStack into tCards
+      repeat with c = 1 to tCards
+         put the number of buttons of card c of stack pStack into tButtons
+         repeat with b = 1 to tButtons
+            put the long id of button b of card c of stack pStack into tButton
+            get the icon of tButton
+            if it is among the items of tChanged then
+               set the icon of tButton to 0
+               set the icon of tButton to it
+            end if
+            get the hilitedIcon of tButton
+            if it is among the items of tChanged then
+               set the hilitedIcon of tButton to 0
+               set the hilitedIcon of tButton to it
+            end if
+            get the armedIcon of tButton
+            if it is among the items of tChanged then
+               set the armedIcon of tButton to 0
+               set the armedIcon of tButton to it
+            end if
+            get the visitedIcon of tButton
+            if it is among the items of tChanged then
+               set the visitedIcon of tButton to 0
+               set the visitedIcon of tButton to it
+            end if
+         end repeat
+      end repeat
+   end if
+end oxtbDarkIconsMake
+
+# OXTB7: the long id of pStack's light copy of icon pIcon
+# (oxtbInspectorDarkIcons), or empty: an image of that id in pStack, in
+# the group "oxtbDarkIcons"
+function oxtbDarkIconCopy pStack, pIcon
+   local tImage
+   if there is not an image id pIcon of stack pStack then return empty
+   put the long id of image id pIcon of stack pStack into tImage
+   if word 1 of the long id of the owner of tImage is not "group" then return empty
+   if the short name of the owner of tImage is not "oxtbDarkIcons" then return empty
+   return tImage
+end oxtbDarkIconCopy
+
+# OXTB7: pData (an imageData) with each pixel darker than middle grey made
+# as light as it was dark: its lightness L (of HSL) becomes 1 - L, its hue
+# and saturation kept, which adding 255 - (its brightest channel + its
+# darkest) to each channel does. Black is near white, dark blue a light
+# blue; lighter pixels are as they were.
+function oxtbLightIcon pData
+   local tOut, tRed, tGreen, tBlue, tMost, tLeast, tMore, i
+   repeat with i = 1 to the number of bytes of pData - 3 step 4
+      put byteToNum(byte i + 1 of pData) into tRed
+      put byteToNum(byte i + 2 of pData) into tGreen
+      put byteToNum(byte i + 3 of pData) into tBlue
+      put max(tRed, tGreen, tBlue) into tMost
+      put min(tRed, tGreen, tBlue) into tLeast
+      if tMost + tLeast < 255 then
+         put 255 - tMost - tLeast into tMore
+         add tMore to tRed
+         add tMore to tGreen
+         add tMore to tBlue
+      end if
+      put byte i of pData & numToByte(tRed) & numToByte(tGreen) & numToByte(tBlue) after tOut
+   end repeat
+   return tOut
+end oxtbLightIcon
 
 # OXTB7: IDE windows that set their own words black (Edit > Replicate...,
 # the window a script error opens with Script Debug Mode off, and the

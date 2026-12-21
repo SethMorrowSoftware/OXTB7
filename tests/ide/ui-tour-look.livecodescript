@@ -2,7 +2,8 @@ script "oxtb7UiTourLookTest"
 -- The screenshot tour's look at a window (tools/ci/ui-tour.livecodescript):
 -- a control's words under another control drawn in front of them, and
 -- words that start past the window's left edge, and a control a locked
--- group cuts off. Its overlap check read
+-- group cuts off, and an icon that does not show on what it is drawn on
+-- (tourIconFar: black arrows on a dark grey window). Its overlap check read
 -- each control's rect with the wrong item delimiter, so it never found
 -- two controls on each other; these checks give it controls that are,
 -- and controls that only look as if they might be.
@@ -45,6 +46,7 @@ command checkTheLook
    start using stack "oxtbUiTour"
    checkTheLines
    checkControls
+   checkIcons
 end checkTheLook
 
 -- tourOverlapsIn, given the lines tourLookAt keeps: owner, words' rect,
@@ -149,6 +151,106 @@ command checkGroupsCut
    set the vScrollbar of tGroup to false
    check "a control in no group shows all of it", tourShownWidth(urlLabel()), the width of urlLabel()
 end checkGroupsCut
+
+-- tourIconFar, in a picture of a card of the test's, dark grey: icons in
+-- a stack of their own (found where the engine looks: no stack but the
+-- button's names them), black and white, in buttons the check reads and
+-- buttons it leaves out
+command checkIcons
+   local tIcons, tBlack, tWhite, tClear, tButton, tFar, tGroup
+   lock messages
+   -- the picture tourIconFar reads one of the card into, as the tour's
+   -- openStack makes it (tourCatchErrors)
+   set the defaultStack to "oxtbUiTour"
+   if there is not an image "oxtbUiTourPicture" of card 1 of stack "oxtbUiTour" then
+      create invisible image "oxtbUiTourPicture"
+   end if
+   create invisible stack "oxtbTourIcons"
+   set the defaultStack to "oxtbTourIcons"
+   put iconImage("black", 17) into tBlack
+   put iconImage("white", 255) into tWhite
+   put iconImage("clear", empty) into tClear
+   create stack "oxtbTourIconTest"
+   set the defaultStack to "oxtbTourIconTest"
+   set the rect of stack "oxtbTourIconTest" to 100, 100, 400, 300
+   set the backgroundColor of stack "oxtbTourIconTest" to "40,40,40"
+   go stack "oxtbTourIconTest"
+   unlock messages
+   put iconButton("Black", tBlack, 10, 10, 34, 34) into tButton
+   put tourIconFar("icons-1", tButton) into tFar
+   check "a black icon on dark grey is found (" & tFar & ")", tFar > 0 and tFar < 45, true
+   put iconButton("White", tWhite, 50, 10, 74, 34) into tButton
+   put tourIconFar("icons-2", tButton) into tFar
+   check "a white one is not (" & tFar & ")", tFar >= 45, true
+   put iconButton("Clear", tClear, 90, 10, 114, 34) into tButton
+   check "one that draws nothing is 0 apart, and left out", tourIconFar("icons-3", tButton), 0
+   put iconButton("Disabled", tBlack, 130, 10, 154, 34) into tButton
+   disable tButton
+   check "a disabled one is left out", tourIconFar("icons-4", tButton), empty
+   create group "Disabled group"
+   put it into tGroup
+   create button "In a disabled group" in tGroup
+   put iconButtonOf(it, tBlack, 170, 10, 194, 34) into tButton
+   disable tGroup
+   check "so is one in a disabled group", tourIconFar("icons-5", tButton), empty
+   put iconButton("Bar", tBlack, 10, 100, 290, 110) into tButton
+   check "and one wider than an icon (a bar)", tourIconFar("icons-6", tButton), empty
+   -- the icon's place, not all of the button: a white graphic under the
+   -- button's left end, away from its icon
+   create graphic "White"
+   set the style of it to "rectangle"
+   set the opaque of it to true
+   set the lineSize of it to 0
+   set the backgroundColor of it to "255,255,255"
+   set the rect of it to 10, 50, 22, 74
+   put iconButton("Wide", tBlack, 10, 50, 70, 74) into tButton
+   put tourIconFar("icons-7", tButton) into tFar
+   check "only where the icon is drawn is read (" & tFar & ")", tFar > 0 and tFar < 45, true
+   check "the engine's search finds the icon's size", tourIconSize(tButton), "8,8"
+   lock messages
+   close stack "oxtbTourIconTest"
+   unlock messages
+end checkIcons
+
+-- an 8 by 8 image of the defaultStack: a cross of grey pLevel on a clear
+-- ground, or all clear (pLevel empty); its id
+function iconImage pName, pLevel
+   local tData, tAlpha
+   create invisible image pName
+   set the width of it to 8
+   set the height of it to 8
+   repeat with y = 0 to 7
+      repeat with x = 0 to 7
+         if pLevel is not empty and (x is 3 or x is 4 or y is 3 or y is 4) then
+            put numToByte(0) & numToByte(pLevel) & numToByte(pLevel) & numToByte(pLevel) after tData
+            put numToByte(255) after tAlpha
+         else
+            put numToByte(0) & numToByte(0) & numToByte(0) & numToByte(0) after tData
+            put numToByte(0) after tAlpha
+         end if
+      end repeat
+   end repeat
+   set the imageData of it to tData
+   set the alphaData of it to tAlpha
+   return the id of it
+end iconImage
+
+-- a button of the defaultStack that is its icon alone: no words, no
+-- border, not opaque
+function iconButton pName, pIcon, pLeft, pTop, pRight, pBottom
+   create button pName
+   return iconButtonOf(the long id of it, pIcon, pLeft, pTop, pRight, pBottom)
+end iconButton
+
+function iconButtonOf pButton, pIcon, pLeft, pTop, pRight, pBottom
+   set the style of pButton to "transparent"
+   set the showName of pButton to false
+   set the showBorder of pButton to false
+   set the opaque of pButton to false
+   set the icon of pButton to pIcon
+   set the rect of pButton to pLeft, pTop, pRight, pBottom
+   return the long id of pButton
+end iconButtonOf
 
 function urlLabel
    return the long id of field "URL" of this card of stack "oxtbTourLookTest"
