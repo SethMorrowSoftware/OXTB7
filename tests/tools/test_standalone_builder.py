@@ -1,0 +1,140 @@
+"""What the standalone builder makes of a stack's own words.
+
+The builder (revsaveasstandalone) ran sh commands with a standalone's
+name and its folders between single quotes. A name with an apostrophe
+("Bob's Game") broke them: on SteamOS the standalone got no lib/ folder,
+on macOS its Info.plist no name or identifier. A name with a quote and a
+command after it ran that command on the machine that built it, and one
+with $( ) or backquotes ran it each time the SteamOS launcher started.
+Each such word now goes through revShellWord, which quotes it whatever it
+holds; a plain one is quoted as before.
+
+With no organisation in Preferences, the Mac bundle identifier was
+"com..<name>", which has an empty part, and the copyright notices had two
+spaces after the year (revsblibrary). With one, both are as before.
+
+The Standalone Settings say macOS where they said OS X and MacOSX, and the
+window's title names the pane by its tab's label (the front script's
+oxtbStandaloneNames; patch_stacks.py). The names a stack's settings keep
+and the builder reads are as they were.
+
+The engine-run check is tests/ide/standalone-builder.livecodescript, run
+by tools/ci/ide_checks.py: each name through sh, the defaults, and the
+labels.
+"""
+import os
+import re
+import sys
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+LIBRARIES = os.path.join(ROOT, 'ide', 'Tools', 'Toolset', 'libraries')
+sys.path.insert(0, os.path.join(ROOT, 'tools', 'branding'))
+import patch_stacks  # noqa: E402
+
+
+def text(*parts):
+    with open(os.path.join(*parts), 'rb') as f:
+        return f.read().replace(b'\r\n', b'\n').decode('utf-8')
+
+
+def handler(src, name):
+    start = re.search(r'^(?:private )?(?:on|command|function) %s\b' % name, src, re.M).start()
+    return src[start:src.index('end %s' % name, start)]
+
+
+class ShellWords(unittest.TestCase):
+    def setUp(self):
+        self.src = text(LIBRARIES, 'revsaveasstandalone.livecodescript')
+
+    def test_a_word_is_quoted_whatever_it_holds(self):
+        word = handler(self.src, 'revShellWord')
+        self.assertIn('function revShellWord pText\n', word)
+        self.assertIn('replace "\'" with "\'\\\'\'" in pText\n', word)
+        self.assertIn('return "\'" & pText & "\'"\n', word)
+
+    def test_no_command_puts_a_word_between_quotes_itself(self):
+        # every shell( with a variable in it goes through revShellWord
+        for line in self.src.splitlines():
+            if 'shell(' not in line or line.lstrip().startswith('--'):
+                continue
+            if 'merge(' in line:
+                continue  # the iOS builder's, which escapes its own
+            self.assertNotRegex(line, r'\'" & ', line)
+            self.assertNotRegex(line, r'& "\'', line)
+
+    def test_each_builder_command_quotes_its_words(self):
+        for command in (
+                'get shell("cp -r " & revShellWord(tRuntimeLibDir) && revShellWord(tStandaloneLibDir))',
+                'get shell("chmod -R a+rX " & revShellWord(tStandaloneLibDir))',
+                'get shell("mv " & revShellWord(tWrapperPath) && revShellWord(tRealBinary))',
+                'get shell("chmod +x " & revShellWord(tWrapperPath))',
+                'get shell("plutil -replace CFBundleName -string " & revShellWord(sStandaloneSettingsA["name"])'
+                ' && revShellWord(tAppBundlePath & "/Info.plist"))',
+                'get shell("plutil -replace CFBundleIdentifier -string " & revShellWord(sStandaloneSettingsA["OSX,identifier"])'
+                ' && revShellWord(tAppBundlePath & "/Info.plist"))',
+                'get shell("cp " & revShellWord(tBinaryPath) && "/tmp/lc_sign_tmp 2>&1")'):
+            self.assertIn(command, self.src)
+
+    def test_the_steamos_launcher_quotes_the_binarys_name(self):
+        steamos = handler(self.src, 'revCopySteamOSLibs')
+        self.assertIn('put lf & "BIN=" & quote & "$DIR" & quote & "/" & revShellWord(tBinaryName & ".bin") after tWrapperScript',
+                      steamos)
+        self.assertNotIn('"$DIR/" & tBinaryName', steamos)
+
+
+class Defaults(unittest.TestCase):
+    def setUp(self):
+        self.src = text(LIBRARIES, 'revsblibrary.livecodescript')
+
+    def test_the_defaults_come_from_the_two_functions(self):
+        defaults = handler(self.src, 'revDefaultStandaloneSettings')
+        self.assertIn('put revDefaultCopyright(item 1 of it, tOrganisation) into tStandaloneSettingsA["OSX,copyright"]', defaults)
+        self.assertIn('put revDefaultIdentifier(tOrganisation, tStandaloneSettingsA["name"]) into tStandaloneSettingsA["OSX,identifier"]',
+                      defaults)
+        self.assertIn('put revDefaultCopyright(item 1 of it, tOrganisation) into tStandaloneSettingsA["Windows,LegalCopyright"]',
+                      defaults)
+        self.assertNotIn('"com."&', defaults)
+
+    def test_with_an_organisation_they_are_as_before(self):
+        identifier = handler(self.src, 'revDefaultIdentifier')
+        self.assertIn('put "com" into tIdentifier', identifier)
+        self.assertIn('if pOrganisation is not empty then put "." & pOrganisation after tIdentifier', identifier)
+        self.assertIn('put "." & replaceText(toLower(pName)," ","") after tIdentifier', identifier)
+        copyright = handler(self.src, 'revDefaultCopyright')
+        self.assertIn('if pOrganisation is empty then return pYear && "All rights reserved worldwide"', copyright)
+        self.assertIn('return pYear && pOrganisation && "All rights reserved worldwide"', copyright)
+
+
+class MacNames(unittest.TestCase):
+    def test_the_front_script_names_macos_as_the_settings_open(self):
+        src = text(LIBRARIES, 'revfrontscriptlibrary.livecodescript')
+        pre = handler(src, 'preOpenStack')
+        self.assertIn('oxtbStandaloneNames the long id of the target', pre)
+        names = handler(src, 'oxtbStandaloneNames')
+        self.assertIn('the short name of pTarget is not "revStandaloneSettings" then exit oxtbStandaloneNames', names)
+        self.assertIn('the effective filename of pTarget begins with revEnvironmentToolsetPath() & slash', names)
+        self.assertIn('set the label of button "OS X" of tTabs to "macOS"', names)
+        self.assertIn('set the label of button tName of tCard to "macOS" && word 2 of tName', names)
+        self.assertNotIn('set the name', names)
+        self.assertIn('constant kOxtbMacTargets = "MacOSX PowerPC-32,MacOSX x86-32,MacOSX x86-64,MacOSX arm64"', src)
+
+    def test_the_title_names_the_pane_by_its_label(self):
+        changes = dict((old, new) for old, new, count in patch_stacks.PATCHES['palettes/revstandalonesettings.rev'])
+        self.assertEqual(changes[b'& " - "&(the short name of the target)\n'].rstrip(b' \n'),
+                         b'& " - "&(the label of the target)')
+        old = b'&" - "&the short name of the current card of stack "revStandaloneSettings"\n'
+        self.assertEqual(changes[old].rstrip(b' \n'), b'&" - "&the label of btn (the short name of this cd of me) of me')
+        for old, new in changes.items():
+            self.assertEqual(len(old), len(new))
+        stack = os.path.join(ROOT, 'ide', 'Tools', 'Toolset', 'palettes', 'revstandalonesettings.rev')
+        with open(stack, 'rb') as f:
+            data = f.read()
+        # (assertTrue: a failing assertIn would print the whole stack)
+        self.assertTrue(b'& " - "&(the label of the target)' in data)
+        self.assertTrue(b'&" - "&the label of btn (the short name of this cd of me) of me' in data)
+        self.assertFalse(b'& " - "&(the short name of the target)\n' in data)
+
+
+if __name__ == '__main__':
+    unittest.main()

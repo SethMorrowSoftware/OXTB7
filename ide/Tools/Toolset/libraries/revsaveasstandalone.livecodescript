@@ -2147,17 +2147,17 @@ private command revCopySteamOSLibs pPlatform, pStandalonePath, pEnginePath
       revStandaloneProgress "Copying SteamOS libraries..."
       -- Copy the entire lib directory recursively (includes .so files and
       -- gdk-pixbuf loader subdirectories)
-      get shell("cp -r '" & tRuntimeLibDir & "' '" & tStandaloneLibDir & "'")
+      get shell("cp -r " & revShellWord(tRuntimeLibDir) && revShellWord(tStandaloneLibDir))
       -- Ensure the copied libraries are readable by any user account the
       -- standalone folder may be transferred to (Steam Deck, etc.)
-      get shell("chmod -R a+rX '" & tStandaloneLibDir & "'")
+      get shell("chmod -R a+rX " & revShellWord(tStandaloneLibDir))
       -- Never bundle glibc itself: with LD_LIBRARY_PATH set these would be
       -- picked up in preference to the host's libc and cause a fatal
       -- ld.so/libc version mismatch at startup
-      get shell("rm -f '" & tStandaloneLibDir & "/libc.so.6' '" & tStandaloneLibDir & "/libm.so.6' '" & tStandaloneLibDir & "/ld-linux-x86-64.so.2' '" & tStandaloneLibDir & "/ld-linux.so.2'")
+      get shell("rm -f " & revShellWord(tStandaloneLibDir & "/libc.so.6") && revShellWord(tStandaloneLibDir & "/libm.so.6") && revShellWord(tStandaloneLibDir & "/ld-linux-x86-64.so.2") && revShellWord(tStandaloneLibDir & "/ld-linux.so.2"))
       -- The gdk-pixbuf loaders cache is generated with absolute paths; make
       -- them relative to the standalone root (the launcher cds there first)
-      get shell("sed -i 's|/usr/lib/x86_64-linux-gnu/gdk-pixbuf|lib/gdk-pixbuf|g; s|/usr/lib/gdk-pixbuf|lib/gdk-pixbuf|g' '" & tStandaloneLibDir & "/gdk-pixbuf-2.0/2.10.0/loaders.cache'")
+      get shell("sed -i 's|/usr/lib/x86_64-linux-gnu/gdk-pixbuf|lib/gdk-pixbuf|g; s|/usr/lib/gdk-pixbuf|lib/gdk-pixbuf|g' " & revShellWord(tStandaloneLibDir & "/gdk-pixbuf-2.0/2.10.0/loaders.cache"))
    end if
    
    -- Create a launcher script that resolves the engine's weak-linked GTK2
@@ -2172,14 +2172,14 @@ private command revCopySteamOSLibs pPlatform, pStandalonePath, pEnginePath
    put tStandaloneDir & slash & tBinaryName into tWrapperPath
 
    -- Rename the real binary to <name>.bin
-   get shell("mv '" & tWrapperPath & "' '" & tRealBinary & "'")
+   get shell("mv " & revShellWord(tWrapperPath) && revShellWord(tRealBinary))
 
    -- Build the launcher script content. Uses lf for Unix line endings
    -- and the quote constant for double quotes (avoids shell escaping issues).
    local tWrapperScript
    put "#!/bin/bash" into tWrapperScript
    put lf & "DIR=$(cd " & quote & "$(dirname " & quote & "$0" & quote & ")" & quote & " && pwd)" after tWrapperScript
-   put lf & "BIN=" & quote & "$DIR/" & tBinaryName & ".bin" & quote after tWrapperScript
+   put lf & "BIN=" & quote & "$DIR" & quote & "/" & revShellWord(tBinaryName & ".bin") after tWrapperScript
    put lf after tWrapperScript
    put lf & "# SteamOS 3 ships no GTK2: GTK2 and the few libraries it needs that" after tWrapperScript
    put lf & "# SteamOS lacks are bundled in lib/. The app runs" after tWrapperScript
@@ -2194,10 +2194,21 @@ private command revCopySteamOSLibs pPlatform, pStandalonePath, pEnginePath
    put lf after tWrapperScript
 
    put tWrapperScript into url ("binfile:" & tWrapperPath)
-   get shell("chmod +x '" & tWrapperPath & "'")
+   get shell("chmod +x " & revShellWord(tWrapperPath))
    
    set the itemDelimiter to comma
 end revCopySteamOSLibs
+
+-- OXTB7: pText as one word of a sh command, whatever it holds: in single
+-- quotes, a quote in it written as '\''. A standalone's name, or a folder,
+-- with an apostrophe broke the commands that build it ("Bob's Game" got
+-- no lib/ folder on SteamOS, and no name or identifier in its Info.plist
+-- on macOS), and one with a quote and a command after it ran that command
+-- on the machine that built it
+function revShellWord pText
+   replace "'" with "'\''" in pText
+   return "'" & pText & "'"
+end revShellWord
 
 private command revCopyHaikuLibs pPlatform, pStandalonePath, pEnginePath
    -- Copy bundled GTK2/GDK2/ATK libraries from the Haiku runtime's lib/
@@ -2222,7 +2233,7 @@ private command revCopyHaikuLibs pPlatform, pStandalonePath, pEnginePath
       revStandaloneProgress "Copying Haiku libraries..."
       -- Copy the entire lib directory recursively (includes .so files and
       -- symlinks)
-      get shell("cp -r '" & tRuntimeLibDir & "' '" & tStandaloneLibDir & "'")
+      get shell("cp -r " & revShellWord(tRuntimeLibDir) && revShellWord(tStandaloneLibDir))
    end if
    
    set the itemDelimiter to comma
@@ -2747,25 +2758,25 @@ private command revBuildStandaloneDeploy pPlatform, pStackFilePath, pEnginePath,
       -- patch with plutil.
       if pPlatform is "MacOSX arm64" or pPlatform is "MacOSX x86-64" then
          revStandaloneProgress "Fixing Info.plist..."
-         get shell("cp '" & tRuntimeAppPath & "/Info.plist' '" & tAppBundlePath & "/Info.plist'")
-         get shell("plutil -convert xml1 '" & tAppBundlePath & "/Info.plist'")
-         get shell("plutil -replace CFBundleExecutable -string '" & tBinaryName & "' '" & tAppBundlePath & "/Info.plist'")
-         get shell("plutil -replace CFBundleName -string '" & sStandaloneSettingsA["name"] & "' '" & tAppBundlePath & "/Info.plist'")
+         get shell("cp " & revShellWord(tRuntimeAppPath & "/Info.plist") && revShellWord(tAppBundlePath & "/Info.plist"))
+         get shell("plutil -convert xml1 " & revShellWord(tAppBundlePath & "/Info.plist"))
+         get shell("plutil -replace CFBundleExecutable -string " & revShellWord(tBinaryName) && revShellWord(tAppBundlePath & "/Info.plist"))
+         get shell("plutil -replace CFBundleName -string " & revShellWord(sStandaloneSettingsA["name"]) && revShellWord(tAppBundlePath & "/Info.plist"))
          if sStandaloneSettingsA["OSX,identifier"] is not empty then
-            get shell("plutil -replace CFBundleIdentifier -string '" & sStandaloneSettingsA["OSX,identifier"] & "' '" & tAppBundlePath & "/Info.plist'")
+            get shell("plutil -replace CFBundleIdentifier -string " & revShellWord(sStandaloneSettingsA["OSX,identifier"]) && revShellWord(tAppBundlePath & "/Info.plist"))
          end if
          if sStandaloneSettingsA["OSX,signature"] is not empty then
-            get shell("plutil -replace CFBundleSignature -string '" & sStandaloneSettingsA["OSX,signature"] & "' '" & tAppBundlePath & "/Info.plist'")
+            get shell("plutil -replace CFBundleSignature -string " & revShellWord(sStandaloneSettingsA["OSX,signature"]) && revShellWord(tAppBundlePath & "/Info.plist"))
          end if
       end if
       
       -- Code-sign the binary in /tmp (com.apple.provenance xattr on Desktop
       -- files prevents codesign from working in-place on macOS 14+)
       revStandaloneProgress "Code signing..."
-      get shell("cp '" & tBinaryPath & "' /tmp/lc_sign_tmp 2>&1")
+      get shell("cp " & revShellWord(tBinaryPath) && "/tmp/lc_sign_tmp 2>&1")
       get shell("xattr -cr /tmp/lc_sign_tmp 2>&1")
       get shell("codesign --force --sign - --identifier com.runrev.revolution /tmp/lc_sign_tmp 2>&1")
-      get shell("cp /tmp/lc_sign_tmp '" & tBinaryPath & "' 2>&1")
+      get shell("cp /tmp/lc_sign_tmp " & revShellWord(tBinaryPath) && "2>&1")
       get shell("rm -f /tmp/lc_sign_tmp 2>&1")
    end if
 end revBuildStandaloneDeploy
