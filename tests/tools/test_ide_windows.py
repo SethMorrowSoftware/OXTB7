@@ -593,6 +593,49 @@ class TheDarkMessageFieldsTest(unittest.TestCase):
         self.assertIn(b'Multiple Lines', box)
 
 
+class TheDarkErrorGridTest(unittest.TestCase):
+    """The script error window's list draws the line between its columns
+    in its borderColor, saved light grey; in a dark IDE it is a dark grey
+    as the window opens (tests/ide/dark-words.livecodescript runs the
+    handler, and the screenshot tour pictures the window)."""
+
+    def setUp(self):
+        self.front = library('revfrontscriptlibrary.livecodescript')
+
+    def body(self, name):
+        m = re.search(r'(?ms)^(?:on|command|function) %s\b.*?^end %s\b' % (name, name), self.front)
+        self.assertTrue(m, name)
+        return m.group(0)
+
+    def test_each_opening_stack_asks_whether_the_ide_is_dark(self):
+        text = self.body('preOpenStack')
+        self.assertIn('   try\n      oxtbDarkErrorGrid the long id of the target, the systemAppearance is "dark"\n   end try\n', text)
+        self.assertLess(text.index('oxtbDarkErrorGrid'), text.index('pass preOpenStack'))
+
+    def test_its_constants_come_before_its_handler(self):
+        self.assertIn('constant kOxtbErrorGrid = "220,220,220"', self.front)
+        self.assertIn('constant kOxtbDarkErrorGrid = "64,64,64"', self.front)
+        handler_at = self.front.index('command oxtbDarkErrorGrid')
+        self.assertLess(self.front.index('constant kOxtbErrorGrid'), handler_at)
+        self.assertLess(self.front.index('constant kOxtbDarkErrorGrid'), handler_at)
+
+    def test_only_the_toolset_error_window_and_only_dark(self):
+        text = self.body('oxtbDarkErrorGrid')
+        self.assertIn('if pDark is not true then exit oxtbDarkErrorGrid', text)
+        self.assertIn('if the short name of pTarget is not "revErrorDisplay" then exit oxtbDarkErrorGrid', text)
+        self.assertIn('if not (the effective filename of pTarget begins with revEnvironmentToolsetPath() & slash) '
+                      'then exit oxtbDarkErrorGrid', text)
+        # the saved grey only; never saved
+        self.assertIn('if the borderColor of tField is kOxtbErrorGrid then\n'
+                      '      set the borderColor of tField to kOxtbDarkErrorGrid', text)
+        self.assertNotIn('save stack', text)
+
+    def test_the_field_is_the_stacks_own(self):
+        window = stack('reverrordisplay.rev')
+        self.assertIn(b'Error', window)
+        self.assertIn(b'revErrorDisplay', window)
+
+
 class TheDarkIconsTest(unittest.TestCase):
     """The Inspector's three dark icons (the table grid, Center, the
     Geometry pane's arrows) in a dark IDE: a light copy with the same id in

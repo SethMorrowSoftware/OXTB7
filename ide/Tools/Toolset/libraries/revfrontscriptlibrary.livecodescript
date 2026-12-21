@@ -389,6 +389,9 @@ on preOpenStack
       oxtbDarkMessageFields the long id of the target, the systemAppearance is "dark"
    end try
    try
+      oxtbDarkErrorGrid the long id of the target, the systemAppearance is "dark"
+   end try
+   try
       oxtbStandaloneNames the long id of the target
    end try
 
@@ -667,6 +670,30 @@ command oxtbDarkMessageFields pTarget, pDark
       end if
    end repeat
 end oxtbDarkMessageFields
+
+# OXTB7: the script error window's list draws a line between its two
+# columns (its vGrid) in its borderColor, saved as 220,220,220: on the
+# light theme's grey, as light as the field, but a bright line in a dark
+# IDE. While the IDE is dark the line is a grey a little lighter than the
+# dark theme's field, as it is a little lighter than the light theme's.
+# In memory only, as oxtbDarkMessageFields; a light IDE draws it as
+# before, and a user's stack of the same name is left.
+constant kOxtbErrorGrid = "220,220,220"
+constant kOxtbDarkErrorGrid = "64,64,64"
+
+command oxtbDarkErrorGrid pTarget, pDark
+   local tField
+   if pDark is not true then exit oxtbDarkErrorGrid
+   if word 1 of pTarget is "card" then put the long id of the owner of pTarget into pTarget
+   if word 1 of pTarget is not "stack" then exit oxtbDarkErrorGrid
+   if the short name of pTarget is not "revErrorDisplay" then exit oxtbDarkErrorGrid
+   if not (the effective filename of pTarget begins with revEnvironmentToolsetPath() & slash) then exit oxtbDarkErrorGrid
+   if there is not a field "Error" of card 1 of pTarget then exit oxtbDarkErrorGrid
+   put the long id of field "Error" of card 1 of pTarget into tField
+   if the borderColor of tField is kOxtbErrorGrid then
+      set the borderColor of tField to kOxtbDarkErrorGrid
+   end if
+end oxtbDarkErrorGrid
 
 # OXTB7: the Standalone Settings name macOS as Apple has since 2016: its
 # tab says "macOS" (it said "OS X") and its build targets "macOS x86-64"

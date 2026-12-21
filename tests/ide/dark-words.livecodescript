@@ -14,6 +14,12 @@ script "oxtb7DarkWordsTest"
 -- empties their backgroundColor, so they take the theme's; in a light IDE,
 -- and in a user's stack of the same name, they are white as saved.
 --
+-- The script error window's list draws the line between its columns (its
+-- vGrid) in its borderColor, saved as 220,220,220: a bright line in a
+-- dark IDE. As the window opens while the IDE is dark, the front script
+-- (oxtbDarkErrorGrid) makes it 64,64,64; in a light IDE, and in a user's
+-- stack of the same name, it is as saved.
+--
 -- Run by tools/ci/ide_checks.py with the IDE engine, no IDE:
 --
 --    oxtb7 -ui tests/ide/dark-words.livecodescript
@@ -38,6 +44,7 @@ on startup
       checkTheStacks
       checkOtherStacks
       checkTheMessageBox
+      checkTheErrorGrid
    catch tError
       put "FAIL error:" && line 1 of tError & return after sOut
    end try
@@ -134,3 +141,39 @@ command checkTheMessageBox
    messageFields the long id of card "Multiple Lines" of stack "Message Box", true
    check "a user's Message Box keeps its white", the backgroundColor of field "Results" of card "Multiple Lines" of stack "Message Box", "255,255,255"
 end checkTheMessageBox
+
+command errorGrid pTarget, pDark
+   dispatch "oxtbDarkErrorGrid" to stack "revfrontscriptlibrary" with pTarget, pDark
+end errorGrid
+
+command checkTheErrorGrid
+   local tField
+   put the long id of field "Error" of card 1 of stack "revErrorDisplay" into tField
+   check "the error list draws a line between its columns", the vGrid of tField, true
+   check "in its borderColor, saved light grey", the borderColor of tField, "220,220,220"
+   errorGrid the long id of stack "revErrorDisplay", false
+   check "light, the line is as saved", the borderColor of tField, "220,220,220"
+   errorGrid the long id of card 1 of stack "revErrorDisplay", true
+   check "dark, the line is a dark grey", the borderColor of tField, "64,64,64"
+   check "and its words are as before", the foregroundColor of tField, empty
+   errorGrid the long id of stack "revErrorDisplay", true
+   check "opened again, it stays dark grey", the borderColor of tField, "64,64,64"
+   -- a stack's file is not changed
+   set the borderColor of tField to "220,220,220"
+   -- a colour the window was given since is left
+   set the borderColor of tField to "red"
+   errorGrid the long id of stack "revErrorDisplay", true
+   check "another colour is left as it is", the borderColor of tField, "red"
+   set the borderColor of tField to "220,220,220"
+   -- a user's stack of the same name, not in the Toolset
+   lock messages
+   set the name of stack "revErrorDisplay" to "oxtb7 Toolset revErrorDisplay"
+   create stack "oxtbUserErrorDisplay"
+   set the defaultStack to "oxtbUserErrorDisplay"
+   create field "Error"
+   set the borderColor of field "Error" to "220,220,220"
+   set the name of stack "oxtbUserErrorDisplay" to "revErrorDisplay"
+   unlock messages
+   errorGrid the long id of stack "revErrorDisplay", true
+   check "a user's error window keeps its grey", the borderColor of field "Error" of card 1 of stack "revErrorDisplay", "220,220,220"
+end checkTheErrorGrid
