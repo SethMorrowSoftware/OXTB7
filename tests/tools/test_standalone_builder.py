@@ -18,9 +18,17 @@ window's title names the pane by its tab's label (the front script's
 oxtbStandaloneNames; patch_stacks.py). The names a stack's settings keep
 and the builder reads are as they were.
 
+The Windows pane's "Enable Hi-DPI scaling" box showed whatever it was
+last left at, for every stack: its preOpenCard read the stack's setting
+and never showed it. It is now ticked when the builder would make the
+standalone Hi-DPI aware (the setting is empty or true), as the builder
+decides. Its "Hi-DPI support" heading was left out of the pane's
+headings' font, and was drawn larger than "UAC Execution Level" beside
+it (patch_stacks.py, settings-windows-hidpi).
+
 The engine-run check is tests/ide/standalone-builder.livecodescript, run
-by tools/ci/ide_checks.py: each name through sh, the defaults, and the
-labels.
+by tools/ci/ide_checks.py: each name through sh, the defaults, the
+labels, and the Windows pane opened for stacks with each setting.
 """
 import os
 import re
@@ -134,6 +142,53 @@ class MacNames(unittest.TestCase):
         self.assertTrue(b'& " - "&(the label of the target)' in data)
         self.assertTrue(b'&" - "&the label of btn (the short name of this cd of me) of me' in data)
         self.assertFalse(b'& " - "&(the short name of the target)\n' in data)
+
+
+class WindowsPane(unittest.TestCase):
+    STACK = os.path.join(ROOT, 'ide', 'Tools', 'Toolset', 'palettes', 'revstandalonesettings.rev')
+
+    def setUp(self):
+        with open(self.STACK, 'rb') as f:
+            self.data = f.read()
+        self.old = patch_stacks.read(os.path.join(patch_stacks.HERE, 'scripts', 'settings-windows-hidpi.old.txt'))
+        self.new = patch_stacks.read(os.path.join(patch_stacks.HERE, 'scripts', 'settings-windows-hidpi.new.txt'))
+
+    def test_the_change_is_listed_and_made(self):
+        self.assertIn(('settings-windows-hidpi.old.txt', 'settings-windows-hidpi.new.txt'),
+                      patch_stacks.REGIONS['palettes/revstandalonesettings.rev'])
+        made = patch_stacks.padded(self.old, self.new)
+        self.assertEqual(len(made), len(self.old))
+        # (assertTrue: a failing assertIn would print the whole stack)
+        self.assertTrue(made in self.data)
+        self.assertFalse(self.old in self.data)
+
+    def test_the_box_shows_the_stacks_setting_as_the_builder_reads_it(self):
+        new = self.new.decode('ascii')
+        self.assertIn('put tStandaloneSettingsA["Windows,usePixelScaling"] into tUsePixelScaling\n'
+                      '   if tUsePixelScaling is empty then put true into tUsePixelScaling\n'
+                      '   set the hilite of button "usePixelScaling" to tUsePixelScaling is true\n', new)
+        # the builder's own rule, which this matches
+        builder = text(LIBRARIES, 'revsaveasstandalone.livecodescript')
+        self.assertIn('if sStandaloneSettingsA["Windows,usePixelScaling"] is empty or '
+                      'sStandaloneSettingsA["Windows,usePixelScaling"] is true then', builder)
+        # and the box still writes the setting when clicked
+        self.assertTrue(b'set the cRevStandaloneSettings["Windows,usePixelScaling"] of stack the cRevTargetStack '
+                        b'of this stack to the hilite of me' in self.data)
+
+    def test_every_heading_is_in_the_panes_font(self):
+        new = self.new.decode('ascii')
+        self.assertIn('repeat for each item tLabelFieldName in "Icon Label,Version Label,UAC Label,HiDPI Label"\n', new)
+        self.assertIn('revFontApplySystemStyle the long id of field tLabelFieldName of me, empty, "bold"\n', new)
+
+    def test_nothing_else_changes(self):
+        old = [line for line in self.old.decode('ascii').split('\n') if line.strip()]
+        new = [line for line in self.new.decode('ascii').split('\n') if line.strip()]
+        gone = [line for line in old if line not in new]
+        self.assertEqual(gone, ['   # OK-2009-09-25: Attempting to make the fonts consistent for the label fields',
+                                '   repeat for each item tLabelFieldName in "Icon Label,Version Label,UAC Label"'])
+        added = [line for line in new if line not in old]
+        self.assertEqual(added, ['   set the hilite of button "usePixelScaling" to tUsePixelScaling is true',
+                                 '   repeat for each item tLabelFieldName in "Icon Label,Version Label,UAC Label,HiDPI Label"'])
 
 
 if __name__ == '__main__':

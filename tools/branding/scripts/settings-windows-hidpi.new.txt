@@ -1,0 +1,15 @@
+   // IM-2014-08-15: [[ Bug 13118 ]] HiDPI settings initialisation
+   enable button "usePixelScaling"
+   local tUsePixelScaling
+   put tStandaloneSettingsA["Windows,usePixelScaling"] into tUsePixelScaling
+   if tUsePixelScaling is empty then put true into tUsePixelScaling
+   set the hilite of button "usePixelScaling" to tUsePixelScaling is true
+   initializeFonts
+   pass preOpenCard
+end preOpenCard
+
+private command initializeFonts
+   repeat for each item tLabelFieldName in "Icon Label,Version Label,UAC Label,HiDPI Label"
+      revFontApplySystemStyle the long id of field tLabelFieldName of me, empty, "bold"
+   end repeat
+end initializeFonts
