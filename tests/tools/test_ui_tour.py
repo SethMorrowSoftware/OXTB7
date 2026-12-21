@@ -489,7 +489,6 @@ class BaselineTest(unittest.TestCase):
             ('about', 'field "Credits" (3)'),
             ('about', 'field "Credits" (3)'),
             ('menu-Help', 'menu "Help"'),
-            ('object-library', 'field "description" (2)'),
             ('preferences-script-editor', 'button "Colorization Scheme" (10)'),
             ('standalone-settings-general', 'field "scriptlibraries" (4)'),
             ('toolbar', 'button "Help" (10)')]))
