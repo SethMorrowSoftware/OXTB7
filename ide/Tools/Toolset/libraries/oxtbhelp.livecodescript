@@ -12,6 +12,9 @@ script "oxtbhelp"
 -- system's plain panel. Now:
 --
 --   Start Center, Dictionary, User Guide   the IDE's own, as before
+--   Resource Center                        the IDE's tutorials, sample
+--                                          scripts and projects, which
+--                                          OXT Lite 7's menu had left out
 --   Forums                                 the OpenXTalk forums
 --   OXTB7 Website                          OXTB7's site, with the downloads
 --   Report a Bug                           OXTB7's issues on GitHub
@@ -47,6 +50,7 @@ function oxtbHelpMenu
    put "Start Center/|Start Center" & return after tMenu
    put "Dictionary/|Dictionary" & return after tMenu
    put "User Guide/|User Guide" & return after tMenu
+   put "Resource Center/|Resource Center" & return after tMenu
    put "-" & return after tMenu
    put "Forums/|Forums" & return after tMenu
    put "OXTB7 Website/|Website" & return after tMenu

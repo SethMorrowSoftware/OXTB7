@@ -19,6 +19,8 @@ Writes, from the repository root:
       about-background.png              the About box (532 x 327)
       logo.png, logo@extra-high.png     the wordmark (201 x 54, 402 x 108)
       logo-8.png                        the logo with its words (248 x 152)
+      resource-center-top.png,          the Resource Center's banner and
+      resource-center-bottom.png        footer (2000 x 50 each)
   tools/branding/png/oxtb7-document-<n>.png
                                         the stack file icon, a page with the logo
   engine/rsrc/development.ico, standalone.ico, installer.ico
@@ -210,6 +212,25 @@ def document_small():
 <svg x="215" y="300" width="620" height="620" viewBox="0 0 1024 1024">{icon_small().split(chr(10), 1)[1]}''')
 
 
+def resource_center_top():
+    """The Resource Center's banner (2000 x 50): its window shows the left
+    of it, so the logo and wordmark are at the left, on white, with the
+    grey line under it that LiveCode's had (revresourcecenter.rev's
+    updateHeaderFooter; its title, resource-center-title.png, is on the
+    right)."""
+    return svg(2000, 50, f'''<rect width="2000" height="50" fill="#FFFFFF"/>
+<g transform="translate(12 5) scale(0.4)">{nested_logo(4, 4, 100)}{wordmark(114, 74, 60)}</g>
+<rect y="49" width="2000" height="1" fill="#BEBEBE"/>''')
+
+
+def resource_center_bottom():
+    """The Resource Center's footer (2000 x 50), under its Copy Script and
+    other buttons: OXT-Beyond's light slate in place of LiveCode's green."""
+    return svg(2000, 50, '''<defs><linearGradient id="foot" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#E2E8F0"/><stop offset="1" stop-color="#CBD5E1"/></linearGradient></defs>
+<rect width="2000" height="50" fill="url(#foot)"/><rect width="2000" height="1" fill="#94A3B8"/>''')
+
+
 DRAWINGS = {
     'document.svg': document,
     'document-small.svg': document_small,
@@ -219,6 +240,8 @@ DRAWINGS = {
     'about.svg': about,
     'logo-wide.svg': logo_wide,
     'logo-tall.svg': logo_tall,
+    'resource-center-top.svg': resource_center_top,
+    'resource-center-bottom.svg': resource_center_bottom,
 }
 
 
@@ -244,6 +267,8 @@ def main():
     render('logo-wide.svg', os.path.join(SKIN, 'logo.png'), 201, 54)
     render('logo-wide.svg', os.path.join(SKIN, 'logo@extra-high.png'), 402, 108)
     render('logo-tall.svg', os.path.join(SKIN, 'logo-8.png'), 248, 152)
+    render('resource-center-top.svg', os.path.join(SKIN, 'resource-center-top.png'), 2000, 50)
+    render('resource-center-bottom.svg', os.path.join(SKIN, 'resource-center-bottom.png'), 2000, 50)
     for n in ICON_SIZES:
         render('document-small.svg' if n <= SMALL_ICON_MAX else 'document.svg',
                os.path.join(png, 'oxtb7-document-%d.png' % n), n, n)

@@ -60,10 +60,40 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.normpath(os.path.join(HERE, '..', '..'))
 TOOLSET = os.path.join(REPO, 'ide', 'Tools', 'Toolset')
 
+
+def lines(old, new):
+    """new, script lines that replace the script lines old, made as long
+    as old with a comment line of spaces after them"""
+    if len(new) + 6 > len(old) or not new.endswith(b'\n'):
+        raise SystemExit('%r is too long to replace %r' % (new[:40], old[:40]))
+    return new + b'   --' + b' ' * (len(old) - len(new) - 6) + b'\n'
+
+
 # stack file (relative to Toolset) -> [(old, new, count)]
 PATCHES = {
     'palettes/revmenubar.rev': [
         (b'put "OXTL7" into tTitle', b'put "OXTB7" into tTitle', 1),
+        # the toolbar's Dictionary button
+        (b'Launch LiveCode Dictionary', b'Opens the OXTB7 Dictionary', 1),
+    ],
+    'palettes/revdictionary.rev': [
+        # its saved title is "the IDE Dictionary"; setStackTheme is a
+        # handler no library has, called in a try
+        (b'   try\n      setStackTheme "revDictionary"\n   end try\n',
+         lines(b'   try\n      setStackTheme "revDictionary"\n   end try\n',
+               b'   set the title of me to "OXTB7 Dictionary"\n'), 1),
+    ],
+    'palettes/revresourcecenter.rev': [
+        # its saved title is "LiveCode Resource Center"; it was set to
+        # itself to show (bug 7851)
+        (b'   # OK-2009-03-27: Bug 7851.\n   set the title of me to the title of me\n',
+         lines(b'   # OK-2009-03-27: Bug 7851.\n   set the title of me to the title of me\n',
+               b'   # Bug 7851\n   set the title of me to "OXTB7 Resource Center"\n'), 1),
+        # updateHeaderFooter put the footer where the title belongs, at the
+        # top right, and left the title where the stack was saved (cut off
+        # by the window's right edge until the window was resized)
+        (b'set the topRight of image "footer" of group id 2127 to the width of this stack- 10, 0',
+         b'set the topRight of image "topTitle" of group id 2127 to the width of this stack-10,0', 1),
     ],
     'palettes/revpreferencesgui.rev': [
         (b"OXTL's own windows", b"OXTB's own windows", 3),

@@ -86,7 +86,7 @@ command checkTheMenu
          the number of lines of filterAbout(tMenu), 1
    check "the menu begins with an item, not a line", line 1 of tMenu is not "-", true
    check "no two lines between items", "-" & return & "-" is in tMenu, false
-   repeat for each item tLabel in "Start Center,Dictionary,User Guide,Forums,OXTB7 Website,Report a Bug,Release Notes,LiveCode 7.1.4 Release Notes,License"
+   repeat for each item tLabel in "Start Center,Dictionary,User Guide,Resource Center,Forums,OXTB7 Website,Report a Bug,Release Notes,LiveCode 7.1.4 Release Notes,License"
       check "the menu has" && tLabel, lineOffset(tLabel & "/|", tMenu) > 0, true
    end repeat
    -- the updater's item, once, when the updater is there
