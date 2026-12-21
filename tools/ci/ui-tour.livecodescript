@@ -12,7 +12,8 @@ script "oxtbUiTour"
 -- field and an image of a stack of the user's, its card and the stack),
 -- the Script Editor, the Application and Project Browsers, each pane of
 -- Preferences, each card of the Standalone Settings, the Menu Builder,
--- Replicate, the script error window, Plugin Settings, Find and Replace,
+-- Replicate, the script error window, Plugin Settings and each plugin
+-- OXTB7 ships, Find and Replace,
 -- the Message Watcher, the Object and Image Libraries, and the answer and
 -- ask dialogs. For each it
 -- writes a picture of its card as the engine draws it (drawn offscreen, so
@@ -66,7 +67,10 @@ script "oxtbUiTour"
 --    DONE
 -- The script leaves the IDE running; ui_tour.py ends it.
 
-constant kSteps = "toolbar,menus,tools,start-center,samples,user-stacks,about,dictionary,resource-center,message-box,inspector,field-inspector,image-inspector,card-inspector,stack-inspector,script-editor,application-browser,project-browser,preferences,standalone-settings,menu-builder,replicate,error-display,plugin-settings,find-and-replace,message-watcher,object-library,image-library,answer,ask,preferences-reset"
+constant kSteps = "toolbar,menus,tools,start-center,samples,user-stacks,about,dictionary,resource-center,message-box,inspector,field-inspector,image-inspector,card-inspector,stack-inspector,script-editor,application-browser,project-browser,preferences,standalone-settings,menu-builder,replicate,error-display,plugin-settings,plugins,find-and-replace,message-watcher,object-library,image-library,answer,ask,preferences-reset"
+-- the plugins OXTB7 ships (Plugins/), by the names the Development menu's
+-- Plugins items have (tour_plugins)
+constant kPlugins = "RegExBuilder,revExample,revNavigator,revSmartSave,revTabRuler,SmartProperties"
 -- the stack of the user's that the Message Box, the inspector, the Script
 -- Editor, the Standalone Settings and the Menu Builder are opened for.
 -- Named as a user's first stack would be: the User Guide's pictures
@@ -622,6 +626,26 @@ on tour_plugin_settings
    go stack kSample
    tourMenuWindow "Development", "Plugins|Plugin Settings", "revPlugInEditor", "plugin-settings"
 end tour_plugin_settings
+
+-- Development > Plugins: each plugin OXTB7 ships, as its item opens it
+on tour_plugins
+   local tName
+   tourSample
+   go stack kSample
+   -- (the menu's items are found in its text, built as a click builds it)
+   send "mouseDown 1" to button "Development" of stack "revMenubar"
+   repeat for each item tName in kPlugins
+      send "menuPick" && quote & "Plugins|" & tName & quote to button "Development" of stack "revMenubar"
+      tourWait 800
+      tourShot tName, "plugins-" & toLower(tName)
+      -- (the sample plugin's Help tab is its second card)
+      if tName is "revExample" then
+         go card "Help" of stack tName
+         tourShot tName, "plugins-revexample-help"
+      end if
+      close stack tName
+   end repeat
+end tour_plugins
 
 -- pItem of the toolbar's menu pMenu, whose window pStack is pictured and
 -- closed by a message sent before it opens: a modal one waits until then

@@ -31,6 +31,12 @@ BRAND	standalone-settings-general	field "scriptlibraries" (4)	Revolution
 BRAND	preferences-script-editor	button "Colorization Scheme" (10)	Revolution
 BRAND	resource-center-hangman	field "Field" (104)	Revolution
 
+# The plugins OXTB7 ships that others wrote (Development > Plugins), left
+# as their authors wrote them, as the Tutorials are: Navigator's notes,
+# Geoff Canyon's of 2003, on Revolution's objects. (The sample plugin,
+# revExample, is the IDE's own and names OXTB7.)
+BRAND	plugins-revnavigator	field "aboutBody" (9)	Revolution
+
 # Fields that scroll by script: the About box's credits and the Script
 # Editor's line numbers
 FIT	linux	about	field "Credits" (3)
@@ -75,6 +81,16 @@ FIT	linux	find-and-replace	button "Stack" (8)
 FIT	linux	samples-mobiletemplate	field "Label Field" (6)
 FIT	linux	resource-center-textmenu-populatingwithcontent	field "Explanation" (106)
 
+# The plugins, as their authors laid them out: the sample plugin's target,
+# an object's long name that its field shows the start of, the Tab
+# Ruler's Grid menu, whose arrow its Edit menu is put over, and RegEx
+# Builder's CaseSensitive check box and its version line (TT), a few
+# pixels short in Linux's wider DejaVu Sans
+FIT	linux	plugins-revexample	field "Target" (6)
+FIT	linux	plugins-revtabruler	button "Grid" (2)
+FIT	linux	plugins-regexbuilder	button "CaseSensitive" (7)
+FIT	linux	plugins-regexbuilder	field "TT" (9)
+
 # Words that do not stand out, as their windows' authors drew them (an
 # INK is under 90 of 255 apart in lightness, as a READ is): the Project
 # Browser's count of a script's lines, white on a pale blue when it is 0;
@@ -108,3 +124,7 @@ INK	linux	dictionary-entry	field "HeaderLabel" (117)
 INK	linux	script-editor	field "Numbers" (4)
 INK	linux	application-browser	field "select a card" (3)
 INK	linux	samples-mobiletemplate	field "title" (1)
+# The sample plugin's title, the dark blue its stack sets, on the IDE's
+# dark grey in a dark desktop: a stack's own colours are kept
+INK	linux	plugins-revexample	field "Title" (11)
+INK	linux	plugins-revexample-help	field "Title" (2)

@@ -29,8 +29,13 @@ sample's stack sets black) gives way to the theme's light words, the IDE
 Home stack's colour or white. Its colours, as scripts read them, are as
 the stack set them; a colour the button sets itself is used as before.
 
+A button whose face the theme does not draw (a flat rectangle, a
+shadowed or a borderless one: MCObjectButtonFaceIsTheme) is filled with
+the colour it inherits, so its uncoloured words are black on a light one
+too: Navigator's flat Close button showed white words on white.
+
 The engine-run checks: tests/ide/standalone-colours.livecodescript builds
-four stacks into Linux standalones with the package's own standalone engine
+five stacks into Linux standalones with the package's own standalone engine
 and starts each on a light and on a dark desktop; the screenshot tour's
 user-stacks step and its INK line (tools/ci/ui-tour.livecodescript,
 tourInkCheck) read the words of every control it pictures in the IDE, in
@@ -161,12 +166,14 @@ class DarkWords(unittest.TestCase):
         self.assertIn('return MCModeCanLoadHome() ? MCdispatcher -> gethome() : nil;', home)
 
     def test_what_the_words_are_drawn_on(self):
-        # an opaque field's own fill; a button's, only with its own colour
-        # (the theme draws its face otherwise)
+        # an opaque field's own fill; a button's, with its own colour or
+        # on a face the theme does not draw (a menu's and a standard
+        # button's the theme draws otherwise: FlatFaces)
         self.assertIn('if (p_object -> gettype() == CT_FIELD) { if (p_object -> getflag(F_OPAQUE)) '
                       't_painter = p_object; }', self.light)
         self.assertIn('if (t_style != F_CHECK && t_style != F_RADIO && p_object -> getflag(F_OPAQUE)) '
-                      '{ if (!p_object -> getcindex(DI_BACK, i)) return false; t_painter = p_object; }',
+                      '{ if (!p_object -> getcindex(DI_BACK, i) && (t_style == F_MENU '
+                      '|| MCObjectButtonFaceIsTheme(p_object))) return false; t_painter = p_object; }',
                       self.light)
         # or the first owner that paints: an opaque group or the card (a
         # group that is not opaque paints none, whatever its colour: the
@@ -264,6 +271,50 @@ class DarkThemeFaces(unittest.TestCase):
         self.assertTrue(dark((0, 0, 0)))          # the Mobile Template's black
         self.assertFalse(dark((255, 255, 0)))     # the tour's yellow words
         self.assertFalse(dark((230, 230, 230)))   # a light grey
+
+
+class FlatFaces(unittest.TestCase):
+    """A button whose face the theme does not draw is filled with the
+    colour it inherits (buttondraw.cpp), so its uncoloured words are on
+    that: Navigator's flat Close button showed white words on its stack's
+    white in a dark desktop"""
+
+    def setUp(self):
+        self.src = code(read('engine', 'src', 'object.cpp'))
+        self.theme = body(self.src, 'static bool MCObjectButtonFaceIsTheme(')
+        self.light = body(self.src, 'static bool MCObjectIsOnLight(')
+
+    def test_the_theme_draws_a_standard_buttons_face(self):
+        # button.h's standardbtn(), which buttondraw.cpp's noback leaves to
+        # the theme
+        self.assertIn('if (!(IsMacEmulatedLF() || MCcurtheme != NULL)) return false;', self.theme)
+        self.assertIn('if (!(t_flags & F_3D) || (t_flags & F_AUTO_ARM) || !(t_flags & F_SHOW_BORDER) '
+                      '|| (t_flags & F_SHADOW) || !(t_flags & F_OPAQUE)) return false;', self.theme)
+        self.assertIn('if (t_style == F_STANDARD) return IsMacEmulatedLF() '
+                      '|| MCcurtheme -> iswidgetsupported(WTHEME_TYPE_PUSHBUTTON) == True;', self.theme)
+        self.assertIn('if (t_style == F_RECTANGLE) return MCcurtheme != NULL '
+                      '&& MCcurtheme -> iswidgetsupported(WTHEME_TYPE_BEVELBUTTON) == True;', self.theme)
+        self.assertTrue(self.theme.endswith('return false; }'), self.theme[-60:])
+        header = code(read('engine', 'src', 'button.h'))
+        macro = header[header.index('#define standardbtn()'):][:700]
+        for part in ('(IsMacEmulatedLF() || MCcurtheme!=NULL)', 'WTHEME_TYPE_PUSHBUTTON', 'WTHEME_TYPE_BEVELBUTTON'):
+            self.assertIn(part, macro, part)
+        draw = code(read('engine', 'src', 'buttondraw.cpp'))
+        self.assertIn('Boolean noback = isstdbtn && !getcindex(DI_BACK, i) && !getpindex(DI_BACK,i);', draw)
+
+    def test_other_faces_are_filled_with_the_inherited_colour(self):
+        # the painter is the button, and its colour is the first an owner
+        # sets, as setforeground(DI_BACK) finds it
+        self.assertIn('t_painter = p_object; } }', self.light)
+        self.assertIn('for (MCObject *t_owner = t_painter; t_owner != nil && t_owner != MCdispatcher '
+                      '&& t_owner != t_home; t_owner = t_owner -> getparent())', self.light)
+
+    def test_the_engine_run_has_a_flat_button(self):
+        test = read('tests', 'ide', 'standalone-colours.livecodescript')
+        self.assertIn('buildStandalone "OxtbFlat", "255,255,255", empty, tEngine, "flat"', test)
+        self.assertIn('set the threeD of button "Words" to false', test)
+        self.assertIn('set the opaque of button "Words" to true', test)
+        self.assertIn('the flat button\'s words stand out from the white it is filled with', test)
 
 
 class EngineRunTest(unittest.TestCase):

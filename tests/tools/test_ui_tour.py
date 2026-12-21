@@ -608,15 +608,17 @@ class BaselineTest(unittest.TestCase):
         # the About box's copyright and credits, LiveCode 7.1.4's release
         # notes in the Help menu, the names of libraries a stack's
         # settings keep, the Script Editor's colour scheme a user's
-        # preferences keep by name, and a Resource Center tutorial, an
-        # article written for Revolution's newsletter; any other is a
-        # window still LiveCode's
+        # preferences keep by name, a Resource Center tutorial, an
+        # article written for Revolution's newsletter, and the notes of a
+        # plugin someone else wrote (Navigator); any other is a window
+        # still LiveCode's
         brand = sorted(tuple(l.split('\t')[1:3]) for l in self.lines if l.startswith('BRAND'))
         self.assertEqual(brand, sorted([
             ('about', 'field "Copyright" (1)'),
             ('about', 'field "Credits" (3)'),
             ('about', 'field "Credits" (3)'),
             ('menu-Help', 'menu "Help"'),
+            ('plugins-revnavigator', 'field "aboutBody" (9)'),
             ('preferences-script-editor', 'button "Colorization Scheme" (10)'),
             ('resource-center-hangman', 'field "Field" (104)'),
             ('standalone-settings-general', 'field "scriptlibraries" (4)'),

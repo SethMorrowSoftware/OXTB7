@@ -127,6 +127,10 @@ sets):
     Download Now fetched a stack from OXT Lite 7's www.openxtalk.net and
     ran it. The pane says why there is none; drivers already installed are
     offered and used as before;
+  - the sample plugin (Development > Plugins > revExample) names OXTB7
+    where it named Revolution, its label "Transcript message" says
+    "xTalk message", and its Help card points to the OpenXTalk forums in
+    place of RunRev's use-revolution mailing list;
   - the Message Watcher's Message Type field starts after its label's
     words (REGIONS): it started 10 pixels inside the label, where Linux's
     fonts put the colon, so the words touched its border. Where they are
@@ -386,6 +390,23 @@ PATCHES = {
         same(b'cMoveRightIcon\n\n' + OBJECT_NOTE, b'cMoveRightIcon\n\n' + OBJECT_KEEP),
         same(b'cMoveDownIcon\n\n' + OBJECT_NOTE, b'cMoveDownIcon\n\n' + OBJECT_KEEP),
         same(b'cDisclosedDisabledIcon\n\n' + OBJECT_NOTE, b'cDisclosedDisabledIcon\n\n' + OBJECT_KEEP, 4),
+    ],
+    '../Plugins/revexample.rev': [
+        # Development > Plugins > revExample, the sample plugin: its Help
+        # card's words, its label for the engine's own message (Transcript
+        # was Revolution's name for the language), and the start message
+        # it keeps
+        same(b'This stack demonstrates some of the messages that Revolution plugins receive.',
+             b'This stack demonstrates some of the messages that OXTB7 plugins receive.'),
+        same(b'For example, whenever you select a new control Revolution sends "revSelectedObjectChanged" to the plugin.',
+             b'For example, whenever you select a new control OXTB7 sends "revSelectedObjectChanged" to the plugin.'),
+        same(b'If you have any further questions email <use-revolution@lists.runrev.com>.',
+             b'If you have any further questions, ask at https://www.openxtalk.org/forum/'),
+        same(b'Transcript message', b'xTalk message'),
+        same_line(b'This stack demonstrates the Revolution plugins.  Contine work as normal and watch this stack receive '
+                  b'various environment messages. For example, whenever you select a different object, a message is sent.\n',
+                  b'This stack demonstrates OXTB7 plugins.  Continue work as normal and watch this stack receive '
+                  b'various environment messages. For example, whenever you select a different object, a message is sent.\n'),
     ],
     'palettes/revimagelibrary.rev': [
         # the Object Library's description field as it was saved: the Mac

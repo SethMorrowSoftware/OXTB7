@@ -906,6 +906,58 @@ class TheToolsSmallMenusTest(unittest.TestCase):
         self.assertNotIn(b'oxtbToolsSmallMenus', data)
 
 
+class ThePluginsTest(unittest.TestCase):
+    """The plugins OXTB7 ships (Development > Plugins), which the tour's
+    plugins step pictures: the sample plugin names OXTB7, and its Help
+    card points to the OpenXTalk forums"""
+
+    def setUp(self):
+        with open(os.path.join(ROOT, 'ide', 'Tools', 'Plugins', 'revexample.rev'), 'rb') as f:
+            self.example = f.read()
+
+    def test_the_sample_plugin_names_oxtb7(self):
+        for gone in (b'Revolution plugins', b'control Revolution sends', b'the Revolution plugins',
+                     b'use-revolution@lists.runrev.com', b'Transcript message', b'Contine work'):
+            self.assertNotIn(gone, self.example, gone)
+        self.assertIn(b'that OXTB7 plugins receive.', self.example)
+        self.assertIn(b'a new control OXTB7 sends "revSelectedObjectChanged" to the plugin.', self.example)
+        self.assertIn(b'ask at https://www.openxtalk.org/forum/', self.example)
+        self.assertIn(b'xTalk message     \x00', self.example)
+        # the forum the Help menu opens
+        self.assertIn('constant kForums = "https://www.openxtalk.org/forum/"', library('oxtbhelp.livecodescript'))
+
+    def test_the_tour_pictures_every_plugin_it_ships(self):
+        with open(os.path.join(ROOT, 'tools', 'ci', 'ui-tour.livecodescript'), encoding='utf-8') as f:
+            tour = f.read()
+        names = re.search(r'constant kPlugins = "([^"]*)"', tour).group(1).split(',')
+        shipped = sorted(n for n in os.listdir(os.path.join(ROOT, 'ide', 'Tools', 'Plugins')) if n.endswith('.rev'))
+        # each named by its stack's name, which its file holds
+        stacks = []
+        for name in shipped:
+            with open(os.path.join(ROOT, 'ide', 'Tools', 'Plugins', name), 'rb') as f:
+                stacks.append(f.read())
+        for plugin in names:
+            # (a name is kept after its length, its last byte a 0)
+            self.assertTrue(any(bytes([len(plugin) + 1]) + plugin.encode() + b'\x00' in data for data in stacks),
+                            plugin)
+        self.assertEqual(len(names), len(shipped))
+        step = tour[tour.index('\non tour_plugins'):tour.index('\nend tour_plugins')]
+        self.assertIn('send "menuPick" && quote & "Plugins|" & tName & quote to button "Development"', step)
+
+    def test_no_plugin_downloads_a_stack_to_open(self):
+        # GoRevNet fetched a stack from fourthworld.net over plain http and
+        # opened it as it opened; OXTB7 does not ship it
+        plugins = os.path.join(ROOT, 'ide', 'Tools', 'Plugins')
+        self.assertNotIn('Go_RevNet.rev', os.listdir(plugins))
+        for name in os.listdir(plugins):
+            with open(os.path.join(plugins, name), 'rb') as f:
+                data = f.read()
+            self.assertNotIn(b'fourthworld.net/revnet', data, name)
+            self.assertNotIn(b'decompress( url', data, name)
+        with open(os.path.join(ROOT, 'Installer', 'package.txt'), encoding='utf-8') as f:
+            self.assertNotIn('Go_RevNet', f.read())
+
+
 class TheTourTest(unittest.TestCase):
 
     def test_preferences_change_pane_as_a_click_does(self):

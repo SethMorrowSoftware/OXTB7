@@ -1362,11 +1362,32 @@ static MCObject *MCObjectDarkHome(void)
 	return MCModeCanLoadHome() ? MCdispatcher -> gethome() : nil;
 }
 
+// OXTB7: whether a theme draws the face of an opaque button that sets no
+// backgroundColor: MCButton's standardbtn(), whose face buttondraw.cpp
+// leaves to the theme (noback); every other opaque button's is filled with
+// the colour it inherits
+static bool MCObjectButtonFaceIsTheme(MCObject *p_object)
+{
+	uint4 t_flags = p_object -> getflags();
+	uint4 t_style = getstyleint(t_flags);
+	if (!(IsMacEmulatedLF() || MCcurtheme != NULL))
+		return false;
+	if (!(t_flags & F_3D) || (t_flags & F_AUTO_ARM) || !(t_flags & F_SHOW_BORDER) || (t_flags & F_SHADOW) || !(t_flags & F_OPAQUE))
+		return false;
+	if (t_style == F_STANDARD)
+		return IsMacEmulatedLF() || MCcurtheme -> iswidgetsupported(WTHEME_TYPE_PUSHBUTTON) == True;
+	if (t_style == F_RECTANGLE)
+		return MCcurtheme != NULL && MCcurtheme -> iswidgetsupported(WTHEME_TYPE_BEVELBUTTON) == True;
+	return false;
+}
+
 // Whether p_object's words are drawn on a light background the stack
 // paints: the object's own fill (an opaque field, or a button with its own
-// backgroundColor), or for one that draws none, the first owner that
-// paints one (an opaque group, or the card), in a colour set on it or an
-// owner. Not the theme's, nor one an ink, a blend or a pattern changes.
+// backgroundColor or a face the theme does not draw, which is filled with
+// the colour the button inherits), or for one that draws none, the first
+// owner that paints one (an opaque group, or the card), in a colour set on
+// it or an owner. Not the theme's, nor one an ink, a blend or a pattern
+// changes.
 static bool MCObjectIsOnLight(MCObject *p_object, MCDC *dc)
 {
 	uint2 i;
@@ -1382,8 +1403,11 @@ static bool MCObjectIsOnLight(MCObject *p_object, MCDC *dc)
 		uint4 t_style = getstyleint(p_object -> getflags());
 		if (t_style != F_CHECK && t_style != F_RADIO && p_object -> getflag(F_OPAQUE))
 		{
-			// a face the theme draws
-			if (!p_object -> getcindex(DI_BACK, i))
+			// a face the theme draws, or a menu's. A face the theme does
+			// not draw (a flat or a round rectangle, a shadowed or a
+			// borderless button) is filled with the colour the button
+			// inherits, as buttondraw.cpp does: its words are on that
+			if (!p_object -> getcindex(DI_BACK, i) && (t_style == F_MENU || MCObjectButtonFaceIsTheme(p_object)))
 				return false;
 			t_painter = p_object;
 		}

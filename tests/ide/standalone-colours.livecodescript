@@ -20,10 +20,16 @@ script "oxtb7StandaloneColoursTest"
 -- scripts read them, are as it set them, and a light desktop draws them
 -- black as before.
 --
--- Four stacks are built into Linux standalones with the package's own
+-- A button the theme draws no face for (a flat rectangle) is filled with
+-- the colour it inherits, so its uncoloured words are on that: a white
+-- stack's flat button showed white words on white on a dark desktop, as
+-- a white card's did. They are black on it now.
+--
+-- Five stacks are built into Linux standalones with the package's own
 -- standalone engine (Runtime/Linux/<processor>/Standalone): one red with
--- yellow words, one white whose words have no colour, and two light ones
--- whose words are black, with a standard button and with an option menu.
+-- yellow words, one white whose words have no colour, one white with a
+-- flat button whose words have no colour, and two light ones whose words
+-- are black, with a standard button and with an option menu.
 -- Each is started
 -- under xvfb-run on a light desktop, then on a dark one (the dark GTK 2
 -- theme of tools/ci/ide_smoke.py, which the engine draws with and asks
@@ -82,6 +88,7 @@ command checkTheStandalones
    buildStandalone "OxtbWhite", "255,255,255", empty, tEngine, "field"
    buildStandalone "OxtbButton", "251,249,244", "0,0,0", tEngine, "button"
    buildStandalone "OxtbMenu", "251,249,244", "0,0,0", tEngine, "menu"
+   buildStandalone "OxtbFlat", "255,255,255", empty, tEngine, "flat"
    repeat for each item tLook in "light,dark"
       put runStandalone("OxtbRed", tLook) into tReport
       check "the red stack, on a" && tLook && "desktop, says so", line 3 of tReport, tLook
@@ -92,6 +99,10 @@ command checkTheStandalones
       check "the white stack keeps its background on a" && tLook && "desktop", line 1 of tReport, "255,255,255"
       check "the white stack's words have no colour on a" && tLook && "desktop", line 2 of tReport, empty
       check "the white stack's words stand out on a" && tLook && "desktop (" & line 4 of tReport & ")", line 4 of tReport > 90, true
+      put runStandalone("OxtbFlat", tLook) into tReport
+      check "the flat button's stack keeps its background on a" && tLook && "desktop", line 1 of tReport, "255,255,255"
+      check "the flat button's words have no colour on a" && tLook && "desktop", line 2 of tReport, empty
+      check "the flat button's words stand out from the white it is filled with on a" && tLook && "desktop (" & line 4 of tReport & ")", line 4 of tReport > 90, true
       repeat for each item tKind in "Button,Menu"
          put runStandalone("Oxtb" & tKind, tLook) into tReport
          check "the" && tKind && "stack keeps its background on a" && tLook && "desktop", line 1 of tReport, "251,249,244"
@@ -114,7 +125,8 @@ function standaloneEngine
 end standaloneEngine
 
 -- A stack with pBack and pFore as its colours and, by pKind, a field, a
--- standard button or an option menu with no colour of its own ("Words"),
+-- standard button, an option menu or an opaque flat button with no colour
+-- of its own ("Words"),
 -- built into a standalone in the test's folder. The standalone writes to
 -- $OXTB7_APP_REPORT its stack's colours, the systemAppearance, how far
 -- (of 255) the lightness farthest from the commonest is from it where
@@ -148,6 +160,18 @@ command buildStandalone pName, pBack, pFore, pEngine, pKind
          set the text of button "Words" to "WWWWWW" & return & "Other"
          set the label of button "Words" to "WWWWWW"
          -- (its arrow at the right is the theme's)
+         put "the rect of button" && quote & "Words" & quote into tWhere
+         break
+      case "flat"
+         -- an opaque flat button that sets no colour: the theme draws no
+         -- face for it, and it is filled with the stack's white
+         create button "Words"
+         set the style of button "Words" to "rectangle"
+         set the threeD of button "Words" to false
+         set the opaque of button "Words" to true
+         set the rect of button "Words" to 20,20,300,70
+         set the textSize of button "Words" to 24
+         set the label of button "Words" to "WWWWWWWW"
          put "the rect of button" && quote & "Words" & quote into tWhere
          break
       default
