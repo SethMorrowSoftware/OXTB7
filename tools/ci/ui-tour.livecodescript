@@ -24,6 +24,10 @@ script "oxtbUiTour"
 --           the button, a field's line wider than the field that has no
 --           scroll bar for it, or more lines than it shows; or a control
 --           past the window's right or bottom edge
+--    READ   a list whose selected line's words do not read on its hilite:
+--           in a picture of them, the pixels farthest in lightness from
+--           the hilite's colour (the commonest) are less than
+--           kReadContrast from it (dark grey words on a dark blue row)
 --
 -- ui_tour.py compares them with tools/ci/ui-tour-baseline.txt: one that is
 -- not there fails the tour, so a window cannot take LiveCode's name back,
@@ -46,6 +50,7 @@ script "oxtbUiTour"
 --    SHOT <file> <tab> <stack> <tab> <title>
 --    BRAND <shot> <tab> <control> <tab> <word> <tab> <the words around it>
 --    FIT <shot> <tab> <control> <tab> <what does not fit>
+--    READ <shot> <tab> <control> <tab> <how far its words are from the hilite>
 --    STEP <name> ok | STEP <name> FAILED <error>
 --    DONE
 -- The script leaves the IDE running; ui_tour.py ends it.
@@ -138,6 +143,8 @@ command tourCatchErrors
       insert the script of it into front
       -- the field tourTextWidth measures words in
       create invisible field "oxtbUiTourMeasure"
+      -- the image tourReadCheck reads a picture of a list's line with
+      create invisible image "oxtbUiTourPicture"
       unlock messages
       set the defaultStack to tDefault
    catch tError
@@ -532,6 +539,7 @@ command tourLookField pShot, pField, pName
    put the text of pField into tText
    if tText is empty then exit tourLookField
    tourBrandCheck pShot, pName, tText
+   tourReadCheck pShot, pField, pName
    if not the lockText of pField then exit tourLookField
    if the dontWrap of pField and not the hScrollbar of pField and the width of pField > 4 then
       put the formattedWidth of pField - tourMargin(pField, 3) into tNeeds
@@ -550,6 +558,61 @@ command tourLookField pShot, pField, pName
       end if
    end if
 end tourLookField
+
+-- A list's selected line: its words (not the line's picture before them)
+-- in a picture of its window's card, as the engine draws it. The hilite is the
+-- picture's commonest lightness; the words, the lightness farthest from it.
+-- Less than kReadContrast (of 255) apart, they do not read: a READ.
+constant kReadContrast = 90
+command tourReadCheck pShot, pField, pName
+   local tLine, tRect, tBox, tPicture, tData, tLuma, tCount, tHilite, tFar, tStack, tImage, tWidth, i
+   if not the listBehavior of pField then exit tourReadCheck
+   put item 1 of the hilitedLines of pField into tLine
+   if tLine is not an integer then exit tourReadCheck
+   if word 1 to -1 of line tLine of the text of pField is empty then exit tourReadCheck
+   put the formattedRect of word 1 to -1 of line tLine of pField into tRect
+   -- the part of it the field shows, inside its border and scroll bar
+   put the rect of pField into tBox
+   add the borderWidth of pField to item 1 of tBox
+   add the borderWidth of pField to item 2 of tBox
+   subtract the borderWidth of pField from item 3 of tBox
+   subtract the borderWidth of pField from item 4 of tBox
+   if the vScrollbar of pField then subtract the scrollbarWidth of pField from item 3 of tBox
+   put max(item 1 of tRect, item 1 of tBox) into item 1 of tRect
+   put max(item 2 of tRect, item 2 of tBox) into item 2 of tRect
+   put min(item 3 of tRect, item 3 of tBox) into item 3 of tRect
+   put min(item 4 of tRect, item 4 of tBox) into item 4 of tRect
+   if item 3 of tRect - item 1 of tRect < 4 or item 4 of tRect - item 2 of tRect < 4 then exit tourReadCheck
+   -- the field's stack: what follows the first "of" before "stack" in its
+   -- long id
+   put the long id of pField into tStack
+   delete char 1 to offset(" of stack ", tStack) + 3 of tStack
+   -- (a picture of the card, as tourShot takes one, read in tRect)
+   export snapshot from this card of stack (the short name of tStack) to tPicture as PNG
+   put the long id of image "oxtbUiTourPicture" of card 1 of stack "oxtbUiTour" into tImage
+   set the text of tImage to tPicture
+   put the imageData of tImage into tData
+   put the width of tImage into tWidth
+   repeat with y = item 2 of tRect to item 4 of tRect - 1
+      repeat with x = item 1 of tRect to item 3 of tRect - 1
+         put (y * tWidth + x) * 4 into i
+         put round((299 * byteToNum(byte i + 2 of tData) + 587 * byteToNum(byte i + 3 of tData) \
+               + 114 * byteToNum(byte i + 4 of tData)) / 1000) into tLuma
+         add 1 to tCount[tLuma]
+      end repeat
+   end repeat
+   put empty into tHilite
+   repeat for each key k in tCount
+      if tHilite is empty or tCount[k] > tCount[tHilite] then put k into tHilite
+   end repeat
+   put 0 into tFar
+   repeat for each key k in tCount
+      put max(tFar, abs(k - tHilite)) into tFar
+   end repeat
+   if tFar < kReadContrast then
+      tourRecord "READ" && pShot & tab & pName & tab & "its selected line's words are" && tFar && "from its hilite in lightness (" & kReadContrast && "needed)"
+   end if
+end tourReadCheck
 
 -- Two controls with words, in the same group or card, on each other by
 -- more than 3 pixels each way: the one in front hides the other's words
