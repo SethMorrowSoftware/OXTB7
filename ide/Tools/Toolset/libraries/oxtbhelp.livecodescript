@@ -324,7 +324,25 @@ private command oxtbStartCenterTitles
    repeat for each item tField in kStartCenterTitles
       set the textColor of field tField of card "menu" of stack kStartCenter to tColour
    end repeat
+   set the foregroundColor of card "menu" of stack kStartCenter to oxtbStartCenterWordsColour()
 end oxtbStartCenterTitles
+
+-- The rest of its words (each link's, the samples', the recent stacks,
+-- "Open..." and "Show on startup") take its card's mid grey, made for a
+-- white window: on the dark IDE's dark grey they were dim, 68 of 255 apart
+-- in lightness (the screenshot tour's INK). A light grey while the IDE is
+-- dark; the card's own grey, as the stack has it, while it is light.
+constant kWordsLight = "111,111,111"
+constant kWordsDark = "176,176,176"
+function oxtbStartCenterWordsColour
+   local tDark
+   put false into tDark
+   try
+      put value("oxtbIdeDark()", stack "oxtbToolbar") into tDark
+   end try
+   if tDark is true then return kWordsDark
+   return kWordsLight
+end oxtbStartCenterWordsColour
 
 -- A link's words: its field's first line the title, its second the line
 -- under it. Putting text into a line keeps that line's style (Getting
