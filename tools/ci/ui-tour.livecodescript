@@ -843,7 +843,7 @@ command tourDescentCheck pShot, pButton, pName
    put tourLabelInk(pButton, 0) into tTight
    put tourLabelInk(pButton, 20) into tRoomy
    if tTight < tRoomy - 2 then
-      tourRecord "FIT" && pShot & tab & pName & tab & "the bottoms of its words are cut:" && tTight && "of their" && tRoomy && "pixels show"
+      tourRecord "FIT" && pShot & tab & pName & tab & "the bottoms of its words are cut:" && tTight && "of their" && tRoomy && "pixels show (" & the effective textFont of pButton && the effective textSize of pButton & ", in" && the height of pButton && "pixels)"
    end if
 end tourDescentCheck
 

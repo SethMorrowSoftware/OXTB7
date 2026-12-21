@@ -185,6 +185,33 @@ class PageTest(unittest.TestCase):
         self.assertIn('not in the baseline: `FIT | linux | a | b`', out)
         self.assertIn('take it out of the baseline): `BRAND | x | y | Rev`', out)
 
+    def test_a_new_finding_says_what_was_found(self):
+        # (a CI log shows the summary, not the pictures' page)
+        run = ui_tour.parse_log('STARTED\nFIT s\tbutton "b" (3)\tthe bottoms of its words are cut: 9 of 20 pixels show\n'
+                                'READ s\tfield "f" (2)\t\nDONE\n')
+        what = ui_tour.details(run, 'linux')
+        self.assertEqual(what, {'FIT\tlinux\ts\tbutton "b" (3)': 'the bottoms of its words are cut: 9 of 20 pixels show'})
+        new = ui_tour.findings(run, 'linux')
+        out = ui_tour.summary({'light': run}, new, [], [], what)
+        self.assertIn('- not in the baseline: `FIT | linux | s | button "b" (3)`: the bottoms of its words are cut', out)
+        self.assertIn('- not in the baseline: `READ | linux | s | field "f" (2)`\n', out)
+        # the key, which the baseline lists, is as it was
+        self.assertEqual(new[0], 'FIT\tlinux\ts\tbutton "b" (3)')
+
+    def test_the_summary_names_the_fonts(self):
+        run = ui_tour.parse_log('STARTED\nDONE\n')
+        out = ui_tour.summary({'light': run}, [], [], [], {}, ['Helvetica: x.ttf: "X" "Regular"'])
+        self.assertIn('- font for Helvetica: x.ttf: "X" "Regular"', out)
+        self.assertNotIn('font for', ui_tour.summary({'light': run}, [], [], []))
+        # only where fontconfig picks them
+        self.assertEqual(ui_tour.font_matches(platform='win32'), [])
+        self.assertEqual(ui_tour.font_matches(platform='darwin'), [])
+
+    def test_a_cut_check_box_says_its_font(self):
+        with open(ui_tour.SCRIPT, encoding='utf-8') as f:
+            src = f.read()
+        self.assertIn('"pixels show (" & the effective textFont of pButton && the effective textSize of pButton', src)
+
 
 class FirstStartTest(unittest.TestCase):
     """Each run starts from no preferences, and the user's come back"""
