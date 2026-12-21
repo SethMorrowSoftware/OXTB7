@@ -51,7 +51,25 @@ sets):
     the room of LiveCode's links to its own pages;
   - revCore's ideCoreEditionColour, the colour the Start Center draws its
     pictures and links in, is the colour of the look chosen in Preferences
-    (oxtbAccent) in place of LiveCode's Community edition green.
+    (oxtbAccent) in place of LiveCode's Community edition green;
+  - the menu bar window's sortButtonWidths, which sizes its menus' titles
+    on Linux and Windows when its card opens, sizes the toolbar's own menus
+    (REGIONS): OXT Lite 7's read a group "Menubar" of the defaultStack,
+    which no stack has, and its error stopped the handler that had opened
+    the card, the Dictionary's close or the Property Inspector's open;
+  - the Project Browser takes the place Preferences kept for it only when
+    there is one: on a first start it set its rect to empty, and the error
+    ended its preOpenStack before it registered for the IDE's messages, so
+    it opened empty;
+  - View > "OXTB7 UI Elements in Lists" (it said LiveCode), which the menu
+    bar still answers under LiveCode's name too; the Script Editor's Help
+    menu has "About OXTB7"; Preferences, the Standalone Settings and the
+    Application Browser say OXTB7 where they said Revolution or LiveCode;
+  - the Resource Center's preOpenStack has the same library give its
+    Getting Started and User Guide pages OXTB7's words
+    (oxtbResourceCenterSetup), and its links, and the toolbar's hidden
+    Tutorials button, go to www.openxtalk.org in place of LiveCode's
+    lessons portal, which is gone.
 """
 
 import os
@@ -70,12 +88,111 @@ def lines(old, new):
     return new + b'   --' + b' ' * (len(old) - len(new) - 6) + b'\n'
 
 
+# The Project Browser's preOpenStack set its rect to the one Preferences
+# kept, which a first start has not: the error ended the handler before
+# registerForMessages, so the browser stayed empty (until closed once)
+PROJECT_BROWSER_RECT = lines(
+    b'   set the rect of me to the cProjectBrowserRect of stack "revPreferences"\n   \n'
+    b'   ## If the Project Browser is off screen the replace it\n',
+    b'   get the cProjectBrowserRect of stack "revPreferences"\n'
+    b'   if it is a rect then set the rect of me to it\n')
+
+VIEW_MENU_PICK_OLD = (
+    b'      case "LiveCode UI Elements In Lists"\n'
+    b'         lock screen\n'
+    b'         set the hilite of button "show revolution stacks" of card "general" of stack "revPreferencesGUI" to not gREVShowStacks\n'
+    b'         \n'
+    b'         local tOpenStacks\n'
+    b'         put the openStacks into tOpenStacks\n'
+    b'         \n'
+    b'         local tFrontStack\n'
+    b'         put empty into tFrontStack\n'
+    b'         repeat for each line tStack in tOpenStacks\n'
+    b'            if tStack is not "revMenubar" and the mode of stack tStack is among the items of "1,2,3" then\n'
+    b'               put tStack into tFrontStack\n'
+    b'               exit repeat\n'
+    b'            end if\n'
+    b'         end repeat\n'
+    b'         if tFrontStack is not empty then\n'
+    b'            set the wholeMatches to true\n'
+    b'            local tBringToFront\n'
+    b'            if lineOffset(tFrontStack, tOpenStacks) < lineOffset("revApplicationOverview", tOpenStacks) then\n'
+    b'               put true into tBringToFront\n'
+    b'            end if\n'
+    b'         end if\n'
+    b'         send "revToggleShowStacks" to button "show revolution stacks" of card "general" of stack "revPreferencesGUI"\n'
+    b'         \n'
+    b'         // EJB\n')
+VIEW_MENU_PICK_NEW = (
+    b'      case "OXTB7 UI Elements in Lists"\n'
+    b'      case "LiveCode UI Elements In Lists"\n'
+    b'         lock screen\n'
+    b'         set the hilite of button "show revolution stacks" of card "general" of stack "revPreferencesGUI" to not gREVShowStacks\n'
+    b'         local tOpenStacks\n'
+    b'         put the openStacks into tOpenStacks\n'
+    b'         local tFrontStack\n'
+    b'         put empty into tFrontStack\n'
+    b'         repeat for each line tStack in tOpenStacks\n'
+    b'            if tStack is not "revMenubar" and the mode of stack tStack is among the items of "1,2,3" then\n'
+    b'               put tStack into tFrontStack\n'
+    b'               exit repeat\n'
+    b'            end if\n'
+    b'         end repeat\n'
+    b'         if tFrontStack is not empty then\n'
+    b'            set the wholeMatches to true\n'
+    b'            local tBringToFront\n'
+    b'            if lineOffset(tFrontStack, tOpenStacks) < lineOffset("revApplicationOverview", tOpenStacks) then\n'
+    b'               put true into tBringToFront\n'
+    b'            end if\n'
+    b'         end if\n'
+    b'         send "revToggleShowStacks" to button "show revolution stacks" of card "general" of stack "revPreferencesGUI"\n'
+)
+
+# The Resource Center's preOpenStack has OXTB7's library give its Getting
+# Started and User Guide pages their words (oxtbResourceCenterSetup), in
+# the room of a comment
+RESOURCE_CENTER_OPEN_OLD = (
+    b'   # OK-2008-03-30 : Bug 7856 - Simplifed resource center prefs system and added lock messages \n'
+    b'   # around these calls, as previously they resulted in resizeStack being called, which reset the resource\n'
+    b"   # center's height and location to whatever it was saved with.\n")
+RESOURCE_CENTER_OPEN_NEW = (
+    b'   -- OXTB7: the words of its Getting Started and User Guide pages\n'
+    b'   try\n'
+    b'      dispatch "oxtbResourceCenterSetup" to stack "oxtbHelp"\n'
+    b'   end try\n')
+
 # stack file (relative to Toolset) -> [(old, new, count)]
 PATCHES = {
+    'palettes/revscripteditor.rev': [
+        # the Script Editor's Help menu: About OXTB7, as built, saved and
+        # answered
+        (b'          "About LiveCode" into tText\n   \n', b'          "About OXTB7" into tText\n      \n', 1),
+        (b'      case "About LiveCode"\n', b'      case "About OXTB7"   \n', 1),
+        (b'User Guide\nAbout LiveCode\n', b'User Guide\nAbout OXTB7   \n', 1),
+    ],
+    'palettes/revapplicationoverview.rev': [
+        # the saved tooltips of two of its lists (each set as the pointer
+        # moves over them): a path of LiveCode's own machine
+        (b'stack "C:/Projects/LiveCode/IDE Overhaul into 554/', b'stack "C:/Projects/OXTB7IDE/IDE Overhaul into 554/', 2),
+    ],
+    'palettes/revProjectBrowser.livecode': [
+        (b'   set the rect of me to the cProjectBrowserRect of stack "revPreferences"\n   \n'
+         b'   ## If the Project Browser is off screen the replace it\n', PROJECT_BROWSER_RECT, 1),
+    ],
     'palettes/revmenubar.rev': [
         (b'put "OXTL7" into tTitle', b'put "OXTB7" into tTitle', 1),
         # the toolbar's Dictionary button
         (b'Launch LiveCode Dictionary', b'Opens the OXTB7 Dictionary', 1),
+        # View > OXTB7 UI Elements in Lists (the IDE's own windows in the
+        # Application Browser's and other lists): the menu as built, its
+        # saved text, and its menuPick, which still takes LiveCode's name
+        (b'put toggleMenuItem("LiveCode UI Elements in Lists", gREVShowStacks)',
+         b'put toggleMenuItem("OXTB7 UI Elements in Lists",    gREVShowStacks)', 1),
+        (b'!cLiveCode UI Elements in Lists\n', b'!cOXTB7 UI Elements in Lists   \n', 1),
+        (VIEW_MENU_PICK_OLD, lines(VIEW_MENU_PICK_OLD, VIEW_MENU_PICK_NEW), 1),
+        # the toolbar's Tutorials button (hidden in OXTB7's toolbar):
+        # LiveCode's lessons portal, which is gone
+        (b'launch url "http://lessons.runrev.com"', b'launch url "https://www.openxtalk.org"', 1),
     ],
     'palettes/revstartcenter.livecode': [
         # the video card's play button (never shown: the Start Center opens
@@ -115,6 +232,11 @@ PATCHES = {
         (b'</font> ceiling</p>', b'</font> roundUp</p>', 1),
         (b'prevHandler\x08\x00\x07ceiling', b'prevHandler\x08\x00\x07roundUp', 1),
         (b'handlerList\x08\x00\x0fmouseUp\nceiling', b'handlerList\x08\x00\x0fmouseUp\nroundUp', 1),
+        (RESOURCE_CENTER_OPEN_OLD + b'   lock messages\n   local tWidth\n',
+         lines(RESOURCE_CENTER_OPEN_OLD, RESOURCE_CENTER_OPEN_NEW) + b'   lock messages\n   local tWidth\n', 1),
+        # Getting Started's link (its words, its address, and its picture's
+        # script): LiveCode's lessons portal, which is gone
+        (b'http://lessons.runrev.com', b'https://www.openxtalk.org', 4),
     ],
     'palettes/revpreferencesgui.rev': [
         (b"OXTL's own windows", b"OXTB's own windows", 3),
@@ -124,6 +246,16 @@ PATCHES = {
         (b'"OXTL must be restarted', b'"OXTB must be restarted', 1),
         (b'"Restart OXTL ', b'"Restart OXTB ', 1),
         (b', OXTL needs to know', b', OXTB needs to know', 4),
+        # Load QuickTime on start-up's tooltip
+        (b'Revolution will try to load QuickTime on startup.', b'OXTB7 will try to load QuickTime on startup.     ', 1),
+    ],
+    'palettes/revstandalonesettings.rev': [
+        # tooltips and words of the Standalone Settings
+        (b'\x00\x19Revolution paint brushes.', b'\x00\x19OXTB7 paint brushes.     ', 1),
+        (b'\x00+Revolution print and page set dialog stacks', b'\x00+OXTB7 print and page setup dialog stacks   ', 1),
+        (b'Enter the information and have Revolution write the PLIST file for you',
+         b'  Enter the information and have OXTB7 write the PLIST file for you   ', 1),
+        (b'the LiveCode Haiku standalone needs:', b'the OXTB7 Haiku standalone needs:   ', 2),
     ],
     'palettes/revabout.rev': [
         # the credits field's saved text (loadText replaces it from about.txt
@@ -159,7 +291,8 @@ REGIONS = {
     'home.rev': [('home-customization-path.old.txt', 'home-customization-path.new.txt')],
     'palettes/revmenubar.rev': [('menubar-size-toolbar.old.txt', 'menubar-size-toolbar.new.txt'),
                                 ('menubar-help-build.old.txt', 'menubar-help-build.new.txt'),
-                                ('menubar-help-pick.old.txt', 'menubar-help-pick.new.txt')],
+                                ('menubar-help-pick.old.txt', 'menubar-help-pick.new.txt'),
+                                ('menubar-button-widths.old.txt', 'menubar-button-widths.new.txt')],
     'palettes/revtools.rev': [('tools-preopen.old.txt', 'tools-preopen.new.txt')],
     'palettes/revpreferencesgui.rev': [('prefs-appearance.old.txt', 'prefs-appearance.new.txt')],
     'palettes/revabout.rev': [('about-preopen.old.txt', 'about-preopen.new.txt'),

@@ -1,0 +1,55 @@
+# What tools/ci/ui_tour.py's look at the IDE's windows found and is known.
+# One a line, tab-separated, as the tour prints them:
+#
+#   BRAND <window> <control> <word>      words of LiveCode's or OXT Lite's
+#   FIT <platform> <window> <control>    words that do not fit, on a platform
+#
+# A finding that is not here fails the tour; one here that is no longer
+# found is printed, to be taken out. Fix a finding rather than add it.
+
+# LiveCode's name where it is the right one: the copyright line and the
+# credits of the About box, the Help menu's LiveCode 7.1.4 Release Notes
+# (LiveCode's own PDF), a library's name a stack's settings keep
+# ("Revolution Zip") and the image library an object needs ("Revolution
+# Icons")
+BRAND	toolbar	button "Help" (10)	LiveCode
+BRAND	menu-Help	menu "Help"	LiveCode
+BRAND	about	field "Copyright" (1)	LiveCode
+BRAND	about	field "Credits" (3)	LiveCode
+BRAND	about	field "Credits" (3)	OXT Lite
+BRAND	standalone-settings-general	field "scriptlibraries" (4)	Revolution
+BRAND	object-library	field "description" (2)	Revolution
+
+# Fields that scroll by script: the About box's credits and the Script
+# Editor's line numbers
+FIT	linux	about	field "Credits" (3)
+FIT	linux	script-editor	field "Numbers" (4)
+
+# Linux (DejaVu Sans): words cut off, to be given their room. Paths that
+# are longer than their field (the Windows icons) show their start, as
+# they should
+FIT	linux	inspector-basic-properties	button "sharedHilite" (19)
+FIT	linux	script-editor	button "FullMode" (45)
+FIT	linux	script-editor	button "LaunchDocs" (46)
+FIT	linux	standalone-settings-general	button "selected" (24)
+FIT	linux	standalone-settings-general	button "Print Dialogs" (34)
+FIT	linux	standalone-settings-general	button "PDF Printer" (36)
+FIT	linux	standalone-settings-stacks	button "destroyStack" (24)
+FIT	linux	standalone-settings-copy-files	button "Copy Referenced Files" (20)
+FIT	linux	standalone-settings-windows	field "iconFile" (3)
+FIT	linux	standalone-settings-windows	field "documenticonfile" (4)
+FIT	linux	standalone-settings-windows	field "New Field 4" (13)
+FIT	linux	standalone-settings-windows	button "usePixelScaling" (16)
+FIT	linux	standalone-settings-os-x	field "field id 1305" (29)
+FIT	linux	standalone-settings-android	field "Icon Label" (28)
+FIT	linux	standalone-settings-android	field "hardware.camera label" (33)
+FIT	linux	standalone-settings-android	field "hardware.camera.autofocus label" (34)
+FIT	linux	standalone-settings-android	field "hardware.camera.flash label" (35)
+FIT	linux	standalone-settings-android	field "hardware.camera.front label" (36)
+FIT	linux	standalone-settings-android	field "hardware.sensor.accelerometer label" (37)
+FIT	linux	standalone-settings-android	field "hardware.touchscreen.multitouch.jazzhand label" (45)
+FIT	linux	standalone-settings-android	button "AD" (139)
+FIT	linux	find-and-replace	button "Stack" (8)
+FIT	linux	find-and-replace	button "Obey dontSearch properties" (21)
+FIT	linux	find-and-replace	button "Case sensitive searching" (24)
+FIT	linux	find-and-replace	button "Term is a regular expression" (25)

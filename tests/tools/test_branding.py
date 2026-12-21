@@ -108,7 +108,10 @@ class Names(unittest.TestCase):
             for old, new, _ in patch_stacks.changes_for(name):
                 self.assertEqual(len(old), len(new), (name, old[:40]))
             data = read('ide', 'Tools', 'Toolset', *name.split('/'))
-            self.assertEqual(data[:8], b'REVO7000', name)
+            # the Project Browser is LiveCode 7.1.4's, saved in the 2.7
+            # format, as it was imported; every other stack in the 7 format
+            self.assertEqual(data[:8], b'REVO2700' if name == 'palettes/revProjectBrowser.livecode'
+                             else b'REVO7000', name)
 
     def test_stack_patch_refuses_a_changed_stack(self):
         with self.assertRaises(SystemExit):

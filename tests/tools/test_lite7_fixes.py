@@ -167,8 +167,15 @@ class IdeStacks(unittest.TestCase):
         path = os.path.join(TOOLSET, 'palettes', 'revProjectBrowser.livecode')
         with open(path, 'rb') as f:
             data = f.read()
-        # byte for byte the file of the LiveCode Community 7.1.4 import (172b1e75)
+        # byte for byte the file of the LiveCode Community 7.1.4 import
+        # (172b1e75), with tools/branding/patch_stacks.py's changes taken
+        # back out (each the same length as what it replaced)
         import hashlib
+        sys.path.insert(0, os.path.join(ROOT, 'tools', 'branding'))
+        import patch_stacks
+        for old, new, count in patch_stacks.changes_for('palettes/revProjectBrowser.livecode'):
+            self.assertEqual(data.count(new), count)
+            data = data.replace(new, old)
         self.assertEqual(hashlib.sha1(data).hexdigest(), '4194ae0f94b13fe3d3c337dbba014b14d3764565')
         self.assertIn(b'revProjectBrowser', data[:64])
 

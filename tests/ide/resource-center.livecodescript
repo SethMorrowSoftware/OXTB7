@@ -4,7 +4,14 @@ script "oxtb7ResourceCenterTest"
 -- tools/branding/draw_branding.py in place of LiveCode's logo and green,
 -- and its updateHeaderFooter puts its title at the top right. Before, it
 -- put the footer there and left the title where the stack was saved, cut
--- off by the window's right edge until the window was resized.
+-- off by the window's right edge until the window was resized. Its Getting
+-- Started and User Guide pages said "Please visit our Lessons Portal" and
+-- linked lessons.runrev.com, which is gone; oxtbResourceCenterSetup, which
+-- its preOpenStack sends, gives them OXTB7's words, and the pictures link
+-- www.openxtalk.org. On a first start, with no page kept, it opened on the
+-- card the stack was saved on, a sample script about Revolution, with
+-- Sample Projects hilited in its list; oxtbResourceCenterSetup now opens
+-- it on Getting Started, hilited.
 --
 -- Run by tools/ci/ide_checks.py with the IDE engine, no IDE:
 --
@@ -14,7 +21,7 @@ script "oxtb7ResourceCenterTest"
 --    OXTB7_TEST_OUT  file to write the results to: a PASS or FAIL line
 --                    for each check, then DONE
 
-local sOut
+local sOut, sPrefs
 
 on startup
    try
@@ -26,6 +33,8 @@ on startup
       checkTheMenu
       checkTheHeaderAndFooter
       checkTheCeilingSample
+      checkThePages
+      checkTheFirstPage
    catch tError
       put "FAIL error:" && line 1 of tError & return after sOut
    end try
@@ -43,6 +52,16 @@ end ideCoreFolderPath
 function revEnvironmentToolsetPath
    return $OXTB7_TOOLSET
 end revEnvironmentToolsetPath
+
+-- the documentation library's, which keeps the Resource Center's
+-- preferences
+function revDocumentationPrefGet pPref
+   return sPrefs[pPref]
+end revDocumentationPrefGet
+
+command revDocumentationPrefSet pPref, pValue
+   put pValue into sPrefs[pPref]
+end revDocumentationPrefSet
 
 command check pWhat, pOk
    if pOk is true then
@@ -105,3 +124,57 @@ command checkTheCeilingSample
    check "roundUp(-3.6) is -3", value("roundUp(-3.6)", tButton) is -3
    check "it says so when it is no number", value("roundUp(" & quote & "x" & quote & ")", tButton) is "Error: not a number"
 end checkTheCeilingSample
+
+-- Getting Started and User Guide, as preOpenStack leaves them
+command checkThePages
+   local tError, tGetting, tGuide, tStack
+   put the long id of stack "revResourceCenter" into tStack
+   check "its preOpenStack gives the pages their words", \
+         "dispatch" && quote & "oxtbResourceCenterSetup" & quote && "to stack" && quote & "oxtbHelp" & quote is in the script of stack "revResourceCenter"
+   try
+      dispatch "oxtbResourceCenterSetup" to stack "oxtbHelp"
+   catch tError
+   end try
+   check "the pages' words are set without an error", tError is empty
+   put the text of field id 563246 of card "GettingStarted" of tStack into tGetting
+   put the text of field id 779515 of card "UserGuide" of tStack into tGuide
+   check "Getting Started has OXTB7's words", \
+         tGetting is value("oxtbResourceCenterWords(" & quote & "GettingStarted" & quote & ")", stack "oxtbHelp") \
+         and "OpenXTalk" is in tGetting
+   check "the User Guide page has OXTB7's words", \
+         tGuide is value("oxtbResourceCenterWords(" & quote & "UserGuide" & quote & ")", stack "oxtbHelp") \
+         and "OXTB7" is in tGuide
+   repeat for each item tWord in "LiveCode,Revolution,RunRev,Lessons Portal"
+      check "neither page says" && tWord, tWord is not in tGetting and tWord is not in tGuide
+   end repeat
+   -- the library has no words for a page it does not know
+   check "no words for another page", value("oxtbResourceCenterWords(" & quote & "Other" & quote & ")", stack "oxtbHelp") is empty
+end checkThePages
+
+-- The page it opens on: Getting Started on a first start, hilited in its
+-- list; the page and hilite a user left it on after that
+command checkTheFirstPage
+   local tError, tTree, tId
+   put empty into sPrefs
+   try
+      dispatch "oxtbResourceCenterSetup" to stack "oxtbHelp"
+   catch tError
+   end try
+   check "a first start runs without an error", tError is empty
+   check "a first start opens on Getting Started", sPrefs["lastCard"] is "GettingStarted"
+   check "there is such a card", there is a card "GettingStarted" of stack "revResourceCenter"
+   -- the id the list gives Getting Started's branch (its setGettingStartedBranch)
+   put the long id of group "Tree" of card "GettingStarted" of stack "revResourceCenter" into tTree
+   put value("branchCreateId(" & quote & "0" & quote & " & return & " & quote & "false" & quote & " & return & " \
+         & quote & "Getting Started" & quote & " & return & 0 & return & empty)", tTree) into tId
+   check "and hilites Getting Started in its list", sPrefs["resourceTree"] is tId and tId is not empty
+   put "Arrays" into sPrefs["lastCard"]
+   put "abc" & return & "def" & tab & "true" into sPrefs["resourceTree"]
+   dispatch "oxtbResourceCenterSetup" to stack "oxtbHelp"
+   check "after that it opens on the page it was left on", sPrefs["lastCard"] is "Arrays"
+   check "with the list as it was left", sPrefs["resourceTree"] is "abc" & return & "def" & tab & "true"
+   -- a list left with nothing hilited is left so too
+   put empty into sPrefs["lastCard"]
+   dispatch "oxtbResourceCenterSetup" to stack "oxtbHelp"
+   check "a list kept with no page is left as it was", sPrefs["lastCard"] is empty
+end checkTheFirstPage
