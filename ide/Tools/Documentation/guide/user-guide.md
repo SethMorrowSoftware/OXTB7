@@ -293,7 +293,7 @@ Edit > Preferences (OXTB7 > Preferences on macOS) has these panes:
 | --- | --- |
 | General | Property names or descriptions in the Inspector, shortcuts, the Start Center at start-up |
 | Files & Memory | What closing a stack does, the recent files, the format older stacks are saved in, and your OXTB folder (User Extensions) |
-| Appearance | Rulers and grid, the backdrop and selection colours, tool tips, and the toolbar's look |
+| Appearance | Rulers and grid, the backdrop and selection colours, tool tips, the toolbar's look, and on Linux the Interface size |
 | Object Sizes | The size of new controls |
 | Script Editor | The editor's font, colours and indenting, Strict Compilation Mode, and whether scripts open in tabs |
 | Documentation | The Dictionary's columns |
@@ -306,6 +306,15 @@ Edit > Preferences (OXTB7 > Preferences on macOS) has these panes:
 
 **Reset All Preferences to Defaults**, at the bottom, puts every
 preference back as it was when OXTB7 was new.
+
+On Linux, Preferences > Appearance > **Interface size** draws OXTB7
+larger, for a large screen or a dense one: 100% (as it is when new),
+125%, 150%, 175% or 200%. Every window grows at once, its words, its
+pictures and the Tools palette's tools with it, and so do the stacks you
+are making, as on a desktop set to a larger display scale. A stack's
+size, its text sizes and what it saves stay as they are, and an
+application you build is not affected. On Windows and macOS, the
+desktop's own display settings do this.
 
 ## Making an application
 

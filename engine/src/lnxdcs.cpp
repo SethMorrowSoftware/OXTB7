@@ -1079,7 +1079,13 @@ Pixmap MCScreenDC::createpixmap(uint2 width, uint2 height,
 // IM-2014-01-29: [[ HiDPI ]] Placeholder method for Linux HiDPI support
 bool MCScreenDC::platform_getwindowgeometry(Window w, MCRectangle &r_rect)
 {
-	return device_getwindowgeometry(w, r_rect);
+	// OXTB7: in the stack's pixels once a script has set the pixelScale
+	// (MCLinuxScaledWindows, lnxdc.cpp)
+	if (!device_getwindowgeometry(w, r_rect))
+		return false;
+	if (MCLinuxScaledWindows())
+		r_rect = MCLinuxWindowFromDevice(r_rect);
+	return true;
 }
 
 bool MCScreenDC::device_getwindowgeometry(Window w, MCRectangle &drect)

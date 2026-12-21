@@ -279,12 +279,18 @@ end oxtbLookRefresh
 -- delay, made each time the card opens (in memory; the Preferences
 -- window's stack is never saved). revpreferencesgui.rev's Appearance card
 -- sends this from its preOpenCard.
+-- Interface size (oxtbInterfaceSizeApply, below)
+constant kSizePref = "cOxtbInterfaceSize"
+constant kSizes = "100,125,150,175,200"
+constant kSizeMenu = "oxtbInterfaceSize"
+constant kSizeLabel = "oxtbInterfaceSizeLabel"
+local sBaseScale
 constant kPrefsMenu = "oxtbToolbarLook"
 constant kPrefsLabel = "oxtbToolbarLookLabel"
 constant kPrefsNote = "oxtbToolbarLookNote"
 
 command oxtbPrefsAppearance pCard
-   local tGroup, tMenu, tLabel, tNote, tTop, tNames
+   local tGroup, tMenu, tLabel, tNote, tTop, tNames, tSizeMenu, tSizeLabel
    if pCard is empty then put the long id of the target into pCard
    put the long id of group "Appearance" of pCard into tGroup
    put the bottom of field "tooltip delay" of tGroup + 12 into tTop
@@ -305,8 +311,22 @@ command oxtbPrefsAppearance pCard
       put it into tNote
       set the name of tNote to kPrefsNote
       set the textAlign of tNote to "left"
-      set the text of tNote to "Takes effect when OXTB7 next starts."
+      set the text of tNote to "The toolbar look changes when OXTB7 next starts."
       set the visible of tNote to false
+   end if
+   -- the Interface size menu, under the Toolbar look's, on Linux
+   if oxtbInterfaceSizable() and there is no button kSizeMenu of tGroup then
+      clone button "Rulers" of tGroup
+      put it into tSizeMenu
+      set the name of tSizeMenu to kSizeMenu
+      set the script of tSizeMenu to "on menuPick pName" & cr & \
+            "   dispatch " & quote & "oxtbPrefsSizePicked" & quote & " to stack " & quote & "oxtbToolbar" & quote & " with pName, the long id of me" & cr & \
+            "end menuPick"
+      set the toolTip of tSizeMenu to "Draws every window larger: OXTB7's and the stacks you make. Your stacks' sizes do not change."
+      clone field "Label Field" of tGroup
+      put it into tSizeLabel
+      set the name of tSizeLabel to kSizeLabel
+      set the text of tSizeLabel to "Interface size:"
    end if
    put the long id of button kPrefsMenu of tGroup into tMenu
    put the long id of field kPrefsLabel of tGroup into tLabel
@@ -315,14 +335,121 @@ command oxtbPrefsAppearance pCard
          the right of field "Label Field" of tGroup, tTop + the height of field "Label Field" of tGroup
    set the rect of tMenu to the left of button "Rulers" of tGroup, tTop, \
          the left of button "Rulers" of tGroup + 150, tTop + the height of button "Rulers" of tGroup
-   set the rect of tNote to the left of tMenu, the bottom of tMenu + 2, \
-         the right of tGroup - 8, the bottom of tMenu + 2 + the height of tLabel
+   put the bottom of tMenu + 2 into tTop
+   if there is a button kSizeMenu of tGroup then
+      put the long id of button kSizeMenu of tGroup into tSizeMenu
+      put the long id of field kSizeLabel of tGroup into tSizeLabel
+      put the bottom of tMenu + 8 into tTop
+      set the rect of tSizeLabel to the left of tLabel, tTop, the right of tLabel, tTop + the height of tLabel
+      set the rect of tSizeMenu to the left of tMenu, tTop, the right of tMenu, tTop + the height of tMenu
+      put "100%,125%,150%,175%,200%" into tNames
+      replace comma with cr in tNames
+      set the text of tSizeMenu to tNames
+      set the label of tSizeMenu to oxtbInterfaceSize() & "%"
+      put the bottom of tSizeMenu + 2 into tTop
+   end if
+   set the rect of tNote to the left of tMenu, tTop, \
+         the right of tGroup - 8, tTop + the height of tLabel
    put kLookNames into tNames
    replace "|" with cr in tNames
    set the text of tMenu to tNames
    set the label of tMenu to oxtbLookName(oxtbLook())
    unlock messages
 end oxtbPrefsAppearance
+
+-- The Interface size menu's choice: pName as it shows it ("150%"), pMenu
+-- the menu. Every window is opened again at the new size once the menu
+-- has closed.
+command oxtbPrefsSizePicked pName, pMenu
+   local tSize
+   put pName into tSize
+   replace "%" with empty in tSize
+   if tSize is not among the items of kSizes then exit oxtbPrefsSizePicked
+   oxtbTmSetSetting kSizePref, tSize
+   set the label of pMenu to tSize & "%"
+   send "oxtbInterfaceSizeApply" to me in 50 milliseconds
+end oxtbPrefsSizePicked
+
+-- OXTB7: Preferences > Appearance > Interface size, on Linux: OXTB7 drawn
+-- at 100% (the default, as it always was), 125%, 150%, 175% or 200%, for
+-- a large screen or a dense one. It sets the pixelScale to the screen's
+-- own (its dpi / 96, which the engine chose at startup) times the size,
+-- so every window is drawn larger: OXTB7's, with their words and
+-- pictures and the Tools palette's tools, and the stacks being made. A
+-- stack's rect, its textSizes and what it saves do not change, and a
+-- standalone never reads the setting. Windows and macOS make a window
+-- larger through the desktop's own display settings, and their engines
+-- cannot set the pixelScale, so the menu is on Linux only. The back
+-- script library (revLoadLibrary) applies it as OXTB7 starts, before
+-- its windows open.
+-- (the constants are above, with the Toolbar look's: a constant is known
+-- only below where it is declared)
+
+-- the size chosen, in percent
+function oxtbInterfaceSize
+   return oxtbTmSetting(kSizePref, kSizes, "100")
+end oxtbInterfaceSize
+
+-- whether this engine can draw OXTB7 at another size
+function oxtbInterfaceSizable
+   return the platform is "Linux" and the usePixelScaling
+end oxtbInterfaceSizable
+
+-- The screen's own pixelScale, as it was before OXTB7 set one
+function oxtbInterfaceBaseScale
+   if sBaseScale is empty then put the pixelScale into sBaseScale
+   return sBaseScale
+end oxtbInterfaceBaseScale
+
+-- Draws OXTB7 at the size chosen. At 100%, while no other size has been
+-- chosen, nothing is set, so the engine is left exactly as it started.
+command oxtbInterfaceSizeApply
+   local tScale
+   if not oxtbInterfaceSizable() then exit oxtbInterfaceSizeApply
+   put oxtbInterfaceBaseScale() * oxtbInterfaceSize() / 100 into tScale
+   if abs(the pixelScale - tScale) <= 0.0001 then exit oxtbInterfaceSizeApply
+   set the pixelScale to tScale
+   oxtbInterfaceOnScreen
+end oxtbInterfaceSizeApply
+
+-- After a size is chosen, with OXTB7's windows open: the screen holds
+-- fewer of a window's pixels at a larger size, so the Tools palette is
+-- laid out again for the screen's height, and each of OXTB7's windows
+-- that now runs off the screen's right or bottom edge is moved back
+-- onto it: no further left than the screen's edge, and no higher than a
+-- title bar's height below the screen's top or the toolbar's bottom
+-- (a window that runs off the bottom of a screen too small for it is
+-- left to). The user's stacks are left where they are.
+private command oxtbInterfaceOnScreen
+   local tScreen, tRect, tDX, tDY, tToolset, tTop
+   if kToolsStack is among the lines of the openStacks then oxtbToolsModern
+   put the working screenRect into tScreen
+   -- (the Toolset folder this library is in: .../Toolset/libraries/x)
+   put the filename of me into tToolset
+   set the itemDelimiter to slash
+   delete item -2 to -1 of tToolset
+   set the itemDelimiter to comma
+   put slash after tToolset
+   repeat for each line tStack in the openStacks
+      try
+         if not the visible of stack tStack then next repeat
+         if not (the effective filename of stack tStack begins with tToolset) then next repeat
+         put item 2 of tScreen + 24 into tTop
+         if tStack is not kToolbarStack and kToolbarStack is among the lines of the openStacks then
+            put max(tTop, the bottom of stack kToolbarStack + 24) into tTop
+         end if
+         put the rect of stack tStack into tRect
+         put min(0, item 3 of tScreen - item 3 of tRect) into tDX
+         put max(tDX, min(0, item 1 of tScreen - item 1 of tRect)) into tDX
+         put min(0, item 4 of tScreen - item 4 of tRect) into tDY
+         put max(tDY, min(0, tTop - item 2 of tRect)) into tDY
+         if tDX is not 0 or tDY is not 0 then
+            set the topLeft of stack tStack to item 1 of tRect + tDX, item 2 of tRect + tDY
+         end if
+      catch tError
+      end try
+   end repeat
+end oxtbInterfaceOnScreen
 
 -- The Toolbar look menu's choice: pName as it shows it, pMenu the menu
 command oxtbPrefsLookPicked pName, pMenu

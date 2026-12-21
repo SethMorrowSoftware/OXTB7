@@ -331,6 +331,62 @@ bool MCScreenDC::platform_getdisplays(bool p_effective, MCDisplay *&r_displays, 
 	return device_getdisplays(p_effective, r_displays, r_display_count);
 }
 
+// OXTB7: whether a script has set the pixelScale (or the usePixelScaling)
+// since OXTB7 started. Until one has, the screens' rects are given in the
+// screen's own pixels, as they always were on Linux, although a stack's
+// rect is in pixels of the pixelScale (the screen's dpi / 96). Once one
+// has, as Preferences > Appearance > Interface size does when a size
+// other than 100% is chosen, they are in the stack's pixels, as on every
+// other platform: the screenRect, the working screenRect and the
+// windowBoundingRect then hold what a stack's rect can, and the IDE keeps
+// its windows on the screen. A script that never sets either sees the
+// numbers it saw before.
+static bool s_logical_displays = false;
+
+// OXTB7: whether a window's place and size are turned between the stack's
+// pixels and the screen's where the engine sets or reads them: once a
+// script has set the pixelScale, at any scale but 1. Before, only a new
+// window was (lnxstack.cpp); a window a script moved or resized was given
+// the stack's numbers as the screen's, and a window the user moved was
+// read back in the screen's, so at a pixelScale far from 1 a window lost
+// part of its card, and its rect grew or shrank by the scale. Until a
+// script sets the pixelScale they are what they were, as the screens'
+// rects are (s_logical_displays).
+bool MCLinuxScaledWindows(void)
+{
+	return s_logical_displays && MCResGetPixelScale() > 0 && MCResGetPixelScale() != 1.0;
+}
+
+// (each number rounded to the nearest pixel, so a rect turned to the
+// screen's pixels and back is the rect it was: a window the window manager
+// reports back does not creep by a pixel each time)
+static int32_t lnx_scaled(int32_t p_value, MCGFloat p_scale)
+{
+	return (int32_t)floorf(p_value * p_scale + 0.5f);
+}
+
+MCRectangle MCLinuxWindowToDevice(const MCRectangle &p_rect)
+{
+	MCGFloat t_scale = MCResGetPixelScale();
+	return MCU_make_rect(lnx_scaled(p_rect . x, t_scale), lnx_scaled(p_rect . y, t_scale),
+						 lnx_scaled(p_rect . width, t_scale), lnx_scaled(p_rect . height, t_scale));
+}
+
+MCRectangle MCLinuxWindowFromDevice(const MCRectangle &p_rect)
+{
+	MCGFloat t_scale = 1.0 / MCResGetPixelScale();
+	return MCU_make_rect(lnx_scaled(p_rect . x, t_scale), lnx_scaled(p_rect . y, t_scale),
+						 lnx_scaled(p_rect . width, t_scale), lnx_scaled(p_rect . height, t_scale));
+}
+
+// a window's least or greatest width or height; 32767 and more is no limit
+uint32_t MCLinuxWindowSizeToDevice(uint32_t p_size)
+{
+	if (p_size >= 32767)
+		return p_size;
+	return MCMin((uint32_t)32767, (uint32_t)lnx_scaled(p_size, MCResGetPixelScale()));
+}
+
 // IM-2014-01-29: [[ HiDPI ]] Refactored to handle display info caching in MCUIDC superclass
 bool MCScreenDC::device_getdisplays(bool p_effective, MCDisplay * &r_displays, uint32_t &r_display_count)
 {
@@ -367,6 +423,18 @@ bool MCScreenDC::device_getdisplays(bool p_effective, MCDisplay * &r_displays, u
     else
     {
         apply_partial_struts(t_displays, t_monitor_count);
+    }
+    
+    // OXTB7: in the stack's pixels once a script has set the pixelScale
+    // (s_logical_displays); the work area and struts above are the
+    // screen's own pixels, so this comes after them
+    if (s_logical_displays && MCResGetPixelScale() > 0 && MCResGetPixelScale() != 1.0)
+    {
+        for (gint i = 0; i < t_monitor_count; i++)
+        {
+            t_displays[i].viewport = screentologicalrect(t_displays[i].viewport);
+            t_displays[i].workarea = screentologicalrect(t_displays[i].workarea);
+        }
     }
     
     // All done
@@ -488,6 +556,32 @@ MCGFloat MCResPlatformGetUIDeviceScale(void)
 // [[ HiDPI ]] Reopen all stack windows when pixel scale changes
 void MCResPlatformHandleScaleChange(void)
 {
+	s_logical_displays = true;
+	
+	// OXTB7: the windowBoundingRect, while it is the screen the engine
+	// set when it started (its size in the stack's pixels then), is the
+	// screen at the new scale; one a script set is left as it is
+	static bool s_wbr_known = false;
+	static MCRectangle s_wbr_default;
+	if (MCscreen != nil && !MCnoui)
+	{
+		if (!s_wbr_known)
+		{
+			MCGFloat t_start_scale = MCResPlatformGetDefaultPixelScale();
+			if (t_start_scale <= 0)
+				t_start_scale = 1.0;
+			s_wbr_default = MCU_make_rect(0, 0,
+										  (uint16_t)(((MCScreenDC *)MCscreen) -> device_getwidth() / t_start_scale),
+										  (uint16_t)(((MCScreenDC *)MCscreen) -> device_getheight() / t_start_scale));
+			s_wbr_known = true;
+		}
+		if (MCU_equal_rect(MCwbr, s_wbr_default))
+		{
+			MCwbr = MCU_make_rect(0, 0, MCscreen -> getwidth(), MCscreen -> getheight());
+			s_wbr_default = MCwbr;
+		}
+	}
+	
 	MCstacks->reopenallstackwindows();
 }
 

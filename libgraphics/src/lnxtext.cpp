@@ -140,6 +140,23 @@ void MCGContextDrawPlatformText(MCGContextRef self, const unichar_t *p_text, uin
 	MCGPoint t_device_location;	
 	PangoLayoutLine *t_line;
 	t_line = nil;
+	
+	// OXTB7: Pango's FT2 renderer does not draw a line laid out under a
+	// context matrix that scales. It draws each glyph larger than the
+	// place the line gives it, so the words run together, and it takes the
+	// line's origin in the layout's own units, so the line drops below its
+	// box by the scale and is cut off at the bottom. The device transform
+	// scales on every screen whose density is not 96 dpi (Linux's pixel
+	// scale is its dpi / 96: 1.042 under a default Xvfb, 1.7 on a 27 inch
+	// 4K screen) and in every stack whose scaleFactor is not 1. When it
+	// only scales, by the same amount across and down, the line is now
+	// laid out in device pixels instead: in a copy of the font whose size
+	// is the font's times the scale, with no matrix, and drawn at its exact
+	// origin in the bitmap. A transform of 1 (a 96 dpi screen at scaleFactor
+	// 1) and one that rotates or skews take the path they took before,
+	// pixel for pixel. Measuring is untouched: it was and is done at 1.
+	bool t_scaled_layout;
+	t_scaled_layout = false;
 	if (t_success)
 	{
 		t_transform = MCGContextGetDeviceTransform(self);
@@ -147,16 +164,39 @@ void MCGContextDrawPlatformText(MCGContextRef self, const unichar_t *p_text, uin
 		t_transform . tx = modff(t_device_location . x, &t_device_location . x);
 		t_transform . ty = modff(t_device_location . y, &t_device_location . y);		
 		
+		t_scaled_layout = t_transform . b == 0 && t_transform . c == 0 &&
+			t_transform . a > 0 && fabsf(t_transform . a - t_transform . d) < 1e-6 &&
+			t_transform . a != 1 && p_font . size > 0;
+		
 		PangoMatrix t_ptransform;		
-		t_ptransform . xx = t_transform . a;
-		t_ptransform . xy = t_transform . b;
-		t_ptransform . yx = t_transform . c;
-		t_ptransform . yy = t_transform . d;
-		t_ptransform . x0 = t_transform . tx;
-		t_ptransform . y0 = t_transform . ty;
+		if (t_scaled_layout)
+		{
+			t_ptransform . xx = 1.0; t_ptransform . xy = 0.0;
+			t_ptransform . yx = 0.0; t_ptransform . yy = 1.0;
+			t_ptransform . x0 = 0.0; t_ptransform . y0 = 0.0;
+		}
+		else
+		{
+			t_ptransform . xx = t_transform . a;
+			t_ptransform . xy = t_transform . b;
+			t_ptransform . yx = t_transform . c;
+			t_ptransform . yy = t_transform . d;
+			t_ptransform . x0 = t_transform . tx;
+			t_ptransform . y0 = t_transform . ty;
+		}
 		pango_context_set_matrix(s_pango, &t_ptransform);
 		
-		pango_layout_set_font_description(s_layout, (PangoFontDescription *) p_font . fid);
+		if (t_scaled_layout)
+		{
+			// (the layout keeps its own copy of the description it is given)
+			PangoFontDescription *t_scaled_font;
+			t_scaled_font = pango_font_description_copy((PangoFontDescription *) p_font . fid);
+			pango_font_description_set_absolute_size(t_scaled_font, p_font . size * t_transform . a * PANGO_SCALE);
+			pango_layout_set_font_description(s_layout, t_scaled_font);
+			pango_font_description_free(t_scaled_font);
+		}
+		else
+			pango_layout_set_font_description(s_layout, (PangoFontDescription *) p_font . fid);
 		pango_layout_set_text(s_layout, t_text, -1);
 		MCCStringFree(t_text);
 		
@@ -189,8 +229,13 @@ void MCGContextDrawPlatformText(MCGContextRef self, const unichar_t *p_text, uin
 		t_right = MCMax(t_ink_pbounds . x + t_ink_pbounds . width, t_logical_pbounds . x + t_logical_pbounds . width) / (MCGFloat)PANGO_SCALE;
 		t_bottom = MCMax(t_ink_pbounds . y + t_ink_pbounds . height, t_logical_pbounds . y + t_logical_pbounds . height) / (MCGFloat)PANGO_SCALE;
 		
+		// (a scaled layout's extents are device pixels already: only the
+		// fraction of the origin is left to add)
 		MCGRectangle t_float_text_bounds;
-		t_float_text_bounds = MCGRectangleApplyAffineTransform(MCGRectangleMake(t_left, t_top, t_right - t_left, t_bottom - t_top), t_transform);
+		if (t_scaled_layout)
+			t_float_text_bounds = MCGRectangleMake(t_left + t_transform . tx, t_top + t_transform . ty, t_right - t_left, t_bottom - t_top);
+		else
+			t_float_text_bounds = MCGRectangleApplyAffineTransform(MCGRectangleMake(t_left, t_top, t_right - t_left, t_bottom - t_top), t_transform);
 		t_left = floorf(t_float_text_bounds . origin . x);
 		t_top = floorf(t_float_text_bounds . origin . y);
 		t_float_text_bounds . size . width = ceilf(t_float_text_bounds . origin . x + t_float_text_bounds . size . width) - t_left;
@@ -233,7 +278,12 @@ void MCGContextDrawPlatformText(MCGContextRef self, const unichar_t *p_text, uin
 		// (the line's origin, x = 0 on its baseline, is at -clipped.x, -clipped.y
 		// in the bitmap; t_text_bounds . x was 0 here before, when the bitmap
 		// began at the logical box)
-		pango_ft2_render_layout_line(&t_ftbitmap, t_line, -t_clipped_bounds . x, -t_clipped_bounds . y);
+		if (t_scaled_layout)
+			pango_ft2_render_layout_line_subpixel(&t_ftbitmap, t_line,
+				(int)floorf((t_transform . tx - t_clipped_bounds . x) * PANGO_SCALE + 0.5f),
+				(int)floorf((t_transform . ty - t_clipped_bounds . y) * PANGO_SCALE + 0.5f));
+		else
+			pango_ft2_render_layout_line(&t_ftbitmap, t_line, -t_clipped_bounds . x, -t_clipped_bounds . y);
 		
 		SkPaint t_paint;
 		t_paint . setStyle(SkPaint::kFill_Style);	

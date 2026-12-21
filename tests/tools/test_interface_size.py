@@ -1,0 +1,249 @@
+"""OXTB7 drawn larger on Linux: Preferences > Appearance > Interface size.
+
+LittleNemo asked (forum p27808) for one IDE text size the rest of the IDE
+scales from, and larger shape and paint tools in the Tools palette on a
+large screen. Linux's engine draws every window at a pixelScale (its
+screen's dpi / 96), and a script may set it, so Interface size sets it to
+the screen's own times 100%, 125%, 150%, 175% or 200%
+(libraries/oxtbtoolbar.livecodescript). 100% is the default and sets
+nothing. Windows and macOS make windows larger through the desktop's own
+display settings, and their engines cannot set the pixelScale.
+
+OXT Lite 7 had turned Linux's pixelScale on, but only a new window was
+made in the screen's pixels. Three things were wrong at a pixelScale far
+from 1, each fixed in the engine:
+
+  - text (libgraphics/src/lnxtext.cpp): Pango's FT2 renderer drew a line
+    laid out under a scaling matrix with each glyph larger than its place,
+    and moved the line down by the scale, cutting its bottom off. A line
+    drawn at a scale is laid out in the screen's pixels now, in a copy of
+    its font at the size times the scale. At a scale of 1 it is drawn as
+    before. This is so whether or not a size is chosen: a screen whose
+    density is not 96 dpi drew its text so too.
+  - windows (engine/src/lnxstack.cpp, lnxdcs.cpp, lnxdclnx.cpp, lnxdce.cpp):
+    a window a script moved or resized was given the stack's numbers as
+    the screen's, and one the user moved was read back in the screen's.
+  - screens (engine/src/lnxdc.cpp): the screenRect, the working screenRect
+    and the windowBoundingRect were the screen's pixels, not a stack's.
+
+The windows and screens are turned between the two only once a script has
+set the pixelScale (MCLinuxScaledWindows), so a script that never sets it
+sees the numbers it saw before.
+
+The engine-run checks are tests/ide/scaled-text.livecodescript (snapshots
+at 2 and 3 times) and tests/ide/interface-size.livecodescript (the menu and
+the pixelScale), and the tour's interface-size step chooses 125% in the
+whole IDE and checks each window on the screen.
+"""
+import os
+import re
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+LIB = os.path.join('ide', 'Tools', 'Toolset', 'libraries')
+
+
+def read(*parts):
+    with open(os.path.join(ROOT, *parts), encoding='utf-8-sig') as f:
+        return f.read()
+
+
+def code(text):
+    """C++ without its comments"""
+    text = re.sub(r'/\*.*?\*/', '', text, flags=re.S)
+    return re.sub(r'//[^\n]*', '', text)
+
+
+def script_code(text):
+    """LiveCode script without its -- comments"""
+    return '\n'.join(re.sub(r'(^|\s)--.*$', '', line) for line in text.split('\n'))
+
+
+def handler(text, name):
+    m = re.search(r'^(?:private )?(?:on|command|function) %s\b.*?^end %s\b' % (name, name),
+                  text, re.S | re.M)
+    return m.group(0) if m else ''
+
+
+def cpp_function(text, signature):
+    i = text.find(signature)
+    if i < 0:
+        return ''
+    j = text.find('\n}', i)
+    return text[i:j + 2]
+
+
+class ScaledText(unittest.TestCase):
+    def setUp(self):
+        self.src = code(read('libgraphics', 'src', 'lnxtext.cpp'))
+        self.draw = cpp_function(self.src, 'void MCGContextDrawPlatformText(')
+
+    def test_a_scaled_line_is_laid_out_in_a_scaled_font(self):
+        self.assertIn('pango_font_description_copy(', self.draw)
+        self.assertRegex(self.draw, r'pango_font_description_set_absolute_size\(\s*t_scaled_font,\s*'
+                                    r'p_font \. size \* t_transform \. a \* PANGO_SCALE\)')
+        # the layout keeps its own copy, so the scaled one is freed
+        self.assertIn('pango_font_description_free(t_scaled_font)', self.draw)
+
+    def test_only_a_uniform_scale_other_than_1_takes_the_new_path(self):
+        m = re.search(r't_scaled_layout = (t_transform.*?);', self.draw, re.S)
+        self.assertTrue(m)
+        cond = ' '.join(m.group(1).split())
+        for part in ('t_transform . b == 0', 't_transform . c == 0', 't_transform . a > 0',
+                     'fabsf(t_transform . a - t_transform . d) < 1e-6', 't_transform . a != 1',
+                     'p_font . size > 0'):
+            self.assertIn(part, cond)
+
+    def test_a_scaled_line_has_no_matrix_and_is_drawn_at_its_origin(self):
+        self.assertRegex(self.draw, r'if \(t_scaled_layout\)\s*\{\s*t_ptransform \. xx = 1\.0; '
+                                    r't_ptransform \. xy = 0\.0;\s*t_ptransform \. yx = 0\.0; '
+                                    r't_ptransform \. yy = 1\.0;\s*t_ptransform \. x0 = 0\.0; '
+                                    r't_ptransform \. y0 = 0\.0;')
+        self.assertIn('pango_ft2_render_layout_line_subpixel(&t_ftbitmap, t_line,', self.draw)
+
+    def test_a_line_at_1_is_drawn_as_before(self):
+        # the old path is still there, whole: the matrix and the whole-pixel origin
+        self.assertIn('t_ptransform . xx = t_transform . a;', self.draw)
+        self.assertIn('t_ptransform . x0 = t_transform . tx;', self.draw)
+        self.assertIn('pango_ft2_render_layout_line(&t_ftbitmap, t_line, -t_clipped_bounds . x, '
+                      '-t_clipped_bounds . y);', self.draw)
+        self.assertIn('MCGRectangleApplyAffineTransform(MCGRectangleMake(t_left, t_top, t_right - t_left, '
+                      't_bottom - t_top), t_transform)', self.draw)
+
+    def test_measuring_is_untouched(self):
+        measure = cpp_function(self.src, 'MCGFloat __MCGContextMeasurePlatformText(')
+        self.assertIn('pango_context_set_matrix(s_pango, &t_identity);', measure)
+        self.assertNotIn('t_scaled', measure)
+
+    def test_the_new_pango_calls_are_weak_linked(self):
+        stubs = read('engine', 'src', 'linux.stubs')
+        pango = stubs[stubs.index('\npango libpango-1.0.so.0'):]
+        pango = pango[:pango.index('\n\n')]
+        ft2 = stubs[stubs.index('\npangoft2 libpangoft2-1.0.so.0'):]
+        ft2 = ft2[:ft2.index('\n\n')]
+        self.assertIn('\tpango_font_description_copy: (pointer) -> (pointer)\n', pango)
+        self.assertIn('\tpango_ft2_render_layout_line_subpixel: (pointer, pointer, integer, integer) -> ()\n', ft2)
+
+
+class ScaledWindows(unittest.TestCase):
+    def setUp(self):
+        self.dc = code(read('engine', 'src', 'lnxdc.cpp'))
+
+    def test_the_turn_waits_for_a_script_to_set_the_pixel_scale(self):
+        self.assertIn('static bool s_logical_displays = false;', self.dc)
+        scaled = cpp_function(self.dc, 'bool MCLinuxScaledWindows(void)')
+        self.assertIn('return s_logical_displays && MCResGetPixelScale() > 0 && MCResGetPixelScale() != 1.0;',
+                      scaled)
+        change = cpp_function(self.dc, 'void MCResPlatformHandleScaleChange(void)')
+        self.assertIn('s_logical_displays = true;', change)
+        # and nothing else sets it
+        self.assertEqual(self.dc.count('s_logical_displays = true'), 1)
+
+    def test_a_rect_turned_there_and_back_is_the_rect_it_was(self):
+        # rounding to the nearest pixel both ways: a window the window
+        # manager reports back does not creep (Python's own rounding of the
+        # engine's floorf(v * s + 0.5))
+        import math
+
+        def scaled(v, s):
+            return math.floor(v * s + 0.5)
+        for s in (1.042051, 1.302564, 1.563077, 1.823590, 2.084102, 1.7):
+            for v in list(range(-40, 2000, 7)) + [1, 2, 3, 13, 125, 540, 740, 1280]:
+                self.assertEqual(scaled(scaled(v, s), 1.0 / s), v, (v, s))
+
+    def test_the_screens_are_in_the_stacks_pixels_once_turned(self):
+        displays = cpp_function(self.dc, 'bool MCScreenDC::device_getdisplays(')
+        self.assertRegex(displays, r'if \(s_logical_displays && MCResGetPixelScale\(\) > 0 && '
+                                   r'MCResGetPixelScale\(\) != 1\.0\)')
+        self.assertIn('t_displays[i].viewport = screentologicalrect(t_displays[i].viewport);', displays)
+        self.assertIn('t_displays[i].workarea = screentologicalrect(t_displays[i].workarea);', displays)
+        # after the work area and struts, which are the screen's pixels
+        self.assertLess(displays.index('apply_partial_struts'), displays.index('screentologicalrect'))
+
+    def test_a_moved_window_is_turned_both_ways(self):
+        stack = code(read('engine', 'src', 'lnxstack.cpp'))
+        setgeom = cpp_function(stack, 'MCRectangle MCStack::view_platform_setgeom(')
+        self.assertIn('MCLinuxWindowFromDevice(view_device_setgeom(MCLinuxWindowToDevice(p_rect),', setgeom)
+        self.assertIn('return view_device_setgeom(p_rect, minwidth, minheight, maxwidth, maxheight);', setgeom)
+        frame = cpp_function(stack, 'MCRectangle MCStack::view_platform_getwindowrect(')
+        self.assertIn('MCLinuxWindowFromDevice(view_device_getwindowrect())', frame)
+        # a new window's rect is the screen's already, so it goes to the device call
+        self.assertNotRegex(stack, r'view_platform_setgeom\(t_rect\)')
+        self.assertIn('view_device_setgeom(t_rect, minwidth, minheight, maxwidth, maxheight);', stack)
+
+    def test_a_window_read_back_and_the_mouse_are_turned(self):
+        dcs = code(read('engine', 'src', 'lnxdcs.cpp'))
+        geometry = cpp_function(dcs, 'bool MCScreenDC::platform_getwindowgeometry(')
+        self.assertIn('r_rect = MCLinuxWindowFromDevice(r_rect);', geometry)
+        dce = code(read('engine', 'src', 'lnxdce.cpp'))
+        self.assertIn('MCLinuxWindowFromDevice(MCU_make_rect(x, y, 0, 0))',
+                      cpp_function(dce, 'void MCScreenDC::platform_querymouse('))
+        self.assertIn('MCLinuxWindowToDevice(MCU_make_rect(x, y, 0, 0))',
+                      cpp_function(dce, 'void MCScreenDC::platform_setmouse('))
+        lnx = code(read('engine', 'src', 'lnxdclnx.cpp'))
+        self.assertIn('t_geom.max_width = MCLinuxWindowSizeToDevice(t_stack->getmaxwidth());', lnx)
+
+    def test_the_bounding_rect_follows_only_while_it_is_the_engines(self):
+        change = cpp_function(self.dc, 'void MCResPlatformHandleScaleChange(void)')
+        self.assertIn('if (MCU_equal_rect(MCwbr, s_wbr_default))', change)
+
+
+class TheMenu(unittest.TestCase):
+    def setUp(self):
+        self.lib = script_code(read(LIB, 'oxtbtoolbar.livecodescript'))
+
+    def test_the_five_sizes_and_the_default(self):
+        self.assertIn('constant kSizes = "100,125,150,175,200"', self.lib)
+        self.assertIn('return oxtbTmSetting(kSizePref, kSizes, "100")', handler(self.lib, 'oxtbInterfaceSize'))
+
+    def test_the_constants_come_before_their_first_use(self):
+        # a constant is known only below where it is declared
+        for name in ('kSizePref', 'kSizes', 'kSizeMenu', 'kSizeLabel'):
+            declared = self.lib.index('constant %s =' % name)
+            used = re.search(r'\b%s\b' % name, self.lib)
+            self.assertEqual(used.start(), declared + len('constant '), name)
+
+    def test_linux_only(self):
+        self.assertIn('return the platform is "Linux" and the usePixelScaling',
+                      handler(self.lib, 'oxtbInterfaceSizable'))
+        prefs = handler(self.lib, 'oxtbPrefsAppearance')
+        self.assertIn('if oxtbInterfaceSizable() and there is no button kSizeMenu of tGroup then', prefs)
+
+    def test_100_percent_sets_nothing(self):
+        apply = handler(self.lib, 'oxtbInterfaceSizeApply')
+        self.assertIn('if not oxtbInterfaceSizable() then exit oxtbInterfaceSizeApply', apply)
+        self.assertIn('if abs(the pixelScale - tScale) <= 0.0001 then exit oxtbInterfaceSizeApply', apply)
+        self.assertLess(apply.index('exit oxtbInterfaceSizeApply\n   set the pixelScale'),
+                        apply.index('set the pixelScale to tScale'))
+
+    def test_the_screens_own_scale_is_kept_from_before_any_change(self):
+        base = handler(self.lib, 'oxtbInterfaceBaseScale')
+        self.assertIn('if sBaseScale is empty then put the pixelScale into sBaseScale', base)
+        self.assertIn('put oxtbInterfaceBaseScale() * oxtbInterfaceSize() / 100 into tScale',
+                      handler(self.lib, 'oxtbInterfaceSizeApply'))
+
+    def test_only_oxtb7s_windows_are_moved(self):
+        onscreen = handler(self.lib, 'oxtbInterfaceOnScreen')
+        self.assertIn('if not (the effective filename of stack tStack begins with tToolset) then next repeat',
+                      onscreen)
+
+    def test_it_is_applied_as_oxtb7_starts(self):
+        back = read(LIB, 'revbackscriptlibrary.livecodescript')
+        load = handler(back, 'revLoadLibrary')
+        self.assertIn('dispatch "oxtbInterfaceSizeApply" to stack "oxtbToolbar"', load)
+        self.assertLess(load.index('insert the script of me into back'), load.index('oxtbInterfaceSizeApply'))
+
+    def test_the_tour_chooses_a_size(self):
+        tour = read('tools', 'ci', 'ui-tour.livecodescript')
+        steps = re.search(r'constant kSteps = "([^"]*)"', tour).group(1).split(',')
+        self.assertIn('interface-size', steps)
+        self.assertEqual(steps[-2:], ['interface-size', 'preferences-reset'])
+        self.assertIn('on tour_interface_size', tour)
+
+    def test_the_engine_checks_are_there(self):
+        for name in ('scaled-text.livecodescript', 'interface-size.livecodescript'):
+            self.assertTrue(os.path.isfile(os.path.join(ROOT, 'tests', 'ide', name)), name)
+
+
+if __name__ == '__main__':
+    unittest.main()

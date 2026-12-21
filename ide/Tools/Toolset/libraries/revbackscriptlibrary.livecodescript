@@ -2,6 +2,12 @@
 
 on revLoadLibrary
    insert the script of me into back
+   -- OXTB7: Preferences > Appearance > Interface size (libraries/
+   -- oxtbtoolbar), before the IDE's windows open
+   try
+      dispatch "oxtbInterfaceSizeApply" to stack "oxtbToolbar"
+   catch tError
+   end try
    oxtUpdaterLoad
 end revLoadLibrary
 

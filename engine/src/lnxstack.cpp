@@ -193,7 +193,12 @@ void MCStack::realize()
 
 		MCRectangle t_rect;
 		// IM-2014-01-29: [[ HiDPI ]] Convert logical to screen coords
-		t_rect = MCscreen->logicaltoscreenrect(view_getrect());
+		// OXTB7: (rounded as a moved window is, once a script has set the
+		// pixelScale: MCLinuxScaledWindows)
+		if (MCLinuxScaledWindows())
+			t_rect = MCLinuxWindowToDevice(view_getrect());
+		else
+			t_rect = MCscreen->logicaltoscreenrect(view_getrect());
 
 		if (t_rect.width == 0)
 			t_rect.width = MCminsize << 4;
@@ -275,7 +280,13 @@ void MCStack::realize()
         // FG-2014-07-30: [[ Bugfix 12905 ]]
         // This is necessary otherwise the window manager might ignore the
         // position that we have specified for the new window
-        view_platform_setgeom(t_rect);
+        // OXTB7: t_rect is in the screen's pixels already, so it goes to
+        // the device call (view_platform_setgeom takes the stack's)
+        if (MCLinuxScaledWindows())
+            view_device_setgeom(t_rect, MCLinuxWindowSizeToDevice(minwidth), MCLinuxWindowSizeToDevice(minheight),
+                                MCLinuxWindowSizeToDevice(maxwidth), MCLinuxWindowSizeToDevice(maxheight));
+        else
+            view_device_setgeom(t_rect, minwidth, minheight, maxwidth, maxheight);
         
 		// This is necessary to be able to receive drag-and-drop events
         gdk_window_register_dnd(window);
@@ -664,6 +675,9 @@ void MCStack::destroywindowshape()
 // IM-2014-01-29: [[ HiDPI ]] Placeholder method for Linux HiDPI support
 MCRectangle MCStack::view_platform_getwindowrect(void) const
 {
+	// OXTB7: in the stack's pixels once a script has set the pixelScale
+	if (MCLinuxScaledWindows())
+		return MCLinuxWindowFromDevice(view_device_getwindowrect());
 	return view_device_getwindowrect();
 }
 
@@ -677,6 +691,15 @@ MCRectangle MCStack::view_device_getwindowrect(void) const
 // IM-2014-01-29: [[ HiDPI ]] Placeholder method for Linux HiDPI support
 MCRectangle MCStack::view_platform_setgeom(const MCRectangle &p_rect)
 {
+	// OXTB7: p_rect, and the rect this returns, are in the stack's pixels,
+	// as on the other platforms; the window's are the screen's. They were
+	// given to the window as they were, which is right only at a pixelScale
+	// of 1, and are still while no script has set the pixelScale
+	// (MCLinuxScaledWindows).
+	if (MCLinuxScaledWindows())
+		return MCLinuxWindowFromDevice(view_device_setgeom(MCLinuxWindowToDevice(p_rect),
+														   MCLinuxWindowSizeToDevice(minwidth), MCLinuxWindowSizeToDevice(minheight),
+														   MCLinuxWindowSizeToDevice(maxwidth), MCLinuxWindowSizeToDevice(maxheight)));
 	return view_device_setgeom(p_rect, minwidth, minheight, maxwidth, maxheight);
 }
 

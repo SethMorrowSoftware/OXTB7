@@ -67,7 +67,7 @@ script "oxtbUiTour"
 --    DONE
 -- The script leaves the IDE running; ui_tour.py ends it.
 
-constant kSteps = "toolbar,menus,tools,start-center,samples,user-stacks,about,dictionary,resource-center,message-box,inspector,field-inspector,image-inspector,card-inspector,stack-inspector,script-editor,application-browser,project-browser,preferences,standalone-settings,menu-builder,replicate,error-display,plugin-settings,plugins,icon-chooser,rulers,find-and-replace,message-watcher,object-library,image-library,answer,ask,preferences-reset"
+constant kSteps = "toolbar,menus,tools,start-center,samples,user-stacks,about,dictionary,resource-center,message-box,inspector,field-inspector,image-inspector,card-inspector,stack-inspector,script-editor,application-browser,project-browser,preferences,standalone-settings,menu-builder,replicate,error-display,plugin-settings,plugins,icon-chooser,rulers,find-and-replace,message-watcher,object-library,image-library,answer,ask,interface-size,preferences-reset"
 -- the plugins OXTB7 ships (Plugins/), by the names the Development menu's
 -- Plugins items have (tour_plugins)
 constant kPlugins = "RegExBuilder,revExample,revNavigator,revSmartSave,revTabRuler,SmartProperties"
@@ -535,6 +535,87 @@ on tour_preferences
    end repeat
    close stack "revPreferencesGUI"
 end tour_preferences
+
+-- Preferences > Appearance > Interface size, on Linux (oxtbtoolbar): OXTB7
+-- at 125%, as its menu sets it, then at 100% again. At 125% every window
+-- is drawn a quarter again as large: the screen's rect is then in the
+-- windows' units (engine/src/lnxdc.cpp), so it is the screen's pixels over
+-- the pixelScale, OXTB7's windows are on it, the Tools palette laid out to
+-- fit it, and each window on the screen is as large as its stack's rect
+-- at that scale (lnxstack.cpp), the Tools palette's after it was laid out
+-- again. Next to last, as the screen's rect stays in the windows'
+-- units once a size has been chosen. A problem throws, so the step fails.
+on tour_interface_size
+   local tDevice, tBase, tMenu, tLine, tScreen, tProblems
+   if not value("oxtbInterfaceSizable()", stack "oxtbToolbar") then
+      tourRecord "INFO interface size: not on this platform"
+      exit tour_interface_size
+   end if
+   put the screenRect into tDevice
+   put value("oxtbInterfaceBaseScale()", stack "oxtbToolbar") into tBase
+   send "menuPick" && quote & "Preferences" & quote to button "Edit" of stack "revMenubar"
+   tourWait 800
+   put lineOffset("Appearance", the text of field "Menu" of card 1 of stack "revPreferencesGUI") into tLine
+   set the hilitedLines of field "Menu" of this card of stack "revPreferencesGUI" to tLine
+   send "sectionChange" to field "Menu" of this card of stack "revPreferencesGUI"
+   tourWait 400
+   if there is not a button "oxtbInterfaceSize" of this card of stack "revPreferencesGUI" then
+      throw "interface size: Preferences > Appearance has no Interface size menu"
+   end if
+   put the long id of button "oxtbInterfaceSize" of this card of stack "revPreferencesGUI" into tMenu
+   if the label of tMenu is not "100%" then put "the menu says" && the label of tMenu && "before a size is chosen; " after tProblems
+   send "menuPick" && quote & "125%" & quote to tMenu
+   tourWait 2500
+   if abs(the pixelScale - tBase * 1.25) > 0.001 then put "the pixelScale is" && the pixelScale && "at 125%, not" && tBase * 1.25 & "; " after tProblems
+   if the label of tMenu is not "125%" then put "the menu says" && the label of tMenu && "at 125%; " after tProblems
+   put the screenRect into tScreen
+   if abs(item 3 of tScreen * the pixelScale - item 3 of tDevice) > 2 or abs(item 4 of tScreen * the pixelScale - item 4 of tDevice) > 2 then
+      put "the screenRect is" && tScreen && "at 125% of a" && item 3 of tDevice & "x" & item 4 of tDevice && "screen; " after tProblems
+   end if
+   tourRecord "INFO interface size 125%: pixelScale" && the pixelScale & ", screenRect" && tScreen
+   put the working screenRect into tScreen
+   repeat for each item tStack in "revMenubar,revTools,revPreferencesGUI"
+      if tStack is not among the lines of the openStacks then next repeat
+      if the right of stack tStack > item 3 of tScreen or the bottom of stack tStack > item 4 of tScreen then
+         put tStack && "runs off the screen at 125% (" & the rect of stack tStack & " on" && tScreen & "); " after tProblems
+      end if
+      tourRecord "INFO interface size 125%:" && tStack && the rect of stack tStack
+   end repeat
+   -- the windows' own sizes, as the window system has them
+   put tourWindowSizes() after tProblems
+   send "menuPick" && quote & "100%" & quote to tMenu
+   tourWait 2500
+   if abs(the pixelScale - tBase) > 0.001 then put "the pixelScale is" && the pixelScale && "at 100% again, not" && tBase & "; " after tProblems
+   close stack "revPreferencesGUI"
+   if tProblems is not empty then throw "interface size:" && tProblems
+end tour_interface_size
+
+-- Each of OXTB7's windows whose size on the screen is not its stack's at
+-- the pixelScale, by more than a pixel or two: xdotool asks the window
+-- system, so where there is none (a CI runner without it) nothing is said
+function tourWindowSizes
+   local tOut, tLines, tName, tW, tH, tProblems
+   put shell("for w in $(xdotool search --onlyvisible --name . 2>/dev/null); do echo " & quote & "$(xdotool getwindowname $w)" & tab & "$(xdotool getwindowgeometry $w | tail -1)" & quote & "; done") into tLines
+   repeat for each line tLine in tLines
+      set the itemDelimiter to tab
+      put item 1 of tLine into tName
+      put word 2 of item 2 of tLine into tW
+      set the itemDelimiter to "x"
+      put item 2 of tW into tH
+      put item 1 of tW into tW
+      set the itemDelimiter to comma
+      if tW is not an integer or tH is not an integer then next repeat
+      repeat for each item tStack in "revMenubar,revTools,revPreferencesGUI"
+         if tStack is not among the lines of the openStacks then next repeat
+         if the title of stack tStack is not tName and not (the title of stack tStack is empty and the short name of stack tStack is tName) then next repeat
+         tourRecord "INFO interface size:" && tStack && "window" && tW & "x" & tH && "for" && the width of stack tStack & "x" & the height of stack tStack
+         if abs(tW - the width of stack tStack * the pixelScale) > 2 or abs(tH - the height of stack tStack * the pixelScale) > 2 then
+            put tStack & "'s window is" && tW & "x" & tH && "for a" && the width of stack tStack & "x" & the height of stack tStack && "stack at" && the pixelScale & "; " after tProblems
+         end if
+      end repeat
+   end repeat
+   return tProblems
+end tourWindowSizes
 
 -- Reset All Preferences to Defaults, as a click does. Last, as it resets
 -- what the steps before set (the tour's preferences are thrown away)

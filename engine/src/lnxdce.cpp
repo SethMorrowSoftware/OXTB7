@@ -204,6 +204,15 @@ void MCScreenDC::waitfocus()
 void MCScreenDC::platform_querymouse(int16_t &x, int16_t &y)
 {
 	device_querymouse(x, y);
+	// OXTB7: in the stack's pixels once a script has set the pixelScale
+	// (MCLinuxScaledWindows, lnxdc.cpp), as windows are then
+	if (MCLinuxScaledWindows())
+	{
+		MCRectangle t_point;
+		t_point = MCLinuxWindowFromDevice(MCU_make_rect(x, y, 0, 0));
+		x = t_point . x;
+		y = t_point . y;
+	}
 }
 
 void MCScreenDC::device_querymouse(int2 &x, int2 &y)
@@ -267,6 +276,13 @@ uint2 MCScreenDC::querymods()
 // IM-2014-01-29: [[ HiDPI ]] Placeholder method for Linux HiDPI support
 void MCScreenDC::platform_setmouse(int16_t x, int16_t y)
 {
+	if (MCLinuxScaledWindows())
+	{
+		MCRectangle t_point;
+		t_point = MCLinuxWindowToDevice(MCU_make_rect(x, y, 0, 0));
+		x = t_point . x;
+		y = t_point . y;
+	}
 	device_setmouse(x, y);
 }
 
