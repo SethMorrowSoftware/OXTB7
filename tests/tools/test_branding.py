@@ -292,7 +292,7 @@ class Names(unittest.TestCase):
     def test_the_engine_says_why_it_cannot_open_a_display_naming_no_product(self):
         # a standalone says it too; tools/ci/ide_checks.py starts the engine
         # without a display to see it said
-        src = read('engine', 'src', 'lnxdcs.cpp').decode('utf-8')
+        src = read('engine', 'src', 'lnxdcs.cpp').decode('utf-8').replace('\r\n', '\n')  # CRLF in a Windows checkout
         start = src.index('if ((dpy = gdk_display_open(MCdisplayname)) == NULL)')
         block = src[start:src.index('return False;', start)]
         self.assertNotIn('LiveCode', block)
@@ -306,7 +306,7 @@ class Names(unittest.TestCase):
         # and quits with status 1, as gdk_init did
         self.assertIn('if (!t_gdk_ready)\n            exit(1);\n', block)
         self.assertIn("if code != 1:", read('tools', 'ci', 'ide_checks.py').decode('utf-8'))
-        stubs = read('engine', 'src', 'linux.stubs').decode('utf-8')
+        stubs = read('engine', 'src', 'linux.stubs').decode('utf-8').replace('\r\n', '\n')
         self.assertIn('\tgdk_init_check: (integer, pointer) -> (integer)\n', stubs)
 
     def test_the_ide_engine_is_oxtb7(self):
