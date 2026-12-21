@@ -489,6 +489,22 @@ void MCButton::draw(MCDC *dc, const MCRectangle& p_dirty, bool p_isolated, bool 
 				icondrawed = True;
 			}
 
+			// OXTB7: a one-line label whose descent would fall below the
+			// button is moved up by as much as it would be cut, while its
+			// ascent stays inside the button. The line is placed for a font
+			// that goes 2 pixels below its baseline; Linux's go further, so
+			// in a button no taller than its words (the IDE's check boxes)
+			// the bottoms of g, p and y were cut off ("Live Resizin",
+			// "Purge" with no tail). A label that fits is drawn where it was.
+			if (nlines == 1)
+			{
+				int32_t t_cut, t_room;
+				t_cut = (sy + fdescent) - (t_content_rect . y + t_content_rect . height);
+				t_room = (sy - fascent) - t_content_rect . y;
+				if (t_cut > 0 && t_room > 0)
+					sy -= MCMin(t_cut, t_room);
+			}
+
 			uint2 starty = sy;
 			uint2 i;
 			uint2 twidth = 0;

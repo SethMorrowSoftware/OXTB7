@@ -25,7 +25,8 @@ script "oxtbUiTour"
 --    FIT    a control whose words do not fit: a button's label wider than
 --           the button (or than the part of it a locked group it is in
 --           shows), a field's line wider than the field that has no
---           scroll bar for it, or more lines than it shows; what is
+--           scroll bar for it, or more lines than it shows; a check box
+--           or radio button that cuts the bottoms of its words; what is
 --           drawn of a control past the window's right or bottom edge, or
 --           words before its left one; or two controls with words on each
 --           other
@@ -76,6 +77,10 @@ constant kSample = "My First Stack"
 constant kBrandWords = "LiveCode,Livecode,LIVECODE,Live Code,Revolution,RunRev,Runrev,runrev.com,livecode.com,livecode.org,OXT Lite,OXT-Lite,OpenXTalk Lite,OpenXTalk-Lite,OXTL,oxtl7,Rev"
 -- the button styles whose label is drawn in the button's rect
 constant kLabelStyles = "standard,default,rectangle,roundrect,shadow,transparent,opaque,checkbox,radioButton"
+-- the stack a check box is copied to, to count the pixels of its words
+-- (tourLabelInk); never shown, and deleted once each window is looked
+-- through (tourDescentDone)
+constant kDescent = "OXTB7 Tour Descent"
 
 local sOut, sLog, sOnly, sWork, sStarted, sCount, sWatchdog, sStep
 -- the controls with words of the card looked at, a line each: owner,
@@ -140,6 +145,7 @@ on tourRun
       tourCloseDialogs
    end repeat
    put empty into sStep
+   tourDescentDone
    tourRecord "INFO openStacks at the end" && tourJoin(the openStacks)
    tourRecord "DONE"
 end tourRun
@@ -705,7 +711,19 @@ command tourLook pStack, pShot, pTitle
       end try
    end repeat
    tourOverlaps pShot
+   tourDescentDone
 end tourLook
+
+-- The stack tourLabelInk copies check boxes to goes when a window has been
+-- looked through, so that no window the tour opens next lists it (the
+-- Message Box named it as its stack, the Application Browser listed it)
+command tourDescentDone
+   if there is a stack kDescent then
+      lock messages
+      delete stack kDescent
+      unlock messages
+   end if
+end tourDescentDone
 
 command tourLookAt pShot, pControl, pWidth, pHeight
    local tName, tWords, tDrawn
@@ -808,7 +826,71 @@ command tourLookButton pShot, pButton, pName
    if tNeeds > tHas + 2 then
       tourRecord "FIT" && pShot & tab & pName & tab & "its label needs" && tNeeds && "pixels and has" && tHas
    end if
+   if the style of pButton is among the items of "checkbox,radioButton" and the number of lines of tLabel is 1 then
+      tourDescentCheck pShot, pButton, pName
+   end if
 end tourLookButton
+
+-- A check box's or radio button's line of words, whose bottoms (the tails
+-- of g, p and y) the button may cut: LiveCode 7.1.4 places the line for a
+-- font that goes 2 pixels below its baseline, and Linux's go further, so
+-- a check box no taller than its words lost them ("Live Resizin"). The
+-- label is pictured in a copy of the button as tall as it, and in one 20
+-- pixels taller, and the pixels of its words counted beside the box: fewer
+-- in the first is a FIT.
+command tourDescentCheck pShot, pButton, pName
+   local tTight, tRoomy
+   put tourLabelInk(pButton, 0) into tTight
+   put tourLabelInk(pButton, 20) into tRoomy
+   if tTight < tRoomy - 2 then
+      tourRecord "FIT" && pShot & tab & pName & tab & "the bottoms of its words are cut:" && tTight && "of their" && tRoomy && "pixels show"
+   end if
+end tourDescentCheck
+
+-- The pixels of pButton's words, in a copy of it pMore pixels taller in
+-- kDescent, black on white: those darker than middle grey right of its box
+function tourLabelInk pButton, pMore
+   local tDefault, tCard, tCopy, tData, tWidth, tHeight, tLeft, tCount, i, x, y
+   lock messages
+   if there is not a stack kDescent then
+      put the defaultStack into tDefault
+      create invisible stack kDescent
+      set the defaultStack to kDescent
+      set the rect of stack kDescent to 0,0,1000,300
+      set the backgroundColor of stack kDescent to "255,255,255"
+      create image "Picture"
+      hide image "Picture"
+      set the defaultStack to tDefault
+   end if
+   put the long id of this card of stack kDescent into tCard
+   copy pButton to tCard
+   put the long id of last button of tCard into tCopy
+   set the textFont of tCopy to the effective textFont of pButton
+   set the textSize of tCopy to the effective textSize of pButton
+   set the textStyle of tCopy to the effective textStyle of pButton
+   set the foregroundColor of tCopy to "0,0,0"
+   set the opaque of tCopy to false
+   set the enabled of tCopy to true
+   set the rect of tCopy to 0, 0, the width of pButton, the height of pButton + pMore
+   export snapshot from rect (the rect of tCopy) of tCard to image "Picture" of tCard
+   delete tCopy
+   unlock messages
+   put the imageData of image "Picture" of tCard into tData
+   put the width of image "Picture" of tCard into tWidth
+   put the height of image "Picture" of tCard into tHeight
+   -- (the box: its left margin and CHECK_SIZE, 13, in engine/src/button.h)
+   put tourMargin(pButton, 1) + 14 into tLeft
+   put 0 into tCount
+   repeat with y = 0 to tHeight - 1
+      repeat with x = tLeft to tWidth - 1
+         put (y * tWidth + x) * 4 into i
+         if byteToNum(byte i + 2 of tData) + byteToNum(byte i + 3 of tData) + byteToNum(byte i + 4 of tData) < 384 then
+            add 1 to tCount
+         end if
+      end repeat
+   end repeat
+   return tCount
+end tourLabelInk
 
 -- A field that shows words, not one to type in: its lines must fit, when
 -- it has no scroll bar to show the rest (an input's words scroll as they

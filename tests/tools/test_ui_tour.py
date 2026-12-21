@@ -413,6 +413,39 @@ class TourScriptTest(unittest.TestCase):
         self.assertIn('if tDrawn is not empty and (item 3 of tDrawn > pWidth + 2 or item 4 of tDrawn > pHeight + 2)', look)
         self.assertNotIn('the right of pControl > pWidth', look)
 
+    def test_a_check_box_that_cuts_the_bottoms_of_its_words_is_found(self):
+        # every check box and radio button with one line of words: its
+        # words counted in a copy as tall as it and in one 20 pixels taller
+        look = self.handler('tourLookButton')
+        self.assertIn('if the style of pButton is among the items of "checkbox,radioButton" '
+                      'and the number of lines of tLabel is 1 then\n'
+                      '      tourDescentCheck pShot, pButton, pName', look)
+        check = self.handler('tourDescentCheck')
+        self.assertIn('put tourLabelInk(pButton, 0) into tTight', check)
+        self.assertIn('put tourLabelInk(pButton, 20) into tRoomy', check)
+        self.assertIn('if tTight < tRoomy - 2 then\n      tourRecord "FIT" && pShot', check)
+        # the copy is drawn black on white in the IDE's font for it, in a
+        # stack no one sees, so a dark IDE counts the same pixels
+        ink = self.handler('tourLabelInk')
+        for line in ('create invisible stack kDescent',
+                     'set the textFont of tCopy to the effective textFont of pButton',
+                     'set the textSize of tCopy to the effective textSize of pButton',
+                     'set the textStyle of tCopy to the effective textStyle of pButton',
+                     'set the foregroundColor of tCopy to "0,0,0"',
+                     'set the backgroundColor of stack kDescent to "255,255,255"',
+                     'set the rect of tCopy to 0, 0, the width of pButton, the height of pButton + pMore',
+                     'delete tCopy'):
+            self.assertIn(line, ink)
+        self.assertLess(ink.index('lock messages'), ink.index('copy pButton to tCard'))
+        # and the stack goes once a window is looked through, before the
+        # next window opens (the Message Box named it as its stack)
+        look = self.handler('tourLook')
+        self.assertLess(look.index('tourOverlaps pShot'), look.index('tourDescentDone'))
+        self.assertIn('delete stack kDescent', self.handler('tourDescentDone'))
+        run = self.handler('tourRun')
+        self.assertLess(run.index('tourDescentDone'), run.index('tourRecord "DONE"'))
+        self.assertEqual(tour_constant('kDescent'), 'OXTB7 Tour Descent')
+
     def test_a_modal_window_from_a_menu_is_pictured_while_it_waits(self):
         # the message that pictures and closes it is sent before the menu
         # opens it, so a modal one (Replicate) is pictured and closed, and
