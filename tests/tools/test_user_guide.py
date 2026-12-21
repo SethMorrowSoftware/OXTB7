@@ -140,6 +140,30 @@ class TheCommittedGuide(unittest.TestCase):
         self.assertIn('"User Guide" & tab & "Your first stack, and every window"', library)
 
 
+    def test_the_script_editors_help_menu_opens_it_too(self):
+        """Its Help > User Guide opened the PDF of 2010
+        (revDocumentationLaunchUserGuide); its items but Documentation Pane
+        now go to the Help menu's library, as the menu bar's do"""
+        with open(os.path.join(TOOLSET, 'palettes', 'revscripteditor.rev'), 'rb') as f:
+            stack = f.read()
+        start = stack.index(b'private command handleHelpMenuPick pItemName\n')
+        pick = stack[start:stack.index(b'end handleHelpMenuPick', start)]
+        self.assertIn(b'dispatch "oxtbHelpMenuPick" to stack "oxtbHelp" with pItemName', pick)
+        self.assertIn(b'sePaneShow "Documentation"', pick)
+        self.assertNotIn(b'revDocumentationLaunchUserGuide', pick)
+        # its menu's items are ones the library answers
+        library = text(LIBRARY)
+        action = library[library.index('function oxtbHelpAction'):library.index('end oxtbHelpAction')]
+        for item in ('Dictionary', 'Resource Center', 'Start Center', 'User Guide', 'About OXTB7'):
+            self.assertIn(b'\n' + item.encode() + b'\n' if item != 'About OXTB7' else b'\nAbout OXTB7   \n',
+                          stack)
+            self.assertIn('case "%s"' % item, action)
+        # the Resource Center's Launch PDF still opens the PDF of 2010
+        with open(os.path.join(TOOLSET, 'palettes', 'revdocumentationlibrary.rev'), 'rb') as f:
+            docs = f.read()
+        self.assertIn(b'put environmentDocumentationPath() & "/pdf/the IDE User Guide.pdf" into tFile', docs)
+
+
 class TheMaker(unittest.TestCase):
     def render(self, source, pictures=()):
         with Folder(pictures) as folder:

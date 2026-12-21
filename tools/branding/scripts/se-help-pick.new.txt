@@ -1,0 +1,12 @@
+private command handleHelpMenuPick pItemName
+   if dispatchMenuPick("Help", pItemName) then
+      exit handleHelpMenuPick
+   end if
+   if pItemName is "Documentation Pane" then
+      sePaneShow "Documentation"
+   else
+      -- OXTB7: the rest as the menu bar's Help menu does them (User Guide
+      -- is OXTB7's own, not the PDF of 2010): libraries/oxtbhelp
+      dispatch "oxtbHelpMenuPick" to stack "oxtbHelp" with pItemName
+   end if
+end handleHelpMenuPick

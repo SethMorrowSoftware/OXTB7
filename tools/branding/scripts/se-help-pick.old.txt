@@ -1,0 +1,26 @@
+private command handleHelpMenuPick pItemName
+   if dispatchMenuPick("Help", pItemName) then
+      exit handleHelpMenuPick
+   end if
+   
+   switch pItemName
+      case "Documentation Pane"
+         sePaneShow "Documentation"
+         break
+      case "Dictionary"
+         revIDEShowDictionary
+         break
+      case "Resource Center"
+         revIDEShowResourceCenter
+         break
+      case "Start Center"
+         revIDEShowStartCenter
+         break
+      case "User Guide"
+         revDocumentationLaunchUserGuide
+         break
+      case "About LiveCode"
+         modeless "revAbout"
+         break
+   end switch
+end handleHelpMenuPick
