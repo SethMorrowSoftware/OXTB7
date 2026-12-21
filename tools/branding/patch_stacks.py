@@ -69,15 +69,75 @@ sets):
     Getting Started and User Guide pages OXTB7's words
     (oxtbResourceCenterSetup), and its links, and the toolbar's hidden
     Tutorials button, go to www.openxtalk.org in place of LiveCode's
-    lessons portal, which is gone.
+    lessons portal, which is gone;
+  - Preferences' Updates pane opens on a first start (REGIONS): it set each
+    checkbox's hilite to its setting, which a first start has not, and the
+    error stopped the pane's preOpenCard; one not set is unchecked.
+    Preferences and the file associations dialog say OXTB7 where they said
+    OXTL or Revolution, and four labels cut off on Linux are shorter;
+  - the Script Editor's colours read on its field's dark background while
+    the IDE is dark and no background colour is chosen (seForDark, called
+    by seColorizationInit; REGIONS): each dark RGB colour of the scheme is
+    lightened and black is light grey. Its "no colorization" scheme is
+    built by loops in place of its literal, the same 26 lines, for the
+    room;
+  - revCore's ideCoreFolderPath gives the Start Center's wordmark with a
+    light "B" (logo-dark.png) while the IDE is dark (REGIONS);
+  - the Dictionary's preOpenStack ends by sending oxtbDictionarySetup to
+    the Help library, which gives its list's alternate rows a grey while
+    the IDE is dark, in place of the data grid library's dark navy, the
+    colour of a selected row;
+  - the Project Browser colours itself as it opens (reColorStack): it
+    opened in the light colours it was saved with, whatever the IDE's;
+  - the Script Editor's menus are each as wide as their title on Linux and
+    Windows (sizeMenubarButtons, which nothing sent, now sent by its
+    group's resize; REGIONS), and its docs pane's two buttons are wider
+    for those fonts, its links light blue while the IDE is dark in place
+    of the olive it was saved with (its metricsInit; REGIONS);
+  - the Dictionary's "User contributed notes" bar (LiveCode's notes, kept
+    on RunRev's servers, which are gone) is hidden, and an entry shown no
+    longer asks those servers for its notes; while the IDE is dark its
+    entries' headings and syntax are a lighter grey, #B0B0B0;
+  - the IDE's app icon (revgeneralicons.rev's lc-32.png and lc-64.png,
+    which home.rev makes the app icon, the one Linux shows for the IDE's
+    windows) is OXTB7's icon in place of OXT Lite 7's "OXT L7", and the
+    Inspector's Blending pane previews its inks on OXTB7's icon in place
+    of Revolution's "RR" logo (PICTURES): the pane put back its logo from
+    a custom property each time it opened, so it now puts back the
+    picture of its own image "OXTB7 Logo Large 64px.png" (that image was
+    "Revolution Logo Large.png").
+
+A picture (PICTURES) is replaced by the same number of bytes too: the
+new PNG is shorter, and a tEXt chunk (a "Comment" of spaces) before its
+IEND makes it as long as the old one. A PNG reader skips that chunk.
 """
 
+import hashlib
 import os
+import struct
 import sys
+import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.normpath(os.path.join(HERE, '..', '..'))
 TOOLSET = os.path.join(REPO, 'ide', 'Tools', 'Toolset')
+
+
+def same(old, new, count=1):
+    """(old, new, count), new padded with spaces at its end to old's
+    length: for a whole string of a stack (a label, a tooltip, a field's
+    text, a message's words), whose end is where the padding goes"""
+    if len(new) > len(old):
+        raise SystemExit('%r is longer than %r' % (new[:40], old[:40]))
+    return (old, new + b' ' * (len(old) - len(new)), count)
+
+
+def same_right(old, new, count=1):
+    """same(), padded at its start: for a right-aligned label, whose
+    spaces before its words show as nothing"""
+    if len(new) > len(old):
+        raise SystemExit('%r is longer than %r' % (new[:40], old[:40]))
+    return (old, b' ' * (len(old) - len(new)) + new, count)
 
 
 def lines(old, new):
@@ -90,12 +150,31 @@ def lines(old, new):
 
 # The Project Browser's preOpenStack set its rect to the one Preferences
 # kept, which a first start has not: the error ended the handler before
-# registerForMessages, so the browser stayed empty (until closed once)
+# registerForMessages, so the browser stayed empty (until closed once).
+# And it opened in the colours it was saved in, light, whatever the IDE's:
+# only a change of the IDE's colours while it was open (ideMessageRecolor)
+# sent its reColorStack, so in a dark IDE its rows were dark with black
+# words on a light window. It now colours itself as it opens.
 PROJECT_BROWSER_RECT = lines(
     b'   set the rect of me to the cProjectBrowserRect of stack "revPreferences"\n   \n'
     b'   ## If the Project Browser is off screen the replace it\n',
     b'   get the cProjectBrowserRect of stack "revPreferences"\n'
-    b'   if it is a rect then set the rect of me to it\n')
+    b'   if it is a rect then set the rect of me to it\n'
+    b'   reColorStack\n')
+
+PREFS_COLOUR_LABEL_OLD = (b'   set the label of me to "tempLabel"\n'
+                          b'   set the label of me to %bpColor\n')
+PREFS_COLOUR_LABEL_NEW = b'   set the label of me to colorToName(pColor)\n'
+PREFS_RESET_INSPECTOR_OLD = (b'   lock screen\n'
+                             b'   idePropertyInspectorXMLDeleteUserOrdering\n'
+                             b'   send "idePropertyInspectorCacheDelete" to stack "idePropertyInspector"\n'
+                             b'   unlock screen\n')
+PREFS_RESET_INSPECTOR_NEW = (b'   if there is a stack "idePropertyInspector" then\n'
+                             b'      send "idePropertyInspectorCacheDelete" to stack "idePropertyInspector"\n'
+                             b'   end if\n')
+PREFS_RESET_NEVER_OLD = (b'   set the hilite of  button "Never notify me of releases" of cd "Updates" to false\n'
+                         b'   send "mouseUp" to  button "Never notify me of releases" of cd "Updates"\n')
+PREFS_RESET_NEVER_NEW = b'   -- OXTB7: (no "Never notify me of releases" here)\n'
 
 VIEW_MENU_PICK_OLD = (
     b'      case "LiveCode UI Elements In Lists"\n'
@@ -161,8 +240,36 @@ RESOURCE_CENTER_OPEN_NEW = (
     b'      dispatch "oxtbResourceCenterSetup" to stack "oxtbHelp"\n'
     b'   end try\n')
 
+# The Dictionary's preOpenStack ends by asking OXTB7's library for its
+# look in a dark IDE (oxtbDictionarySetup), in the room of a comment
+DICTIONARY_OPEN_OLD = (
+    b'   # OK-2008-06-12 : Changed for better abstraction - best that only the Search group knows '
+    b'about its controls and updates them.\n'
+    b'   send "initialize" to group "Search"\n')
+DICTIONARY_OPEN_NEW = (
+    b'   send "initialize" to group "Search"\n'
+    b'   try\n'
+    b'      dispatch "oxtbDictionarySetup" to stack "oxtbHelp"\n'
+    b'   end try\n')
+
 # stack file (relative to Toolset) -> [(old, new, count)]
 PATCHES = {
+    'palettes/revdocumentationlibrary.rev': [
+        # the Dictionary's headings and syntax while the IDE is dark: OXT
+        # Lite 7 drew LiveCode's #606060 as #808080 on the dark pane (3.6
+        # to 1), and now as #B0B0B0 (6.5 to 1); on a light one #606060, as
+        # before
+        (b'      put "#808080" into tColor\n', b'      put "#B0B0B0" into tColor\n', 1),
+    ],
+    'palettes/revpalette.rev': [
+        # the Blending pane's preview, put back each time the pane opens
+        # from a custom property that holds Revolution's logo; the image
+        # "OXTB7 Logo Large 64px.png" next to it holds OXTB7's icon
+        (b'  put the cREVImageData of image "Preview 2" into image "Preview 2"\n',
+         lines(b'  put the cREVImageData of image "Preview 2" into image "Preview 2"\n',
+               b'  put the text of img id 46182 into img "Preview 2"\n'), 1),
+        (b'\x19Revolution Logo Large.png\x01', b'\x19OXTB7 Logo Large 64px.png\x01', 2),
+    ],
     'palettes/revscripteditor.rev': [
         # the Script Editor's Help menu: About OXTB7, as built, saved and
         # answered
@@ -205,6 +312,20 @@ PATCHES = {
         (b'   try\n      setStackTheme "revDictionary"\n   end try\n',
          lines(b'   try\n      setStackTheme "revDictionary"\n   end try\n',
                b'   set the title of me to "OXTB7 Dictionary"\n'), 1),
+        # (followed by "end preOpenStack", so the dispatch is its last line)
+        (DICTIONARY_OPEN_OLD + b'end preOpenStack',
+         lines(DICTIONARY_OPEN_OLD, DICTIONARY_OPEN_NEW) + b'end preOpenStack', 1),
+        # LiveCode's user notes were kept on RunRev's servers, which are
+        # gone: each entry shown asked them for its notes. The entry's
+        # notes viewer (its two content groups, Index and Entry Viewer) is
+        # hidden in place of being updated; oxtbDictionarySetup hides it
+        # as the Dictionary opens
+        (b'   send "update" to group "Comment Viewer" of me\n',
+         lines(b'   send "update" to group "Comment Viewer" of me\n',
+               b'   hide group "Comment Viewer" of me\n'), 2),
+        (b'   send "refresh" to group "Comment Viewer" of me\n',
+         lines(b'   send "refresh" to group "Comment Viewer" of me\n',
+               b'   hide group "Comment Viewer" of me\n'), 2),
     ],
     'palettes/revresourcecenter.rev': [
         # its saved title is "LiveCode Resource Center"; it was set to
@@ -239,15 +360,74 @@ PATCHES = {
         (b'http://lessons.runrev.com', b'https://www.openxtalk.org', 4),
     ],
     'palettes/revpreferencesgui.rev': [
-        (b"OXTL's own windows", b"OXTB's own windows", 3),
+        # its labels, tooltips and messages: OXTB7 where OXT Lite 7 said
+        # OXTL and LiveCode said Revolution (each string padded with
+        # spaces at its end, or a line with one space less of indent)
+        same(b"Display and manipulate OXTL's own windows in Application Overview and other lists",
+             b"Display and manipulate OXTB7's windows in the Application Browser and other lists"),
+        same(b"Command-Control-Shift-click to display contextual menus in OXTL's own windows",
+             b"Command-Control-Shift-click to display contextual menus in OXTB7's windows"),
+        same(b"Script keypress also works in OXTL's own windows", b"Script keypress also works in OXTB7's windows"),
         (b'Contextual menus work in oxtl7 windows', b'Contextual menus work in OXTB7 windows', 1),
-        (b'OXTL UI ', b'OXTB UI ', 2),
-        (b'Name of OXTL property', b'Name of OXTB property', 1),
-        (b'"OXTL must be restarted', b'"OXTB must be restarted', 1),
-        (b'"Restart OXTL ', b'"Restart OXTB ', 1),
-        (b', OXTL needs to know', b', OXTB needs to know', 4),
+        same(b'OXTL UI elements appear in lists of stacks', b'OXTB7 UI elements appear in stack lists'),
+        same(b'In OXTL UI windows', b"In OXTB7's windows"),
+        same(b'Name of OXTL property', b'OXTB7 property name'),
+        (b'    answer warning "OXTL must be restarted to complete this change."',
+         b'   answer warning "OXTB7 must be restarted to complete this change."', 1),
+        (b'    statusSet "Restart OXTL to complete change"', b'   statusSet "Restart OXTB7 to complete change"', 1),
+        same(b'In order to deploy to iOS, OXTL needs to know the location of your iOS development SDKs.',
+             b'To deploy to iOS, OXTB7 needs to know the location of your iOS development SDKs.', 2),
+        same(b'In order to deploy to Android, OXTL needs to know the location of your Android development SDK.',
+             b'To deploy to Android, OXTB7 needs to know the location of your Android development SDK.', 2),
         # Load QuickTime on start-up's tooltip
         (b'Revolution will try to load QuickTime on startup.', b'OXTB7 will try to load QuickTime on startup.     ', 1),
+        # (a script's line: the spaces go after the closing quote)
+        same(b'Some settings have changed which require Revolution to be restarted"',
+             b'Some settings have changed which require OXTB7 to be restarted"'),
+        same(b'stacks that have been saved out in legacy format using Save As in the Revolution IDE',
+             b'stacks that have been saved out in legacy format using Save As in the OXTB7 IDE'),
+        same(b'will not take effect until Revolution has been restarted.', b'will not take effect until OXTB7 has been restarted.'),
+        # words cut off by the window's edge or their field on Linux, whose
+        # font is wider than the Mac's the panes were laid out with
+        same(b'Preserve stack file version on stacks saved in legacy format',
+             b'Keep the file version of stacks saved in a legacy format'),
+        same(b'Use the following sizes when creating a new object:', b'Sizes of new objects:'),
+        same(b'Progress bar (MacOS):', b'Progress bar (Mac):'),
+        same(b'Scrollbar (MacOS):', b'Scrollbar (Mac):'),
+        same_right(b'Documentation Hypertext:', b'Links in docs:'),
+        same(b'Handler List:', b'Handlers:', 2),
+        same(b'Colorization:', b'Colors:', 2),
+        # (and "contols")
+        same(b'Sort order for contols in the Project Browser', b'Sort order of controls in the Project Browser', 2),
+        # The Script Editor pane's two colour menus showed their own names
+        # ("Background Colo", "bug Background Col", cut by the button) on a
+        # first start, and an RGB triplet once a colour was chosen: their
+        # cColor set the label to the colour, not its name in the menu,
+        # which their colorToName gives
+        (PREFS_COLOUR_LABEL_OLD % b'', lines(PREFS_COLOUR_LABEL_OLD % b'', PREFS_COLOUR_LABEL_NEW), 1),
+        (PREFS_COLOUR_LABEL_OLD % b' ', lines(PREFS_COLOUR_LABEL_OLD % b' ', PREFS_COLOUR_LABEL_NEW), 1),
+        # Reset All Preferences to Defaults stopped on an error after it
+        # made the new preferences, so the IDE did not take them until it
+        # was restarted, and an error showed: it asked LiveCode's newer
+        # Inspector (idePropertyInspector, not in this IDE) to forget its
+        # orderings, then set a button "Never notify me of releases" that
+        # the Updates pane does not have, and the grid size in a field
+        # that is on the Appearance pane, not the General one
+        (PREFS_RESET_INSPECTOR_OLD, lines(PREFS_RESET_INSPECTOR_OLD, PREFS_RESET_INSPECTOR_NEW), 1),
+        (PREFS_RESET_NEVER_OLD, lines(PREFS_RESET_NEVER_OLD, PREFS_RESET_NEVER_NEW), 1),
+        same(b'put 2 into field "gridSize" of card "general" of me', b'put 2 into fld "gridSize" of cd "Appearance" of me'),
+        # "OXTB7 UI elements appear in stack lists", and View > OXTB7 UI
+        # Elements in Lists, which clicks it: an error, before the lists
+        # were told. revIDEMessageSend is LiveCode 8's; this IDE's message
+        # library has ideShowUIElements, which the View menu calls after
+        (b'  revIDEMessageSend "idePreferenceChanged:cShowRevolutionStacks"\n',
+         lines(b'  revIDEMessageSend "idePreferenceChanged:cShowRevolutionStacks"\n',
+               b'  dispatch "ideShowUIElements"\n'), 1),
+        # "Property labels are:", Description of option or OXTB7 property
+        # name: an error, after the Inspector was told, from LiveCode 8's
+        # Inspector's handler, which this IDE has not
+        (b'  ideCorePropertyInspectorRefreshPropertyLabels\n',
+         lines(b'  ideCorePropertyInspectorRefreshPropertyLabels\n', b'  -- (LiveCode 8 Inspector)\n'), 1),
     ],
     'palettes/revstandalonesettings.rev': [
         # tooltips and words of the Standalone Settings
@@ -276,9 +456,13 @@ PATCHES = {
         # oxtl7.rev in place of LiveCode 5's reventerprise.rev
         (b'put sPreferencesPath & "/reventerprise.rev" into tOldNewPreferencesStackFile',
          b'put sPreferencesPath & "/oxtl7.rev" into tOldNewPreferencesStackFile -- OXTL', 1),
-        # the file associations dialog
-        (b'OXTL File Associations', b'OXTB File Associations', 1),
-        (b'OXTL files (those with', b'OXTB files (those with', 2),
+        # the file associations dialog (its title, and its words, which
+        # asked "Would you to make this association?")
+        same(b'OXTL File Associations', b'Associate OXTB7 Files'),
+        same(b'OXTL files (those with extension .oxtstack, .oxtscript, .livecode, .livecodescript and .rev) '
+             b'are not currently associated with this version. Would you to make this association?',
+             b'OXTB7 files (those with extension .oxtstack, .oxtscript, .livecode, .livecodescript and .rev) '
+             b'are not associated with this version. Would you like to make this association?', 2),
         # Windows file associations: OXTB7's own classes, so associating
         # .oxtstack and .oxtscript with OXTB7 leaves OXT Lite 7's alone
         (b'OXTLStack', b'OXTBStack', 5),
@@ -294,14 +478,84 @@ REGIONS = {
                                 ('menubar-help-pick.old.txt', 'menubar-help-pick.new.txt'),
                                 ('menubar-button-widths.old.txt', 'menubar-button-widths.new.txt')],
     'palettes/revtools.rev': [('tools-preopen.old.txt', 'tools-preopen.new.txt')],
-    'palettes/revpreferencesgui.rev': [('prefs-appearance.old.txt', 'prefs-appearance.new.txt')],
+    'palettes/revscripteditor.rev': [('se-colorization-init.old.txt', 'se-colorization-init.new.txt'),
+                                     ('se-colorization-schemes.old.txt', 'se-colorization-schemes.new.txt'),
+                                     ('se-menubar-widths.old.txt', 'se-menubar-widths.new.txt'),
+                                     ('se-docs-metrics.old.txt', 'se-docs-metrics.new.txt')],
+    'palettes/revpreferencesgui.rev': [('prefs-appearance.old.txt', 'prefs-appearance.new.txt'),
+                                       ('prefs-updates-open.old.txt', 'prefs-updates-open.new.txt')],
     'palettes/revabout.rev': [('about-preopen.old.txt', 'about-preopen.new.txt'),
                               ('about-open-card.old.txt', 'about-open-card.new.txt'),
                               ('about-hilite.old.txt', 'about-hilite.new.txt')],
     'palettes/revstartcenter.livecode': [('startcenter-preopen.old.txt', 'startcenter-preopen.new.txt'),
                                          ('startcenter-launch.old.txt', 'startcenter-launch.new.txt')],
-    'palettes/revCore.livecode': [('core-edition-colour.old.txt', 'core-edition-colour.new.txt')],
+    'palettes/revCore.livecode': [('core-edition-colour.old.txt', 'core-edition-colour.new.txt'),
+                                  ('core-folder-path.old.txt', 'core-folder-path.new.txt')],
 }
+
+
+# stack file -> [(SHA-256 of a PNG in it, the PNG in png/ that replaces
+# it, how many copies)]
+PICTURES = {
+    'palettes/revpalette.rev': [
+        # Revolution's "RR" logo, 64 x 64: the Blending pane's two images
+        # "Revolution Logo Large.png" and its "Preview 2"
+        ('1d41b14fd66519c47d588f850a25d6115541fc51aac9c79b73c4b05ced148308', 'oxtb7-64.png', 3),
+    ],
+    'palettes/revgeneralicons.rev': [
+        # OXT Lite 7's "OXT L7" icon: lc-32.png and lc-64.png (63 x 64),
+        # the IDE's app icon (home.rev's revInternal__SetAppIcon 210096)
+        ('f249e4c589093e97f2817f724a3d1e407e04f3138ab5ca6746a9dcde6ca6f5d4', 'oxtb7-32.png', 1),
+        ('0dd0bc132d5454a98490c3c451104eb4b12d1e856996260cb4861d764cd77b1a', 'oxtb7-63x64.png', 1),
+    ],
+}
+
+PNG_SIGNATURE = b'\x89PNG\r\n\x1a\n'
+
+
+def pngs(data):
+    """each PNG in data, whole: from its signature to its IEND chunk's CRC"""
+    start = data.find(PNG_SIGNATURE)
+    while start >= 0:
+        i = start + 8
+        while i + 8 <= len(data):
+            length, kind = struct.unpack('>I4s', data[i:i + 8])
+            i += 12 + length
+            if kind == b'IEND':
+                yield data[start:i]
+                break
+        start = data.find(PNG_SIGNATURE, start + 8)
+
+
+def pad_png(png, length):
+    """png made length bytes long by a tEXt chunk, a Comment of spaces,
+    just before its IEND chunk"""
+    iend = png.rindex(b'\x00\x00\x00\x00IEND')
+    size = length - len(png) - 12
+    keyword = b'Comment\x00'
+    if size < len(keyword):
+        raise SystemExit('a PNG of %d bytes does not fit in %d' % (len(png), length))
+    body = b'tEXt' + keyword + b' ' * (size - len(keyword))
+    chunk = struct.pack('>I', size) + body + struct.pack('>I', zlib.crc32(body) & 0xffffffff)
+    return png[:iend] + chunk + png[iend:]
+
+
+def picture_changes(name, data):
+    """(old, new, count) for each picture of PICTURES[name]; a picture
+    replaced already is (new, new, count)"""
+    changes = []
+    for digest, new_file, count in PICTURES.get(name, []):
+        with open(os.path.join(HERE, 'png', new_file), 'rb') as f:
+            new = f.read()
+        found = [png for png in pngs(data) if hashlib.sha256(png).hexdigest() == digest]
+        done = [png for png in pngs(data) if len(png) > len(new) and png == pad_png(new, len(png))]
+        if found:
+            changes.append((found[0], pad_png(new, len(found[0])), count))
+        elif done:
+            changes.append((done[0], done[0], count))
+        else:
+            raise SystemExit('%s: neither the picture %s... nor %s' % (name, digest[:12], new_file))
+    return changes
 
 
 def read(path):
@@ -321,8 +575,8 @@ def padded(old, new):
     return out
 
 
-def changes_for(name):
-    changes = list(PATCHES.get(name, []))
+def changes_for(name, data):
+    changes = list(PATCHES.get(name, [])) + picture_changes(name, data)
     for old_file, new_file in REGIONS.get(name, []):
         old = read(os.path.join(HERE, 'scripts', old_file))
         new = read(os.path.join(HERE, 'scripts', new_file))
@@ -346,11 +600,11 @@ def patch(data, changes, name):
 def main(argv):
     check = '--check' in argv
     stale = []
-    for name in sorted(set(PATCHES) | set(REGIONS)):
+    for name in sorted(set(PATCHES) | set(REGIONS) | set(PICTURES)):
         path = os.path.join(TOOLSET, name)
         with open(path, 'rb') as f:
             data = f.read()
-        new = patch(data, changes_for(name), name)
+        new = patch(data, changes_for(name, data), name)
         if len(new) != len(data):
             raise SystemExit('%s: the size changed' % name)
         if new != data:

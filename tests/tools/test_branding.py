@@ -7,9 +7,11 @@ import hashlib
 import os
 import plistlib
 import re
+import struct
 import subprocess
 import sys
 import unittest
+import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BRANDING = os.path.join(ROOT, 'tools', 'branding')
@@ -104,10 +106,10 @@ class Names(unittest.TestCase):
         self.assertNotIn(b'"OXTL7"', menubar)
 
     def test_stack_patches_keep_every_length(self):
-        for name in set(patch_stacks.PATCHES) | set(patch_stacks.REGIONS):
-            for old, new, _ in patch_stacks.changes_for(name):
-                self.assertEqual(len(old), len(new), (name, old[:40]))
+        for name in set(patch_stacks.PATCHES) | set(patch_stacks.REGIONS) | set(patch_stacks.PICTURES):
             data = read('ide', 'Tools', 'Toolset', *name.split('/'))
+            for old, new, _ in patch_stacks.changes_for(name, data):
+                self.assertEqual(len(old), len(new), (name, old[:40]))
             # the Project Browser is LiveCode 7.1.4's, saved in the 2.7
             # format, as it was imported; every other stack in the 7 format
             self.assertEqual(data[:8], b'REVO2700' if name == 'palettes/revProjectBrowser.livecode'
@@ -250,6 +252,89 @@ def red_pixels(path):
             if a > 200 and r > 180 and g < 110 and b < 110:
                 n += 1
     return n
+
+
+class StackPictures(unittest.TestCase):
+    """The old logos in the IDE's stacks, replaced byte for byte
+    (patch_stacks.PICTURES): OXT Lite 7's "OXT L7" app icon and
+    Revolution's "RR" logo in the Inspector's Blending pane."""
+
+    def chunks(self, png):
+        i = 8
+        while i < len(png):
+            length, kind = struct.unpack('>I4s', png[i:i + 8])
+            body = png[i + 4:i + 8 + length]
+            crc, = struct.unpack('>I', png[i + 8 + length:i + 12 + length])
+            yield kind, body, crc
+            i += 12 + length
+
+    def test_no_old_picture_is_left(self):
+        for name, pictures in patch_stacks.PICTURES.items():
+            data = read('ide', 'Tools', 'Toolset', *name.split('/'))
+            digests = {hashlib.sha256(png).hexdigest() for png in patch_stacks.pngs(data)}
+            for digest, _, _ in pictures:
+                self.assertNotIn(digest, digests, name)
+
+    def test_each_new_picture_is_there_and_reads_as_drawn(self):
+        for name, pictures in patch_stacks.PICTURES.items():
+            data = read('ide', 'Tools', 'Toolset', *name.split('/'))
+            for _, new_file, count in pictures:
+                new = read('tools', 'branding', 'png', new_file)
+                found = [png for png in patch_stacks.pngs(data)
+                         if len(png) > len(new) and png == patch_stacks.pad_png(new, len(png))]
+                self.assertEqual(len(found), count, (name, new_file))
+                for png in found:
+                    self.assertEqual(ico.png_rgba(png), ico.png_rgba(new), (name, new_file))
+                    for kind, body, crc in self.chunks(png):
+                        self.assertEqual(zlib.crc32(body) & 0xffffffff, crc, (name, new_file, kind))
+
+    def test_each_picture_is_the_size_of_the_one_it_replaces(self):
+        # the old ones' sizes, as the stacks' images are laid out
+        sizes = {'oxtb7-64.png': (64, 64), 'oxtb7-32.png': (32, 32), 'oxtb7-63x64.png': (63, 64)}
+        for pictures in patch_stacks.PICTURES.values():
+            for _, new_file, _ in pictures:
+                self.assertEqual(ico.png_size(read('tools', 'branding', 'png', new_file)), sizes[new_file])
+
+    def test_padding_is_a_comment_before_the_end(self):
+        png = read('tools', 'branding', 'png', 'oxtb7-16.png')
+        padded = patch_stacks.pad_png(png, len(png) + 40)
+        self.assertEqual(len(padded), len(png) + 40)
+        self.assertTrue(padded.endswith(b'\x00\x00\x00\x00IEND\xaeB`\x82'))
+        kinds = [kind for kind, _, _ in self.chunks(padded)]
+        self.assertEqual(kinds[-2:], [b'tEXt', b'IEND'])
+        self.assertEqual(ico.png_rgba(padded), ico.png_rgba(png))
+        self.assertEqual(list(patch_stacks.pngs(b'xx' + padded + b'yy')), [padded])
+        with self.assertRaises(SystemExit):
+            patch_stacks.pad_png(png, len(png) + 12)
+
+    def test_the_blending_pane_puts_back_its_own_logo(self):
+        data = read('ide', 'Tools', 'Toolset', 'palettes', 'revpalette.rev')
+        self.assertIn(b'  put the text of img id 46182 into img "Preview 2"\n', data)
+        self.assertNotIn(b'put the cREVImageData of image "Preview 2" into image', data)
+        self.assertEqual(data.count(b'\x19OXTB7 Logo Large 64px.png\x01'), 2)
+        self.assertNotIn(b'Revolution Logo', data)
+
+    def test_the_dictionarys_dark_grey_reads(self):
+        # its headings and syntax while the IDE is dark: #B0B0B0 on the
+        # dark pane, 6.5 to 1 (OXT Lite 7's #808080 was 3.6 to 1); light
+        # keeps LiveCode's #606060
+        lib = read('ide', 'Tools', 'Toolset', 'palettes', 'revdocumentationlibrary.rev')
+        self.assertIn(b'   if tColor is "#606060" or tColor is "96,96,96" then\n      put "#B0B0B0" into tColor\n', lib)
+        self.assertNotIn(b'#808080', lib)
+
+        def lum(c):
+            c = c / 255
+            return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+        self.assertGreater((lum(0xB0) + 0.05) / (lum(0x2b) + 0.05), 6)
+
+    def test_the_app_icon_is_the_one_replaced(self):
+        # home.rev makes revgeneralicons.rev's image 210096 (lc-64.png) the
+        # app icon
+        home = read('ide', 'Tools', 'Toolset', 'home.rev')
+        self.assertIn(b'revInternal__SetAppIcon 210096', home)
+        self.assertIn(b'revInternal__SetSmallAppIcon 210096', home)
+        icons = read('ide', 'Tools', 'Toolset', 'palettes', 'revgeneralicons.rev')
+        self.assertEqual(icons.count(b'lc-64.png'), 1)
 
 
 def luminance(rgb):

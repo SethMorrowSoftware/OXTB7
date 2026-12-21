@@ -1,0 +1,9 @@
+# Description
+#   Builds the colorization settings from the preferences into two
+#   script locals for the editor group. OXTB7: made to read on a dark
+#   script field (seForDark)
+command seColorizationInit
+  colorizationBuildSettings sePrefGet("colorization,config"), sColorizationClasses, sColorizationKeywords
+  seForDark sColorizationClasses
+  seForDark sColorizationKeywords
+end seColorizationInit

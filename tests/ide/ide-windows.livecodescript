@@ -10,7 +10,14 @@ script "oxtb7IdeWindowsTest"
 --   menus, each as wide as its title, one after another.
 -- * The Project Browser, on a user's first start (no saved rect), set its
 --   rect to empty and stopped before it registered for the IDE's
---   messages: it opened empty and stayed so.
+--   messages: it opened empty and stayed so. And it opened in the light
+--   colours it was saved in whatever the IDE's were (only a change of them
+--   while it was open recoloured it): it now colours itself as it opens.
+-- * The Script Editor's menus (File, Edit, Debug, Handler, Window, Help)
+--   kept the widths they were laid out with for the Mac's font: on Linux
+--   and Windows each title was cut off by the next menu. Its group's
+--   sizeMenubarButtons, which nothing sent, now makes each as wide as its
+--   title, one after another, when the group is resized.
 -- * View > "LiveCode UI Elements in Lists" is "OXTB7 UI Elements in
 --   Lists", and the menu bar still answers the old name.
 --
@@ -27,6 +34,7 @@ local sOut, sRegistered, sReset, sToggled
 on startup
    try
       checkTheMenuWidths
+      checkTheEditorMenus
       checkTheViewMenu
       checkTheProjectBrowser
    catch tError
@@ -89,6 +97,41 @@ command checkTheMenuWidths
       check "Edit is wide enough for its title", the width of button "Edit" of tGroup > 20
    end if
 end checkTheMenuWidths
+
+-- The Script Editor's menus, in the window it is made from
+command checkTheEditorMenus
+   local tGroup, tError, tLeft, tRight, tOk, tWidths
+   lock messages
+   get the name of stack ($OXTB7_TOOLSET & "/palettes/revscripteditor.rev")
+   unlock messages
+   put the long id of group "Menubar" of card "Main" of stack "revSETemplate" into tGroup
+   check "the Script Editor's menu bar has its six menus", the number of buttons of tGroup is 6
+   put the left of button 1 of tGroup into tLeft
+   set the width of button 2 of tGroup to 3
+   set the width of button 6 of tGroup to 300
+   try
+      dispatch "sizeMenubarButtons" to tGroup
+   catch tError
+   end try
+   check "sizeMenubarButtons runs without an error", tError is empty
+   if tError is not empty then put "  " & line 1 of tError & return after sOut
+   if not (the platform contains "linux" or the platform contains "win") then
+      check "on" && the platform && "it leaves the menus as they are", the width of button 2 of tGroup is 3
+      exit checkTheEditorMenus
+   end if
+   check "the first menu stays where it was", the left of button 1 of tGroup is tLeft
+   put true into tOk
+   put tLeft into tRight
+   repeat with i = 1 to the number of buttons of tGroup
+      if the width of button i of tGroup is not max(1, the formattedWidth of button i of tGroup) then put false into tOk
+      if the left of button i of tGroup is not tRight then put false into tOk
+      put the right of button i of tGroup into tRight
+      put the short name of button i of tGroup & ":" & the width of button i of tGroup & " " after tWidths
+   end repeat
+   check "each menu is as wide as its title, one after another", tOk
+   if tOk is not true then put "  " & tWidths & return after sOut
+   check "the last is no wider than its title", the width of button 6 of tGroup < 100
+end checkTheEditorMenus
 
 -- View: the item's name, and the menu bar's answer to it and to the old
 -- name (a script that sends menuPick to the View menu may still use it)
@@ -161,8 +204,29 @@ command checkTheProjectBrowser
    check "the size it was saved at", the width of stack "revProjectBrowser" is 400 \
          and the height of stack "revProjectBrowser" is 500
    check "and registers for the IDE's messages too", sRegistered
+   -- in the IDE's colours, as ideColorGet (revCore's, here this script's)
+   -- gives them
+   check "it takes the IDE's background", the backgroundColor of stack "revProjectBrowser" is "11,12,13"
+   check "its rows' names the IDE's text colour", \
+         the textColor of field "name" of group "line1" of group "object list" of card "treeView" of stack "revProjectBrowser" is "201,202,203" \
+         and the textColor of field "name" of group "line50" of group "object list" of card "treeView" of stack "revProjectBrowser" is "201,202,203"
+   check "its rows' kinds the IDE's muted text colour", \
+         the textColor of field "type" of group "line1" of group "object list" of card "treeView" of stack "revProjectBrowser" is "101,102,103"
    remove the script of me from front
 end checkTheProjectBrowser
+
+-- revCore's, which a test has not: a colour for each of the IDE's names
+function ideColorGet pTag
+   switch pTag
+      case "pb_palette_background"
+         return "11,12,13"
+      case "text"
+         return "201,202,203"
+      case "text_muted"
+         return "101,102,103"
+   end switch
+   return "1,1,1"
+end ideColorGet
 
 -- the Project Browser's own handlers that need the whole IDE: a front
 -- script answers them in its place

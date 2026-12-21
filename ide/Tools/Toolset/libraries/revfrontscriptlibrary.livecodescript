@@ -376,6 +376,9 @@ on preOpenStack
    try
       oxtbInspectorSections the long id of the target
    end try
+   try
+      oxtbInspectorEffectsColors the long id of the target, the systemAppearance is "dark"
+   end try
 
    local tScaleFactor
    put the cREVGeneral["scalefactor"] of this stack into tScaleFactor
@@ -425,6 +428,208 @@ command oxtbInspectorSections pTarget
       end if
    end if
 end oxtbInspectorSections
+
+# OXTB7: the Graphic Effects pane's list of effects (group "Effect Select"
+# of card "revGraphicEffects") in a dark IDE. It was saved for a light
+# one: a white panel at blendLevel 60 and a light blue bar under the
+# selected effect, both under the IDE's words, which are white while the
+# IDE is dark. So the list was white words on grey and the selected one
+# white on light blue, which could not be read. While the IDE is dark the
+# panel is darker (blendLevel 88) and the bar is the desktop's selection
+# colour (the global hiliteColor), as every other list's; while it is light
+# they are what the stack was saved with. In memory only, on each
+# inspector as it opens, as oxtbInspectorSections.
+command oxtbInspectorEffectsColors pTarget, pDark
+   local tStack, tGroup
+   if word 1 of pTarget is "stack" then
+      put the short name of pTarget into tStack
+   else
+      put the short name of the owner of pTarget into tStack
+   end if
+   if not (tStack is "revTemplatePalette" or tStack begins with "revPropertyPalette") then exit oxtbInspectorEffectsColors
+   if there is not a group "Effect Select" of card "revGraphicEffects" of stack tStack then exit oxtbInspectorEffectsColors
+   put the long id of group "Effect Select" of card "revGraphicEffects" of stack tStack into tGroup
+   if pDark then
+      set the blendLevel of graphic "background" of tGroup to 88
+      set the backColor of graphic "selection" of tGroup to the hiliteColor
+   else
+      set the blendLevel of graphic "background" of tGroup to 60
+      set the backColor of graphic "selection" of tGroup to "181,213,255"
+   end if
+end oxtbInspectorEffectsColors
+
+# OXTB7: labels cut off on Linux and Windows. The IDE's windows were laid
+# out with macOS's fonts, and Linux's and Windows' are wider, so in the
+# Standalone Settings and Find and Replace a few words lost letters
+# ("Print Dialo", "Case Sensitiv", "egal Trademarks:"). As each card of
+# those windows opens (each pane of the Standalone Settings is a card), a
+# label button or a locked one-line field on it whose words need up to
+# kOxtbFitMost more pixels than it has is made that much wider, on the side
+# its words grow to: to the right, or to the left for a right-aligned one
+# (a centred one is left as it is). Only when nothing is there: no control
+# a user can see with it meets the strip it takes (a hidden one, or one in
+# another pane of a card that shows one pane at a time, is not seen with
+# it; nor is a neighbour whose edge only touches the strip's top or bottom
+# by kOxtbFitEdge pixels), and the strip is inside the window. A label that
+# fits, as every one does with macOS's fonts, is left as it is. Only the
+# card that is open is measured: a closed card's words have no font yet,
+# and measure narrower than they draw. In memory only, as
+# oxtbInspectorSections; the stacks are not changed.
+constant kOxtbFitStacks = "revStandaloneSettings,revSearch"
+constant kOxtbFitMost = 40
+constant kOxtbFitEdge = 3
+constant kOxtbFitStyles = "standard,default,rectangle,roundrect,shadow,transparent,opaque,checkbox,radioButton"
+
+-- (after the card's own preOpenCard and openCard, which set its labels'
+-- words, and once it is open; nothing is queued for any other stack's
+-- cards, so a user's stack sees no message it did not see before)
+local sFitPending
+command oxtbFitLabelsLater pTarget
+   if word 1 of pTarget is not "card" then exit oxtbFitLabelsLater
+   if the short name of the owner of pTarget is not among the items of kOxtbFitStacks then exit oxtbFitLabelsLater
+   if sFitPending is empty then send "oxtbFitPendingLabels" to me in 0 milliseconds
+   put pTarget & return after sFitPending
+end oxtbFitLabelsLater
+
+command oxtbFitPendingLabels
+   local tTargets
+   put sFitPending into tTargets
+   put empty into sFitPending
+   repeat for each line tTarget in tTargets
+      try
+         if there is a tTarget then oxtbFitLabels tTarget
+      end try
+   end repeat
+end oxtbFitPendingLabels
+
+-- pTarget: the card that opened
+command oxtbFitLabels pTarget
+   local tStack, tCard, tControl, tNeeds, tStrip
+   if word 1 of pTarget is not "card" then exit oxtbFitLabels
+   put the long id of pTarget into tCard
+   put the long id of the owner of tCard into tStack
+   if word 1 of tStack is not "stack" or the short name of tStack is not among the items of kOxtbFitStacks then exit oxtbFitLabels
+   if the mode of tStack is 0 or the long id of this card of tStack is not tCard then exit oxtbFitLabels
+   repeat with i = 1 to the number of controls of tCard
+      put the long id of control i of tCard into tControl
+      put oxtbFitNeeds(tControl) into tNeeds
+      if tNeeds <= 0 or tNeeds > kOxtbFitMost then next repeat
+      -- the strip the label takes, beside it on the side its words grow to
+      put the rect of tControl into tStrip
+      switch the textAlign of tControl
+         case "right"
+            put item 1 of tStrip into item 3 of tStrip
+            subtract tNeeds from item 1 of tStrip
+            if item 1 of tStrip < 0 then next repeat
+            break
+         case "center"
+            next repeat
+         default
+            put item 3 of tStrip into item 1 of tStrip
+            add tNeeds to item 3 of tStrip
+            if item 3 of tStrip > the width of tStack then next repeat
+      end switch
+      if oxtbFitBlocked(tCard, tControl, tStrip) then next repeat
+      set the rect of tControl to min(item 1 of tStrip, item 1 of the rect of tControl), item 2 of tStrip, \
+            max(item 3 of tStrip, item 3 of the rect of tControl), item 4 of tStrip
+   end repeat
+end oxtbFitLabels
+
+-- the pixels pControl's words need beyond its width: a label button's or
+-- a locked one-line field's (as tools/ci/ui-tour.livecodescript measures
+-- them), or 0
+function oxtbFitNeeds pControl
+   local tNeeds
+   switch word 1 of pControl
+      case "button"
+         if not the showName of pControl or the icon of pControl is not 0 then return 0
+         if the style of pControl is not among the items of kOxtbFitStyles then return 0
+         put the formattedWidth of pControl - oxtbFitMargin(pControl, 3) - the width of pControl into tNeeds
+         break
+      case "field"
+         if not the lockText of pControl or not the dontWrap of pControl or the hScrollbar of pControl then return 0
+         if the number of lines of the text of pControl is not 1 then return 0
+         put the formattedWidth of pControl - oxtbFitMargin(pControl, 3) \
+               - (the width of pControl - the borderWidth of pControl) into tNeeds
+         break
+      default
+         return 0
+   end switch
+   if tNeeds > 0 then return tNeeds + 2
+   return 0
+end oxtbFitNeeds
+
+function oxtbFitMargin pObject, pSide
+   local tMargins
+   put the margins of pObject into tMargins
+   if the number of items of tMargins < 4 then return item 1 of tMargins
+   return item pSide of tMargins
+end oxtbFitMargin
+
+-- whether a control a user can see with pControl meets pStrip: any
+-- control on the card but a group, a hidden one (oxtbFitSeen), one in
+-- another pane than pControl's (oxtbFitApart), and one that meets the
+-- strip only in its top or bottom kOxtbFitEdge pixels
+function oxtbFitBlocked pCard, pControl, pStrip
+   local tOther, tRect
+   add kOxtbFitEdge to item 2 of pStrip
+   subtract kOxtbFitEdge from item 4 of pStrip
+   repeat with i = 1 to the number of controls of pCard
+      put the long id of control i of pCard into tOther
+      if tOther is pControl or word 1 of tOther is "group" then next repeat
+      put the rect of tOther into tRect
+      if item 1 of pStrip >= item 3 of tRect or item 1 of tRect >= item 3 of pStrip \
+            or item 2 of pStrip >= item 4 of tRect or item 2 of tRect >= item 4 of pStrip then next repeat
+      if not oxtbFitSeen(tOther) then next repeat
+      if oxtbFitApart(pControl, tOther) then next repeat
+      return true
+   end repeat
+   return false
+end oxtbFitBlocked
+
+-- whether pControl and every group it is in are visible
+function oxtbFitSeen pControl
+   local tObject
+   put pControl into tObject
+   repeat 100 times
+      if word 1 of tObject is among the items of "card,stack," then return true
+      if not the visible of tObject then return false
+      put the long id of the owner of tObject into tObject
+   end repeat
+   return true
+end oxtbFitSeen
+
+-- whether two controls are in different panes of one window, shown one at
+-- a time: below the group or card they are both in, each is in a group of
+-- its own, and those two groups take the same place (most of the smaller)
+function oxtbFitApart pOne, pTwo
+   local tOwners, tObject, tOne, tTwo, tA, tB, tWidth, tHeight
+   -- each of pOne's owners, and the one below it on the way to pOne
+   put pOne into tObject
+   repeat 100 times
+      if word 1 of tObject is among the items of "card,stack," then exit repeat
+      put tObject into tOwners[the long id of the owner of tObject]
+      put the long id of the owner of tObject into tObject
+   end repeat
+   -- the lowest owner of pTwo's that is one of pOne's
+   put pTwo into tTwo
+   put the long id of the owner of pTwo into tObject
+   repeat 100 times
+      if tOwners[tObject] is not empty then exit repeat
+      if word 1 of tObject is among the items of "card,stack," then return false
+      put tObject into tTwo
+      put the long id of the owner of tObject into tObject
+   end repeat
+   put tOwners[tObject] into tOne
+   if word 1 of tOne is not "group" or word 1 of tTwo is not "group" then return false
+   put the rect of tOne into tA
+   put the rect of tTwo into tB
+   put min(item 3 of tA, item 3 of tB) - max(item 1 of tA, item 1 of tB) into tWidth
+   put min(item 4 of tA, item 4 of tB) - max(item 2 of tA, item 2 of tB) into tHeight
+   if tWidth <= 0 or tHeight <= 0 then return false
+   return tWidth * tHeight * 2 > min((item 3 of tA - item 1 of tA) * (item 4 of tA - item 2 of tA), \
+         (item 3 of tB - item 1 of tB) * (item 4 of tB - item 2 of tB))
+end oxtbFitApart
 
 # OK-2007-07-06 : Reworked recent paths system
 command revUpdateRecentFiles pStack
@@ -502,6 +707,10 @@ local lNoRecurse
 
 on preOpenCard
    global gREVStackName
+   
+   try
+      oxtbFitLabelsLater the long id of the target
+   end try
    
    if lNoRecurse then
       put false into lNoRecurse
@@ -1066,14 +1275,38 @@ function revOKTarget pWhich
    else put the long id of the target into tParse
    get wordOffset("stack",tParse)
    
-   local tStackName
+   local tStackName, tStack
    put word (it) to (it+1) of tParse into tStackName
+   put tStackName into tStack
    put the short name of tStackName into tStackName
    if char 1 to 3 of tStackName is "rev" then return true
    if tStackName is among the items of "Script Error,Execution Error,Script Errors,Home,Message Box,Script Debugger,Answer Dialog,Ask Dialog,file selector,Updater Wrapper" then return true
+   -- OXTB7: the IDE's own stacks whose names begin with "oxt", not "rev"
+   -- (libraries/oxtbtoolbar and oxtbhelp, updates/oxtUpdater). The Tools
+   -- palette's quarter-second timer in oxtbtoolbar filled the Message
+   -- Watcher, which hides only the IDE's messages, with oxtbTmTick,
+   -- oxtbModern and oxtbLook. Only a file in the Toolset folder is the
+   -- IDE's: a user's stack of such a name is still the user's.
+   if char 1 to 3 of tStackName is "oxt" and revOKTargetInToolset(tStack) then return true
    
    return false
 end revOKTarget
+
+-- OXTB7: whether pStack is a file in the IDE's Toolset folder, the
+-- folder this library's own folder (libraries) is in
+private function revOKTargetInToolset pStack
+   local tToolset, tFile
+   try
+      put the effective filename of me into tToolset
+      set the itemDelimiter to "/"
+      delete item -2 to -1 of tToolset
+      put the effective filename of pStack into tFile
+   catch tError
+      return false
+   end try
+   if tToolset is empty or tFile is empty then return false
+   return char 1 to (the number of chars of tToolset + 1) of tFile is (tToolset & "/")
+end revOKTargetInToolset
 
 --on colorChanged
 --  put revPalettesList() into tList

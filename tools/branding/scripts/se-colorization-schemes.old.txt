@@ -1,0 +1,30 @@
+      case "no colorization"
+         put "group commands none 0,0,0" & return & \
+               "group properties none 0,0,0" & return & \
+               "group functions none 0,0,0" & return & \
+               "class error none 0,0,0" & return & \
+               "class singlecomment none 0,0,0" & return & \
+               "class multicomment none 0,0,0" & return & \
+               "class identifier none 0,0,0" & return & \
+               "class literal none 0,0,0" & return & \
+               "class number none 0,0,0" & return & \
+               "class keyword none 0,0,0" & return & \
+               "class operator none 0,0,0" & return & \
+               "keyword on none 0,0,0" & return & \
+               "keyword end none 0,0,0" & return & \
+               "keyword if none 0,0,0" & return & \
+               "keyword then none 0,0,0" & return & \
+               "keyword else none 0,0,0" & return & \
+               "keyword function none 0,0,0" & return & \
+               "keyword setprop none 0,0,0" & return & \
+               "keyword getprop none 0,0,0" & return & \
+               "keyword repeat none 0,0,0" & return & \
+               "keyword switch none 0,0,0" & return & \
+               "keyword try none 0,0,0" & return & \
+               "keyword catch none 0,0,0" & return & \
+               "keyword case none 0,0,0" & return & \
+               "keyword default none 0,0,0" & return & \
+               "keyword finally none 0,0,0" into pPreferencesArray["colorization,config"]
+         break
+   end switch
+end seColorizationLoadScheme

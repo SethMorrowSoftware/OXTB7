@@ -1066,6 +1066,13 @@ end recentFileNamesListGet
 ////////////////////////////////////////////////////////////////////////////////
 
 command revIDECheckForUpdates
+   -- OXTB7: its own updater (updates/oxtUpdater), as Help > Check for
+   -- Updates runs it. The program below, LiveCode's installer, is not in
+   -- an OXTB7 package, so Preferences' Check For Updates did nothing
+   if there is a stack "oxtUpdater" then
+      send "oxtRunUpdateCheck" to stack "oxtUpdater"
+      exit revIDECheckForUpdates
+   end if
    if line 3 of revLicenseInfo is not "evaluation" then
       local tCommand
       set the itemdelimiter to "/"

@@ -427,9 +427,14 @@ function oxtbResourceCenterWords pPage
    return empty
 end oxtbResourceCenterWords
 
+-- The Resource Center is drawn light (a light list, white pages) and its
+-- words took the IDE's text colour, which is light while the IDE is dark:
+-- light grey on light grey, white on white. Its words are this colour.
+constant kRcTextColour = "34,34,34"
+
 -- Sent by the Resource Center's preOpenStack, after it loads its
--- preferences: the page a first start opens on, and each page's words. A
--- page that is not there is left as it is.
+-- preferences: the page a first start opens on, the colour of its words,
+-- and each page's words. A page that is not there is left as it is.
 command oxtbResourceCenterSetup
    local tStack
    if there is not a stack kResourceCenter then exit oxtbResourceCenterSetup
@@ -441,6 +446,9 @@ command oxtbResourceCenterSetup
       end if
    end try
    try
+      if the textColor of tStack is empty then set the textColor of tStack to kRcTextColour
+   end try
+   try
       set the text of field id kRcGettingStartedField of card "GettingStarted" of tStack to \
             oxtbResourceCenterWords("GettingStarted")
    end try
@@ -449,3 +457,51 @@ command oxtbResourceCenterSetup
             oxtbResourceCenterWords("UserGuide")
    end try
 end oxtbResourceCenterSetup
+
+------------------------------------------------------------ The Dictionary
+
+-- The Dictionary's list (a data grid) takes its rows' colours from the
+-- data grid library, whose dark ones (OXT Lite 7's) alternate grey with
+-- the navy of a selected row, so that every other entry looked selected.
+-- While the IDE is dark its alternate rows are a grey a shade lighter
+-- than the others; while it is light, the library's own colour, as before.
+-- Only the Dictionary's grid: a user's data grids keep the library's.
+constant kDictionary = "revDictionary"
+constant kDictionaryDarkAlternate = "78,80,84"
+
+function oxtbDictionaryAlternateRowColour
+   local tDark
+   put false into tDark
+   try
+      put value("oxtbIdeDark()", stack "oxtbToolbar") into tDark
+   end try
+   if tDark is true then return kDictionaryDarkAlternate
+   return empty
+end oxtbDictionaryAlternateRowColour
+
+-- LiveCode's user notes, under each entry: a bar ("User contributed
+-- notes", About notes, Add Note) and the notes RunRev's servers kept, which
+-- are gone. The viewer (group "Comment Viewer", copied from card
+-- "Templates" under each card's entry) is hidden: the template, so a copy
+-- made later is hidden too, and the copies made already. Its content
+-- groups hide it in place of updating it (tools/branding/patch_stacks.py),
+-- so an entry shown no longer asks for its notes. Its custom properties,
+-- where the Dictionary keeps the entry shown, are as before.
+constant kDictionaryNotesCards = "Templates,Index,Entry Viewer"
+
+-- Sent by the Dictionary's preOpenStack, last
+command oxtbDictionarySetup
+   local tCard
+   if there is not a stack kDictionary then exit oxtbDictionarySetup
+   try
+      set the dgProp["alternate row color"] of group "Grid" of card "Index" of stack kDictionary \
+            to oxtbDictionaryAlternateRowColour()
+   end try
+   repeat for each item tCard in kDictionaryNotesCards
+      try
+         if there is a group "Comment Viewer" of card tCard of stack kDictionary then
+            hide group "Comment Viewer" of card tCard of stack kDictionary
+         end if
+      end try
+   end repeat
+end oxtbDictionarySetup

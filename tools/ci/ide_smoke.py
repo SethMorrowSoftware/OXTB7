@@ -678,9 +678,13 @@ DARK_GTKRC = '''style "oxtb7dark" {
   bg[PRELIGHT] = "#3a3a3a"
   bg[ACTIVE] = "#333333"
   bg[SELECTED] = "#355a8c"
+  bg[INSENSITIVE] = "#2b2b2b"
   base[NORMAL] = "#1e1e1e"
+  base[INSENSITIVE] = "#262626"
   fg[NORMAL] = "#e6e6e6"
+  fg[INSENSITIVE] = "#7f7f7f"
   text[NORMAL] = "#e6e6e6"
+  text[INSENSITIVE] = "#7f7f7f"
 }
 class "*" style "oxtb7dark"
 widget_class "*" style "oxtb7dark"

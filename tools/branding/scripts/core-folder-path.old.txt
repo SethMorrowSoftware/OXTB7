@@ -1,0 +1,65 @@
+function ideCoreFolderPath pFolder, pFileName
+   local tPath, tEdition
+   put revLicenseType() into tEdition
+   set the itemDel to "/"
+   
+   if pFilename is not empty then
+      switch pFolder
+         case "skin"
+            put item 1 to -2 of the filename of stack "home" & "/resources/" & tEdition & "/ideSkin/" & pFileName into tPath
+            break
+         case "videos"
+            put item 1 to -2 of the filename of stack "home" & "/resources/" & tEdition & "/videos/" & pFileName into tPath
+            break
+         case "StartCenter/firstApp"
+            put item 1 to -2 of the filename of stack "home" & "/resources/StartCenter/firstApp/" & pFileName into tPath
+            break
+      end switch
+      
+      if there is a file (tPath) then
+         return tPath
+      else
+         // If the file is not found try the other edition
+         if tEdition is "commercial" or tEdition is "professional" then
+            switch pFolder
+               case "skin"
+                  put item 1 to -2 of the filename of stack "home" & "/resources/community/ideSkin/" & pFileName into tPath
+                  break
+               case "videos"
+                  put item 1 to -2 of the filename of stack "home" & "/resources/community/videos/" & pFileName into tPath
+                  break
+            end switch
+            
+            if there is a file (tPath) then
+               return tPath
+            end if
+         else if tEdition is "community" then
+            switch pFolder
+               case "skin"
+                  put item 1 to -2 of the filename of stack "home" & "/resources/commercial/ideSkin/" & pFileName into tPath
+                  break
+               case "videos"
+                  put item 1 to -2 of the filename of stack "home" & "/resources/commercial/videos/" & pFileName into tPath
+                  break
+            end switch
+            if there is a file (tPath) then
+               return tPath
+            end if
+         end if
+      end if
+      
+      // If we have not found the file yet then return the commercial edition path
+      switch pFolder
+         case "skin"
+            put item 1 to -2 of the filename of stack "home" & "/resources/commercial/ideSkin/" & pFileName into tPath
+            break
+         case "videos"
+            put item 1 to -2 of the filename of stack "home" & "/resources/commercial/videos/" & pFileName into tPath
+            break
+      end switch
+   else
+      // No file name provided, assume we want a path to a folder
+      put item 1 to -2 of the filename of stack "home" & "/resources/" & pFolder into tPath
+   end if
+   return tPath
+end ideCoreFolderPath

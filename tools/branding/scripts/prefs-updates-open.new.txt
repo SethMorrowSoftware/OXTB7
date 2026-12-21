@@ -1,0 +1,9 @@
+on preOpenCard
+   -- OXTB7: LiveCode's installer read these four, and it is not in an
+   -- OXTB7 package: its updater (updates/oxtUpdater) gets the latest
+   -- release when Check For Updates is clicked. They did nothing
+   repeat for each item tKind in "stable,maintainence,beta,development"
+      hide button ("Notify me of" && tKind && "releases") of cd "Updates"
+   end repeat
+   set the topLeft of button "Check For Updates" of cd "Updates" to 161,8
+end preOpenCard

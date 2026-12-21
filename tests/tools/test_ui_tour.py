@@ -30,6 +30,7 @@ LOG = (
     'SHOT 02-about.png\trevAbout\tAbout OXTB7\n'
     'FIT about\tfield "Credits" (3)\t12 lines in 9\n'
     'FIT about\tfield "Credits" (3)\t12 lines in 9\n'
+    'READ about\tfield "Menu" (2)\tits selected line\'s words are 41 from its hilite\n'
     'ERROR can\'t find handler | 573\n'
     'STEP about FAILED 219,12,4\n'
     'DONE\n')
@@ -60,6 +61,7 @@ class ParseLogTest(unittest.TestCase):
         self.assertEqual(run['brand'], [('toolbar', 'button "Help" (10)', 'LiveCode',
                                          'LiveCode 7.1.4 Release Notes')])
         self.assertEqual(run['fit'], [('about', 'field "Credits" (3)', '12 lines in 9')] * 2)
+        self.assertEqual(run['read'], [('about', 'field "Menu" (2)', "its selected line's words are 41 from its hilite")])
         self.assertEqual(run['info'], ['the IDE has started'])
 
     def test_a_windows_log_reads_the_same(self):
@@ -89,7 +91,8 @@ class FindingsTest(unittest.TestCase):
     def test_a_brand_finding_is_of_every_platform_and_a_fit_of_one(self):
         found = ui_tour.findings(self.run_of(), 'linux')
         self.assertEqual(found, ['BRAND\ttoolbar\tbutton "Help" (10)\tLiveCode',
-                                 'FIT\tlinux\tabout\tfield "Credits" (3)'])
+                                 'FIT\tlinux\tabout\tfield "Credits" (3)',
+                                 'READ\tlinux\tabout\tfield "Menu" (2)'])
         self.assertEqual(ui_tour.findings(self.run_of(), 'win32')[1],
                          'FIT\twindows\tabout\tfield "Credits" (3)')
         self.assertEqual(ui_tour.findings(self.run_of(), 'darwin')[1],
@@ -109,6 +112,15 @@ class FindingsTest(unittest.TestCase):
         self.assertEqual(new, ['FIT\tlinux\tx\ty'])
         # another platform's FIT is not looked for here, so never "gone"
         self.assertEqual(gone, ['BRAND\tgone\tb\tRevolution', 'FIT\tlinux\told\tz'])
+
+    def test_a_read_finding_is_of_one_platform_as_a_fit_is(self):
+        # how a selected line is drawn is the platform's theme's
+        found = ['READ\tlinux\tpreferences-general\tfield "Menu" (2)']
+        allowed = ['READ\twindows\tpreferences-general\tfield "Menu" (2)',
+                   'READ\tlinux\tapplication-browser\tfield "List" (4)']
+        new, gone = ui_tour.compare(found, allowed, 'linux')
+        self.assertEqual(new, found)
+        self.assertEqual(gone, ['READ\tlinux\tapplication-browser\tfield "List" (4)'])
 
     def test_nothing_new_and_nothing_gone_against_itself(self):
         found = ui_tour.findings(self.run_of(), 'linux')
@@ -250,8 +262,55 @@ class TourScriptTest(unittest.TestCase):
             self.assertIn(name, text(ui_tour.__file__))
 
     def test_it_writes_the_lines_ui_tour_reads(self):
-        for word in ('STARTED', 'DONE', 'STEP', 'ERROR', 'SHOT', 'BRAND', 'FIT', 'INFO'):
+        for word in ('STARTED', 'DONE', 'STEP', 'ERROR', 'SHOT', 'BRAND', 'FIT', 'READ', 'INFO'):
             self.assertRegex(self.script, r'tourRecord "%s\b' % word, word)
+
+    def test_a_lists_selected_line_must_read_on_its_hilite(self):
+        # a picture of the selected line's words, the hilite its commonest
+        # lightness and the words the farthest from it
+        check = self.script[self.script.index('command tourReadCheck'):self.script.index('end tourReadCheck')]
+        self.assertIn('the hilitedLines of pField', check)
+        self.assertIn('the formattedRect of word 1 to -1 of line tLine of pField', check)
+        # (a rect of a stack is refused under -ui, so the whole card is
+        # taken, as tourShot takes it, and read within the line's rect)
+        self.assertIn('export snapshot from this card of stack (the short name of tStack) to tPicture as PNG', check)
+        self.assertIn('put (y * tWidth + x) * 4 into i', check)
+        self.assertIn('299 * byteToNum(byte i + 2 of tData) + 587 * byteToNum(byte i + 3 of tData)', check)
+        self.assertIn('if tFar < kReadContrast then', check)
+        self.assertEqual(int(re.search(r'^constant kReadContrast = (\d+)$', self.script, re.M).group(1)), 90)
+        # every field the look reaches is checked
+        self.assertIn('   tourReadCheck pShot, pField, pName\n', self.script)
+
+    def handler(self, name):
+        start = re.search(r'^(?:on|command|function) %s\b' % name, self.script, re.M).start()
+        return self.script[start:self.script.index('end %s' % name, start)]
+
+    def test_an_inspector_section_is_chosen_as_a_user_chooses_it(self):
+        # menuHistory gives the Section menu the section's label and sends
+        # menuPick; a menuPick sent alone left the label of the first
+        step = self.handler('tour_inspector')
+        self.assertIn('set the menuHistory of button "Section" of this card of stack tPalette to tLine', step)
+        self.assertNotIn('send "menuPick" && quote & tSection', step)
+
+    def test_the_dictionary_is_pictured_with_an_entry(self):
+        step = self.handler('tour_dictionary')
+        self.assertIn('tourShot "revDictionary", "dictionary"\n', step)
+        self.assertIn('send "setSearch answer" to tCard', step)
+        self.assertIn('if tData["Keyword"] is not "answer" then throw', step)
+        self.assertIn('dispatch "dataGridSelectedChanged" to tCard with the dgHilitedIndexes of tGrid', step)
+        self.assertIn('tourShot "revDictionary", "dictionary-entry"', step)
+
+    def test_table_cells_and_scrolled_content_are_not_cut_words(self):
+        # a data grid's cells are cut at their column's width, and a
+        # scrolling group's content runs past the window by design
+        look = self.handler('tourLookField')
+        self.assertIn('if the long name of pField contains "group" && quote & "dgList" & quote then exit tourLookField', look)
+        self.assertLess(look.index('tourBrandCheck'), look.index('dgList'))
+        self.assertLess(look.index('tourReadCheck'), look.index('dgList'))
+        edge = self.handler('tourLookAt')
+        self.assertIn('and not tourInScroller(pControl) then', edge)
+        scroller = self.handler('tourInScroller')
+        self.assertIn('if the vScrollbar of tOwner or the hScrollbar of tOwner then return true', scroller)
 
     def test_script_errors_go_to_the_log_not_a_dialog(self):
         self.assertIn('on errorDialog', self.script)
@@ -280,7 +339,7 @@ class BaselineTest(unittest.TestCase):
                 self.assertEqual(len(fields), 4, line)
                 self.assertIn(fields[3], words, line)
             else:
-                self.assertEqual(fields[0], 'FIT', line)
+                self.assertIn(fields[0], ('FIT', 'READ'), line)
                 self.assertEqual(len(fields), 4, line)
                 self.assertIn(fields[1], ('linux', 'windows', 'macos'), line)
         self.assertEqual(len(self.lines), len(set(self.lines)))
@@ -295,8 +354,9 @@ class BaselineTest(unittest.TestCase):
 
     def test_liveCodes_name_is_kept_only_where_it_is_the_right_one(self):
         # the About box's copyright and credits, LiveCode 7.1.4's release
-        # notes in the Help menu, and the names of libraries a stack's
-        # settings keep; any other is a window still LiveCode's
+        # notes in the Help menu, the names of libraries a stack's
+        # settings keep, and the Script Editor's colour scheme a user's
+        # preferences keep by name; any other is a window still LiveCode's
         brand = sorted(tuple(l.split('\t')[1:3]) for l in self.lines if l.startswith('BRAND'))
         self.assertEqual(brand, sorted([
             ('about', 'field "Copyright" (1)'),
@@ -304,6 +364,7 @@ class BaselineTest(unittest.TestCase):
             ('about', 'field "Credits" (3)'),
             ('menu-Help', 'menu "Help"'),
             ('object-library', 'field "description" (2)'),
+            ('preferences-script-editor', 'button "Colorization Scheme" (10)'),
             ('standalone-settings-general', 'field "scriptlibraries" (4)'),
             ('toolbar', 'button "Help" (10)')]))
 

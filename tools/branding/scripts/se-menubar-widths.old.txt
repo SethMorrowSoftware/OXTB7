@@ -1,0 +1,22 @@
+command sizeMenubarButtons
+   local tMenuW
+   local myLeft
+   local myMBItems
+   local myMBcount
+   local myMBname
+   if the platform contains "linux" or the platform contains "win" then
+      put the formattedWidth of button "File" of group "Menubar" into tMenuW
+      put the left of button "File" of group "Menubar" into myLeft
+      put the controlnames of group "Menubar" into myMBItems
+      replace return with "," in myMBItems
+      put 0 into myMBcount
+      repeat the number of items in myMBItems
+         add 1 to myMBcount
+         put item myMBcount of myMBItems into myMBname
+         put the formattedWidth of button myMBname of group "Menubar" into tMenuW
+         set the width of button myMBname of group "Menubar" to tMenuW
+         set the left of button myMBname of group "Menubar" to myLeft
+         put myLeft + tMenuW into myLeft 
+      end repeat
+   end if
+end sizeMenubarButtons

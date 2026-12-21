@@ -138,7 +138,7 @@ constant kLookPref = "cOxtbToolbarLook"
 -- Beyond's Tools palette: its colours and its filter (oxtbTmBuild)
 local sTmColours, sTmFilter, sTmTicking
 constant kLooks = "beyond,beyond-green,beyond-orange,beyond-blue,beyond-graphite,orange,green,blue,graphite,classic"
-constant kLookNames = "Modern: purple (OXT-Beyond)|Modern: hunter green|Modern: orange|Modern: blue|Modern: graphite|Filled: orange|Filled: hunter green|Filled: blue|Filled: graphite|Classic (OXT Lite 7)"
+constant kLookNames = "Modern: purple (OXT-Beyond)|Modern: hunter green|Modern: orange|Modern: blue|Modern: graphite|Filled: orange|Filled: hunter green|Filled: blue|Filled: graphite|Classic"
 
 -- True for the Beyond look, in any of its colours
 function oxtbModern

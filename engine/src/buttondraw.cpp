@@ -46,6 +46,21 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #include "graphics_util.h"
 
 // MW-2011-09-06: [[ Redraw ]] Added 'sprite' option - if true, ink and opacity are not set.
+// OXTB7: whether the engine draws with a dark GTK theme on Linux: the
+// theme's window background under half luma (Rec. 601). A disabled label
+// was etched there as on a light theme, a white copy of its words a pixel
+// down and right of them, which made it look brighter than an enabled
+// one. With a dark theme a disabled label is dimmed instead, as the dark
+// look (lookAndFeel "Dark") and GTK menus already were. Light themes, and
+// every other platform, draw as before.
+static bool MCButtonGtkThemeIsDark(void)
+{
+	if (!IsNativeGTK())
+		return false;
+	const MCColor& t_back = MCscreen -> background_pixel;
+	return 299 * (uint32_t)t_back . red + 587 * (uint32_t)t_back . green + 114 * (uint32_t)t_back . blue < 1000 * 0x8000U;
+}
+
 void MCButton::draw(MCDC *dc, const MCRectangle& p_dirty, bool p_isolated, bool p_sprite)
 {
 	MCRectangle dirty;
@@ -374,7 +389,7 @@ void MCButton::draw(MCDC *dc, const MCRectangle& p_dirty, bool p_isolated, bool 
 				// Opacity is applied after dc->save() so it gets restored.
 				setforeground(dc, DI_FORE, False);
 			}
-			else if (MClook == LF_DARK)
+			else if (MClook == LF_DARK || MCButtonGtkThemeIsDark())
 			{
 				// Dark theme: disabled items use 30% opacity instead of
 				// the etched shadow effect. Keep the normal foreground color
@@ -484,9 +499,12 @@ void MCButton::draw(MCDC *dc, const MCRectangle& p_dirty, bool p_isolated, bool 
 			// Linux GTK / Dark theme: apply 30% opacity for disabled items so the
 			// text appears dimmed instead of using the etched shadow effect.
 			// Set after save() so restore() will reset it to 100%.
+			// OXTB7: and a dark GTK theme's disabled labels (MCButtonGtkThemeIsDark).
+			bool t_gtk_dark;
+			t_gtk_dark = MCButtonGtkThemeIsDark();
 			if ((flags & F_DISABLED) != 0
 				&& ((IsNativeGTK() && (style == F_MENU || menucontrol != MENUCONTROL_NONE))
-					|| MClook == LF_DARK))
+					|| MClook == LF_DARK || t_gtk_dark))
 				dc->setopacity(77); // ~30% of 255
 			
 			uindex_t t_totallen = 0;
@@ -548,7 +566,8 @@ void MCButton::draw(MCDC *dc, const MCRectangle& p_dirty, bool p_isolated, bool 
 				uint2 fontstyle;
 				fontstyle = gettextstyle();
 				if ((flags & F_DISABLED) != 0 && !t_themed_menu && MClook == LF_WIN95
-					&& !(IsNativeGTK() && (style == F_MENU || menucontrol != MENUCONTROL_NONE)))
+					&& !(IsNativeGTK() && (style == F_MENU || menucontrol != MENUCONTROL_NONE))
+					&& !t_gtk_dark)
 				{
 					drawlabel(dc, sx + 1 + loff, sy + 1 + loff, twidth, shadowrect, line, fontstyle, t_mnemonic);
 					if (getstyleint(flags) == F_MENU && menumode == WM_CASCADE)
@@ -576,7 +595,7 @@ void MCButton::draw(MCDC *dc, const MCRectangle& p_dirty, bool p_isolated, bool 
 
 				if (getstyleint(flags) == F_MENU && menumode == WM_CASCADE && !t_themed_menu)
 					drawcascade(dc, shadowrect); // draw arrow in text color
-				if (flags & F_DISABLED && MClook == LF_WIN95 || t_themed_menu)
+				if (flags & F_DISABLED && MClook == LF_WIN95 && !t_gtk_dark || t_themed_menu)
 					setforeground(dc, DI_TOP, False);
 				sy += fheight;
 				

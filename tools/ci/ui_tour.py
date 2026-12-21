@@ -39,8 +39,8 @@ Written to <out>:
 
 The tour fails, exit status 1, when it did not get to its end, a step
 failed, the IDE had a script error, or it found words of LiveCode's or OXT
-Lite's, or words that do not fit, that tools/ci/ui-tour-baseline.txt does
-not list. A finding of the baseline no longer found is printed, to be taken
+Lite's, words that do not fit, or a list's selected line whose words do not
+read on its hilite, that tools/ci/ui-tour-baseline.txt does not list. A finding of the baseline no longer found is printed, to be taken
 out of it. Only the Python 3 standard library is used.
 """
 
@@ -70,9 +70,9 @@ def parse_log(text):
     """The tour's lines, sorted: a dict of
     started, done (bools), steps [(name, ok, error)], errors [text],
     shots [(file, stack, title)], brand [(shot, where, word, words)],
-    fit [(shot, where, what)], info [text]"""
+    fit [(shot, where, what)], read [(shot, where, what)], info [text]"""
     run = {'started': False, 'done': False, 'steps': [], 'errors': [], 'shots': [],
-           'brand': [], 'fit': [], 'info': []}
+           'brand': [], 'fit': [], 'read': [], 'info': []}
     for line in text.replace('\r\n', '\n').replace('\r', '\n').split('\n'):
         word, _, rest = line.partition(' ')
         if word == 'STARTED':
@@ -91,9 +91,9 @@ def parse_log(text):
         elif word == 'BRAND':
             fields = rest.split('\t')
             run['brand'].append(tuple((fields + ['', '', '', ''])[:4]))
-        elif word == 'FIT':
+        elif word in ('FIT', 'READ'):
             fields = rest.split('\t')
-            run['fit'].append(tuple((fields + ['', '', ''])[:3]))
+            run[word.lower()].append(tuple((fields + ['', '', ''])[:3]))
         elif word == 'INFO':
             run['info'].append(rest)
     return run
@@ -111,12 +111,14 @@ def platform_name(platform=None):
 
 def findings(run, platform=None):
     """What the look found, as the baseline lists it, tab-separated:
-    "BRAND <shot> <where> <word>" and "FIT <platform> <shot> <where>". Words
-    that do not fit depend on the platform's fonts, and the pixels a FIT
-    names on their sizes, so a FIT is of one platform and its pixels are
-    not part of it"""
+    "BRAND <shot> <where> <word>", "FIT <platform> <shot> <where>" and
+    "READ <platform> <shot> <where>". Words that do not fit depend on the
+    platform's fonts, and the pixels a FIT names on their sizes, so a FIT
+    is of one platform and its pixels are not part of it; how a selected
+    line is drawn depends on the platform's theme, so a READ is too"""
     found = ['BRAND\t%s\t%s\t%s' % b[:3] for b in run['brand']]
     found += ['FIT\t%s\t%s\t%s' % ((platform_name(platform),) + f[:2]) for f in run['fit']]
+    found += ['READ\t%s\t%s\t%s' % ((platform_name(platform),) + r[:2]) for r in run['read']]
     return list(dict.fromkeys(found))
 
 
@@ -127,10 +129,10 @@ def read_baseline(path=BASELINE):
 
 def compare(found, allowed, platform=None):
     """(new, gone): the findings not in the baseline, and the baseline's
-    that are no longer found (of the baseline's FITs, only this
+    that are no longer found (of the baseline's FITs and READs, only this
     platform's)"""
     here = platform_name(platform)
-    mine = [a for a in allowed if not a.startswith('FIT\t') or a.split('\t')[1] == here]
+    mine = [a for a in allowed if not a.startswith(('FIT\t', 'READ\t')) or a.split('\t')[1] == here]
     return ([f for f in found if f not in allowed], [a for a in mine if a not in found])
 
 
@@ -289,7 +291,7 @@ def write_page(out, runs, title):
                 if shot == name:
                     notes.append('%s: %s says &ldquo;%s&rdquo;: %s' % (appearance, html.escape(where),
                                                                      html.escape(word), html.escape(words)))
-            for shot, where, what in run['fit']:
+            for shot, where, what in run['fit'] + run['read']:
                 if shot == name:
                     notes.append('%s: %s: %s' % (appearance, html.escape(where), html.escape(what)))
         window = next(iter(by[name].values()))

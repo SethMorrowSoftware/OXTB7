@@ -1147,6 +1147,41 @@ void MCBlock::drawstring(MCDC *dc, coord_t x, coord_t p_cell_left, coord_t p_cel
 
 
 // SN-2014-08-13: [[ Bug 13016 ]] Added a parameter for the left of the cell
+// OXTB7: whether a colour is dark (Rec. 601 luma under half), and whether
+// two colours are the same.
+static bool MCBlockColorIsDark(const MCColor& p_color)
+{
+	return 299 * (uint32_t)p_color . red + 587 * (uint32_t)p_color . green + 114 * (uint32_t)p_color . blue < 1000 * 0x8000U;
+}
+
+static bool MCBlockColorsAreSame(const MCColor& p_left, const MCColor& p_right)
+{
+	return p_left . red == p_right . red && p_left . green == p_right . green && p_left . blue == p_right . blue;
+}
+
+// OXTB7: Linux and Windows draw the selected words of a field in its
+// background colour on its hilite colour: white-ish on a light theme's
+// blue. A dark desktop theme (GTK on Linux) has a dark background and a
+// dark hilite, and the words were dark on dark, unreadable. This is true
+// when both colours are the theme's own (no object's backgroundColor or
+// hiliteColor sets them) and both are dark; the words are then drawn
+// white. A colour an object sets, and every light theme, draws as before.
+static bool MCBlockSelectionIsDarkOnDark(MCField *p_field, MCDC *p_dc)
+{
+	MCColor t_back, t_hilite;
+	MCPatternRef t_pattern;
+	int2 t_x, t_y;
+	t_pattern = nil;
+	if (!p_field -> getforecolor(DI_BACK, False, True, t_back, t_pattern, t_x, t_y, p_dc, p_field))
+		return false;
+	t_pattern = nil;
+	if (!p_field -> getforecolor(DI_HILITE, False, True, t_hilite, t_pattern, t_x, t_y, p_dc, p_field))
+		return false;
+	if (!MCBlockColorsAreSame(t_back, MCscreen -> background_pixel) || !MCBlockColorsAreSame(t_hilite, MChilitecolor))
+		return false;
+	return MCBlockColorIsDark(t_back) && MCBlockColorIsDark(t_hilite);
+}
+
 void MCBlock::draw(MCDC *dc, coord_t x, coord_t lx, coord_t cx, int2 y, findex_t si, findex_t ei, MCStringRef p_string, uint2 pstyle, uint32_t p_border_flags)
 {
 	if (flags & F_HAS_SHIFT)
@@ -1321,6 +1356,8 @@ void MCBlock::draw(MCDC *dc, coord_t x, coord_t lx, coord_t cx, int2 y, findex_t
 				if (hc.pixel == fc.pixel)
 					f->setforeground(dc, DI_BACK, False, True);
 			}
+			else if (MCBlockSelectionIsDarkOnDark(f, dc))
+				dc->setforeground(dc->getwhite());
 			else
 				f->setforeground(dc, DI_BACK, False, True);
 		}
