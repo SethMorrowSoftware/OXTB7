@@ -98,6 +98,16 @@ class Art(unittest.TestCase):
             self.assertNotIn('class="beyond"', f.read())
 
 
+OLDER_FORMATS = {
+    'palettes/revProjectBrowser.livecode': b'REVO2700',
+    '../Resources/Object Libraries/revObjectLibrary.rev': b'REVO2700',
+    '../Resources/Start Center/samples/sample_1/Balls.livecode': b'REVO5500',
+    '../Resources/Start Center/samples/sample_2/BookLibrary.livecode': b'REVO5500',
+    '../Resources/Start Center/samples/sample_3/mobileTemplate.livecode': b'REVO5500',
+    '../Resources/Start Center/samples/sample_4/balloon.livecode': b'REVO5500',
+}
+
+
 class Names(unittest.TestCase):
     def test_stacks_are_rebranded(self):
         self.assertEqual(subprocess.call([sys.executable, os.path.join(BRANDING, 'patch_stacks.py'), '--check']), 0)
@@ -110,12 +120,11 @@ class Names(unittest.TestCase):
             data = read('ide', 'Tools', 'Toolset', *name.split('/'))
             for old, new, _ in patch_stacks.changes_for(name, data):
                 self.assertEqual(len(old), len(new), (name, old[:40]))
-            # the Project Browser is LiveCode 7.1.4's and the Object
-            # Library's controls are 2004's, each saved in the 2.7 format, as
-            # it was imported; every other stack in the 7 format
-            self.assertEqual(data[:8], b'REVO2700' if name in ('palettes/revProjectBrowser.livecode',
-                                                               '../Resources/Object Libraries/revObjectLibrary.rev')
-                             else b'REVO7000', name)
+            # each stack in the format it was imported in: the Project
+            # Browser (LiveCode 7.1.4's) and the Object Library's controls
+            # (2004's) in the 2.7 format, the Start Center's samples in the
+            # 5.5 one, every other stack in the 7 format
+            self.assertEqual(data[:8], OLDER_FORMATS.get(name, b'REVO7000'), name)
 
     def test_stack_patch_refuses_a_changed_stack(self):
         with self.assertRaises(SystemExit):
@@ -156,6 +165,32 @@ class Names(unittest.TestCase):
         self.assertIn(b'repeat for each item tIcon in "icon,disabledicon,hilitedicon,visitedicon,armedicon"', builder)
         self.assertIn(b'put "revGeneralIcons" & return', builder)
         self.assertIn(b'revEnumerateIcons tLine', builder)
+
+    def test_the_start_centers_samples_name_oxtb7(self):
+        # what a reader of the four samples sees: the Book Library's
+        # introduction (kept as UTF-16, as a field whose text was ever
+        # Unicode keeps it, with a copy in the Inspector's table), the
+        # Balloon Game's comments and the identifiers a sample built for
+        # iOS or Android is given
+        samples = os.path.join('ide', 'Tools', 'Resources', 'Start Center', 'samples')
+        for folder, name in (('sample_1', 'Balls.livecode'), ('sample_2', 'BookLibrary.livecode'),
+                             ('sample_3', 'mobileTemplate.livecode'), ('sample_4', 'balloon.livecode')):
+            data = read(*(samples.split(os.sep) + [folder, name]))
+            for word in ('LiveCode', 'Revolution', 'RunRev', 'runrev'):
+                self.assertNotIn(word.encode('utf-16-be'), data, (name, word))
+                # what is left is a folder in the paths of the authors'
+                # own machines, in the samples' Standalone Settings and
+                # images' files, which are kept as they were
+                for m in re.finditer(word.encode('ascii'), data):
+                    self.assertEqual(data[m.start() - 1:m.start()], b'/', (name, data[m.start() - 30:m.end() + 20]))
+            self.assertNotIn(b'com.runrev.', data, name)
+        library = read(*(samples.split(os.sep) + ['sample_2', 'BookLibrary.livecode']))
+        self.assertEqual(library.count(patch_stacks.SAMPLE_SQL_NEW.encode('utf-16-be')), 1)
+        self.assertEqual(library.count(patch_stacks.SAMPLE_SQL_NEW.encode('ascii')), 1)
+        self.assertIn(b'   if there is a folder specialFolderPath("documents") then', library)
+        balloon = read(*(samples.split(os.sep) + ['sample_4', 'balloon.livecode']))
+        self.assertEqual(balloon.count(b'## The mouseUp message is sent by OXTB7 when'), 2)
+        self.assertNotIn(b'sent by LiveCode', balloon)
 
     def test_the_android_identifier_answer_has_no_runrev_example(self):
         settings = read('ide', 'Tools', 'Toolset', 'palettes', 'revstandalonesettings.rev')

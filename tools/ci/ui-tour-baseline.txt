@@ -62,3 +62,7 @@ FIT	linux	standalone-settings-android	field "hardware.camera.flash label" (36)
 FIT	linux	standalone-settings-android	field "hardware.camera.front label" (37)
 FIT	linux	standalone-settings-android	field "hardware.sensor.accelerometer label" (38)
 FIT	linux	find-and-replace	button "Stack" (8)
+
+# The Start Center's samples, as their authors made them: the Mobile
+# Template's label that its settings card shows one line of
+FIT	linux	samples-mobiletemplate	field "Label Field" (6)

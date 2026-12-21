@@ -37,6 +37,7 @@ on startup
       checkThePictures
       checkTheTitles
       checkLaunching
+      checkSamples
    catch tError
       put "FAIL error:" && line 1 of tError & return after sOut
    end try
@@ -247,3 +248,35 @@ command checkLaunching
          and value("oxtbStartCenterLink(" & quote & "academies" & quote & ")", stack "oxtbHelp") is empty
    remove the script of me from front
 end checkLaunching
+
+-- a click on a sample: it opens from its own file, which came with the
+-- IDE. LiveCode's launchResource first tried a download of it from
+-- livecodeshare.runrev.com, which is gone, and opened the file only if
+-- that failed; an address that answers with something that is not a
+-- stack (here, as the screenshot tour found in the IDE, the sample's own
+-- info.txt) left it opening nothing
+command checkSamples
+   local tGroup, tFile, tError, tOpened
+   repeat with i = 1 to 4
+      put the long id of group ("sample_" & i) of card "menu" of stack "revStartCenter" into tGroup
+      put the sample_stack of tGroup into tFile
+      check "sample" && i && "comes with the IDE", there is a file tFile and tFile begins with (revEnvironmentToolsPath() & "/Resources/Start Center/samples/")
+      set the itemDelimiter to slash
+      set the sample_download of tGroup to "file:" & item 1 to -2 of tFile & "/info.txt"
+      set the itemDelimiter to comma
+      put empty into tError
+      try
+         dispatch "launchResource" to card "menu" of stack "revStartCenter" with ("sample_" & i)
+      catch tError
+      end try
+      put there is a stack tFile into tOpened
+      if tOpened then put the mode of stack tFile > 0 into tOpened
+      check "sample" && i && "opens from its own file", tOpened
+      if not tOpened then put "  " & line 1 of tError & return after sOut
+      if there is a stack tFile then
+         lock messages
+         delete stack tFile
+         unlock messages
+      end if
+   end repeat
+end checkSamples

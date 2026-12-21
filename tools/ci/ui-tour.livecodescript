@@ -65,7 +65,7 @@ script "oxtbUiTour"
 --    DONE
 -- The script leaves the IDE running; ui_tour.py ends it.
 
-constant kSteps = "toolbar,menus,tools,start-center,about,dictionary,resource-center,message-box,inspector,field-inspector,image-inspector,card-inspector,stack-inspector,script-editor,application-browser,project-browser,preferences,standalone-settings,menu-builder,replicate,error-display,plugin-settings,find-and-replace,message-watcher,object-library,image-library,answer,ask,preferences-reset"
+constant kSteps = "toolbar,menus,tools,start-center,samples,about,dictionary,resource-center,message-box,inspector,field-inspector,image-inspector,card-inspector,stack-inspector,script-editor,application-browser,project-browser,preferences,standalone-settings,menu-builder,replicate,error-display,plugin-settings,find-and-replace,message-watcher,object-library,image-library,answer,ask,preferences-reset"
 -- the stack of the user's that the Message Box, the inspector, the Script
 -- Editor, the Standalone Settings and the Menu Builder are opened for.
 -- Named as a user's first stack would be: the User Guide's pictures
@@ -225,6 +225,24 @@ on tour_start_center
    tourShot "revStartCenter", "start-center"
    close stack "revStartCenter"
 end tour_start_center
+
+-- the Start Center's four samples, each opened as its button opens it
+on tour_samples
+   local tFile, tName
+   tourHelp "Start Center"
+   repeat with i = 1 to 4
+      put the sample_stack of group ("sample_" & i) of card "menu" of stack "revStartCenter" into tFile
+      dispatch "launchResource" to card "menu" of stack "revStartCenter" with ("sample_" & i)
+      tourWait 1500
+      if the mode of stack tFile is 0 then throw "the Start Center's sample" && i && "did not open"
+      put the short name of stack tFile into tName
+      -- named by the sample, as the order of the Start Center's is its
+      -- folders' order on the disk
+      tourShot tName, "samples-" & toLower(replaceText(tName, "[^A-Za-z0-9]+", "-"))
+      close stack tName
+   end repeat
+   close stack "revStartCenter"
+end tour_samples
 
 on tour_about
    tourHelp "About"

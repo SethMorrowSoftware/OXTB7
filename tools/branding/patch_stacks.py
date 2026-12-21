@@ -144,6 +144,15 @@ def same_line(old, new, count=1):
     return (old, new[:-1] + b' ' * (len(old) - len(new)) + b'\n', count)
 
 
+def same_utf16(old, new, count=1):
+    """same(), for words a field keeps as UTF-16 (big-endian), as a field
+    whose text was ever Unicode does: new padded with spaces at its end"""
+    old, new = old.encode('utf-16-be'), new.encode('utf-16-be')
+    if len(new) > len(old):
+        raise SystemExit('%r is longer than %r' % (new[:40], old[:40]))
+    return (old, new + ' '.encode('utf-16-be') * ((len(old) - len(new)) // 2), count)
+
+
 def same_right(old, new, count=1):
     """same(), padded at its start: for a right-aligned label, whose
     spaces before its words show as nothing"""
@@ -292,7 +301,42 @@ OBJECT_KEEP = (b'Its pictures are in the "Standard Images" library. A standalone
                b'set to when it is built: put the others in your stack, with the same ids.')
 
 
+# the Book Library sample's words on SQL
+SAMPLE_SQL_OLD = ('You do need some knowlege of SQL to work with databases within LiveCode but if you are not '
+                  'experienced with SQL there are lots of great resources available.')
+SAMPLE_SQL_NEW = ('You do need some knowledge of SQL to work with databases in OXTB7, but if you are not '
+                  'experienced with SQL there are lots of great resources available.')
+
+
 PATCHES = {
+    '../Resources/Start Center/samples/sample_4/balloon.livecode': [
+        # the Balloon Game sample's scripts, as its readers see them
+        same_line(b'## The mouseUp messgae is sent by LiveCode when the user clicks and releases on a control\n',
+                  b'## The mouseUp message is sent by OXTB7 when the user clicks and releases on a control\n', 2),
+    ],
+    '../Resources/Start Center/samples/sample_1/Balls.livecode': [
+        # the identifier a sample built for iOS is given: RunRev's, as
+        # the Standalone Settings showed it; one of the same length
+        same(b'com.runrev.balls', b'com.sample.balls'),
+    ],
+    '../Resources/Start Center/samples/sample_3/mobileTemplate.livecode': [
+        same(b'com.runrev.cloud_academy', b'com.sample.cloud_academy', 2),
+    ],
+    '../Resources/Start Center/samples/sample_2/BookLibrary.livecode': [
+        # the Book Library sample keeps its database in the documents
+        # folder, and used a temporary one only when there was no
+        # documents path at all; with a path but no folder (a Linux home
+        # without ~/Documents) SQLite could not make the file, and
+        # preOpenStack stopped on "invalid connection id" before the
+        # sample opened
+        same_line(b'   #check specialFolderPath("documents") is not empty\n'
+                  b'   if specialFolderPath("documents") is not empty then      \n',
+                  b'   # documents, if there is that folder\n'
+                  b'   if there is a folder specialFolderPath("documents") then\n'),
+        # its introduction, and the copy of it the Inspector's table keeps
+        same_utf16(SAMPLE_SQL_OLD, SAMPLE_SQL_NEW),
+        same(SAMPLE_SQL_OLD.encode('ascii'), SAMPLE_SQL_NEW.encode('ascii')),
+    ],
     '../Resources/Object Libraries/revObjectLibrary.rev': [
         # the Object Library's note under each of its 15 scripted controls,
         # which said to transfer the "Revolution Icons" library to your

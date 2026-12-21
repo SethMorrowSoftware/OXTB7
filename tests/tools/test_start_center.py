@@ -146,11 +146,19 @@ class TheStacks(unittest.TestCase):
         new = text(os.path.join(SCRIPTS, 'startcenter-preopen.new.txt'))
         self.assertIn(b'   put true into sDontShowVideo\n   go card "menu"\n', new)
 
-    def test_the_links_go_to_the_library_and_the_samples_open_as_before(self):
+    def test_the_links_go_to_the_library_and_the_samples_open_from_their_files(self):
         old = text(os.path.join(SCRIPTS, 'startcenter-launch.old.txt'))
         new = text(os.path.join(SCRIPTS, 'startcenter-launch.new.txt'))
-        samples = old[old.index(b'      case "sample_1"'):old.index(b'   end switch')]
-        self.assertIn(samples, new)
+        # the samples come with the IDE: each opens from its own file, as
+        # LiveCode's did when its download from livecodeshare.runrev.com
+        # (gone) failed; one that answered with what is not a stack opened
+        # nothing (tests/ide/start-center.livecodescript, checkSamples)
+        self.assertIn(b'go stack url (the sample_download of group pResource)', old)
+        self.assertNotIn(b'sample_download', new)
+        self.assertNotIn(b'go stack url', new)
+        self.assertIn(b'      case "sample_4"\n', new)
+        self.assertIn(b'         if there is a stack tStackName then\n            go stack tStackName\n'
+                      b'         else\n            go stack (the sample_stack of group pResource)\n', new)
         self.assertIn(b'      default\n', new)
         self.assertIn(b'dispatch "oxtbStartCenterLaunch" to stack "oxtbHelp" with pResource', new)
         self.assertFalse(b'livecode.com/links' in self.stack('revstartcenter.livecode'))
