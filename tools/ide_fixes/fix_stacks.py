@@ -33,6 +33,18 @@ The bugs, all from OXT Lite 7 (7.4.1) by Tom Perry, imported in 3464cd7:
     size asked for, as LiveCode draws it again, that is 10 pixel text, so
     Home is Helvetica 12 again, as in LiveCode. Two spaces after the font's
     name keep the script's length. Windows and macOS are unchanged.
+
+And one addition, the way OXT-Beyond's dialogs took it (its #756):
+
+  - Answer and Ask dialogs: their preOpenStack set the dialog's text size
+    every time it opened, so a script could colour and style the words of
+    a dialog but not size them (richmond62, openxtalk.org p=27801). A
+    script can now set the dialogTextSize of stack "Answer Dialog" or "Ask
+    Dialog" to a whole number from 6 to 72: the words take it, the buttons
+    (and the Ask dialog's entry field) grow for it, and the dialog grows
+    to hold them. With none set, every size and place is as before. Old
+    comments of LiveCode's that said what the code says are taken out to
+    make room; tests/ide/dialog-text-size.livecodescript checks both.
 """
 
 import os
@@ -51,6 +63,12 @@ REGIONS = {
         ('overview-controls-menu.old.txt', 'overview-controls-menu.new.txt'),
         ('overview-audio-menu.old.txt', 'overview-audio-menu.new.txt'),
         ('overview-video-menu.old.txt', 'overview-video-menu.new.txt'),
+    ],
+    'palettes/revanswerdialog.rev': [
+        ('answer-dialog-open.old.txt', 'answer-dialog-open.new.txt'),
+    ],
+    'palettes/revaskdialog.rev': [
+        ('ask-dialog-open.old.txt', 'ask-dialog-open.new.txt'),
     ],
 }
 

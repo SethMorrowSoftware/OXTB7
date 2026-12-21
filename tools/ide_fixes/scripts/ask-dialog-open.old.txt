@@ -1,0 +1,172 @@
+on preOpenStack
+   -- PM-2015-07-23: [[ Bug 14224 ]] Remove the (old) focus to allow typing into the input fld
+   focus on nothing
+   
+   global gREVAppIcon, gREVSmallAppIcon
+   local twidth
+   set the itemDelimiter to numToChar(0)
+   set the fieldmode of me to word 2 of item 1 of the dialogData
+   if item 2 of the dialogData is empty
+   then set the title of this stack to space
+   else set the title of this stack to item 2 of the dialogData
+   
+   -- MW-2007-12-11: [[ Bug 4974 ]] Support the use of htmlText in the prompt
+   local tText
+   put item 3 of the dialogData into tText
+   if "<p>" is in tText or matchChunk(tText, "<(.+>.+</.+)>") then
+      set the htmlText of field 1 to tText
+   else
+      put item 3 of the dialogData into field 1
+   end if
+   
+   
+   set the itemDel to comma
+   set the icon of button "icon 2" to 0
+   set the loc of button "icon 2" to -200,-200
+   switch the platform
+      case "MacOS"
+         if char 1 of the systemVersion is in "12" then
+            local tMacOSX
+            put true into tMacOSX
+            set the loc of this stack to the screenLoc
+            set the top of this stack to round(item 4 of the screenRect/5)
+            repeat with i = 3 to the number of btns
+               set the margins of button i to 4
+               set the height of button i to 23
+            end repeat
+               set the textFont of this stack to "Lucida Grande"
+               set the textSize of this stack to 13
+               set the textFont of field 1 to empty
+               set the textSize of field 1 to 13
+               local tIcons
+               put "210093 210092 210094 210093" into tIcons
+         else    
+            set the loc of this stack to the screenLoc
+            set the top of this stack to round(item 4 of the screenRect/5)
+            repeat with i = 3 to the number of btns
+               set the bottomMargin of button i to 3
+               set the height of button i to 20
+            end repeat
+            set the textFont of this stack to "usesystemfont"
+            set the textSize of this stack to 12
+            set the textFont of field 1 to "Geneva"
+            set the textSize of field 1 to 10
+            put "210002 210001 210012 210009" into tIcons
+         end if
+         break
+      case "Win32"
+         
+         # OK-2007-11-05 : gREVLargeFonts was undeclared...
+         global gREVLargeFonts
+         if gREVLargeFonts then
+            local tNumber
+            put 26 into tNumber
+            
+            local tMargin
+            put 7 into tMargin
+         else
+            put 23 into tNumber
+            put 3 into tMargin
+         end if
+         repeat with i = 3 to the number of btns
+            set the bottomMargin of button i to tMargin
+            set the height of button i to tNumber
+            set the traversalOn of button i to false
+            set the mnemonic of button i to 0
+         end repeat         
+         ## Removed by EJB 18/07/2013 - Bug 11054
+         ## Cleared so uses default font and size
+         ##set the textFont of this stack to "MS Sans Serif"
+         ##set the textSize of this stack to 10
+         set the textFont of this stack to empty
+         set the textSize of this stack to empty
+         
+         set the textFont of field 1 to empty
+         put "210005 210011 210003 210004" into tIcons
+         break
+      default
+         repeat with i = 3 to the number of btns
+            set the bottomMargin of button i to 4
+            set the height of button i to 22
+            set the traversalOn of button i to false
+            set the mnemonic of button i to 0
+         end repeat
+         set the textFont of this stack to "Helvetica"
+         
+         # OK-2007-11-05 : gAPKLargeFonts was undeclared...
+         global gAPKLargeFonts
+         
+         if gAPKLargeFonts then 
+            set the textSize of this stack to 14
+         else 
+            set the textSize of this stack to 12
+         end if
+         set the textFont of field 1 to empty
+         put "210008 210010 210006 210010" into tIcons
+         break
+   end switch
+   
+   # TH-11-01-2008: Bug fix for 4913, need to set the field size after the font sizes have been
+   # adjusted to prevent clipping of text
+   put max(the formattedWidth of field 1 + 48,\\
+   the formattedWidth of field 2 + 64, 450) into twidth
+   set the width of this stack to twidth
+   set the height of field 1 to the formattedHeight of field 1 -- + 25
+   set the top of field 1 to 8
+   set the height of this stack to (the height of field 1) + 88
+   
+   set the itemDel to numToChar(0)
+   if the fieldmode of me is "password" or the fieldmode of me is "clear" then
+      put item 4 of the dialogData into field 3
+      star
+   else put item 4 of the dialogData into field 2
+   
+   // AL-2014-05-21: [[ Bug 12074 ]] Support RTL layout for ask dialog
+   local tRTL
+   get item 5 of the dialogdata 
+   if it is empty then
+      put false into tRTL
+   else
+      put it is "true" into tRTL
+   end if
+   
+   -- field alignment
+   if tRTL then
+      set the textAlign of field 1 to "right"
+      set the textAlign of field 2 to "right"
+   else
+      set the textAlign of field 1 to "left"
+      set the textAlign of field 2 to "left"
+   end if
+   
+   set the cRTL of this card to tRTL
+   
+   local tIconX, tIconY
+   if word 2 of item 1 of the dialogData is "plain" and (not tMacOSX and gREVAppIcon is not empty) then
+      set the loc of button 1 to -100,21
+   else
+      if tMacOSX then
+         put 52 into tIconX
+         put 44 into tIconY
+      else
+         put 26 into tIconX
+         put 33 into tIconY
+      end if
+      
+      put wordOffset(word 2 of item 1 of the dialogData, "information error warning question") into tIconWord
+      if tMacOSX and tIconWord is 0 then --large app icon
+         set the icon of button "icon" to gREVAppIcon
+      else
+         set the icon of button "icon" to word tIconWord of tIcons
+      end if
+      
+      // AL-2014-05-21: [[ Bug 4001 ]] Make sure icon button has autohilite false
+      set the autohilite of button "icon" to false
+      
+      if tRTL then put tWidth - tIconX into tIconX
+      set the loc of button "icon" to tIconX, tIconY
+   end if
+   
+   set the dialogData to numToChar(0)
+   doresize
+end preOpenStack
