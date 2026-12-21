@@ -740,6 +740,42 @@ class TheIdesHandlersTest(unittest.TestCase):
         self.assertEqual(missing, {})
 
 
+class TheToolsSmallMenusTest(unittest.TestCase):
+    """The small menus under the shapes and the paint tools (fill colour,
+    line colour, line size...) were 70 to 140 pixels wide in places 19
+    wide, so each picture was drawn away from its place and its button
+    covered the ones right of it (tests/ide/tools-palette.livecodescript
+    opens the palette and checks their places)."""
+
+    def setUp(self):
+        self.text = library('oxtbtoolbar.livecodescript')
+
+    def test_the_palettes_setup_makes_them_one_place_wide(self):
+        setup = self.text[self.text.index('command oxtbToolsSetup'):self.text.index('end oxtbToolsSetup')]
+        self.assertIn('oxtbToolsSmallMenus', setup)
+        # in every look: before the look's own layout, in a try of its own
+        self.assertLess(setup.index('oxtbToolsSmallMenus'), setup.index('if oxtbModern() then'))
+
+    def test_only_menus_with_a_picture_wider_than_a_place_change(self):
+        body = self.text[self.text.index('command oxtbToolsSmallMenus'):self.text.index('end oxtbToolsSmallMenus')]
+        self.assertIn('if the style of tButton is not "menu" or the icon of tButton is 0 then next repeat', body)
+        self.assertIn('if the width of tButton <= kToolsSlot then next repeat', body)
+        self.assertIn('set the left of tButton to tLeft', body)
+        self.assertRegex(self.text, r'constant kToolsSlot = 19\n')
+
+    def test_its_constants_come_before_it(self):
+        at = self.text.index('command oxtbToolsSmallMenus')
+        for name in ('kToolsPaint', 'kToolsSlot', 'kToolsStack'):
+            self.assertLess(self.text.index('constant %s ' % name), at, name)
+
+    def test_the_stack_file_is_unchanged(self):
+        # the menus keep their widths in revtools.rev: only the palette in
+        # memory changes, so the classic stack opens anywhere as it was
+        data = stack('revtools.rev')
+        self.assertIn(b'Fill color', data)
+        self.assertNotIn(b'oxtbToolsSmallMenus', data)
+
+
 class TheTourTest(unittest.TestCase):
 
     def test_preferences_change_pane_as_a_click_does(self):
