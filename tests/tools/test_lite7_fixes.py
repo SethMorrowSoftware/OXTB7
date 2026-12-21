@@ -184,8 +184,11 @@ class IdeStacks(unittest.TestCase):
 class IdeChecks(unittest.TestCase):
     def test_the_baseline_is_livecodes_own_errors(self):
         allowed = ide_checks.read_baseline()
-        self.assertEqual(len(allowed), 4)
+        # the two password-protected stacks; the Resource Center's ceiling
+        # sample and the Start Center's stray quote are fixed
+        self.assertEqual(len(allowed), 2)
         self.assertFalse([e for e in allowed if 'revapplicationoverview' in e])
+        self.assertFalse([e for e in allowed if 'ceiling' in e or 'modeGroup' in e])
         for error in allowed:
             self.assertEqual(len(error.split(' | ')), 4, error)
 

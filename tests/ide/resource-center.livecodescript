@@ -25,6 +25,7 @@ on startup
       insert the script of me into back
       checkTheMenu
       checkTheHeaderAndFooter
+      checkTheCeilingSample
    catch tError
       put "FAIL error:" && line 1 of tError & return after sOut
    end try
@@ -90,3 +91,17 @@ command checkTheHeaderAndFooter
          the formattedWidth of image "topBanner" of this card of stack "revResourceCenter" is 2000 \
          and the formattedWidth of image "footer" of this card of stack "revResourceCenter" is 2000
 end checkTheHeaderAndFooter
+
+-- the sample's button: its script compiles and its function rounds up
+command checkTheCeilingSample
+   local tButton, tScript
+   put the long id of button "Ceiling" of card "RoundingANumberUpToACeiling" of stack "revResourceCenter" into tButton
+   put the script of tButton into tScript
+   set the script of tButton to tScript
+   check "the sample's script compiles", the result is empty
+   check "its function is roundUp", "function roundUp theNumber" is in tScript and "ceiling" is not in tScript
+   check "roundUp(1.4) is 2", value("roundUp(1.4)", tButton) is 2
+   check "roundUp(5) is 5", value("roundUp(5)", tButton) is 5
+   check "roundUp(-3.6) is -3", value("roundUp(-3.6)", tButton) is -3
+   check "it says so when it is no number", value("roundUp(" & quote & "x" & quote & ")", tButton) is "Error: not a number"
+end checkTheCeilingSample

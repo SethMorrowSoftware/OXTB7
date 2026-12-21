@@ -76,6 +76,11 @@ PATCHES = {
         # the toolbar's Dictionary button
         (b'Launch LiveCode Dictionary', b'Opens the OXTB7 Dictionary', 1),
     ],
+    'palettes/revstartcenter.livecode': [
+        # the video card's play button (never shown: the Start Center opens
+        # on its menu card) had a stray quote, so its script did not compile
+        (b'      updatePlayerSliderLocation"\n', b'      updatePlayerSliderLocation \n', 1),
+    ],
     'palettes/revdictionary.rev': [
         # its saved title is "the IDE Dictionary"; setStackTheme is a
         # handler no library has, called in a try
@@ -94,6 +99,21 @@ PATCHES = {
         # by the window's right edge until the window was resized)
         (b'set the topRight of image "footer" of group id 2127 to the width of this stack- 10, 0',
          b'set the topRight of image "topTitle" of group id 2127 to the width of this stack-10,0', 1),
+        # the sample "Rounding a number up to a ceiling" writes a function
+        # named ceiling, which the 7 engine has built in, so its example
+        # button's script did not compile and the button did nothing: its
+        # function is roundUp, in the script, the text shown and the
+        # script copied
+        (b'put ceiling(it) into field "Total Price"', b'put roundUp(it) into field "Total Price"', 1),
+        (b'if ceiling(field "Incident")', b'if roundUp(field "Incident")', 1),
+        (b'function ceiling theNumber', b'function roundUp theNumber', 2),
+        (b'end ceiling', b'end roundUp', 2),
+        (b'answer ceiling(field "Example Number")', b'answer roundUp(field "Example Number")', 1),
+        (b'</font> ceiling(field &quot;Example', b'</font> roundUp(field &quot;Example', 1),
+        (b'</font> ceiling theNumber</p>', b'</font> roundUp theNumber</p>', 1),
+        (b'</font> ceiling</p>', b'</font> roundUp</p>', 1),
+        (b'prevHandler\x08\x00\x07ceiling', b'prevHandler\x08\x00\x07roundUp', 1),
+        (b'handlerList\x08\x00\x0fmouseUp\nceiling', b'handlerList\x08\x00\x0fmouseUp\nroundUp', 1),
     ],
     'palettes/revpreferencesgui.rev': [
         (b"OXTL's own windows", b"OXTB's own windows", 3),
