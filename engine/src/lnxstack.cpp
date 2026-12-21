@@ -1311,9 +1311,37 @@ public:
 };
 
 // IM-2014-01-29: [[ HiDPI ]] Placeholder method for Linux HiDPI support
+// OXTB7: p_region is in the stack's (logical) pixels, and the window and its
+// surface are in the screen's: the surface is drawn at the backing scale
+// (MCGContextStackTile::Render reads the region it is given as the
+// surface's). It was given to the window as it was, which is right only at
+// a backing scale of 1; at any other (a pixelScale set by a script or by
+// Preferences > Appearance > Interface size, or a screen that is not 96
+// dpi) only part of each changed area was painted: a menu item's hilite
+// stayed lit, and a window whose card changed (the Inspector, on a new
+// pane) kept strips of what was there before, or black. It is scaled to the
+// screen's pixels now, as on Windows (w32stack.cpp), rounded outwards. At a
+// backing scale of 1 the region goes through as it did.
 void MCStack::view_platform_updatewindow(MCRegionRef p_region)
 {
-	view_device_updatewindow(p_region);
+	MCGFloat t_scale;
+	t_scale = view_getbackingscale();
+	if (t_scale <= 0 || t_scale == 1.0 || p_region == nil)
+	{
+		view_device_updatewindow(p_region);
+		return;
+	}
+
+	MCGRegionRef t_device_region;
+	t_device_region = nil;
+	if (!MCGRegionCopyWithTransform((MCGRegionRef)p_region, MCGAffineTransformMakeScale(t_scale, t_scale), t_device_region))
+	{
+		view_device_updatewindow(p_region);
+		return;
+	}
+
+	view_device_updatewindow((MCRegionRef)t_device_region);
+	MCGRegionDestroy(t_device_region);
 }
 
 static bool filter_expose(GdkEvent *p_event, void *p_window)

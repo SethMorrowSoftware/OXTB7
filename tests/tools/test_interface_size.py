@@ -245,5 +245,47 @@ class TheMenu(unittest.TestCase):
             self.assertTrue(os.path.isfile(os.path.join(ROOT, 'tests', 'ide', name)), name)
 
 
+class ScaledRedraw(unittest.TestCase):
+    """A window redrawn in part at a pixelScale other than 1: the part that
+    changed is kept in the stack's pixels, and the window is the screen's.
+    It was handed to the window as it was, so at 125% a menu item's hilite
+    stayed lit and the Inspector kept strips of an old pane, or black
+    (LittleNemo, forum p27832, worst on a Raspberry Pi, whose desktop keeps
+    a window's pixels). tests/display/scaled-redraw.livecodescript reads
+    the window back from the screen; this holds the source to the fix."""
+
+    def setUp(self):
+        self.src = code(read('engine', 'src', 'lnxstack.cpp'))
+        self.update = cpp_function(self.src, 'void MCStack::view_platform_updatewindow(MCRegionRef p_region)')
+
+    def test_the_changed_part_is_scaled_to_the_screens_pixels(self):
+        self.assertIn('t_scale = view_getbackingscale();', self.update)
+        self.assertIn('MCGRegionCopyWithTransform((MCGRegionRef)p_region, '
+                      'MCGAffineTransformMakeScale(t_scale, t_scale), t_device_region)', self.update)
+        self.assertIn('view_device_updatewindow((MCRegionRef)t_device_region);', self.update)
+        self.assertIn('MCGRegionDestroy(t_device_region);', self.update)
+
+    def test_at_a_scale_of_1_it_goes_through_as_before(self):
+        self.assertRegex(self.update, r'if \(t_scale <= 0 \|\| t_scale == 1\.0 \|\| p_region == nil\)\s*'
+                                      r'\{\s*view_device_updatewindow\(p_region\);\s*return;')
+
+    def test_a_region_is_scaled_outwards(self):
+        # a part a fraction of a pixel wide on the screen is painted whole
+        utils = code(read('libgraphics', 'src', 'utils.cpp'))
+        bounds = cpp_function(utils, 'MCGIntegerRectangle MCGRectangleGetBounds(const MCGRectangle &p_rect)')
+        self.assertIn('t_left = floor(p_rect.origin.x);', bounds)
+        self.assertIn('t_right = ceil(p_rect.origin.x + p_rect.size.width);', bounds)
+
+    def test_the_window_check_is_there_and_runs_in_ci(self):
+        self.assertTrue(os.path.isfile(os.path.join(ROOT, 'tests', 'display', 'scaled-redraw.livecodescript')))
+        workflow = read('.github', 'workflows', 'build-linux.yml')
+        self.assertIn('python3 tools/ci/display_checks.py linux-${{ matrix.arch }}-bin/standalone-community',
+                      workflow)
+        step = workflow[workflow.index('- name: Engine checks in real windows'):]
+        step = step[:step.index('- name:', 10)]
+        self.assertIn('xvfb-run', step)
+        self.assertNotIn('if:', step)
+
+
 if __name__ == '__main__':
     unittest.main()
