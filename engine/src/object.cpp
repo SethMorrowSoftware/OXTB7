@@ -1431,6 +1431,66 @@ static bool MCObjectIsOnLight(MCObject *p_object, MCDC *dc)
 	return false;
 }
 
+// OXTB7: whether a dark GTK theme draws the face p_object's words are on:
+// a standard button's (or a bevelled rectangle's) that the stack leaves
+// unfilled, as MCButton's standardbtn() and noback, an option menu's, a
+// bordered pulldown menu's or a tabbed panel's tabs. Linux only: the
+// Windows and macOS themes this engine draws with keep their faces light.
+static bool MCObjectIsOnDarkThemeFace(MCObject *p_object)
+{
+	if (p_object -> gettype() != CT_BUTTON || !IsNativeGTK())
+		return false;
+	// the theme's window background, under half luma (Rec. 601), as
+	// buttondraw.cpp's MCButtonGtkThemeIsDark
+	const MCColor& t_back = MCscreen -> background_pixel;
+	if (299 * (uint32_t)t_back . red + 587 * (uint32_t)t_back . green + 114 * (uint32_t)t_back . blue >= 1000 * 0x8000U)
+		return false;
+
+	uint4 t_flags = p_object -> getflags();
+	uint2 i;
+	switch (getstyleint(t_flags))
+	{
+	case F_STANDARD:
+	case F_RECTANGLE:
+		if (!(t_flags & F_3D) || (t_flags & F_AUTO_ARM) || !(t_flags & F_SHOW_BORDER) || (t_flags & F_SHADOW) || !(t_flags & F_OPAQUE))
+			return false;
+		if (p_object -> getcindex(DI_BACK, i) || p_object -> getpindex(DI_BACK, i))
+			return false;
+		return MCcurtheme -> iswidgetsupported(getstyleint(t_flags) == F_STANDARD ? WTHEME_TYPE_PUSHBUTTON : WTHEME_TYPE_BEVELBUTTON) == True;
+	case F_MENU:
+		switch (static_cast<MCButton *>(p_object) -> getmenumode())
+		{
+		case WM_OPTION:
+			return MCcurtheme -> iswidgetsupported(WTHEME_TYPE_OPTIONBUTTON) == True;
+		case WM_PULLDOWN:
+			return (t_flags & F_SHOW_BORDER) != 0 && MCcurtheme -> iswidgetsupported(WTHEME_TYPE_PULLDOWN) == True;
+		case WM_TOP_LEVEL:
+			return MCcurtheme -> iswidgetsupported(WTHEME_TYPE_TAB) == True;
+		default:
+			break;
+		}
+		break;
+	default:
+		break;
+	}
+	return false;
+}
+
+// OXTB7: whether p_owner sets its words a dark colour (under half luma),
+// one chosen for the light background a stack paints
+static bool MCObjectSetsDarkWords(MCObject *p_owner, MCDC *dc)
+{
+	uint2 i;
+	if (!p_owner -> getcindex(DI_FORE, i))
+		return false;
+	MCColor t_colour;
+	MCPatternRef t_pattern = nil;
+	int2 x, y;
+	if (!p_owner -> getforecolor(DI_FORE, False, False, t_colour, t_pattern, x, y, dc, p_owner) || t_pattern != nil)
+		return false;
+	return 299 * (uint32_t)t_colour . red + 587 * (uint32_t)t_colour . green + 114 * (uint32_t)t_colour . blue < 1000 * 0x8000U;
+}
+
 static bool MCObjectGetDarkTextColor(MCObject *p_object, MCColor &r_color, MCDC *dc)
 {
 	uint2 i;
@@ -1440,13 +1500,30 @@ static bool MCObjectGetDarkTextColor(MCObject *p_object, MCColor &r_color, MCDC 
 	MCObject *t_home = MCObjectDarkHome();
 
 	// a colour an owner sets, or the grey of a disabled group, is the
-	// object's as before (the Dark look inherits neither)
+	// object's as before (the Dark look inherits neither); but a dark
+	// colour an owner sets, for the light background the stack paints, is
+	// not for words on a face a dark theme draws, black on dark grey: those
+	// take the theme's light words, as an uncoloured stack's do (OXTB7)
 	if (MClook != LF_DARK)
 		for (MCObject *t_owner = p_object -> getparent(); t_owner != nil && t_owner != MCdispatcher && t_owner != t_home; t_owner = t_owner -> getparent())
 			if (t_owner -> getcindex(DI_FORE, i) || t_owner -> getpindex(DI_FORE, i) || t_owner -> getflag(F_DISABLED))
+			{
+				if (!t_owner -> getflag(F_DISABLED) && MCObjectIsOnDarkThemeFace(p_object) && MCObjectSetsDarkWords(t_owner, dc))
+				{
+					// the IDE's Home stack's colour, or white
+					MCPatternRef t_pattern = nil;
+					int2 x, y;
+					if (t_home != nil && t_home -> getcindex(DI_FORE, i) && t_home -> getforecolor(DI_FORE, False, False, r_color, t_pattern, x, y, dc, t_home) && t_pattern == nil)
+						return true;
+					r_color = dc -> getwhite();
+					return true;
+				}
 				return false;
+			}
 
-	if (MCObjectIsOnLight(p_object, dc))
+	// (a face a dark theme draws is not light, whether or not the button
+	// is opaque: an option menu's is drawn either way)
+	if (!MCObjectIsOnDarkThemeFace(p_object) && MCObjectIsOnLight(p_object, dc))
 	{
 		r_color = dc -> getblack();
 		return true;
