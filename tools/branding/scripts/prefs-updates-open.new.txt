@@ -1,0 +1,11 @@
+on preOpenCard
+   -- OXTB7: one not set yet (a first start) is false, not an error
+   set the hilite of button "Notify me of stable releases" to the cNotifyMeOfStableReleases of stack "revPreferences" is true
+   set the hilite of button "Notify me of maintainence releases" to the cNotifyMeOfMaintainenceReleases of stack "revPreferences" is true
+   set the hilite of button "Notify me of beta releases" to the cNotifyMeOfBetaReleases of stack "revPreferences" is true
+   set the hilite of button "Notify me of development releases" to the cNotifyMeOfDevelopmentReleases of stack "revPreferences" is true
+   set the enabled of button "Notify me of stable releases" of cd "Updates" to true
+   set the enabled of button "Notify me of maintainence releases" of cd "Updates" to true
+   set the enabled of button "Notify me of beta releases" of cd "Updates" to true
+   set the enabled of button "Notify me of development releases" of cd "Updates" to true
+end preOpenCard

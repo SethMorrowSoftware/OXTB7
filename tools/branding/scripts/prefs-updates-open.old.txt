@@ -1,0 +1,13 @@
+on preOpenCard
+   local tEnable
+   -- PM-2015-05-14: [Bug 15367] Make sure we use the correct names of custom property keys (as found in installer.rev stack)
+   set the hilite of button "Notify me of stable releases" to the cNotifyMeOfStableReleases of stack "revPreferences"
+   set the hilite of button "Notify me of maintainence releases" to the cNotifyMeOfMaintainenceReleases of stack "revPreferences"
+   set the hilite of button "Notify me of beta releases" to the cNotifyMeOfBetaReleases of stack "revPreferences"
+   set the hilite of button "Notify me of development releases" to the cNotifyMeOfDevelopmentReleases of stack "revPreferences"
+
+   set the enabled of  button "Notify me of stable releases" of cd "Updates" to true
+   set the enabled of  button "Notify me of maintainence releases" of cd "Updates" to true
+   set the enabled of  button "Notify me of beta releases" of cd "Updates" to true
+   set the enabled of  button "Notify me of development releases" of cd "Updates" to true
+end preOpenCard

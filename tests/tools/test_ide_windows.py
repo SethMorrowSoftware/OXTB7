@@ -9,6 +9,7 @@ engine.
 
 import os
 import re
+import sys
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -154,6 +155,199 @@ class TheResourceCenterTest(unittest.TestCase):
         data = stack('revresourcecenter.rev')
         for card in (b'GettingStarted', b'UserGuide'):
             self.assertIn(card, data)
+
+
+class ThePreferencesTest(unittest.TestCase):
+
+    def setUp(self):
+        self.data = stack('revpreferencesgui.rev')
+
+    def test_a_first_starts_updates_pane_opens(self):
+        # OXT Lite 7's set each checkbox's hilite to a setting not set yet
+        # (empty) on a first start: the error stopped the Updates card's
+        # preOpenCard
+        for kind, name in ((b'stable', b'Stable'), (b'maintainence', b'Maintainence'),
+                           (b'beta', b'Beta'), (b'development', b'Development')):
+            self.assertEqual(self.data.count(b'set the hilite of button "Notify me of %s releases" to the '
+                                             b'cNotifyMeOf%sReleases of stack "revPreferences" is true\n'
+                                             % (kind, name)), 1)
+            self.assertEqual(self.data.count(b'set the enabled of button "Notify me of %s releases" of cd '
+                                             b'"Updates" to true\n' % kind), 1)
+        self.assertNotIn(b'to the cNotifyMeOfStableReleases of stack "revPreferences"\n', self.data)
+
+    def test_its_words_say_oxtb7(self):
+        # (but the address of OXT Lite 7's legacy database drivers)
+        self.assertEqual(self.data.count(b'OXTL'), self.data.count(b'/OXTL7-updates/'))
+        # (a saved HTML copy of an old script keeps its words: &quot;)
+        for word in (b"OXTB ", b"OXTB'", b'require Revolution to be restarted"', b'Revolution has been restarted',
+                     b'in the Revolution IDE', b'contols', b'Would you to'):
+            self.assertNotIn(word, self.data, word)
+        for word in (b"Display and manipulate OXTB7's windows in the Application Browser and other lists",
+                     b"contextual menus in OXTB7's windows", b"Script keypress also works in OXTB7's windows",
+                     b'OXTB7 UI elements appear in stack lists', b"In OXTB7's windows", b'OXTB7 property name',
+                     b'answer warning "OXTB7 must be restarted to complete this change."',
+                     b'statusSet "Restart OXTB7 to complete change"',
+                     b'Some settings have changed which require OXTB7 to be restarted"',
+                     b'will not take effect until OXTB7 has been restarted.',
+                     b'Keep the file version of stacks saved in a legacy format', b'Sizes of new objects:',
+                     b'Progress bar (Mac):', b'Scrollbar (Mac):'):
+            self.assertIn(word, self.data, word)
+        # a right-aligned label is padded before its words, where spaces
+        # show as nothing; the others after them
+        self.assertIn(b' ' * 10 + b'Links in docs:', self.data)
+        self.assertEqual(self.data.count(b'Handlers:    '), 2)
+        self.assertEqual(self.data.count(b'Colors:      '), 2)
+        for word in (b'Documentation Hypertext:', b'Handler List:', b'Colorization:', b'(MacOS):'):
+            self.assertNotIn(word, self.data, word)
+        self.assertEqual(self.data.count(b'To deploy to iOS, OXTB7 needs to know'), 2)
+        self.assertEqual(self.data.count(b'To deploy to Android, OXTB7 needs to know'), 2)
+        self.assertEqual(self.data.count(b'Sort order of controls in the Project Browser'), 2)
+
+    def test_the_file_association_dialog_says_oxtb7(self):
+        data = stack(os.path.join('..', 'home.rev'))
+        self.assertIn(b'Associate OXTB7 Files', data)
+        self.assertEqual(data.count(b'OXTB7 files (those with extension .oxtstack, .oxtscript, .livecode, '
+                                    b'.livecodescript and .rev) are not associated with this version. '
+                                    b'Would you like to make this association?'), 2)
+        # (OXTL stays where it names OXT Lite 7's preferences and folder,
+        # which OXTB7 carries over)
+        self.assertNotIn(b'OXTL File Associations', data)
+        self.assertNotIn(b'OXTL files (', data)
+
+    def test_the_looks_have_no_oxt_lite_name(self):
+        text = library('oxtbtoolbar.livecodescript')
+        names = re.search(r'^constant kLookNames = "([^"]*)"', text, re.M).group(1)
+        self.assertNotIn('OXT Lite', names)
+        self.assertTrue(names.endswith('|Classic'))
+        # preferences keep a look by its id, not its name
+        looks = re.search(r'^constant kLooks = "([^"]*)"', text, re.M).group(1)
+        self.assertEqual(len(looks.split(',')), len(names.split('|')))
+        self.assertTrue(looks.endswith(',classic'))
+
+
+def scheme_lines(region):
+    """the lines a scheme's literal of seColorizationLoadScheme puts, by
+    its case"""
+    out = {}
+    for case in re.finditer(rb'case "([^"]+)"\n(.*?)\n\s*break', region, re.S):
+        out[case.group(1)] = re.findall(rb'"((?:group|class|keyword) [^"]+)"', case.group(2))
+    return out
+
+
+class TheScriptEditorTest(unittest.TestCase):
+
+    def setUp(self):
+        self.data = stack('revscripteditor.rev')
+        with open(os.path.join(ROOT, 'tools', 'branding', 'scripts', 'se-colorization-schemes.old.txt'), 'rb') as f:
+            self.old = f.read()
+        with open(os.path.join(ROOT, 'tools', 'branding', 'scripts', 'se-colorization-schemes.new.txt'), 'rb') as f:
+            self.new = f.read()
+
+    def test_its_colours_are_made_to_read_on_a_dark_field(self):
+        self.assertEqual(self.data.count(b'command seForDark @pArray'), 1)
+        init = handler(self.data, 'seColorizationInit')
+        self.assertIn(b'colorizationBuildSettings sePrefGet("colorization,config"), sColorizationClasses, '
+                      b'sColorizationKeywords\n  seForDark sColorizationClasses\n  seForDark sColorizationKeywords', init)
+        dark = handler(self.data, 'seForDark')
+        # only while the IDE is dark and the user chose no background
+        self.assertIn(b'if sePrefGet("editor,backgroundcolor") is empty and the systemAppearance is "dark" then', dark)
+        # only RGB colours: a colour by name or in hex is left as it is
+        self.assertIn(b'k ends with "color" and the number of items of it is 3 and it is a color and', dark)
+        # HTML (revSEColorize) is coloured as before
+        self.assertNotIn(b'seForDark', handler(self.data, 'revSEColorize'))
+
+    def test_no_colorization_is_livecodes_scheme(self):
+        old = scheme_lines(self.old)[b'no colorization']
+        self.assertEqual(len(old), 26)
+        made = []
+        for line in re.findall(rb'"((?:group|class|keyword) [^"]+)"', self.new.split(b'case "no colorization"')[1]
+                               .split(b'break')[0]):
+            words = line.split()
+            made += [words[0] + b' ' + w + b' none 0,0,0' for w in words[1:]]
+        self.assertEqual(made, old)
+
+    def test_only_the_last_scheme_is_rewritten(self):
+        # the region is the scheme handler's last case and its end; the
+        # other schemes are before it, as they were
+        self.assertTrue(self.old.startswith(b'      case "no colorization"\n'))
+        self.assertTrue(self.new.startswith(b'      case "no colorization"\n'))
+        end = b'         break\n   end switch\nend seColorizationLoadScheme\n'
+        self.assertTrue(self.old.endswith(end.rstrip(b'\n')))
+        self.assertEqual(self.new.count(end), 1)
+        self.assertLess(self.new.index(end), self.new.index(b'command seForDark'))
+        self.assertIn(b'case "default"', self.data)
+
+
+class TheStartCenterLogoTest(unittest.TestCase):
+
+    def test_a_dark_ide_gets_the_wordmark_with_a_light_b(self):
+        text = handler(stack('revCore.livecode'), 'ideCoreFolderPath')
+        self.assertIn(b'   put revLicenseType() into tEdition\n'
+                      b'   -- OXTB7: the Start Center\'s wordmark with a light "B" while the IDE is dark\n'
+                      b'   if pFileName is "logo.png" and the systemAppearance is "dark" then '
+                      b'put "logo-dark.png" into pFileName\n', text)
+
+    def test_the_dark_wordmark_is_the_light_one_with_a_lighter_b(self):
+        sys.path.insert(0, os.path.join(ROOT, 'tools', 'branding'))
+        import ico
+        skin = os.path.join(TOOLSET, 'resources', 'community', 'ideSkin')
+        for light, dark, least in (('logo.png', 'logo-dark.png', 300),
+                                   ('logo@extra-high.png', 'logo-dark@extra-high.png', 1200)):
+            with open(os.path.join(skin, light), 'rb') as f:
+                w, h, a = ico.png_rgba(f.read())
+            with open(os.path.join(skin, dark), 'rb') as f:
+                w2, h2, b = ico.png_rgba(f.read())
+            self.assertEqual((w, h), (w2, h2), dark)
+            lighter = 0
+            for y in range(h):
+                for x in range(w):
+                    pa, pb = a[y][4 * x:4 * x + 4], b[y][4 * x:4 * x + 4]
+                    if pa != pb:
+                        self.assertGreater(sum(pb[:3]), sum(pa[:3]), '%s at %d,%d' % (dark, x, y))
+                        lighter += 1
+            self.assertGreater(lighter, least, dark)
+
+    def test_draw_branding_draws_it(self):
+        with open(os.path.join(ROOT, 'tools', 'branding', 'draw_branding.py'), encoding='utf-8') as f:
+            source = f.read()
+        for name in ("'logo-wide-dark.svg'", "'logo-dark.png'", "'logo-dark@extra-high.png'"):
+            self.assertIn(name, source)
+        self.assertTrue(os.path.isfile(os.path.join(ROOT, 'tools', 'branding', 'svg', 'logo-wide-dark.svg')))
+
+
+class TheDictionaryTest(unittest.TestCase):
+
+    def test_its_open_asks_the_library_for_its_dark_look_last(self):
+        text = re.sub(rb'\n   --[ ]*$', b'', handler(stack('revdictionary.rev'), 'preOpenStack'))
+        self.assertTrue(text.rstrip().endswith(b'   send "initialize" to group "Search"\n'
+                                               b'   try\n'
+                                               b'      dispatch "oxtbDictionarySetup" to stack "oxtbHelp"\n'
+                                               b'   end try'), text[-200:])
+
+    def test_only_a_dark_ide_changes_its_rows(self):
+        text = library('oxtbhelp.livecodescript')
+        start = text.index('function oxtbDictionaryAlternateRowColour')
+        body = text[start:text.index('end oxtbDictionaryAlternateRowColour', start)]
+        self.assertIn('if tDark is true then return kDictionaryDarkAlternate\n   return empty', body)
+        self.assertIn('set the dgProp["alternate row color"] of group "Grid" of card "Index" of stack kDictionary', text)
+
+
+class TheResourceCenterWordsTest(unittest.TestCase):
+
+    def test_its_words_are_dark_grey_unless_a_colour_is_set(self):
+        text = library('oxtbhelp.livecodescript')
+        self.assertIn('constant kRcTextColour = "34,34,34"', text)
+        self.assertIn('if the textColor of tStack is empty then set the textColor of tStack to kRcTextColour', text)
+
+
+class TheTourTest(unittest.TestCase):
+
+    def test_preferences_change_pane_as_a_click_does(self):
+        with open(os.path.join(ROOT, 'tools', 'ci', 'ui-tour.livecodescript'), encoding='utf-8') as f:
+            tour = f.read()
+        self.assertIn('send "sectionChange" to field "Menu" of this card of stack "revPreferencesGUI"', tour)
+        # the field's own handler, which the tour's send reaches
+        self.assertIn(b'on selectionChanged', stack('revpreferencesgui.rev'))
 
 
 if __name__ == '__main__':

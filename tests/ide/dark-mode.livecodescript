@@ -1,0 +1,244 @@
+script "oxtb7DarkModeTest"
+-- What the pictures of the IDE's windows in a dark desktop found, and the
+-- fixes, run with the engine, light and then dark:
+--
+-- * The Script Editor painted its colours for a white field on its field's
+--   dark background: navy, purple, dark green and black words on dark
+--   grey. While the IDE is dark and no background colour is chosen in
+--   Preferences, seForDark lightens each dark RGB colour of the scheme as
+--   seColorizationInit builds it; black is light grey. Its "no
+--   colorization" scheme, rebuilt in fewer bytes to make room, gives the
+--   same lines as LiveCode 7.1.4's.
+-- * The Start Center's wordmark had a dark "B" on the dark window:
+--   revCore's ideCoreFolderPath gives logo-dark.png, with a light "B", for
+--   logo.png while the IDE is dark.
+-- * The Dictionary's list alternated grey with the navy of a selected row,
+--   so that every other entry looked selected: oxtbDictionarySetup gives
+--   its grid a grey a shade lighter while the IDE is dark, and the data
+--   grid library's own colour (empty, as the stack was saved) while it is
+--   light.
+-- * Preferences' Updates pane, on a first start (its four settings not
+--   set yet), set a checkbox's hilite to empty: the error stopped the
+--   card's preOpenCard and the pane did not open. One not set is false.
+--
+-- Dark is the desktop's: on Linux the engine asks gsettings, and this puts
+-- one that answers "prefer-dark" (and then one that answers
+-- "prefer-light") first on the PATH. Elsewhere the dark half is not run.
+--
+-- Run by tools/ci/ide_checks.py with the IDE engine, no IDE:
+--
+--    oxtb7 -ui tests/ide/dark-mode.livecodescript
+--
+--    OXTB7_TOOLSET   the Toolset folder tested
+--    OXTB7_TEST_OUT  file to write the results to: a PASS or FAIL line
+--                    for each check, then DONE
+
+local sOut, sPath, sFolder, sEditor
+
+on startup
+   put $PATH into sPath
+   try
+      lock messages
+      get the name of stack ($OXTB7_TOOLSET & "/libraries/oxtbtoolbar.livecodescript")
+      get the name of stack ($OXTB7_TOOLSET & "/libraries/oxtbhelp.livecodescript")
+      get the name of stack ($OXTB7_TOOLSET & "/palettes/revscripteditor.rev")
+      get the name of stack ($OXTB7_TOOLSET & "/palettes/revCore.livecode")
+      get the name of stack ($OXTB7_TOOLSET & "/palettes/revdictionary.rev")
+      get the name of stack ($OXTB7_TOOLSET & "/palettes/revpreferencesgui.rev")
+      unlock messages
+      insert the script of me into back
+      checkTheUpdatesPane
+      checkTheNoColorizationScheme
+      if the platform is "Linux" then
+         appearance "light"
+         check "the desktop is light", the systemAppearance is "light"
+         checkTheEditorColours false
+         checkTheLogo false
+         checkTheDictionary false
+         appearance "dark"
+         check "the desktop is dark", the systemAppearance is "dark"
+         checkTheEditorColours true
+         checkTheLogo true
+         checkTheDictionary true
+      end if
+   catch tError
+      put "FAIL error:" && line 1 of tError & return after sOut
+   end try
+   put sPath into $PATH
+   if sFolder is not empty then
+      delete file (sFolder & "/gsettings")
+      delete folder sFolder
+   end if
+   put "DONE" & return after sOut
+   put sOut into URL ("binfile:" & $OXTB7_TEST_OUT)
+   lock messages
+   quit 0
+end startup
+
+command check pWhat, pOk
+   if pOk is true then
+      put "PASS" && pWhat & return after sOut
+   else
+      put "FAIL" && pWhat & return after sOut
+   end if
+end check
+
+-- a gsettings first on the PATH that says the desktop prefers pLook; and
+-- past the toolbar library's two seconds of keeping the last answer
+command appearance pLook
+   if sFolder is empty then
+      put specialFolderPath("temporary") & "/oxtb7-dark-mode-" & the milliseconds into sFolder
+      create folder sFolder
+   end if
+   put "#!/bin/sh" & return & "echo" && quote & "'prefer-" & pLook & "'" & quote & return \
+         into URL ("binfile:" & sFolder & "/gsettings")
+   get shell("chmod +x" && quote & sFolder & "/gsettings" & quote)
+   put sFolder & ":" & sPath into $PATH
+   wait 2100 milliseconds
+end appearance
+
+-- home.rev's, which ideCoreFolderPath reads
+function revLicenseType
+   return "community"
+end revLicenseType
+
+-- The Script Editor's own handlers, in a button of their own with two
+-- that call them: its stack script, as the IDE has it
+function editor
+   if sEditor is empty then
+      lock messages
+      create stack "oxtb7 Dark Mode Test"
+      set the defaultStack to "oxtb7 Dark Mode Test"
+      create button "Editor"
+      put the long id of button "Editor" of card 1 of stack "oxtb7 Dark Mode Test" into sEditor
+      unlock messages
+      set the script of sEditor to the script of stack "revNewScriptEditor" & return & \
+            "function testScheme pScheme" & return & \
+            "   local tArray" & return & \
+            "   seColorizationLoadScheme pScheme, tArray" & return & \
+            "   return tArray[" & quote & "colorization,config" & quote & "]" & return & \
+            "end testScheme" & return & \
+            "function testForDark pKey, pColour, pBackground" & return & \
+            "   local tArray" & return & \
+            "   put pColour into tArray[pKey]" & return & \
+            "   put pColour into tArray[" & quote & "if attributes" & quote & "]" & return & \
+            "   sePrefSet " & quote & "editor,backgroundcolor" & quote & ", pBackground" & return & \
+            "   seForDark tArray" & return & \
+            "   if tArray[" & quote & "if attributes" & quote & "] is not pColour then return " & quote & "attributes changed" & quote & return & \
+            "   return tArray[pKey]" & return & \
+            "end testForDark"
+      check "the Script Editor's script compiles", the result is empty
+   end if
+   return sEditor
+end editor
+
+function forDark pKey, pColour, pBackground
+   return value("testForDark(" & quote & pKey & quote & "," & quote & pColour & quote & "," & quote & pBackground & quote & ")", editor())
+end forDark
+
+-- LiveCode 7.1.4's "no colorization" scheme, line by line
+command checkTheNoColorizationScheme
+   local tExpected, tScheme
+   repeat for each item tWord in "commands,properties,functions"
+      put "group" && tWord && "none 0,0,0" & return after tExpected
+   end repeat
+   repeat for each item tWord in "error,singlecomment,multicomment,identifier,literal,number,keyword,operator"
+      put "class" && tWord && "none 0,0,0" & return after tExpected
+   end repeat
+   repeat for each item tWord in "on,end,if,then,else,function,setprop,getprop,repeat,switch,try,catch,case,default,finally"
+      put "keyword" && tWord && "none 0,0,0" & return after tExpected
+   end repeat
+   delete the last char of tExpected
+   put value("testScheme(" & quote & "no colorization" & quote & ")", editor()) into tScheme
+   check "no colorization gives 26 lines", the number of lines of tScheme is 26
+   check "no colorization gives LiveCode 7.1.4's lines", tScheme is tExpected
+   if tScheme is not tExpected then put "  " & tScheme & return after sOut
+   check "the default scheme is as it was", \
+         line 1 of value("testScheme(" & quote & "default" & quote & ")", editor()) is "group commands bold 127,127,0"
+end checkTheNoColorizationScheme
+
+command checkTheEditorColours pDark
+   if not pDark then
+      check "light: black stays black", forDark("if color", "0,0,0", empty) is "0,0,0"
+      check "light: navy stays navy", forDark("commands color", "0,0,127", empty) is "0,0,127"
+      exit checkTheEditorColours
+   end if
+   check "dark: black is light grey", forDark("if color", "0,0,0", empty) is "220,220,220"
+   check "dark: blue is lighter", forDark("number color", "0,0,255", empty) is "153,153,255"
+   check "dark: purple is lighter", forDark("functions color", "127,0,127", empty) is "204,153,204"
+   check "dark: yellow, already light, stays", forDark("literal color", "255,255,0", empty) is "255,255,0"
+   check "dark: a colour by name is left as it is", forDark("error color", "red", empty) is "red"
+   check "dark: a colour in hex is left as it is", forDark("error color", "#000080", empty) is "#000080"
+   check "dark: words that are no colour are left", forDark("if color", "0,0", empty) is "0,0"
+   check "dark: with a background colour chosen, black stays black", \
+         forDark("if color", "0,0,0", "255,255,255") is "0,0,0"
+end checkTheEditorColours
+
+command checkTheLogo pDark
+   local tHome, tPath, tSkin
+   if there is not a stack "home" then
+      lock messages
+      create stack "home"
+      set the filename of stack "home" to $OXTB7_TOOLSET & "/home.rev"
+      unlock messages
+   end if
+   put $OXTB7_TOOLSET & "/resources/community/ideSkin/" into tSkin
+   put value("ideCoreFolderPath(" & quote & "skin" & quote & "," & quote & "logo.png" & quote & ")", stack "revCore") into tPath
+   if pDark then
+      check "dark: the Start Center's wordmark is logo-dark.png", tPath is tSkin & "logo-dark.png"
+      check "dark: which is there", there is a file tPath
+   else
+      check "light: the Start Center's wordmark is logo.png", tPath is tSkin & "logo.png"
+   end if
+   check "another picture is itself", \
+         value("ideCoreFolderPath(" & quote & "skin" & quote & "," & quote & "logo@extra-high.png" & quote & ")", stack "revCore") \
+         is tSkin & "logo@extra-high.png"
+end checkTheLogo
+
+command checkTheDictionary pDark
+   local tGrid, tError
+   put the long id of group "Grid" of card "Index" of stack "revDictionary" into tGrid
+   lock messages
+   try
+      dispatch "oxtbDictionarySetup" to stack "oxtbHelp"
+   catch tError
+   end try
+   unlock messages
+   check "the Dictionary's setup runs without an error", tError is empty
+   if pDark then
+      check "dark: its alternate rows are a lighter grey", the dgProps["alternate row color"] of tGrid is "78,80,84"
+   else
+      check "light: its alternate rows are the library's, as it was saved", the dgProps["alternate row color"] of tGrid is empty
+   end if
+end checkTheDictionary
+
+-- The Updates pane's preOpenCard with its four settings not set, and set
+command checkTheUpdatesPane
+   local tError, tCard, tAll
+   lock messages
+   create stack "revPreferences"
+   go card "Updates" of stack "revPreferencesGUI"
+   set the defaultStack to "revPreferencesGUI"
+   unlock messages
+   put the long id of card "Updates" of stack "revPreferencesGUI" into tCard
+   repeat for each item tName in "stable,maintainence,beta,development"
+      set the hilite of button ("Notify me of" && tName && "releases") of tCard to true
+   end repeat
+   try
+      send "preOpenCard" to tCard
+   catch tError
+   end try
+   check "a first start's Updates pane opens without an error", tError is empty
+   if tError is not empty then put "  " & line 1 of tError & return after sOut
+   put true into tAll
+   repeat for each item tName in "stable,maintainence,beta,development"
+      if the hilite of button ("Notify me of" && tName && "releases") of tCard is not false then put false into tAll
+   end repeat
+   check "each setting not set is unchecked", tAll
+   set the cNotifyMeOfStableReleases of stack "revPreferences" to true
+   set the cNotifyMeOfBetaReleases of stack "revPreferences" to "false"
+   send "preOpenCard" to tCard
+   check "a setting that is true is checked", the hilite of button "Notify me of stable releases" of tCard
+   check "one that is false is not", the hilite of button "Notify me of beta releases" of tCard is false
+   check "and each is enabled", the enabled of button "Notify me of development releases" of tCard
+end checkTheUpdatesPane

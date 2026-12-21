@@ -315,8 +315,10 @@ on tour_preferences
    put the text of field "Menu" of card 1 of stack "revPreferencesGUI" into tPanes
    repeat with i = 1 to the number of lines of tPanes
       if line i of tPanes is empty then next repeat
-      set the hilitedLines of field "Menu" of card 1 of stack "revPreferencesGUI" to i
-      send "mouseUp" to field "Menu" of card 1 of stack "revPreferencesGUI"
+      -- as a click does: the list's selectionChanged sends sectionChange,
+      -- which goes to the pane's card
+      set the hilitedLines of field "Menu" of this card of stack "revPreferencesGUI" to i
+      send "sectionChange" to field "Menu" of this card of stack "revPreferencesGUI"
       tourWait 400
       put tourFileName(line i of tPanes) into tName
       tourShot "revPreferencesGUI", "preferences-" & tName

@@ -69,7 +69,24 @@ sets):
     Getting Started and User Guide pages OXTB7's words
     (oxtbResourceCenterSetup), and its links, and the toolbar's hidden
     Tutorials button, go to www.openxtalk.org in place of LiveCode's
-    lessons portal, which is gone.
+    lessons portal, which is gone;
+  - Preferences' Updates pane opens on a first start (REGIONS): it set each
+    checkbox's hilite to its setting, which a first start has not, and the
+    error stopped the pane's preOpenCard; one not set is unchecked.
+    Preferences and the file associations dialog say OXTB7 where they said
+    OXTL or Revolution, and four labels cut off on Linux are shorter;
+  - the Script Editor's colours read on its field's dark background while
+    the IDE is dark and no background colour is chosen (seForDark, called
+    by seColorizationInit; REGIONS): each dark RGB colour of the scheme is
+    lightened and black is light grey. Its "no colorization" scheme is
+    built by loops in place of its literal, the same 26 lines, for the
+    room;
+  - revCore's ideCoreFolderPath gives the Start Center's wordmark with a
+    light "B" (logo-dark.png) while the IDE is dark (REGIONS);
+  - the Dictionary's preOpenStack ends by sending oxtbDictionarySetup to
+    the Help library, which gives its list's alternate rows a grey while
+    the IDE is dark, in place of the data grid library's dark navy, the
+    colour of a selected row.
 """
 
 import os
@@ -78,6 +95,23 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.normpath(os.path.join(HERE, '..', '..'))
 TOOLSET = os.path.join(REPO, 'ide', 'Tools', 'Toolset')
+
+
+def same(old, new, count=1):
+    """(old, new, count), new padded with spaces at its end to old's
+    length: for a whole string of a stack (a label, a tooltip, a field's
+    text, a message's words), whose end is where the padding goes"""
+    if len(new) > len(old):
+        raise SystemExit('%r is longer than %r' % (new[:40], old[:40]))
+    return (old, new + b' ' * (len(old) - len(new)), count)
+
+
+def same_right(old, new, count=1):
+    """same(), padded at its start: for a right-aligned label, whose
+    spaces before its words show as nothing"""
+    if len(new) > len(old):
+        raise SystemExit('%r is longer than %r' % (new[:40], old[:40]))
+    return (old, b' ' * (len(old) - len(new)) + new, count)
 
 
 def lines(old, new):
@@ -161,6 +195,18 @@ RESOURCE_CENTER_OPEN_NEW = (
     b'      dispatch "oxtbResourceCenterSetup" to stack "oxtbHelp"\n'
     b'   end try\n')
 
+# The Dictionary's preOpenStack ends by asking OXTB7's library for its
+# look in a dark IDE (oxtbDictionarySetup), in the room of a comment
+DICTIONARY_OPEN_OLD = (
+    b'   # OK-2008-06-12 : Changed for better abstraction - best that only the Search group knows '
+    b'about its controls and updates them.\n'
+    b'   send "initialize" to group "Search"\n')
+DICTIONARY_OPEN_NEW = (
+    b'   send "initialize" to group "Search"\n'
+    b'   try\n'
+    b'      dispatch "oxtbDictionarySetup" to stack "oxtbHelp"\n'
+    b'   end try\n')
+
 # stack file (relative to Toolset) -> [(old, new, count)]
 PATCHES = {
     'palettes/revscripteditor.rev': [
@@ -205,6 +251,9 @@ PATCHES = {
         (b'   try\n      setStackTheme "revDictionary"\n   end try\n',
          lines(b'   try\n      setStackTheme "revDictionary"\n   end try\n',
                b'   set the title of me to "OXTB7 Dictionary"\n'), 1),
+        # (followed by "end preOpenStack", so the dispatch is its last line)
+        (DICTIONARY_OPEN_OLD + b'end preOpenStack',
+         lines(DICTIONARY_OPEN_OLD, DICTIONARY_OPEN_NEW) + b'end preOpenStack', 1),
     ],
     'palettes/revresourcecenter.rev': [
         # its saved title is "LiveCode Resource Center"; it was set to
@@ -239,15 +288,45 @@ PATCHES = {
         (b'http://lessons.runrev.com', b'https://www.openxtalk.org', 4),
     ],
     'palettes/revpreferencesgui.rev': [
-        (b"OXTL's own windows", b"OXTB's own windows", 3),
+        # its labels, tooltips and messages: OXTB7 where OXT Lite 7 said
+        # OXTL and LiveCode said Revolution (each string padded with
+        # spaces at its end, or a line with one space less of indent)
+        same(b"Display and manipulate OXTL's own windows in Application Overview and other lists",
+             b"Display and manipulate OXTB7's windows in the Application Browser and other lists"),
+        same(b"Command-Control-Shift-click to display contextual menus in OXTL's own windows",
+             b"Command-Control-Shift-click to display contextual menus in OXTB7's windows"),
+        same(b"Script keypress also works in OXTL's own windows", b"Script keypress also works in OXTB7's windows"),
         (b'Contextual menus work in oxtl7 windows', b'Contextual menus work in OXTB7 windows', 1),
-        (b'OXTL UI ', b'OXTB UI ', 2),
-        (b'Name of OXTL property', b'Name of OXTB property', 1),
-        (b'"OXTL must be restarted', b'"OXTB must be restarted', 1),
-        (b'"Restart OXTL ', b'"Restart OXTB ', 1),
-        (b', OXTL needs to know', b', OXTB needs to know', 4),
+        same(b'OXTL UI elements appear in lists of stacks', b'OXTB7 UI elements appear in stack lists'),
+        same(b'In OXTL UI windows', b"In OXTB7's windows"),
+        same(b'Name of OXTL property', b'OXTB7 property name'),
+        (b'    answer warning "OXTL must be restarted to complete this change."',
+         b'   answer warning "OXTB7 must be restarted to complete this change."', 1),
+        (b'    statusSet "Restart OXTL to complete change"', b'   statusSet "Restart OXTB7 to complete change"', 1),
+        same(b'In order to deploy to iOS, OXTL needs to know the location of your iOS development SDKs.',
+             b'To deploy to iOS, OXTB7 needs to know the location of your iOS development SDKs.', 2),
+        same(b'In order to deploy to Android, OXTL needs to know the location of your Android development SDK.',
+             b'To deploy to Android, OXTB7 needs to know the location of your Android development SDK.', 2),
         # Load QuickTime on start-up's tooltip
         (b'Revolution will try to load QuickTime on startup.', b'OXTB7 will try to load QuickTime on startup.     ', 1),
+        # (a script's line: the spaces go after the closing quote)
+        same(b'Some settings have changed which require Revolution to be restarted"',
+             b'Some settings have changed which require OXTB7 to be restarted"'),
+        same(b'stacks that have been saved out in legacy format using Save As in the Revolution IDE',
+             b'stacks that have been saved out in legacy format using Save As in the OXTB7 IDE'),
+        same(b'will not take effect until Revolution has been restarted.', b'will not take effect until OXTB7 has been restarted.'),
+        # words cut off by the window's edge or their field on Linux, whose
+        # font is wider than the Mac's the panes were laid out with
+        same(b'Preserve stack file version on stacks saved in legacy format',
+             b'Keep the file version of stacks saved in a legacy format'),
+        same(b'Use the following sizes when creating a new object:', b'Sizes of new objects:'),
+        same(b'Progress bar (MacOS):', b'Progress bar (Mac):'),
+        same(b'Scrollbar (MacOS):', b'Scrollbar (Mac):'),
+        same_right(b'Documentation Hypertext:', b'Links in docs:'),
+        same(b'Handler List:', b'Handlers:', 2),
+        same(b'Colorization:', b'Colors:', 2),
+        # (and "contols")
+        same(b'Sort order for contols in the Project Browser', b'Sort order of controls in the Project Browser', 2),
     ],
     'palettes/revstandalonesettings.rev': [
         # tooltips and words of the Standalone Settings
@@ -276,9 +355,13 @@ PATCHES = {
         # oxtl7.rev in place of LiveCode 5's reventerprise.rev
         (b'put sPreferencesPath & "/reventerprise.rev" into tOldNewPreferencesStackFile',
          b'put sPreferencesPath & "/oxtl7.rev" into tOldNewPreferencesStackFile -- OXTL', 1),
-        # the file associations dialog
-        (b'OXTL File Associations', b'OXTB File Associations', 1),
-        (b'OXTL files (those with', b'OXTB files (those with', 2),
+        # the file associations dialog (its title, and its words, which
+        # asked "Would you to make this association?")
+        same(b'OXTL File Associations', b'Associate OXTB7 Files'),
+        same(b'OXTL files (those with extension .oxtstack, .oxtscript, .livecode, .livecodescript and .rev) '
+             b'are not currently associated with this version. Would you to make this association?',
+             b'OXTB7 files (those with extension .oxtstack, .oxtscript, .livecode, .livecodescript and .rev) '
+             b'are not associated with this version. Would you like to make this association?', 2),
         # Windows file associations: OXTB7's own classes, so associating
         # .oxtstack and .oxtscript with OXTB7 leaves OXT Lite 7's alone
         (b'OXTLStack', b'OXTBStack', 5),
@@ -294,13 +377,17 @@ REGIONS = {
                                 ('menubar-help-pick.old.txt', 'menubar-help-pick.new.txt'),
                                 ('menubar-button-widths.old.txt', 'menubar-button-widths.new.txt')],
     'palettes/revtools.rev': [('tools-preopen.old.txt', 'tools-preopen.new.txt')],
-    'palettes/revpreferencesgui.rev': [('prefs-appearance.old.txt', 'prefs-appearance.new.txt')],
+    'palettes/revscripteditor.rev': [('se-colorization-init.old.txt', 'se-colorization-init.new.txt'),
+                                     ('se-colorization-schemes.old.txt', 'se-colorization-schemes.new.txt')],
+    'palettes/revpreferencesgui.rev': [('prefs-appearance.old.txt', 'prefs-appearance.new.txt'),
+                                       ('prefs-updates-open.old.txt', 'prefs-updates-open.new.txt')],
     'palettes/revabout.rev': [('about-preopen.old.txt', 'about-preopen.new.txt'),
                               ('about-open-card.old.txt', 'about-open-card.new.txt'),
                               ('about-hilite.old.txt', 'about-hilite.new.txt')],
     'palettes/revstartcenter.livecode': [('startcenter-preopen.old.txt', 'startcenter-preopen.new.txt'),
                                          ('startcenter-launch.old.txt', 'startcenter-launch.new.txt')],
-    'palettes/revCore.livecode': [('core-edition-colour.old.txt', 'core-edition-colour.new.txt')],
+    'palettes/revCore.livecode': [('core-edition-colour.old.txt', 'core-edition-colour.new.txt'),
+                                  ('core-folder-path.old.txt', 'core-folder-path.new.txt')],
 }
 
 

@@ -18,6 +18,9 @@ Writes, from the repository root:
       splash.png                        the IDE's splash (591 x 306)
       about-background.png              the About box (532 x 327)
       logo.png, logo@extra-high.png     the wordmark (201 x 54, 402 x 108)
+      logo-dark.png, logo-dark@extra-high.png
+                                        the same with a light "B", for the
+                                        Start Center while the IDE is dark
       logo-8.png                        the logo with its words (248 x 152)
       resource-center-top.png,          the Resource Center's banner and
       resource-center-bottom.png        footer (2000 x 50 each)
@@ -61,6 +64,7 @@ RSRC = os.path.join(REPO, 'engine', 'rsrc')
 
 ORANGE = '#FF7700'
 INK = '#17202A'
+INK_ON_DARK = '#E8ECF1'
 GREY = '#5B6672'
 LOGO = os.path.join(HERE, 'beyond-logo.svg')
 
@@ -192,6 +196,12 @@ def logo_wide():
     return svg(402, 108, f'{nested_logo(4, 4, 100)}{wordmark(114, 74, 60)}')
 
 
+def logo_wide_dark():
+    # logo_wide with a light "B", for the Start Center while the IDE is
+    # dark (revCore's ideCoreFolderPath gives logo-dark.png then)
+    return svg(402, 108, f'{nested_logo(4, 4, 100)}{wordmark(114, 74, 60, fg=INK_ON_DARK)}')
+
+
 def logo_tall():
     # 248 x 152 (logo-8)
     return svg(248, 152, f'{nested_logo(74, 2, 100)}{wordmark(124, 142, 34, anchor="middle")}')
@@ -239,6 +249,7 @@ DRAWINGS = {
     'splash.svg': splash,
     'about.svg': about,
     'logo-wide.svg': logo_wide,
+    'logo-wide-dark.svg': logo_wide_dark,
     'logo-tall.svg': logo_tall,
     'resource-center-top.svg': resource_center_top,
     'resource-center-bottom.svg': resource_center_bottom,
@@ -266,6 +277,8 @@ def main():
     render('about.svg', os.path.join(SKIN, 'about-background.png'), 532, 327)
     render('logo-wide.svg', os.path.join(SKIN, 'logo.png'), 201, 54)
     render('logo-wide.svg', os.path.join(SKIN, 'logo@extra-high.png'), 402, 108)
+    render('logo-wide-dark.svg', os.path.join(SKIN, 'logo-dark.png'), 201, 54)
+    render('logo-wide-dark.svg', os.path.join(SKIN, 'logo-dark@extra-high.png'), 402, 108)
     render('logo-tall.svg', os.path.join(SKIN, 'logo-8.png'), 248, 152)
     render('resource-center-top.svg', os.path.join(SKIN, 'resource-center-top.png'), 2000, 50)
     render('resource-center-bottom.svg', os.path.join(SKIN, 'resource-center-bottom.png'), 2000, 50)

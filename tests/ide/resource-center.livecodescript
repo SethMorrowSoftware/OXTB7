@@ -11,7 +11,9 @@ script "oxtb7ResourceCenterTest"
 -- www.openxtalk.org. On a first start, with no page kept, it opened on the
 -- card the stack was saved on, a sample script about Revolution, with
 -- Sample Projects hilited in its list; oxtbResourceCenterSetup now opens
--- it on Getting Started, hilited.
+-- it on Getting Started, hilited. Its words took the IDE's text colour,
+-- light grey on its light list and white on its white pages while the
+-- IDE is dark; they are dark grey.
 --
 -- Run by tools/ci/ide_checks.py with the IDE engine, no IDE:
 --
@@ -136,6 +138,9 @@ command checkThePages
    catch tError
    end try
    check "the pages' words are set without an error", tError is empty
+   -- its pages and list are drawn light: its words dark grey, not the
+   -- IDE's text colour, light while the IDE is dark
+   check "its words are dark grey, light or dark", the textColor of tStack is "34,34,34"
    put the text of field id 563246 of card "GettingStarted" of tStack into tGetting
    put the text of field id 779515 of card "UserGuide" of tStack into tGuide
    check "Getting Started has OXTB7's words", \

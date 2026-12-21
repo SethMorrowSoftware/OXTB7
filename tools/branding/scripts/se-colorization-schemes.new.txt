@@ -1,0 +1,30 @@
+      case "no colorization"
+         put empty into pPreferencesArray["colorization,config"]
+         repeat for each line tLine in "group commands properties functions" & return & \
+               "class error singlecomment multicomment identifier literal number keyword operator" & return & \
+               "keyword on end if then else function setprop getprop repeat switch try catch case default finally"
+            repeat with i = 2 to the number of words of tLine
+               put word 1 of tLine && word i of tLine && "none 0,0,0" & return after pPreferencesArray["colorization,config"]
+            end repeat
+         end repeat
+         delete the last char of pPreferencesArray["colorization,config"]
+         break
+   end switch
+end seColorizationLoadScheme
+
+# OXTB7: pArray's dark RGB colours lighter on the script field's own dark
+# background (the IDE dark, no background chosen); black light grey
+command seForDark @pArray
+   if sePrefGet("editor,backgroundcolor") is empty and the systemAppearance is "dark" then
+      repeat for each key k in pArray
+         get pArray[k]
+         if k ends with "color" and the number of items of it is 3 and it is a color and item 1 of it * 3 + item 2 of it * 6 + item 3 of it < 1280 then
+            repeat with i = 1 to 3
+               put round(item i of it + (255 - item i of it) * 0.6) into item i of it
+            end repeat
+            if it is "153,153,153" then put "220,220,220" into it
+            put it into pArray[k]
+         end if
+      end repeat
+   end if
+end seForDark

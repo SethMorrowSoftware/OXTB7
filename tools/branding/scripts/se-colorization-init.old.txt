@@ -1,0 +1,8 @@
+# Description
+#   Called when the colorization needs to be initialized. This can happen
+#   when the script editor is opened, or when a colorization preference has changed.
+#   Gets the current colorization settings from the preferences system, and builds
+#   them into two script local arrays for use by the editor group.
+command seColorizationInit
+  colorizationBuildSettings sePrefGet("colorization,config"), sColorizationClasses, sColorizationKeywords
+end seColorizationInit
