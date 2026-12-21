@@ -696,6 +696,100 @@ command oxtbStandaloneNames pTarget
    end repeat
 end oxtbStandaloneNames
 
+# OXTB7: the Standalone Settings' BSD, SteamOS and Haiku panes (OXT Lite
+# 7's) had no "Build for:" before their targets, as the other panes have:
+# BSD's and SteamOS's label was empty, and Haiku's pane had none. And each
+# pane shows a target only when this download has its engine, so on Linux
+# the BSD and Haiku panes showed nothing to tick, and no word why. Once
+# such a pane is open (after its preOpenCard, which shows its targets), its
+# label says "Build for:", and while it shows no target a note says that
+# this download has no engine for it, and where to read how to add one. In
+# memory only, as oxtbStandaloneNames; the stack is not changed.
+constant kOxtbTargetPanes = "BSD,SteamOS,Haiku"
+constant kOxtbTargetPlatforms = "FreeBSD,SteamOS,Haiku"
+
+-- pTarget: the card that opened
+command oxtbStandaloneTargets pTarget
+   local tStack, tPane, tGroup, tLabel, tNote, tShown, tPlatform, tModel, tRect
+   if word 1 of pTarget is not "card" then exit oxtbStandaloneTargets
+   put the long id of pTarget into pTarget
+   put the long id of the owner of pTarget into tStack
+   if word 1 of tStack is not "stack" or the short name of tStack is not "revStandaloneSettings" then exit oxtbStandaloneTargets
+   if not (the effective filename of tStack begins with revEnvironmentToolsetPath() & slash) then exit oxtbStandaloneTargets
+   put the short name of pTarget into tPane
+   if tPane is not among the items of kOxtbTargetPanes then exit oxtbStandaloneTargets
+   if there is not a group (tPane & "Flavors") of pTarget then exit oxtbStandaloneTargets
+   if the long id of this card of tStack is not pTarget then exit oxtbStandaloneTargets
+   put item (itemOffset(tPane, kOxtbTargetPanes)) of kOxtbTargetPlatforms into tPlatform
+   put the long id of group (tPane & "Flavors") of pTarget into tGroup
+   -- the label the Linux pane has, as the model (BSD's and SteamOS's have
+   -- no words and no margins, so words put in them would be cut)
+   if there is a card "UNIX" of tStack and there is a group "Flavors" of card "UNIX" of tStack \
+         and there is a field "Label Field" of group "Flavors" of card "UNIX" of tStack then
+      put the long id of field "Label Field" of group "Flavors" of card "UNIX" of tStack into tModel
+   end if
+   if tModel is empty then exit oxtbStandaloneTargets
+   if there is a field "Label Field" of tGroup then
+      put the long id of field "Label Field" of tGroup into tLabel
+   else if there is a field "oxtbBuildFor" of pTarget then
+      put the long id of field "oxtbBuildFor" of pTarget into tLabel
+   else
+      put oxtbStandaloneField(tStack, "oxtbBuildFor", tModel) into tLabel
+      set the rect of tLabel to the rect of tModel
+   end if
+   if the text of tLabel is empty then
+      set the margins of tLabel to the margins of tModel
+      set the textAlign of tLabel to the textAlign of tModel
+      set the text of tLabel to the text of tModel
+   end if
+   -- whether it shows a target
+   put false into tShown
+   repeat with i = 1 to the number of buttons of tGroup
+      if the visible of button i of tGroup then put true into tShown
+   end repeat
+   if there is a field "oxtbNoEngine" of pTarget then
+      put the long id of field "oxtbNoEngine" of pTarget into tNote
+   else if tShown then
+      exit oxtbStandaloneTargets
+   else
+      put oxtbStandaloneField(tStack, "oxtbNoEngine", tModel) into tNote
+      set the dontWrap of tNote to false
+      set the textAlign of tNote to "left"
+      set the margins of tNote to the margins of tModel
+      put the rect of tModel into tRect
+      put the right of tModel + 1 - the margins of tModel into item 1 of tRect
+      put the width of tStack - 16 into item 3 of tRect
+      put item 2 of tRect + 2 * (item 4 of tRect - item 2 of tRect) into item 4 of tRect
+      set the rect of tNote to tRect
+      set the text of tNote to "This download has no engine to build for" && tPlatform & ". Help > User Guide, under" \
+            && quote & "Making an application" & quote & ", says how to add one."
+   end if
+   set the visible of tNote to not tShown
+end oxtbStandaloneTargets
+
+-- A field for words on the card of pStack that is open, as pModel is
+-- drawn: locked, with no border, in its font
+function oxtbStandaloneField pStack, pName, pModel
+   local tDefault, tField
+   put the defaultStack into tDefault
+   lock messages
+   set the defaultStack to the short name of pStack
+   create field pName
+   put the long id of it into tField
+   set the defaultStack to tDefault
+   set the lockText of tField to true
+   set the traversalOn of tField to false
+   set the showBorder of tField to false
+   set the opaque of tField to false
+   set the threeD of tField to false
+   set the dontWrap of tField to true
+   set the textFont of tField to the textFont of pModel
+   set the textSize of tField to the textSize of pModel
+   set the textStyle of tField to the textStyle of pModel
+   unlock messages
+   return tField
+end oxtbStandaloneField
+
 # OXTB7: labels cut off on Linux and Windows. The IDE's windows were laid
 # out with macOS's fonts, and Linux's and Windows' are wider, so in the
 # Standalone Settings, Find and Replace and the Message Box a few words
@@ -737,6 +831,9 @@ command oxtbFitPendingLabels
    put sFitPending into tTargets
    put empty into sFitPending
    repeat for each line tTarget in tTargets
+      try
+         if there is a tTarget then oxtbStandaloneTargets tTarget
+      end try
       try
          if there is a tTarget then oxtbFitLabels tTarget
       end try
