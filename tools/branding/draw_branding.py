@@ -14,6 +14,9 @@ Writes, from the repository root:
   tools/branding/svg/*.svg              the drawings (the source)
   tools/branding/png/oxtb7-<n>.png      the icon, 16 to 1024 px: "OXT",
                                         the lightning and a large "7"
+  tools/branding/png/oxtb7-63x64.png    the icon for revgeneralicons.rev's
+                                        63 x 64 picture, the IDE's app icon
+                                        (patch_stacks.py puts it there)
   ide/Tools/Toolset/resources/community/ideSkin/
       splash.png                        the IDE's splash (591 x 306)
       about-background.png              the About box (532 x 327)
@@ -273,6 +276,7 @@ def main():
     for n in ICON_SIZES:
         render('icon-small.svg' if n <= SMALL_ICON_MAX else 'icon.svg',
                os.path.join(png, 'oxtb7-%d.png' % n), n, n)
+    render('icon.svg', os.path.join(png, 'oxtb7-63x64.png'), 63, 64)
     render('splash.svg', os.path.join(SKIN, 'splash.png'), 591, 306)
     render('about.svg', os.path.join(SKIN, 'about-background.png'), 532, 327)
     render('logo-wide.svg', os.path.join(SKIN, 'logo.png'), 201, 54)

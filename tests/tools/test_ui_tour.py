@@ -281,6 +281,37 @@ class TourScriptTest(unittest.TestCase):
         # every field the look reaches is checked
         self.assertIn('   tourReadCheck pShot, pField, pName\n', self.script)
 
+    def handler(self, name):
+        start = re.search(r'^(?:on|command|function) %s\b' % name, self.script, re.M).start()
+        return self.script[start:self.script.index('end %s' % name, start)]
+
+    def test_an_inspector_section_is_chosen_as_a_user_chooses_it(self):
+        # menuHistory gives the Section menu the section's label and sends
+        # menuPick; a menuPick sent alone left the label of the first
+        step = self.handler('tour_inspector')
+        self.assertIn('set the menuHistory of button "Section" of this card of stack tPalette to tLine', step)
+        self.assertNotIn('send "menuPick" && quote & tSection', step)
+
+    def test_the_dictionary_is_pictured_with_an_entry(self):
+        step = self.handler('tour_dictionary')
+        self.assertIn('tourShot "revDictionary", "dictionary"\n', step)
+        self.assertIn('send "setSearch answer" to tCard', step)
+        self.assertIn('if tData["Keyword"] is not "answer" then throw', step)
+        self.assertIn('dispatch "dataGridSelectedChanged" to tCard with the dgHilitedIndexes of tGrid', step)
+        self.assertIn('tourShot "revDictionary", "dictionary-entry"', step)
+
+    def test_table_cells_and_scrolled_content_are_not_cut_words(self):
+        # a data grid's cells are cut at their column's width, and a
+        # scrolling group's content runs past the window by design
+        look = self.handler('tourLookField')
+        self.assertIn('if the long name of pField contains "group" && quote & "dgList" & quote then exit tourLookField', look)
+        self.assertLess(look.index('tourBrandCheck'), look.index('dgList'))
+        self.assertLess(look.index('tourReadCheck'), look.index('dgList'))
+        edge = self.handler('tourLookAt')
+        self.assertIn('and not tourInScroller(pControl) then', edge)
+        scroller = self.handler('tourInScroller')
+        self.assertIn('if the vScrollbar of tOwner or the hScrollbar of tOwner then return true', scroller)
+
     def test_script_errors_go_to_the_log_not_a_dialog(self):
         self.assertIn('on errorDialog', self.script)
         self.assertIn('on tourScriptError', self.script)

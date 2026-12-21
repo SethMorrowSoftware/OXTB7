@@ -56,6 +56,7 @@ on startup
       insert the script of stack "revcommonlibrary" into back
       checkTheUpdatesPane
       checkTheNoColorizationScheme
+      checkTheDictionaryNotes
       if the platform is "Linux" then
          appearance "light"
          check "the desktop is light", the systemAppearance is "light"
@@ -220,6 +221,42 @@ command checkTheDictionary pDark
       check "light: its alternate rows are the library's, as it was saved", the dgProps["alternate row color"] of tGrid is empty
    end if
 end checkTheDictionary
+
+-- LiveCode's user notes under each Dictionary entry, kept on RunRev's
+-- servers, which are gone: their viewer is hidden as the Dictionary opens
+-- (its template and the copies made already), and its content groups hide
+-- it in place of asking for an entry's notes
+command checkTheDictionaryNotes
+   local tCard, tGroup, tError
+   lock messages
+   put the long id of card "Index" of stack "revDictionary" into tCard
+   put the long id of group "Content" of tCard into tGroup
+   check "the Dictionary's notes viewer is saved visible", the visible of group "Comment Viewer" of card "Templates" of stack "revDictionary"
+   -- a copy under the Index card's entry, as its content group makes one
+   dispatch "ensureCommentViewer" to tGroup
+   check "its entry gets a copy of the notes viewer", there is a group "Comment Viewer" of tCard
+   show group "Comment Viewer" of tCard
+   try
+      dispatch "oxtbDictionarySetup" to stack "oxtbHelp"
+   catch tError
+   end try
+   check "the setup runs without an error", tError is empty
+   check "the template is hidden", not the visible of group "Comment Viewer" of card "Templates" of stack "revDictionary"
+   check "the copy made already is hidden", not the visible of group "Comment Viewer" of tCard
+   -- an entry shown hides it, and does not ask for its notes
+   show group "Comment Viewer" of tCard
+   dispatch "update" to tGroup
+   check "an entry shown hides the notes viewer", not the visible of group "Comment Viewer" of tCard
+   show group "Comment Viewer" of tCard
+   dispatch "refresh" to tGroup
+   check "a refreshed entry hides it", not the visible of group "Comment Viewer" of tCard
+   check "the update's lines are gone from the content groups", not (the script of tGroup contains "send" && quote & "update" & quote && "to group" && quote & "Comment Viewer")
+   -- where the Dictionary keeps the entry shown is as before
+   dispatch "setName" to tGroup with "answer"
+   dispatch "getName" to tGroup
+   check "the entry shown is kept in the viewer", the result is "answer"
+   unlock messages
+end checkTheDictionaryNotes
 
 -- The Script Editor's docs pane, as a Script Editor's window has it, closed
 -- and opened again: its metricsInit sets its window's link colour

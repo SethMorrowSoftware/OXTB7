@@ -376,6 +376,9 @@ on preOpenStack
    try
       oxtbInspectorSections the long id of the target
    end try
+   try
+      oxtbInspectorEffectsColors the long id of the target, the systemAppearance is "dark"
+   end try
 
    local tScaleFactor
    put the cREVGeneral["scalefactor"] of this stack into tScaleFactor
@@ -425,6 +428,35 @@ command oxtbInspectorSections pTarget
       end if
    end if
 end oxtbInspectorSections
+
+# OXTB7: the Graphic Effects pane's list of effects (group "Effect Select"
+# of card "revGraphicEffects") in a dark IDE. It was saved for a light
+# one: a white panel at blendLevel 60 and a light blue bar under the
+# selected effect, both under the IDE's words, which are white while the
+# IDE is dark. So the list was white words on grey and the selected one
+# white on light blue, which could not be read. While the IDE is dark the
+# panel is darker (blendLevel 88) and the bar is the desktop's selection
+# colour (the global hiliteColor), as every other list's; while it is light
+# they are what the stack was saved with. In memory only, on each
+# inspector as it opens, as oxtbInspectorSections.
+command oxtbInspectorEffectsColors pTarget, pDark
+   local tStack, tGroup
+   if word 1 of pTarget is "stack" then
+      put the short name of pTarget into tStack
+   else
+      put the short name of the owner of pTarget into tStack
+   end if
+   if not (tStack is "revTemplatePalette" or tStack begins with "revPropertyPalette") then exit oxtbInspectorEffectsColors
+   if there is not a group "Effect Select" of card "revGraphicEffects" of stack tStack then exit oxtbInspectorEffectsColors
+   put the long id of group "Effect Select" of card "revGraphicEffects" of stack tStack into tGroup
+   if pDark then
+      set the blendLevel of graphic "background" of tGroup to 88
+      set the backColor of graphic "selection" of tGroup to the hiliteColor
+   else
+      set the blendLevel of graphic "background" of tGroup to 60
+      set the backColor of graphic "selection" of tGroup to "181,213,255"
+   end if
+end oxtbInspectorEffectsColors
 
 # OK-2007-07-06 : Reworked recent paths system
 command revUpdateRecentFiles pStack

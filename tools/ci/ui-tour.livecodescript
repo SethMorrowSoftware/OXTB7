@@ -216,10 +216,24 @@ on tour_about
    close stack "revAbout"
 end tour_about
 
+-- and an entry ("answer"), as a search for it and a click in its list
+-- show one
 on tour_dictionary
+   local tCard, tGrid, tData
    tourHelp "Dictionary"
    tourWait 1500
    tourShot "revDictionary", "dictionary"
+   put the long id of card "Index" of stack "revDictionary" into tCard
+   put the long id of group "Grid" of tCard into tGrid
+   put "answer" into field "Search Text" of group "Search" of tCard
+   send "setSearch answer" to tCard
+   tourWait 500
+   set the dgHilitedLines of tGrid to 1
+   put value("dataStoreGetDataOfItem(" & the dgHilitedIndexes of tGrid & ")", tCard) into tData
+   if tData["Keyword"] is not "answer" then throw "the Dictionary's search for answer found" && tData["Keyword"]
+   dispatch "dataGridSelectedChanged" to tCard with the dgHilitedIndexes of tGrid
+   tourWait 800
+   tourShot "revDictionary", "dictionary-entry"
    close stack "revDictionary"
 end tour_dictionary
 
@@ -248,7 +262,7 @@ end tour_message_box
 
 -- each section of the inspector for a button
 on tour_inspector
-   local tPalette, tSection, tSections, tFailed
+   local tPalette, tSection, tSections, tFailed, tLine
    tourSample
    select button "Hello" of card 1 of stack kSample
    send "menuPick" && quote & "Object Inspector" & quote to button "Object" of stack "revMenubar"
@@ -262,10 +276,14 @@ on tour_inspector
    end try
    put the text of button "Section" of this card of stack tPalette into tSections
    tourRecord "INFO inspector sections" && tourJoin(tSections)
+   put 0 into tLine
    repeat for each line tSection in tSections
+      add 1 to tLine
       if tSection is empty or tSection is "-" or char 1 of tSection is "(" then next repeat
       try
-         send "menuPick" && quote & tSection & quote to button "Section" of this card of stack tPalette
+         -- as a choice in the menu: its label is the section's, and
+         -- menuPick is sent
+         set the menuHistory of button "Section" of this card of stack tPalette to tLine
          tourWait 400
          tourShot tPalette, "inspector-" & tourFileName(tSection)
       catch tError
@@ -493,11 +511,24 @@ command tourLookAt pShot, pControl, pWidth, pHeight
    -- words past the window's edge
    if word 1 of pControl is among the items of "button,field" and tourHasWords(pControl) then
       put word 5 to -1 of pControl & tab & the rect of pControl & tab & tName & return after sWorded
-      if the right of pControl > pWidth + 2 or the bottom of pControl > pHeight + 2 then
+      if (the right of pControl > pWidth + 2 or the bottom of pControl > pHeight + 2) \
+            and not tourInScroller(pControl) then
          tourRecord "FIT" && pShot & tab & tName & tab & "past the window's edge (" & the rect of pControl & " in" && pWidth & "x" & pHeight & ")"
       end if
    end if
 end tourLookAt
+
+-- whether pControl is in a group that scrolls it: that group shows the
+-- part of it in the window, and a scroll bar for the rest
+function tourInScroller pControl
+   local tOwner
+   put the long id of the owner of pControl into tOwner
+   repeat while word 1 of tOwner is "group"
+      if the vScrollbar of tOwner or the hScrollbar of tOwner then return true
+      put the long id of the owner of tOwner into tOwner
+   end repeat
+   return false
+end tourInScroller
 
 command tourLookButton pShot, pButton, pName
    local tLabel, tNeeds
@@ -541,6 +572,9 @@ command tourLookField pShot, pField, pName
    tourBrandCheck pShot, pName, tText
    tourReadCheck pShot, pField, pName
    if not the lockText of pField then exit tourLookField
+   -- (a cell of a data grid's table is cut at its column's width, as a
+   -- table's is: a user widens the column by dragging its header)
+   if the long name of pField contains "group" && quote & "dgList" & quote then exit tourLookField
    if the dontWrap of pField and not the hScrollbar of pField and the width of pField > 4 then
       put the formattedWidth of pField - tourMargin(pField, 3) into tNeeds
       put the width of pField - the borderWidth of pField into tHas

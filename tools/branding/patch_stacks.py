@@ -93,11 +93,30 @@ sets):
     Windows (sizeMenubarButtons, which nothing sent, now sent by its
     group's resize; REGIONS), and its docs pane's two buttons are wider
     for those fonts, its links light blue while the IDE is dark in place
-    of the olive it was saved with (its metricsInit; REGIONS).
+    of the olive it was saved with (its metricsInit; REGIONS);
+  - the Dictionary's "User contributed notes" bar (LiveCode's notes, kept
+    on RunRev's servers, which are gone) is hidden, and an entry shown no
+    longer asks those servers for its notes; while the IDE is dark its
+    entries' headings and syntax are a lighter grey, #B0B0B0;
+  - the IDE's app icon (revgeneralicons.rev's lc-32.png and lc-64.png,
+    which home.rev makes the app icon, the one Linux shows for the IDE's
+    windows) is OXTB7's icon in place of OXT Lite 7's "OXT L7", and the
+    Inspector's Blending pane previews its inks on OXTB7's icon in place
+    of Revolution's "RR" logo (PICTURES): the pane put back its logo from
+    a custom property each time it opened, so it now puts back the
+    picture of its own image "OXTB7 Logo Large 64px.png" (that image was
+    "Revolution Logo Large.png").
+
+A picture (PICTURES) is replaced by the same number of bytes too: the
+new PNG is shorter, and a tEXt chunk (a "Comment" of spaces) before its
+IEND makes it as long as the old one. A PNG reader skips that chunk.
 """
 
+import hashlib
 import os
+import struct
 import sys
+import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.normpath(os.path.join(HERE, '..', '..'))
@@ -221,6 +240,22 @@ DICTIONARY_OPEN_NEW = (
 
 # stack file (relative to Toolset) -> [(old, new, count)]
 PATCHES = {
+    'palettes/revdocumentationlibrary.rev': [
+        # the Dictionary's headings and syntax while the IDE is dark: OXT
+        # Lite 7 drew LiveCode's #606060 as #808080 on the dark pane (3.6
+        # to 1), and now as #B0B0B0 (6.5 to 1); on a light one #606060, as
+        # before
+        (b'      put "#808080" into tColor\n', b'      put "#B0B0B0" into tColor\n', 1),
+    ],
+    'palettes/revpalette.rev': [
+        # the Blending pane's preview, put back each time the pane opens
+        # from a custom property that holds Revolution's logo; the image
+        # "OXTB7 Logo Large 64px.png" next to it holds OXTB7's icon
+        (b'  put the cREVImageData of image "Preview 2" into image "Preview 2"\n',
+         lines(b'  put the cREVImageData of image "Preview 2" into image "Preview 2"\n',
+               b'  put the text of img id 46182 into img "Preview 2"\n'), 1),
+        (b'\x19Revolution Logo Large.png\x01', b'\x19OXTB7 Logo Large 64px.png\x01', 2),
+    ],
     'palettes/revscripteditor.rev': [
         # the Script Editor's Help menu: About OXTB7, as built, saved and
         # answered
@@ -266,6 +301,17 @@ PATCHES = {
         # (followed by "end preOpenStack", so the dispatch is its last line)
         (DICTIONARY_OPEN_OLD + b'end preOpenStack',
          lines(DICTIONARY_OPEN_OLD, DICTIONARY_OPEN_NEW) + b'end preOpenStack', 1),
+        # LiveCode's user notes were kept on RunRev's servers, which are
+        # gone: each entry shown asked them for its notes. The entry's
+        # notes viewer (its two content groups, Index and Entry Viewer) is
+        # hidden in place of being updated; oxtbDictionarySetup hides it
+        # as the Dictionary opens
+        (b'   send "update" to group "Comment Viewer" of me\n',
+         lines(b'   send "update" to group "Comment Viewer" of me\n',
+               b'   hide group "Comment Viewer" of me\n'), 2),
+        (b'   send "refresh" to group "Comment Viewer" of me\n',
+         lines(b'   send "refresh" to group "Comment Viewer" of me\n',
+               b'   hide group "Comment Viewer" of me\n'), 2),
     ],
     'palettes/revresourcecenter.rev': [
         # its saved title is "LiveCode Resource Center"; it was set to
@@ -405,6 +451,70 @@ REGIONS = {
 }
 
 
+# stack file -> [(SHA-256 of a PNG in it, the PNG in png/ that replaces
+# it, how many copies)]
+PICTURES = {
+    'palettes/revpalette.rev': [
+        # Revolution's "RR" logo, 64 x 64: the Blending pane's two images
+        # "Revolution Logo Large.png" and its "Preview 2"
+        ('1d41b14fd66519c47d588f850a25d6115541fc51aac9c79b73c4b05ced148308', 'oxtb7-64.png', 3),
+    ],
+    'palettes/revgeneralicons.rev': [
+        # OXT Lite 7's "OXT L7" icon: lc-32.png and lc-64.png (63 x 64),
+        # the IDE's app icon (home.rev's revInternal__SetAppIcon 210096)
+        ('f249e4c589093e97f2817f724a3d1e407e04f3138ab5ca6746a9dcde6ca6f5d4', 'oxtb7-32.png', 1),
+        ('0dd0bc132d5454a98490c3c451104eb4b12d1e856996260cb4861d764cd77b1a', 'oxtb7-63x64.png', 1),
+    ],
+}
+
+PNG_SIGNATURE = b'\x89PNG\r\n\x1a\n'
+
+
+def pngs(data):
+    """each PNG in data, whole: from its signature to its IEND chunk's CRC"""
+    start = data.find(PNG_SIGNATURE)
+    while start >= 0:
+        i = start + 8
+        while i + 8 <= len(data):
+            length, kind = struct.unpack('>I4s', data[i:i + 8])
+            i += 12 + length
+            if kind == b'IEND':
+                yield data[start:i]
+                break
+        start = data.find(PNG_SIGNATURE, start + 8)
+
+
+def pad_png(png, length):
+    """png made length bytes long by a tEXt chunk, a Comment of spaces,
+    just before its IEND chunk"""
+    iend = png.rindex(b'\x00\x00\x00\x00IEND')
+    size = length - len(png) - 12
+    keyword = b'Comment\x00'
+    if size < len(keyword):
+        raise SystemExit('a PNG of %d bytes does not fit in %d' % (len(png), length))
+    body = b'tEXt' + keyword + b' ' * (size - len(keyword))
+    chunk = struct.pack('>I', size) + body + struct.pack('>I', zlib.crc32(body) & 0xffffffff)
+    return png[:iend] + chunk + png[iend:]
+
+
+def picture_changes(name, data):
+    """(old, new, count) for each picture of PICTURES[name]; a picture
+    replaced already is (new, new, count)"""
+    changes = []
+    for digest, new_file, count in PICTURES.get(name, []):
+        with open(os.path.join(HERE, 'png', new_file), 'rb') as f:
+            new = f.read()
+        found = [png for png in pngs(data) if hashlib.sha256(png).hexdigest() == digest]
+        done = [png for png in pngs(data) if len(png) > len(new) and png == pad_png(new, len(png))]
+        if found:
+            changes.append((found[0], pad_png(new, len(found[0])), count))
+        elif done:
+            changes.append((done[0], done[0], count))
+        else:
+            raise SystemExit('%s: neither the picture %s... nor %s' % (name, digest[:12], new_file))
+    return changes
+
+
 def read(path):
     with open(path, 'rb') as f:
         # the handler texts are kept with LF; a Windows checkout may give CRLF
@@ -422,8 +532,8 @@ def padded(old, new):
     return out
 
 
-def changes_for(name):
-    changes = list(PATCHES.get(name, []))
+def changes_for(name, data):
+    changes = list(PATCHES.get(name, [])) + picture_changes(name, data)
     for old_file, new_file in REGIONS.get(name, []):
         old = read(os.path.join(HERE, 'scripts', old_file))
         new = read(os.path.join(HERE, 'scripts', new_file))
@@ -447,11 +557,11 @@ def patch(data, changes, name):
 def main(argv):
     check = '--check' in argv
     stale = []
-    for name in sorted(set(PATCHES) | set(REGIONS)):
+    for name in sorted(set(PATCHES) | set(REGIONS) | set(PICTURES)):
         path = os.path.join(TOOLSET, name)
         with open(path, 'rb') as f:
             data = f.read()
-        new = patch(data, changes_for(name), name)
+        new = patch(data, changes_for(name, data), name)
         if len(new) != len(data):
             raise SystemExit('%s: the size changed' % name)
         if new != data:

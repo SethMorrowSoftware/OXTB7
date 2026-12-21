@@ -173,7 +173,7 @@ class IdeStacks(unittest.TestCase):
         import hashlib
         sys.path.insert(0, os.path.join(ROOT, 'tools', 'branding'))
         import patch_stacks
-        for old, new, count in patch_stacks.changes_for('palettes/revProjectBrowser.livecode'):
+        for old, new, count in patch_stacks.changes_for('palettes/revProjectBrowser.livecode', data):
             self.assertEqual(data.count(new), count)
             data = data.replace(new, old)
         self.assertEqual(hashlib.sha1(data).hexdigest(), '4194ae0f94b13fe3d3c337dbba014b14d3764565')

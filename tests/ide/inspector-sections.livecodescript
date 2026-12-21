@@ -59,7 +59,68 @@ command checkInspector
    unlock messages
    dispatch "oxtbInspectorSections" to stack "revfrontscriptlibrary" with the long id of card 1 of stack "My Inspector Look-alike"
    check "a user's stack is not changed", the visible of button "Section" of background "revBackdrop" of stack "My Inspector Look-alike", false
+   checkTheEffectsList
+   checkTheBlendingPreview
 end checkInspector
+
+-- the Blending pane previews its inks on the picture of its own image
+-- "OXTB7 Logo Large 64px.png" (it put back Revolution's logo from a
+-- custom property each time it opened)
+command checkTheBlendingPreview
+   local tCard
+   lock messages
+   get the name of stack ($OXTB7_TOOLSET & "/libraries/revbackscriptlibrary.livecodescript")
+   insert script of stack "revbackscriptlibrary" into back
+   create stack "Blend Target"
+   set the defaultStack to "Blend Target"
+   create button "B"
+   set the blendLevel of button "B" of stack "Blend Target" to 30
+   set the cREVLinked of stack "revPropertyPalette 1" to the long id of button "B" of stack "Blend Target"
+   set the defaultStack to "revPropertyPalette 1"
+   go to card "revBlending" of stack "revPropertyPalette 1"
+   put the long id of card "revBlending" of stack "revPropertyPalette 1" into tCard
+   check "the Blending pane's logo image is OXTB7's", there is an image "OXTB7 Logo Large 64px.png" of tCard, true
+   check "no image is Revolution's", there is an image "Revolution Logo Large.png" of tCard, false
+   put empty into image "Preview 2" of tCard
+   unlock messages
+   dispatch "revUpdatePalette" to tCard
+   lock messages
+   check "the preview is the logo image's picture", the text of image "Preview 2" of tCard is the text of image "OXTB7 Logo Large 64px.png" of tCard, true
+   check "the preview is 64 pixels square", the formattedWidth of image "Preview 2" of tCard & "x" & the formattedHeight of image "Preview 2" of tCard, "64x64"
+   check "the preview takes the object's blend level", the blendLevel of image "Preview 2" of tCard, 30
+   -- (its revSelectInk, sent in 20 milliseconds, needs the open pane)
+   repeat for each line tMessage in the pendingMessages
+      cancel item 1 of tMessage
+   end repeat
+end checkTheBlendingPreview
+
+-- the Graphic Effects pane's list: in a dark IDE a darker panel and the
+-- desktop's selection colour under the selected effect; in a light one
+-- the colours it was saved with
+command checkTheEffectsList
+   local tGroup
+   put the long id of group "Effect Select" of card "revGraphicEffects" of stack "revPropertyPalette 1" into tGroup
+   check "the effects panel is saved at blendLevel 60", the blendLevel of graphic "background" of tGroup, 60
+   check "the selected effect's bar is saved light blue", the backColor of graphic "selection" of tGroup, "181,213,255"
+   set the hiliteColor to "53,90,140"
+   dispatch "oxtbInspectorEffectsColors" to stack "revfrontscriptlibrary" with the long id of card 1 of stack "revPropertyPalette 1", true
+   check "dark: the effects panel is darker", the blendLevel of graphic "background" of tGroup, 88
+   check "dark: the selected effect's bar is the desktop's selection colour", the backColor of graphic "selection" of tGroup, "53,90,140"
+   dispatch "oxtbInspectorEffectsColors" to stack "revfrontscriptlibrary" with the long id of card 1 of stack "revPropertyPalette 1", false
+   check "light: the effects panel is as saved", the blendLevel of graphic "background" of tGroup, 60
+   check "light: the selected effect's bar is as saved", the backColor of graphic "selection" of tGroup, "181,213,255"
+   -- any other stack is left as it is
+   lock messages
+   create stack "My Effects Look-alike"
+   set the defaultStack to "My Effects Look-alike"
+   set the name of card 1 of stack "My Effects Look-alike" to "revGraphicEffects"
+   create group "Effect Select"
+   create graphic "background" in group "Effect Select"
+   set the blendLevel of graphic "background" of group "Effect Select" to 60
+   unlock messages
+   dispatch "oxtbInspectorEffectsColors" to stack "revfrontscriptlibrary" with the long id of card 1 of stack "My Effects Look-alike", true
+   check "a user's effects list is not changed", the blendLevel of graphic "background" of group "Effect Select" of card 1 of stack "My Effects Look-alike", 60
+end checkTheEffectsList
 
 command check pName, pGot, pWanted
    if pGot is pWanted then

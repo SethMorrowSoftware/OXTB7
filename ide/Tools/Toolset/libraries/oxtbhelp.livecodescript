@@ -479,11 +479,29 @@ function oxtbDictionaryAlternateRowColour
    return empty
 end oxtbDictionaryAlternateRowColour
 
+-- LiveCode's user notes, under each entry: a bar ("User contributed
+-- notes", About notes, Add Note) and the notes RunRev's servers kept, which
+-- are gone. The viewer (group "Comment Viewer", copied from card
+-- "Templates" under each card's entry) is hidden: the template, so a copy
+-- made later is hidden too, and the copies made already. Its content
+-- groups hide it in place of updating it (tools/branding/patch_stacks.py),
+-- so an entry shown no longer asks for its notes. Its custom properties,
+-- where the Dictionary keeps the entry shown, are as before.
+constant kDictionaryNotesCards = "Templates,Index,Entry Viewer"
+
 -- Sent by the Dictionary's preOpenStack, last
 command oxtbDictionarySetup
+   local tCard
    if there is not a stack kDictionary then exit oxtbDictionarySetup
    try
       set the dgProp["alternate row color"] of group "Grid" of card "Index" of stack kDictionary \
             to oxtbDictionaryAlternateRowColour()
    end try
+   repeat for each item tCard in kDictionaryNotesCards
+      try
+         if there is a group "Comment Viewer" of card tCard of stack kDictionary then
+            hide group "Comment Viewer" of card tCard of stack kDictionary
+         end if
+      end try
+   end repeat
 end oxtbDictionarySetup
