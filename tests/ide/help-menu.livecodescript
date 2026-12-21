@@ -14,7 +14,7 @@ script "oxtb7HelpMenuTest"
 --    OXTB7_TEST_OUT  file to write the results to: a PASS or FAIL line
 --                    for each check, then DONE
 
-local sOut, sPicked
+local sOut, sPicked, sNoDocumentation
 
 on startup
    try
@@ -47,6 +47,8 @@ function revEnvironmentToolsPath
 end revEnvironmentToolsPath
 
 function revEnvironmentDocumentationPath
+   -- a copy whose Toolset came from Check for Updates, without the guide
+   if sNoDocumentation then return revEnvironmentToolsPath() & "/No Such Documentation"
    return revEnvironmentToolsPath() & "/Documentation"
 end revEnvironmentDocumentationPath
 
@@ -133,7 +135,33 @@ command checkEachItem
    check "Release Notes are OXTB7's", helpAction("Release Notes"), "url" & tab & "https://github.com/SethMorrowSoftware/OXTB7/releases"
    check "Report a Bug goes to OXTB7's issues", helpAction("Report a Bug"), "url" & tab & "https://github.com/SethMorrowSoftware/OXTB7/issues"
    check "About opens the About box", helpAction("About"), "about"
+   checkTheUserGuide
 end checkEachItem
+
+-- User Guide opens OXTB7's own guide, a web page of the IDE's
+-- documentation (tools/user_guide.py), not Revolution 4.5's PDF of 2010
+command checkTheUserGuide
+   local tFile, tPage
+   put revEnvironmentDocumentationPath() & "/guide/index.html" into tFile
+   check "User Guide opens OXTB7's guide", helpAction("User Guide"), "document" & tab & tFile
+   check "the library names the same file", value("oxtbUserGuideFile()", stack "oxtbHelp"), tFile
+   put URL ("binfile:" & tFile) into tPage
+   check "the guide is a web page", tPage begins with "<!DOCTYPE html>", true
+   check "it is OXTB7's", "<title>OXTB7 User Guide</title>" is in tPage, true
+   check "it shows its pictures from beside it", "<img src=" & quote & "images/" is in tPage, true
+   check "the pictures are in the package", there is a file (revEnvironmentDocumentationPath() & "/guide/images/toolbar.png"), true
+   repeat for each item tWord in "RunRev,Revolution 4.5,livecode.com"
+      check "it does not say" && tWord, tWord is in tPage, false
+   end repeat
+   -- the old guide stays, for the Resource Center's Launch PDF
+   check "the 2010 guide is still there", there is a file (revEnvironmentDocumentationPath() & "/pdf/the IDE User Guide.pdf"), true
+   -- a Toolset that Check for Updates brought, without the guide beside
+   -- it, opens the guide on GitHub instead of saying it is missing
+   put true into sNoDocumentation
+   check "without the guide, it opens the guide on GitHub", helpAction("User Guide"), \
+         "url" & tab & "https://github.com/SethMorrowSoftware/OXTB7/blob/main/ide/Tools/Documentation/guide/user-guide.md"
+   put false into sNoDocumentation
+end checkTheUserGuide
 
 -- the tags of LiveCode 7.1.4's and OXT Lite 7's items still work when a
 -- script picks them

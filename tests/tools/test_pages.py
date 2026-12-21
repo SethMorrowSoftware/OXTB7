@@ -128,6 +128,11 @@ class Site(unittest.TestCase):
         self.assertNotIn('Preview:', page)
         self.assertIn('href="%sv7.4.3/OXTB7-windows-x64.zip"' % DL, page)
         self.assertIn('href="https://github.com/SethMorrowSoftware/OXTB7/releases/tag/v7.4.3"', page)
+        # the User Guide that Help > User Guide opens, as GitHub shows it
+        self.assertIn('href="https://github.com/SethMorrowSoftware/OXTB7/blob/main/'
+                      'ide/Tools/Documentation/guide/user-guide.md">User Guide</a>', page)
+        guide = os.path.join(ROOT, 'ide', 'Tools', 'Documentation', 'guide', 'user-guide.md')
+        self.assertTrue(os.path.isfile(guide))
         self.assertEqual(list(self.downloads()), ['stable'])
         self.assertEqual(self.downloads()['stable']['tag'], 'v7.4.3')
 

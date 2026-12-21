@@ -61,9 +61,11 @@ script "oxtbUiTour"
 -- The script leaves the IDE running; ui_tour.py ends it.
 
 constant kSteps = "toolbar,menus,tools,start-center,about,dictionary,resource-center,message-box,inspector,field-inspector,image-inspector,card-inspector,stack-inspector,script-editor,application-browser,project-browser,preferences,standalone-settings,menu-builder,replicate,error-display,plugin-settings,find-and-replace,message-watcher,object-library,image-library,answer,ask,preferences-reset"
--- the stack of the user's that the inspector, the Script Editor, the
--- Standalone Settings and the Menu Builder are opened for
-constant kSample = "OXTB7 Tour Sample"
+-- the stack of the user's that the Message Box, the inspector, the Script
+-- Editor, the Standalone Settings and the Menu Builder are opened for.
+-- Named as a user's first stack would be: the User Guide's pictures
+-- (tools/user_guide.py) are the tour's
+constant kSample = "My First Stack"
 -- LiveCode's and OXT Lite's names, as a user reads them: each a word of
 -- its own, in these letters ("livecode" in a file's name is not one)
 constant kBrandWords = "LiveCode,Livecode,LIVECODE,Live Code,Revolution,RunRev,Runrev,runrev.com,livecode.com,livecode.org,OXT Lite,OXT-Lite,OpenXTalk Lite,OpenXTalk-Lite,OXTL,oxtl7,Rev"
@@ -261,6 +263,9 @@ end tour_resource_center
 
 on tour_message_box
    local tGroup
+   -- it works on the stack in front, as it does for a user
+   tourSample
+   go stack kSample
    send "menuPick" && quote & "Message Box" & quote to button "Tools" of stack "revMenubar"
    tourWait 500
    tourShot "Message Box", "message-box"

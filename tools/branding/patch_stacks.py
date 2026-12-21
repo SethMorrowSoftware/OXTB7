@@ -63,7 +63,8 @@ sets):
     it opened empty;
   - View > "OXTB7 UI Elements in Lists" (it said LiveCode), which the menu
     bar still answers under LiveCode's name too; the Script Editor's Help
-    menu has "About OXTB7"; Preferences, the Standalone Settings and the
+    menu has "About OXTB7", and hands its items but Documentation Pane to
+    libraries/oxtbhelp, so its User Guide is OXTB7's too; Preferences, the Standalone Settings and the
     Application Browser say OXTB7 where they said Revolution or LiveCode;
   - the Resource Center's preOpenStack has the same library give its
     Getting Started and User Guide pages OXTB7's words
@@ -318,7 +319,6 @@ PATCHES = {
         # the Script Editor's Help menu: About OXTB7, as built, saved and
         # answered
         (b'          "About LiveCode" into tText\n   \n', b'          "About OXTB7" into tText\n      \n', 1),
-        (b'      case "About LiveCode"\n', b'      case "About OXTB7"   \n', 1),
         (b'User Guide\nAbout LiveCode\n', b'User Guide\nAbout OXTB7   \n', 1),
     ],
     'palettes/revapplicationoverview.rev': [
@@ -633,7 +633,8 @@ REGIONS = {
     'palettes/revscripteditor.rev': [('se-colorization-init.old.txt', 'se-colorization-init.new.txt'),
                                      ('se-colorization-schemes.old.txt', 'se-colorization-schemes.new.txt'),
                                      ('se-menubar-widths.old.txt', 'se-menubar-widths.new.txt'),
-                                     ('se-docs-metrics.old.txt', 'se-docs-metrics.new.txt')],
+                                     ('se-docs-metrics.old.txt', 'se-docs-metrics.new.txt'),
+                                     ('se-help-pick.old.txt', 'se-help-pick.new.txt')],
     'palettes/revpreferencesgui.rev': [('prefs-appearance.old.txt', 'prefs-appearance.new.txt'),
                                        ('prefs-updates-open.old.txt', 'prefs-updates-open.new.txt')],
     'palettes/revabout.rev': [('about-preopen.old.txt', 'about-preopen.new.txt'),

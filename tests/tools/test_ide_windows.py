@@ -96,8 +96,10 @@ class WordsTest(unittest.TestCase):
     def test_the_script_editor_help_menu_has_about_oxtb7(self):
         data = stack('revscripteditor.rev')
         self.assertNotIn(b'About LiveCode', data)
-        self.assertEqual(data.count(b'About OXTB7'), 3)
-        self.assertIn(b'      case "About OXTB7"', data)
+        # as built and as saved; the choice goes to OXTB7's Help library,
+        # which answers it (tests/tools/test_user_guide.py)
+        self.assertEqual(data.count(b'About OXTB7'), 2)
+        self.assertIn(b'dispatch "oxtbHelpMenuPick" to stack "oxtbHelp" with pItemName', data)
 
     def test_no_window_says_revolution_or_livecode_does_this(self):
         for name, words in (

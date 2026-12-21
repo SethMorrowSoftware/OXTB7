@@ -223,7 +223,8 @@ For widgets, LiveCode Builder and the web, see
 %(downloads)s
 
 <footer>
-<p><a href="%(repo)s">Source code</a> &middot;
+<p><a href="%(repo)s/blob/main/ide/Tools/Documentation/guide/user-guide.md">User Guide</a> &middot;
+<a href="%(repo)s">Source code</a> &middot;
 <a href="%(repo)s/releases">Every release</a> &middot;
 <a href="https://openxtalk.org/forum/">OpenXTalk forums</a></p>
 <p>OXTB7 is free software under the GNU General Public License v3. It is a
