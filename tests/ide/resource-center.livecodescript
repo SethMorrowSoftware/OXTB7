@@ -4,7 +4,11 @@ script "oxtb7ResourceCenterTest"
 -- tools/branding/draw_branding.py in place of LiveCode's logo and green,
 -- and its updateHeaderFooter puts its title at the top right. Before, it
 -- put the footer there and left the title where the stack was saved, cut
--- off by the window's right edge until the window was resized.
+-- off by the window's right edge until the window was resized. Its Getting
+-- Started and User Guide pages said "Please visit our Lessons Portal" and
+-- linked lessons.runrev.com, which is gone; oxtbResourceCenterSetup, which
+-- its preOpenStack sends, gives them OXTB7's words, and the pictures link
+-- www.openxtalk.org.
 --
 -- Run by tools/ci/ide_checks.py with the IDE engine, no IDE:
 --
@@ -26,6 +30,7 @@ on startup
       checkTheMenu
       checkTheHeaderAndFooter
       checkTheCeilingSample
+      checkThePages
    catch tError
       put "FAIL error:" && line 1 of tError & return after sOut
    end try
@@ -105,3 +110,29 @@ command checkTheCeilingSample
    check "roundUp(-3.6) is -3", value("roundUp(-3.6)", tButton) is -3
    check "it says so when it is no number", value("roundUp(" & quote & "x" & quote & ")", tButton) is "Error: not a number"
 end checkTheCeilingSample
+
+-- Getting Started and User Guide, as preOpenStack leaves them
+command checkThePages
+   local tError, tGetting, tGuide, tStack
+   put the long id of stack "revResourceCenter" into tStack
+   check "its preOpenStack gives the pages their words", \
+         "dispatch" && quote & "oxtbResourceCenterSetup" & quote && "to stack" && quote & "oxtbHelp" & quote is in the script of stack "revResourceCenter"
+   try
+      dispatch "oxtbResourceCenterSetup" to stack "oxtbHelp"
+   catch tError
+   end try
+   check "the pages' words are set without an error", tError is empty
+   put the text of field id 563246 of card "GettingStarted" of tStack into tGetting
+   put the text of field id 779515 of card "UserGuide" of tStack into tGuide
+   check "Getting Started has OXTB7's words", \
+         tGetting is value("oxtbResourceCenterWords(" & quote & "GettingStarted" & quote & ")", stack "oxtbHelp") \
+         and "OpenXTalk" is in tGetting
+   check "the User Guide page has OXTB7's words", \
+         tGuide is value("oxtbResourceCenterWords(" & quote & "UserGuide" & quote & ")", stack "oxtbHelp") \
+         and "OXTB7" is in tGuide
+   repeat for each item tWord in "LiveCode,Revolution,RunRev,Lessons Portal"
+      check "neither page says" && tWord, tWord is not in tGetting and tWord is not in tGuide
+   end repeat
+   -- the library has no words for a page it does not know
+   check "no words for another page", value("oxtbResourceCenterWords(" & quote & "Other" & quote & ")", stack "oxtbHelp") is empty
+end checkThePages

@@ -36,6 +36,10 @@ script "oxtbhelp"
 -- OXTB7's words and pictures, and its launchResource hands every link but
 -- the sample projects to oxtbStartCenterLaunch, which opens what the Help
 -- menu's item of the same tag opens. See "The Start Center" below.
+--
+-- So is the Resource Center (palettes/revresourcecenter.rev): its
+-- preOpenStack sends oxtbResourceCenterSetup here, which gives its Getting
+-- Started and User Guide pages OXTB7's words. See "The Resource Center".
 
 constant kWebsite = "https://sethmorrowsoftware.github.io/OXTB7/"
 constant kRepository = "https://github.com/SethMorrowSoftware/OXTB7"
@@ -384,3 +388,43 @@ function oxtbAccent
    -- hunter green: the default look's, and its green ones'
    return "53,138,81"
 end oxtbAccent
+
+--------------------------------------------------------- The Resource Center
+
+-- LiveCode 7.1.4's Getting Started page sent users to its lessons portal
+-- (lessons.runrev.com, gone; its link goes to openxtalk.org since a patch
+-- of the stack), and its User Guide page offered a printed copy from
+-- LiveCode's store, gone too. The two pages' words, by the ids of their
+-- fields: each card's field "Field".
+constant kResourceCenter = "revResourceCenter"
+constant kRcGettingStartedField = 563246
+constant kRcUserGuideField = 779515
+
+function oxtbResourceCenterWords pPage
+   switch pPage
+      case "GettingStarted"
+         return "The OpenXTalk community is the place to ask, learn and share:"
+      case "UserGuide"
+         return "The User Guide explains the IDE: its windows, menus and tools, " & \
+               "and how to build stacks and standalone applications. It was written " & \
+               "for the engine OXTB7 grew from, and most of it holds for OXTB7. " & \
+               "Launch PDF, below, opens it."
+   end switch
+   return empty
+end oxtbResourceCenterWords
+
+-- Sent by the Resource Center's preOpenStack: each page's words. A page
+-- that is not there is left as it is.
+command oxtbResourceCenterSetup
+   local tStack
+   if there is not a stack kResourceCenter then exit oxtbResourceCenterSetup
+   put the long id of stack kResourceCenter into tStack
+   try
+      set the text of field id kRcGettingStartedField of card "GettingStarted" of tStack to \
+            oxtbResourceCenterWords("GettingStarted")
+   end try
+   try
+      set the text of field id kRcUserGuideField of card "UserGuide" of tStack to \
+            oxtbResourceCenterWords("UserGuide")
+   end try
+end oxtbResourceCenterSetup

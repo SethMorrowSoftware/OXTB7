@@ -1,0 +1,15 @@
+on sortButtonWidths
+   -- OXTB7: each menu's title as wide as its words, one after another,
+   -- on Linux and Windows. OXT Lite 7 read the names of a group
+   -- "Menubar" of the defaultStack, which has none: it stopped with an
+   -- error the handler that opened the toolbar's card (the inspector's)
+   local tGroup, tLeft
+   if not (the platform contains "linux" or the platform contains "win") then exit sortButtonWidths
+   put the long id of group "revMenuBar" of card 1 of stack "revMenubar" into tGroup
+   put the left of button "File" of tGroup into tLeft
+   repeat with i = 1 to the number of buttons of tGroup
+      set the width of button i of tGroup to the formattedWidth of button i of tGroup
+      set the left of button i of tGroup to tLeft
+      put the right of button i of tGroup into tLeft
+   end repeat
+end sortButtonWidths
