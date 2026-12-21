@@ -551,6 +551,62 @@ class TheDarkWordsTest(unittest.TestCase):
         self.assertNotIn('save stack', text)
 
 
+class TheDarkIconsTest(unittest.TestCase):
+    """The Inspector's three dark icons (the table grid, Center, the
+    Geometry pane's arrows) in a dark IDE: a light copy with the same id in
+    each inspector, which its buttons find first; gone when it is light
+    (tests/ide/dark-icons.livecodescript runs the handler, and the
+    screenshot tour's ICON check pictures the panes)."""
+
+    def setUp(self):
+        self.front = library('revfrontscriptlibrary.livecodescript')
+
+    def body(self, name):
+        m = re.search(r'(?ms)^(?:on|command|function) %s\b.*?^end %s\b' % (name, name), self.front)
+        self.assertTrue(m, name)
+        return m.group(0)
+
+    def test_each_opening_stack_asks_whether_the_ide_is_dark(self):
+        text = self.body('preOpenStack')
+        self.assertIn('   try\n      oxtbInspectorDarkIcons the long id of the target, the systemAppearance is "dark"\n'
+                      '   end try\n', text)
+        self.assertLess(text.index('oxtbInspectorDarkIcons'), text.index('pass preOpenStack'))
+
+    def test_only_the_inspectors_three_icons(self):
+        self.assertIn('constant kOxtbDarkIcons = "202672,200451,200888"', self.front)
+        text = self.body('oxtbInspectorDarkIcons')
+        self.assertIn('if not (tStack is "revTemplatePalette" or tStack begins with "revPropertyPalette") '
+                      'then exit oxtbInspectorDarkIcons', text)
+        # whatever happens, the caller's messages and defaultStack come back
+        self.assertIn('   try\n      oxtbDarkIconsMake tStack, pDark\n   catch tError\n   end try\n'
+                      '   set the defaultStack to tDefault\n   set the lockMessages to tLocked\n', text)
+
+    def test_a_copy_has_the_icons_id_and_revicons_is_not_changed(self):
+        text = self.body('oxtbDarkIconsMake')
+        self.assertIn('put the long id of image id tIcon of stack "revIcons" into tOriginal', text)
+        self.assertIn('create invisible image ("oxtbDarkIcon" && tIcon) in tGroup', text)
+        self.assertIn('set the imageData of tCopy to oxtbLightIcon(the imageData of tOriginal)', text)
+        self.assertIn('set the alphaData of tCopy to the alphaData of tOriginal', text)
+        self.assertIn('set the id of tCopy to tIcon', text)
+        # only the copies are set or deleted: no button's icon is another
+        self.assertNotRegex(text, r'set the (?:icon|hilitedIcon|armedIcon|visitedIcon) of tButton to (?!0\b|it\b)')
+        self.assertNotIn('of stack "revIcons" to', text)
+        for word in ('save stack', 'set the cOxtb'):
+            self.assertNotIn(word, text)
+
+    def test_a_copy_is_found_only_in_its_group(self):
+        text = self.body('oxtbDarkIconCopy')
+        self.assertIn('if the short name of the owner of tImage is not "oxtbDarkIcons" then return empty', text)
+
+    def test_the_light_picture_keeps_hue_and_saturation(self):
+        text = self.body('oxtbLightIcon')
+        self.assertIn('if tMost + tLeast < 255 then\n         put 255 - tMost - tLeast into tMore', text)
+        self.assertIn('put byte i of pData & numToByte(tRed) & numToByte(tGreen) & numToByte(tBlue) after tOut', text)
+
+    def test_the_engine_test_is_there(self):
+        self.assertTrue(os.path.isfile(os.path.join(ROOT, 'tests', 'ide', 'dark-icons.livecodescript')))
+
+
 class TheMessageWatcherTest(unittest.TestCase):
     """The watcher hides the IDE's messages by asking revOKTarget, which
     knew only stacks named rev...: the Tools palette's timer in

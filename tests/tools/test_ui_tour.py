@@ -31,6 +31,7 @@ LOG = (
     'FIT about\tfield "Credits" (3)\t12 lines in 9\n'
     'FIT about\tfield "Credits" (3)\t12 lines in 9\n'
     'READ about\tfield "Menu" (2)\tits selected line\'s words are 41 from its hilite\n'
+    'ICON about\tbutton "Grid" (4)\tits picture (icon 202672, at 1,2,3,4) is 27 from what it is drawn on\n'
     'ERROR can\'t find handler | 573\n'
     'STEP about FAILED 219,12,4\n'
     'DONE\n')
@@ -62,6 +63,8 @@ class ParseLogTest(unittest.TestCase):
                                          'LiveCode 7.1.4 Release Notes')])
         self.assertEqual(run['fit'], [('about', 'field "Credits" (3)', '12 lines in 9')] * 2)
         self.assertEqual(run['read'], [('about', 'field "Menu" (2)', "its selected line's words are 41 from its hilite")])
+        self.assertEqual(run['icon'], [('about', 'button "Grid" (4)',
+                                        'its picture (icon 202672, at 1,2,3,4) is 27 from what it is drawn on')])
         self.assertEqual(run['info'], ['the IDE has started'])
 
     def test_a_windows_log_reads_the_same(self):
@@ -92,7 +95,8 @@ class FindingsTest(unittest.TestCase):
         found = ui_tour.findings(self.run_of(), 'linux')
         self.assertEqual(found, ['BRAND\ttoolbar\tbutton "Help" (10)\tLiveCode',
                                  'FIT\tlinux\tabout\tfield "Credits" (3)',
-                                 'READ\tlinux\tabout\tfield "Menu" (2)'])
+                                 'READ\tlinux\tabout\tfield "Menu" (2)',
+                                 'ICON\tlinux\tabout\tbutton "Grid" (4)'])
         self.assertEqual(ui_tour.findings(self.run_of(), 'win32')[1],
                          'FIT\twindows\tabout\tfield "Credits" (3)')
         self.assertEqual(ui_tour.findings(self.run_of(), 'darwin')[1],
@@ -121,6 +125,21 @@ class FindingsTest(unittest.TestCase):
         new, gone = ui_tour.compare(found, allowed, 'linux')
         self.assertEqual(new, found)
         self.assertEqual(gone, ['READ\tlinux\tapplication-browser\tfield "List" (4)'])
+
+    def test_an_icon_finding_is_of_one_platform_as_a_fit_is(self):
+        # what a window's icons are drawn on is the platform's theme's
+        found = ['ICON\tlinux\tinspector-contents\tbutton "New key" (14)']
+        allowed = ['ICON\twindows\tinspector-contents\tbutton "New key" (14)',
+                   'ICON\tlinux\tinspector-geometry\tbutton "Top object" (8)']
+        new, gone = ui_tour.compare(found, allowed, 'linux')
+        self.assertEqual(new, found)
+        self.assertEqual(gone, ['ICON\tlinux\tinspector-geometry\tbutton "Top object" (8)'])
+
+    def test_the_page_notes_an_icon_finding(self):
+        with tempfile.TemporaryDirectory() as work:
+            ui_tour.write_page(work, {'dark': ui_tour.parse_log(LOG)}, 'Shots')
+            page = text(os.path.join(work, 'index.html'))
+        self.assertIn('dark: button &quot;Grid&quot; (4): its picture (icon 202672', page)
 
     def test_nothing_new_and_nothing_gone_against_itself(self):
         found = ui_tour.findings(self.run_of(), 'linux')
@@ -262,7 +281,7 @@ class TourScriptTest(unittest.TestCase):
             self.assertIn(name, text(ui_tour.__file__))
 
     def test_it_writes_the_lines_ui_tour_reads(self):
-        for word in ('STARTED', 'DONE', 'STEP', 'ERROR', 'SHOT', 'BRAND', 'FIT', 'READ', 'INFO'):
+        for word in ('STARTED', 'DONE', 'STEP', 'ERROR', 'SHOT', 'BRAND', 'FIT', 'READ', 'ICON', 'INFO'):
             self.assertRegex(self.script, r'tourRecord "%s\b' % word, word)
 
     def test_a_lists_selected_line_must_read_on_its_hilite(self):
@@ -280,6 +299,34 @@ class TourScriptTest(unittest.TestCase):
         self.assertEqual(int(re.search(r'^constant kReadContrast = (\d+)$', self.script, re.M).group(1)), 90)
         # every field the look reaches is checked
         self.assertIn('   tourReadCheck pShot, pField, pName\n', self.script)
+
+    def test_an_icon_must_show_on_what_it_is_drawn_on(self):
+        # a button that is its icon alone, read where the engine draws the
+        # icon in a picture of its card, once a card
+        check = self.handler('tourIconFar')
+        self.assertIn('if the icon of pButton is 0 then return empty', check)
+        self.assertIn('if not the enabled of tObject then return empty', check)
+        self.assertIn('the width of pButton > kIconMost or the height of pButton > kIconMost', check)
+        self.assertIn('put tourIconSize(pButton) into tSize', check)
+        self.assertIn('item 1 of the loc of pButton - item 1 of tSize div 2', check)
+        self.assertIn('if sIconShot is not pShot then', check)
+        self.assertIn('export snapshot from this card of stack (the short name of tStack) to tPicture as PNG', check)
+        self.assertIn('299 * byteToNum(byte i + 2 of sIconData) + 587 * byteToNum(byte i + 3 of sIconData)', check)
+        record = self.handler('tourIconCheck')
+        # (0 apart: one lightness all through, which draws nothing there)
+        self.assertIn('if tFar is an integer and tFar > 0 and tFar < kIconContrast then', record)
+        self.assertEqual(int(re.search(r'^constant kIconContrast = (\d+)$', self.script, re.M).group(1)), 45)
+        self.assertEqual(int(re.search(r'^constant kIconMost = (\d+)$', self.script, re.M).group(1)), 64)
+        # a new card's picture is taken for the first icon of each look
+        self.assertIn('   put empty into sIconShot\n', self.handler('tourLook'))
+        # every button the look reaches with no words is checked
+        button = self.handler('tourLookButton')
+        self.assertIn('   if not the showName of pButton then\n      tourIconCheck pShot, pButton, pName\n', button)
+        # the icon is found where the engine finds it: its stack, that
+        # stack's main stack and substacks, then each main stack's
+        size = self.handler('tourIconSize')
+        self.assertIn('put tStack & return & tMain & return & the substacks of stack tMain into tStacks', size)
+        self.assertIn('repeat for each line tMain in the mainStacks', size)
 
     def handler(self, name):
         start = re.search(r'^(?:on|command|function) %s\b' % name, self.script, re.M).start()
@@ -418,7 +465,7 @@ class BaselineTest(unittest.TestCase):
                 self.assertEqual(len(fields), 4, line)
                 self.assertIn(fields[3], words, line)
             else:
-                self.assertIn(fields[0], ('FIT', 'READ'), line)
+                self.assertIn(fields[0], ('FIT', 'READ', 'ICON'), line)
                 self.assertEqual(len(fields), 4, line)
                 self.assertIn(fields[1], ('linux', 'windows', 'macos'), line)
         self.assertEqual(len(self.lines), len(set(self.lines)))
