@@ -489,6 +489,34 @@ void MCButton::draw(MCDC *dc, const MCRectangle& p_dirty, bool p_isolated, bool 
 				icondrawed = True;
 			}
 
+			// OXTB7: a one-line label whose descent would fall below the
+			// button is moved up by as much as it would be cut, while its
+			// letters stay inside the button. The line is placed for a font
+			// that goes 2 pixels below its baseline; Linux's go further, so
+			// in a button no taller than its words (the IDE's check boxes)
+			// the bottoms of g, p and y were cut off ("Live Resizin",
+			// "Purge" with no tail). A label that fits is drawn where it was.
+			// - How far the tails go: the font's descent, or a quarter of
+			//   its ascent where that is more, and one row more for the
+			//   soft edge of a tail. Linux gives a font's line height less
+			//   its ascent as its descent, which for DejaVu Sans at 12 is 2
+			//   while its g goes 3 below the line; and where fonts are
+			//   hinted (Ubuntu's default), Liberation Sans at 12, descent
+			//   3, draws its g's tail into a 4th row.
+			// - How far up it may go: to the top of the button, and into
+			//   the room a font's ascent keeps above its capitals for
+			//   accents, a sixth of it (DejaVu Sans at 12: ascent 12, an H
+			//   10 tall), where the line is taller than the button.
+			if (nlines == 1)
+			{
+				int32_t t_tails, t_cut, t_room;
+				t_tails = MCMax(fdescent, (fascent + 3) / 4) + 1;
+				t_cut = (sy + t_tails) - (t_content_rect . y + t_content_rect . height);
+				t_room = (sy - fascent) - t_content_rect . y + fascent / 6;
+				if (t_cut > 0 && t_room > 0)
+					sy -= MCMin(t_cut, t_room);
+			}
+
 			uint2 starty = sy;
 			uint2 i;
 			uint2 twidth = 0;

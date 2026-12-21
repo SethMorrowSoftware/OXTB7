@@ -130,6 +130,36 @@ def findings(run, platform=None):
     return list(dict.fromkeys(found))
 
 
+def details(run, platform=None):
+    """{finding: what was found}, for the FITs, READs, ICONs and INKs of a
+    run: what a finding not in the baseline is, said where the run is read
+    (a CI log), as its key leaves it out"""
+    out = {}
+    for kind in ('fit', 'read', 'icon', 'ink'):
+        for f in run[kind]:
+            key = '%s\t%s\t%s\t%s' % ((kind.upper(), platform_name(platform)) + f[:2])
+            if f[2] and key not in out:
+                out[key] = f[2]
+    return out
+
+
+def font_matches(names=('Helvetica', 'sans-serif'), platform=None):
+    """On Linux, the font fontconfig gives each name the IDE's words are
+    drawn in: what a run's FITs were measured with, which differs from one
+    machine to the next ("Helvetica: LiberationSans-Regular.ttf: ...")"""
+    if platform_name(platform) != 'linux' or not shutil.which('fc-match'):
+        return []
+    out = []
+    for name in names:
+        try:
+            got = subprocess.run(['fc-match', name], capture_output=True, text=True, timeout=20).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if got:
+            out.append('%s: %s' % (name, got))
+    return out
+
+
 def read_baseline(path=BASELINE):
     with open(path, encoding='utf-8') as f:
         return [line.rstrip('\r\n') for line in f if line.strip() and not line.startswith('#')]
@@ -324,7 +354,10 @@ def write_page(out, runs, title):
         f.write(page)
 
 
-def summary(runs, new, gone, trouble):
+def summary(runs, new, gone, trouble, found=None, fonts=()):
+    """The run in Markdown: its steps, then what is new (with what was
+    found, from found, a details() dict) and what is gone, then the fonts"""
+    found = found or {}
     lines = []
     for appearance, run in runs.items():
         steps = run['steps']
@@ -334,11 +367,15 @@ def summary(runs, new, gone, trouble):
     if trouble or new:
         lines.append('')
         lines += ['- %s' % t for t in trouble]
-        lines += ['- not in the baseline: `%s`' % n.replace('\t', ' | ') for n in new]
+        lines += ['- not in the baseline: `%s`%s' % (n.replace('\t', ' | '), ': ' + found[n] if n in found else '')
+                  for n in new]
     if gone:
         lines.append('')
         lines += ['- no longer found (take it out of the baseline): `%s`' % g.replace('\t', ' | ')
                   for g in gone]
+    if fonts:
+        lines.append('')
+        lines += ['- font for %s' % f for f in fonts]
     return '\n'.join(lines) + '\n'
 
 
@@ -367,14 +404,16 @@ def main(argv):
         shutil.rmtree(work, ignore_errors=True)
     trouble = []
     found = []
+    what = {}
     for appearance, run in runs.items():
         trouble += problems(run, appearance)
         found += [f for f in findings(run) if f not in found]
+        what = dict(details(run), **what)
     new, gone = compare(found, read_baseline())
     if args.only:
         gone = []  # a part of the tour finds a part of the baseline
     write_page(out, runs, args.title)
-    text = summary(runs, new, gone, trouble)
+    text = summary(runs, new, gone, trouble, what, font_matches())
     with open(os.path.join(out, 'summary.md'), 'w', encoding='utf-8', newline='\n') as f:
         f.write('### %s\n\n' % args.title + text)
     if os.environ.get('GITHUB_STEP_SUMMARY'):
@@ -384,7 +423,8 @@ def main(argv):
     for t in trouble:
         print('::error title=IDE tour::%s' % t)
     for n in new:
-        print('::error title=IDE tour finding not in the baseline::%s' % n.replace('\t', ' | '))
+        print('::error title=IDE tour finding not in the baseline::%s%s'
+              % (n.replace('\t', ' | '), ': ' + what[n] if n in what else ''))
     for g in gone:
         print('no longer found, take it out of %s: %s' % (os.path.relpath(BASELINE, REPO), g.replace('\t', ' | ')))
     return 1 if trouble or new else 0

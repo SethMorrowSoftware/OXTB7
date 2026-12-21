@@ -20,6 +20,14 @@ script "oxtb7StandaloneBuilderTest"
 -- ("Linux", "macOS"); every name a script or a stack's settings use is
 -- as it was.
 --
+-- The Windows pane (revstandalonesettings, card "Windows"): its "Enable
+-- Hi-DPI scaling" check box shows the stack's own setting as the pane
+-- opens, ticked when the stack has none, as the builder then makes the
+-- standalone Hi-DPI aware. Before, it kept whatever it was last left at,
+-- for any stack. And its "Hi-DPI support" heading is in the same font as
+-- the pane's other headings. Clicking the box sets the stack's setting
+-- as before.
+--
 -- Run by tools/ci/ide_checks.py with the IDE engine, no IDE:
 --
 --    oxtb7 -ui tests/ide/standalone-builder.livecodescript
@@ -35,6 +43,7 @@ on startup
       lock messages
       start using stack ($OXTB7_TOOLSET & "/libraries/revsaveasstandalone.livecodescript")
       start using stack ($OXTB7_TOOLSET & "/libraries/revsblibrary.livecodescript")
+      start using stack ($OXTB7_TOOLSET & "/libraries/revcommonlibrary.livecodescript")
       get the name of stack ($OXTB7_TOOLSET & "/libraries/revfrontscriptlibrary.livecodescript")
       get the name of stack ($OXTB7_TOOLSET & "/palettes/revstandalonesettings.rev")
       unlock messages
@@ -42,6 +51,7 @@ on startup
       checkShellWords
       checkDefaults
       checkMacNames
+      checkWindowsPane
    catch tError
       put "FAIL error:" && line 1 of tError & return after sOut
    end try
@@ -125,3 +135,59 @@ command checkMacNames
    dispatch "oxtbStandaloneNames" to stack "revfrontscriptlibrary" with tOther
    check "another stack's OS X button is left as it is", the label of button "OS X" of group "cards" of card 1 of tOther, empty
 end checkMacNames
+
+-- The Windows pane opened for a stack, as the Standalone Settings do: a
+-- go with no IDE sends no card messages, so its preOpenCard is sent
+function windowsPaneFor pTarget
+   local tStack
+   put the long id of stack "revStandaloneSettings" into tStack
+   set the cRevTargetStack of tStack to pTarget
+   set the defaultStack to "revStandaloneSettings"
+   lock messages
+   go card "Windows" of stack "revStandaloneSettings"
+   unlock messages
+   send "preOpenCard" to card "Windows" of stack "revStandaloneSettings"
+   return the hilite of button "usePixelScaling" of card "Windows" of tStack
+end windowsPaneFor
+
+command checkWindowsPane
+   local tStack, tCard, tSettingsA, tName
+   put the long id of stack "revStandaloneSettings" into tStack
+   put the long id of card "Windows" of tStack into tCard
+   lock messages
+   go card 1 of stack "revStandaloneSettings"
+   repeat for each item tName in "oxtb7 Hi-DPI Off,oxtb7 Hi-DPI On,oxtb7 Hi-DPI Unset"
+      create stack tName
+   end repeat
+   put false into tSettingsA["Windows,usePixelScaling"]
+   set the customProperties["cRevStandaloneSettings"] of stack "oxtb7 Hi-DPI Off" to tSettingsA
+   put true into tSettingsA["Windows,usePixelScaling"]
+   set the customProperties["cRevStandaloneSettings"] of stack "oxtb7 Hi-DPI On" to tSettingsA
+   put "Windows" into tSettingsA["Windows"]
+   delete variable tSettingsA["Windows,usePixelScaling"]
+   set the customProperties["cRevStandaloneSettings"] of stack "oxtb7 Hi-DPI Unset" to tSettingsA
+   unlock messages
+   check "a stack set to scale shows the box ticked", windowsPaneFor("oxtb7 Hi-DPI On"), true
+   lock messages
+   go card 1 of stack "revStandaloneSettings"
+   unlock messages
+   check "a stack set not to scale shows it clear", windowsPaneFor("oxtb7 Hi-DPI Off"), false
+   lock messages
+   go card 1 of stack "revStandaloneSettings"
+   unlock messages
+   -- the builder makes a stack with no setting Hi-DPI aware
+   check "a stack with no setting shows it ticked, after one that was clear", windowsPaneFor("oxtb7 Hi-DPI Unset"), true
+   -- clicking it sets the stack's own setting, as before
+   set the hilite of button "usePixelScaling" of tCard to false
+   send "mouseUp" to button "usePixelScaling" of tCard
+   get the customProperties["cRevStandaloneSettings"] of stack "oxtb7 Hi-DPI Unset"
+   check "clicking it sets the stack's setting", it["Windows,usePixelScaling"], false
+   check "and leaves its other settings", it["Windows"], "Windows"
+   -- the headings
+   check "the Hi-DPI heading's font is the UAC heading's", the effective textFont of field "HiDPI Label" of tCard, the effective textFont of field "UAC Label" of tCard
+   check "and its size", the effective textSize of field "HiDPI Label" of tCard, the effective textSize of field "UAC Label" of tCard
+   check "and its style", the effective textStyle of field "HiDPI Label" of tCard, the effective textStyle of field "UAC Label" of tCard
+   lock messages
+   go card 1 of stack "revStandaloneSettings"
+   unlock messages
+end checkWindowsPane

@@ -746,6 +746,7 @@ REGIONS = {
     'palettes/revresourcecenter.rev': [('rc-action-update.old.txt', 'rc-action-update.new.txt'),
                                        ('rc-available.old.txt', 'rc-available.new.txt'),
                                        ('rc-launch.old.txt', 'rc-launch.new.txt')],
+    'palettes/revstandalonesettings.rev': [('settings-windows-hidpi.old.txt', 'settings-windows-hidpi.new.txt')],
     'palettes/revCore.livecode': [('core-edition-colour.old.txt', 'core-edition-colour.new.txt'),
                                   ('core-folder-path.old.txt', 'core-folder-path.new.txt')],
 }

@@ -574,6 +574,11 @@ command oxtbToolsSetup
    catch tError
       oxtbLog "tools' pictures", tError
    end try
+   try
+      oxtbToolsSmallMenus
+   catch tError
+      oxtbLog "tools' small menus", tError
+   end try
    if oxtbModern() then
       -- OXT-Beyond's palette, made and laid out now, before the window
       -- shows, so it opens as itself at its own size. It was laid out only
@@ -595,6 +600,34 @@ command oxtbToolsSetup
    end if
    unlock screen
 end oxtbToolsSetup
+
+-- The small menus under the shapes and the paint tools (fill colour, line
+-- colour, line size, corner radius, polygon sides, brush shape) are each
+-- one place of kToolsSlot pixels wide, as the buttons and colour
+-- swatches behind them are. Their buttons were 70 to 140 wide, so each
+-- picture was drawn in the middle of a button that went over the places
+-- right of it: the fill colour's bucket was over the line colour's pen,
+-- away from the swatch that shows its colour, and the line size's lines
+-- were under the line colour's button, so a click on them opened the
+-- line colour instead. Each is made one place wide, its left kept (the
+-- ones revTools moves set it by loc, which a narrower button keeps).
+-- Only in memory, in every look; what each menu does is unchanged.
+constant kToolsPaint = "Graphics and paint"
+constant kToolsSlot = 19
+
+command oxtbToolsSmallMenus
+   local tPaint, tButton, tLeft
+   if there is no group kToolsPaint of card 1 of stack kToolsStack then exit oxtbToolsSmallMenus
+   put the long id of group kToolsPaint of card 1 of stack kToolsStack into tPaint
+   repeat with i = 1 to the number of buttons of tPaint
+      put the long id of button i of tPaint into tButton
+      if the style of tButton is not "menu" or the icon of tButton is 0 then next repeat
+      if the width of tButton <= kToolsSlot then next repeat
+      put the left of tButton into tLeft
+      set the width of tButton to kToolsSlot
+      set the left of tButton to tLeft
+   end repeat
+end oxtbToolsSmallMenus
 
 -- Linux: the Tools palette is at least kToolsLinuxWidth wide, its tools
 -- in the middle. KDE Plasma's window manager would not move it by its

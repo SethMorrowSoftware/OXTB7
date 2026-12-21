@@ -185,6 +185,33 @@ class PageTest(unittest.TestCase):
         self.assertIn('not in the baseline: `FIT | linux | a | b`', out)
         self.assertIn('take it out of the baseline): `BRAND | x | y | Rev`', out)
 
+    def test_a_new_finding_says_what_was_found(self):
+        # (a CI log shows the summary, not the pictures' page)
+        run = ui_tour.parse_log('STARTED\nFIT s\tbutton "b" (3)\tthe bottoms of its words are cut: 9 of 20 pixels show\n'
+                                'READ s\tfield "f" (2)\t\nDONE\n')
+        what = ui_tour.details(run, 'linux')
+        self.assertEqual(what, {'FIT\tlinux\ts\tbutton "b" (3)': 'the bottoms of its words are cut: 9 of 20 pixels show'})
+        new = ui_tour.findings(run, 'linux')
+        out = ui_tour.summary({'light': run}, new, [], [], what)
+        self.assertIn('- not in the baseline: `FIT | linux | s | button "b" (3)`: the bottoms of its words are cut', out)
+        self.assertIn('- not in the baseline: `READ | linux | s | field "f" (2)`\n', out)
+        # the key, which the baseline lists, is as it was
+        self.assertEqual(new[0], 'FIT\tlinux\ts\tbutton "b" (3)')
+
+    def test_the_summary_names_the_fonts(self):
+        run = ui_tour.parse_log('STARTED\nDONE\n')
+        out = ui_tour.summary({'light': run}, [], [], [], {}, ['Helvetica: x.ttf: "X" "Regular"'])
+        self.assertIn('- font for Helvetica: x.ttf: "X" "Regular"', out)
+        self.assertNotIn('font for', ui_tour.summary({'light': run}, [], [], []))
+        # only where fontconfig picks them
+        self.assertEqual(ui_tour.font_matches(platform='win32'), [])
+        self.assertEqual(ui_tour.font_matches(platform='darwin'), [])
+
+    def test_a_cut_check_box_says_its_font(self):
+        with open(ui_tour.SCRIPT, encoding='utf-8') as f:
+            src = f.read()
+        self.assertIn('"pixels show (" & the effective textFont of pButton && the effective textSize of pButton', src)
+
 
 class FirstStartTest(unittest.TestCase):
     """Each run starts from no preferences, and the user's come back"""
@@ -412,6 +439,39 @@ class TourScriptTest(unittest.TestCase):
         look = self.handler('tourLookAt')
         self.assertIn('if tDrawn is not empty and (item 3 of tDrawn > pWidth + 2 or item 4 of tDrawn > pHeight + 2)', look)
         self.assertNotIn('the right of pControl > pWidth', look)
+
+    def test_a_check_box_that_cuts_the_bottoms_of_its_words_is_found(self):
+        # every check box and radio button with one line of words: its
+        # words counted in a copy as tall as it and in one 20 pixels taller
+        look = self.handler('tourLookButton')
+        self.assertIn('if the style of pButton is among the items of "checkbox,radioButton" '
+                      'and the number of lines of tLabel is 1 then\n'
+                      '      tourDescentCheck pShot, pButton, pName', look)
+        check = self.handler('tourDescentCheck')
+        self.assertIn('put tourLabelInk(pButton, 0) into tTight', check)
+        self.assertIn('put tourLabelInk(pButton, 20) into tRoomy', check)
+        self.assertIn('if tTight < tRoomy - 2 then\n      tourRecord "FIT" && pShot', check)
+        # the copy is drawn black on white in the IDE's font for it, in a
+        # stack no one sees, so a dark IDE counts the same pixels
+        ink = self.handler('tourLabelInk')
+        for line in ('create invisible stack kDescent',
+                     'set the textFont of tCopy to the effective textFont of pButton',
+                     'set the textSize of tCopy to the effective textSize of pButton',
+                     'set the textStyle of tCopy to the effective textStyle of pButton',
+                     'set the foregroundColor of tCopy to "0,0,0"',
+                     'set the backgroundColor of stack kDescent to "255,255,255"',
+                     'set the rect of tCopy to 0, 0, the width of pButton, the height of pButton + pMore',
+                     'delete tCopy'):
+            self.assertIn(line, ink)
+        self.assertLess(ink.index('lock messages'), ink.index('copy pButton to tCard'))
+        # and the stack goes once a window is looked through, before the
+        # next window opens (the Message Box named it as its stack)
+        look = self.handler('tourLook')
+        self.assertLess(look.index('tourOverlaps pShot'), look.index('tourDescentDone'))
+        self.assertIn('delete stack kDescent', self.handler('tourDescentDone'))
+        run = self.handler('tourRun')
+        self.assertLess(run.index('tourDescentDone'), run.index('tourRecord "DONE"'))
+        self.assertEqual(tour_constant('kDescent'), 'OXTB7 Tour Descent')
 
     def test_a_modal_window_from_a_menu_is_pictured_while_it_waits(self):
         # the message that pictures and closes it is sent before the menu
