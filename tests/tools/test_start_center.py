@@ -31,8 +31,13 @@ def read(path):
         return f.read()
 
 
+def text(path):
+    # a Windows checkout gives the text files CRLF line ends
+    return read(path).replace(b'\r\n', b'\n')
+
+
 def library():
-    return read(LIBRARY).decode('utf-8')
+    return text(LIBRARY).decode('utf-8')
 
 
 def handler(text, kind, name):
@@ -104,8 +109,8 @@ class ThePictures(unittest.TestCase):
         self.assertEqual({f for f in os.listdir(PICTURES) if f.endswith('.png')}, expected)
 
     def test_they_are_lucides_with_its_licence(self):
-        self.assertEqual(read(os.path.join(PICTURES, 'LICENSE')),
-                         read(os.path.join(BRANDING, 'lucide', 'LICENSE')))
+        self.assertEqual(text(os.path.join(PICTURES, 'LICENSE')),
+                         text(os.path.join(BRANDING, 'lucide', 'LICENSE')))
         for icon in draw_startcenter.ICONS.values():
             source = read(os.path.join(BRANDING, 'lucide', icon + '.svg'))
             self.assertTrue(source.startswith(b'<!-- @license lucide-static v0.469.0 - ISC -->'), icon)
@@ -138,12 +143,12 @@ class TheStacks(unittest.TestCase):
                                            read(os.path.join(dirpath, name))), name)
 
     def test_the_start_center_still_opens_on_its_menu_card(self):
-        new = read(os.path.join(SCRIPTS, 'startcenter-preopen.new.txt'))
+        new = text(os.path.join(SCRIPTS, 'startcenter-preopen.new.txt'))
         self.assertIn(b'   put true into sDontShowVideo\n   go card "menu"\n', new)
 
     def test_the_links_go_to_the_library_and_the_samples_open_as_before(self):
-        old = read(os.path.join(SCRIPTS, 'startcenter-launch.old.txt'))
-        new = read(os.path.join(SCRIPTS, 'startcenter-launch.new.txt'))
+        old = text(os.path.join(SCRIPTS, 'startcenter-launch.old.txt'))
+        new = text(os.path.join(SCRIPTS, 'startcenter-launch.new.txt'))
         samples = old[old.index(b'      case "sample_1"'):old.index(b'   end switch')]
         self.assertIn(samples, new)
         self.assertIn(b'      default\n', new)
