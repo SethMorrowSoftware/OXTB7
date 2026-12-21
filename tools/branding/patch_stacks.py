@@ -115,7 +115,13 @@ sets):
     "Revolution Logo Large.png");
   - the Standalone Settings' title names the pane by its tab's label, so
     it says "Linux" and "macOS" (the front script's oxtbStandaloneNames
-    sets those labels) where it said "Unix" and "OS X".
+    sets those labels) where it said "Unix" and "OS X";
+  - the script error window's words read while the IDE is dark (REGIONS):
+    it coloured the newest error black and older ones dark grey, on the
+    dark theme's dark grey field. Its oxtbErrorWords gives those colours
+    while the IDE is light, as before, and the theme's words and a
+    lighter grey (150,150,150) while it is dark. The room is a line whose
+    colour the next line always replaced, and commented-out code.
 
 A picture (PICTURES) is replaced by the same number of bytes too: the
 new PNG is shorter, and a tEXt chunk (a "Comment" of spaces) before its
@@ -747,6 +753,8 @@ REGIONS = {
                                        ('rc-available.old.txt', 'rc-available.new.txt'),
                                        ('rc-launch.old.txt', 'rc-launch.new.txt')],
     'palettes/revstandalonesettings.rev': [('settings-windows-hidpi.old.txt', 'settings-windows-hidpi.new.txt')],
+    'palettes/reverrordisplay.rev': [('errordisplay-words.old.txt', 'errordisplay-words.new.txt'),
+                                     ('errordisplay-line-colours.old.txt', 'errordisplay-line-colours.new.txt')],
     'palettes/revCore.livecode': [('core-edition-colour.old.txt', 'core-edition-colour.new.txt'),
                                   ('core-folder-path.old.txt', 'core-folder-path.new.txt')],
 }

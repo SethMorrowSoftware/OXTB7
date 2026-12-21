@@ -1,0 +1,16 @@
+   set the textColor of line tLineStart to tLineStart+5 of fld "error" to oxtbErrorWords(true)
+   set the imageSource of char 1 of line tLineStart of fld "error" to 202697
+end revLineColors
+
+-- OXTB7: the words of the newest error (pOlder false) and of older ones:
+-- black and dark grey, as before, while the IDE is light; while it is
+-- dark, the theme's words and a lighter grey, which read on its dark
+-- field (they were black and dark grey on dark grey)
+function oxtbErrorWords pOlder
+   if the systemAppearance is not "dark" then
+      if pOlder then return "64,64,64"
+      return "black"
+   end if
+   if pOlder then return "150,150,150"
+   return empty
+end oxtbErrorWords

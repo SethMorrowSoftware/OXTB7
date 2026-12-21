@@ -551,6 +551,19 @@ class TourScriptTest(unittest.TestCase):
         self.assertIn('put kTourMessage into field "Message Field" of card tCard of stack "Message Box"', words)
         self.assertEqual(tour_constant('kTourMessage'), 'put 6 * 7')
 
+    def test_the_error_window_is_pictured_once_its_error_is_older(self):
+        step = self.handler('tour_error_display')
+        # its own 20-second timer cancelled, then sent at once: with none
+        # pending, revLineColors greys the newest error
+        self.assertLess(step.index('tourCancelPending "revLineColors"'),
+                        step.index('send "revLineColors" to this card of stack "revErrorDisplay"'))
+        self.assertLess(step.index('select empty'), step.index('tourShot "revErrorDisplay", "error-display-older"'))
+        self.assertIn('if item 3 of tLine is pMessage then cancel item 1 of tLine', self.handler('tourCancelPending'))
+        with open(os.path.join(ROOT, 'ide', 'Tools', 'Toolset', 'palettes', 'reverrordisplay.rev'), 'rb') as f:
+            window = f.read()
+        self.assertTrue(b'repeat for each line l in the pendingMessages\n      if "revLineColors" is in l then add 1 to tTotal'
+                        in window)
+
     def test_script_errors_go_to_the_log_not_a_dialog(self):
         self.assertIn('on errorDialog', self.script)
         self.assertIn('on tourScriptError', self.script)

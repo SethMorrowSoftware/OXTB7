@@ -1,0 +1,16 @@
+   # OK-2008-08-18 : Bug 5039 - I'm not sure why this block of code is needed, but its causing bug 5039, so for now, it goes...
+   --  if the selectedField is not empty then -- select script editor field again
+   --    put true into tRestore
+   --    put the long id of the selectedField into tField
+   --    put the selectedChunk into tChunk
+   --  end if
+   set the textColor of line tLineStart to tLineStart+5 of fld "error" to "64,64,64"
+   set the imageSource of char 1 of line tLineStart of fld "error" to 202697
+   
+   # OK-2008-08-18 : Bug 5039
+   --  if tRestore then
+   --    put word 2 of tChunk into tCharFrom
+   --    put word 4 of tChunk into tCharTo
+   --    select char tCharFrom to tCharTo of tField
+   --  end if
+end revLineColors
