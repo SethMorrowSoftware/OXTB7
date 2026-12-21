@@ -28,6 +28,13 @@ script "oxtb7StandaloneBuilderTest"
 -- the pane's other headings. Clicking the box sets the stack's setting
 -- as before.
 --
+-- oxtbStandaloneTargets (revfrontscriptlibrary): the BSD, SteamOS and
+-- Haiku panes say "Build for:" before their targets, as the Linux pane
+-- does (BSD's and SteamOS's label was empty, Haiku's pane had none), and a
+-- pane that shows no target, because this download has no engine for it,
+-- says so in a note; a pane that shows one has no note. The Linux pane is
+-- left as it is.
+--
 -- Run by tools/ci/ide_checks.py with the IDE engine, no IDE:
 --
 --    oxtb7 -ui tests/ide/standalone-builder.livecodescript
@@ -52,6 +59,7 @@ on startup
       checkDefaults
       checkMacNames
       checkWindowsPane
+      checkTargetPanes
    catch tError
       put "FAIL error:" && line 1 of tError & return after sOut
    end try
@@ -191,3 +199,78 @@ command checkWindowsPane
    go card 1 of stack "revStandaloneSettings"
    unlock messages
 end checkWindowsPane
+
+-- pPane's card open, its targets shown as pShown says (the pane's own
+-- preOpenCard shows each whose engine there is), then the front script's
+-- handler, as it runs once the card is open
+command targetPane pPane, pShown
+   local tGroup
+   lock messages
+   go card pPane of stack "revStandaloneSettings"
+   unlock messages
+   put the long id of group (pPane & "Flavors") of card pPane of stack "revStandaloneSettings" into tGroup
+   repeat with i = 1 to the number of buttons of tGroup
+      set the visible of button i of tGroup to pShown
+   end repeat
+   dispatch "oxtbStandaloneTargets" to stack "revfrontscriptlibrary" with the long id of card pPane of stack "revStandaloneSettings"
+end targetPane
+
+function fieldsNamed pCard, pName
+   local tCount
+   put 0 into tCount
+   repeat with i = 1 to the number of fields of pCard
+      if the short name of field i of pCard is pName then add 1 to tCount
+   end repeat
+   return tCount
+end fieldsNamed
+
+command checkTargetPanes
+   local tStack, tLinux, tCard, tLabel
+   put the long id of stack "revStandaloneSettings" into tStack
+   put the long id of field "Label Field" of group "Flavors" of card "UNIX" of tStack into tLinux
+   check "the Linux pane says Build for:", the text of tLinux, "Build for:"
+   -- BSD, with no engine and with one
+   put the long id of card "BSD" of tStack into tCard
+   check "BSD's label had no words", the text of field "Label Field" of group "BSDFlavors" of tCard, empty
+   targetPane "BSD", false
+   put the long id of field "Label Field" of group "BSDFlavors" of tCard into tLabel
+   check "BSD says Build for:", the text of tLabel, "Build for:"
+   check "in the Linux pane's margins", the margins of tLabel, the margins of tLinux
+   check "BSD with no engine has a note", the visible of field "oxtbNoEngine" of tCard, true
+   check "which names FreeBSD", "no engine to build for FreeBSD." is in the text of field "oxtbNoEngine" of tCard, true
+   check "and says where to read how", "Help > User Guide, under" && quote & "Making an application" & quote is in the text of field "oxtbNoEngine" of tCard, true
+   check "the note is below the tabs and above Include:", the top of field "oxtbNoEngine" of tCard >= the top of tLabel \
+         and the bottom of field "oxtbNoEngine" of tCard <= the top of group "BSD" of tCard + 2, true
+   check "and inside the window", the right of field "oxtbNoEngine" of tCard <= the width of tStack, true
+   targetPane "BSD", true
+   check "BSD with an engine has no note", the visible of field "oxtbNoEngine" of tCard, false
+   check "and one note, not two", fieldsNamed(tCard, "oxtbNoEngine"), 1
+   -- SteamOS, with one of its two engines
+   put the long id of card "SteamOS" of tStack into tCard
+   targetPane "SteamOS", true
+   set the visible of button "SteamOS arm64" of group "SteamOSFlavors" of tCard to false
+   dispatch "oxtbStandaloneTargets" to stack "revfrontscriptlibrary" with tCard
+   check "SteamOS says Build for:", the text of field "Label Field" of group "SteamOSFlavors" of tCard, "Build for:"
+   check "SteamOS with an engine has no note", there is a field "oxtbNoEngine" of tCard, false
+   -- Haiku, which had no label
+   put the long id of card "Haiku" of tStack into tCard
+   check "Haiku had no label", there is a field "oxtbBuildFor" of tCard, false
+   targetPane "Haiku", false
+   check "Haiku says Build for:", the text of field "oxtbBuildFor" of tCard, "Build for:"
+   check "where the Linux pane does", the rect of field "oxtbBuildFor" of tCard, the rect of tLinux
+   check "Haiku with no engine has a note", the visible of field "oxtbNoEngine" of tCard, true
+   check "which names Haiku", "no engine to build for Haiku." is in the text of field "oxtbNoEngine" of tCard, true
+   targetPane "Haiku", true
+   check "Haiku with an engine has no note", the visible of field "oxtbNoEngine" of tCard, false
+   check "and one label, not two", fieldsNamed(tCard, "oxtbBuildFor"), 1
+   -- the Linux pane is left as it is
+   put the long id of card "UNIX" of tStack into tCard
+   lock messages
+   go tCard
+   unlock messages
+   dispatch "oxtbStandaloneTargets" to stack "revfrontscriptlibrary" with tCard
+   check "the Linux pane gets no note", there is a field "oxtbNoEngine" of tCard, false
+   lock messages
+   go card 1 of stack "revStandaloneSettings"
+   unlock messages
+end checkTargetPanes

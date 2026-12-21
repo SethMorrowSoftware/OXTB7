@@ -26,6 +26,12 @@ decides. Its "Hi-DPI support" heading was left out of the pane's
 headings' font, and was drawn larger than "UAC Execution Level" beside
 it (patch_stacks.py, settings-windows-hidpi).
 
+The BSD, SteamOS and Haiku panes (OXT Lite 7's) had no "Build for:"
+before their targets, and on Linux the BSD and Haiku panes showed nothing
+to tick, as the download has no engine for them, with no word why. The
+front script's oxtbStandaloneTargets gives them the Linux pane's label,
+and a note while a pane shows no target.
+
 The engine-run check is tests/ide/standalone-builder.livecodescript, run
 by tools/ci/ide_checks.py: each name through sh, the defaults, the
 labels, and the Windows pane opened for stacks with each setting.
@@ -189,6 +195,50 @@ class WindowsPane(unittest.TestCase):
         added = [line for line in new if line not in old]
         self.assertEqual(added, ['   set the hilite of button "usePixelScaling" to tUsePixelScaling is true',
                                  '   repeat for each item tLabelFieldName in "Icon Label,Version Label,UAC Label,HiDPI Label"'])
+
+
+class TargetPanes(unittest.TestCase):
+    def setUp(self):
+        self.front = text(LIBRARIES, 'revfrontscriptlibrary.livecodescript')
+        self.body = handler(self.front, 'oxtbStandaloneTargets')
+
+    def test_it_runs_once_the_card_is_open_before_its_labels_are_fitted(self):
+        pending = handler(self.front, 'oxtbFitPendingLabels')
+        self.assertIn('      try\n         if there is a tTarget then oxtbStandaloneTargets tTarget\n      end try\n', pending)
+        self.assertLess(pending.index('oxtbStandaloneTargets'), pending.index('oxtbFitLabels tTarget'))
+        # queued only for the IDE's own windows, the Standalone Settings among them
+        self.assertIn('constant kOxtbFitStacks = "revStandaloneSettings,', self.front)
+
+    def test_only_the_toolsets_three_panes(self):
+        self.assertIn('constant kOxtbTargetPanes = "BSD,SteamOS,Haiku"', self.front)
+        self.assertIn('constant kOxtbTargetPlatforms = "FreeBSD,SteamOS,Haiku"', self.front)
+        self.assertIn('the short name of tStack is not "revStandaloneSettings" then exit oxtbStandaloneTargets', self.body)
+        self.assertIn('if not (the effective filename of tStack begins with revEnvironmentToolsetPath() & slash) then exit oxtbStandaloneTargets', self.body)
+        self.assertIn('if tPane is not among the items of kOxtbTargetPanes then exit oxtbStandaloneTargets', self.body)
+
+    def test_the_label_is_the_linux_panes(self):
+        self.assertIn('put the long id of field "Label Field" of group "Flavors" of card "UNIX" of tStack into tModel', self.body)
+        self.assertIn('   if the text of tLabel is empty then\n'
+                      '      set the margins of tLabel to the margins of tModel\n'
+                      '      set the textAlign of tLabel to the textAlign of tModel\n'
+                      '      set the text of tLabel to the text of tModel\n', self.body)
+
+    def test_a_note_only_while_no_target_is_shown(self):
+        self.assertIn('if the visible of button i of tGroup then put true into tShown', self.body)
+        self.assertIn('set the visible of tNote to not tShown', self.body)
+        self.assertIn('"This download has no engine to build for" && tPlatform', self.body)
+        # the User Guide's heading it names
+        guide = text(ROOT, 'ide', 'Tools', 'Documentation', 'guide', 'user-guide.md')
+        self.assertIn('\n## Making an application\n', guide)
+        self.assertIn('OXTB7-runtimes.zip', guide)
+
+    def test_in_memory_only(self):
+        for name in ('oxtbStandaloneTargets', 'oxtbStandaloneField'):
+            self.assertNotIn('save', handler(self.front, name))
+        field = handler(self.front, 'oxtbStandaloneField')
+        self.assertIn('lock messages', field)
+        self.assertIn('set the lockText of tField to true', field)
+
 
 
 if __name__ == '__main__':
