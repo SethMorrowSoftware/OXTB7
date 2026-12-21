@@ -121,7 +121,12 @@ sets):
     dark theme's dark grey field. Its oxtbErrorWords gives those colours
     while the IDE is light, as before, and the theme's words and a
     lighter grey (150,150,150) while it is dark. The room is a line whose
-    colour the next line always replaced, and commented-out code.
+    colour the next line always replaced, and commented-out code;
+  - Preferences > Compatibility no longer downloads Revolution 2.8.1's
+    database drivers (REGIONS, and the address its installer came from):
+    Download Now fetched a stack from OXT Lite 7's www.openxtalk.net and
+    ran it. The pane says why there is none; drivers already installed are
+    offered and used as before.
 
 A picture (PICTURES) is replaced by the same number of bytes too: the
 new PNG is shorter, and a tEXt chunk (a "Comment" of spaces) before its
@@ -540,6 +545,17 @@ PATCHES = {
         # only XP (its right-aligned label, and the copy it is put back
         # from); Files & Memory: macOS's name as it is written now
         same_right(b'Crash reporting on Windows XP:', b'Crash reporting on Windows:', 2),
+        # Compatibility: Revolution 2.8.1's database drivers are not
+        # downloaded (the installer was a stack fetched from OXT Lite 7's
+        # address and run): its address is gone, and its words (the
+        # field's and the custom property the pane puts back) say why
+        same(b'  return "https://www.openxtalk.net/OXTL7-updates/LegacyDriverInstaller.rev"',
+             b'  return empty -- OXTB7: none to download'),
+        same(b'The Database library and drivers were changed in version 2.9. This may have caused problems '
+             b'with some applications. Click the download button to obtain and use the legacy drivers from '
+             b'version 2.8.1.',
+             b'The Database library and drivers were changed in Revolution 2.9. The older ones, from version '
+             b'2.8.1, are not offered for download: they were made for 32-bit Revolution.', 2),
         (b'saving files on MacOS', b'saving files on macOS', 1),
         # its labels, tooltips and messages: OXTB7 where OXT Lite 7 said
         # OXTL and LiveCode said Revolution (each string padded with
@@ -743,7 +759,8 @@ REGIONS = {
                                      ('se-docs-metrics.old.txt', 'se-docs-metrics.new.txt'),
                                      ('se-help-pick.old.txt', 'se-help-pick.new.txt')],
     'palettes/revpreferencesgui.rev': [('prefs-appearance.old.txt', 'prefs-appearance.new.txt'),
-                                       ('prefs-updates-open.old.txt', 'prefs-updates-open.new.txt')],
+                                       ('prefs-updates-open.old.txt', 'prefs-updates-open.new.txt'),
+                                       ('prefs-legacy-drivers.old.txt', 'prefs-legacy-drivers.new.txt')],
     'palettes/revabout.rev': [('about-preopen.old.txt', 'about-preopen.new.txt'),
                               ('about-open-card.old.txt', 'about-open-card.new.txt'),
                               ('about-hilite.old.txt', 'about-hilite.new.txt')],

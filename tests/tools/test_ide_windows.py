@@ -687,7 +687,8 @@ class TheMessageWatcherTest(unittest.TestCase):
 class ThePreferencesTest2(unittest.TestCase):
     """Reset All Preferences to Defaults, which stopped on an error after
     it made the new preferences; the colour menus' labels; the Updates
-    pane (tests/ide/preferences.livecodescript runs them, and the tour's
+    pane; the Compatibility pane's legacy drivers, never downloaded
+    (tests/ide/preferences.livecodescript runs them, and the tour's
     preferences-reset step clicks Reset in the whole IDE)."""
 
     def setUp(self):
@@ -719,6 +720,25 @@ class ThePreferencesTest2(unittest.TestCase):
         # (padded() puts its spaces above the handler's last line)
         head = text.rsplit(b'\n', 1)[0]
         self.assertTrue(head in self.data)
+
+    def test_legacy_drivers_are_never_downloaded(self):
+        # Download Now fetched a stack from OXT Lite 7's address and ran it
+        self.assertFalse(b'openxtalk.net' in self.data)
+        self.assertFalse(b'LegacyDriverInstaller.rev"' in self.data)
+        self.assertTrue(b'  return empty -- OXTB7: none to download' in self.data)
+        with open(os.path.join(ROOT, 'tools', 'branding', 'scripts', 'prefs-legacy-drivers.new.txt'), 'rb') as f:
+            text = f.read().replace(b'\r\n', b'\n').decode('ascii')
+        # hidden first, on every platform; never shown again
+        self.assertLess(text.index('  set the visible of button "Download Now" of me to false\n'),
+                        text.index('  if the platform is "linux" then\n'))
+        self.assertEqual(text.count('"Download Now" of me to true'), 0)
+        # drivers already installed are offered as before
+        self.assertIn('    if legacyDriversPresent() then\n'
+                      '      set the visible of button "Use Legacy Drivers" of me to true\n', text)
+        self.assertIn('set the text of field "Label" of me to the cLegacyDriversNotPresentText of me', text)
+        # the words, the field's and the property's it puts back
+        self.assertEqual(self.data.count(b'The older ones, from version 2.8.1, are not offered for download'), 2)
+        self.assertFalse(b'Click the download button' in self.data)
 
     def test_check_for_updates_runs_oxtb7s_updater_first(self):
         ide = library('revidelibrary.livecodescript')
