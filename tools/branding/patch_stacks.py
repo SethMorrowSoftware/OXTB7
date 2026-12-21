@@ -105,7 +105,10 @@ sets):
     of Revolution's "RR" logo (PICTURES): the pane put back its logo from
     a custom property each time it opened, so it now puts back the
     picture of its own image "OXTB7 Logo Large 64px.png" (that image was
-    "Revolution Logo Large.png").
+    "Revolution Logo Large.png");
+  - the Standalone Settings' title names the pane by its tab's label, so
+    it says "Linux" and "macOS" (the front script's oxtbStandaloneNames
+    sets those labels) where it said "Unix" and "OS X".
 
 A picture (PICTURES) is replaced by the same number of bytes too: the
 new PNG is shorter, and a tEXt chunk (a "Comment" of spaces) before its
@@ -130,6 +133,14 @@ def same(old, new, count=1):
     if len(new) > len(old):
         raise SystemExit('%r is longer than %r' % (new[:40], old[:40]))
     return (old, new + b' ' * (len(old) - len(new)), count)
+
+
+def same_line(old, new, count=1):
+    """same(), for the end of a script line: new padded with spaces before
+    its newline"""
+    if len(new) > len(old) or not old.endswith(b'\n') or not new.endswith(b'\n'):
+        raise SystemExit('%r does not fit %r' % (new[:40], old[:40]))
+    return (old, new[:-1] + b' ' * (len(old) - len(new)) + b'\n', count)
 
 
 def same_right(old, new, count=1):
@@ -515,6 +526,12 @@ PATCHES = {
         # field's revUniqueID; the input field of that name, and the script
         # that fills it, are left alone)
         (b'\x0c\x00\x11Custom URL Scheme', b'\x0c\x00\x11       URL Scheme', 1),
+        # the window's title names the pane by its tab's label, not its
+        # name: "Linux" and "macOS" (the front script's
+        # oxtbStandaloneNames), where it said "Unix" and "OS X"
+        same_line(b'& " - "&(the short name of the target)\n', b'& " - "&(the label of the target)\n'),
+        same_line(b'&" - "&the short name of the current card of stack "revStandaloneSettings"\n',
+                  b'&" - "&the label of btn (the short name of this cd of me) of me\n'),
     ],
     'palettes/revmenumanager.rev': [
         # the Menu Builder's answers when the item before Quit, Preferences

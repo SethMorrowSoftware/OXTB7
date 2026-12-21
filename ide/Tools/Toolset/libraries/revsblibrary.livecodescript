@@ -690,9 +690,11 @@ on revDefaultStandaloneSettings pStack
    -- copyright
    get the seconds
    convert it to dateItems
-   if tStandaloneSettingsA["OSX,copyright"] = "" then put item 1 of it&&the cUserOrganisation of stack "Home"&&"All rights reserved worldwide" into tStandaloneSettingsA["OSX,copyright"]
-   if tStandaloneSettingsA["OSX,identifier"] = "" then put "com."&replaceText(toLower(the cUserOrganisation of stack "Home")," ","")&"."&replaceText(toLower(tStandaloneSettingsA["name"])," ","") into tStandaloneSettingsA["OSX,identifier"]
-   if tStandaloneSettingsA["Windows,LegalCopyright"] = "" then put item 1 of it&&the cUserOrganisation of stack "Home"&&"All rights reserved worldwide" into tStandaloneSettingsA["Windows,LegalCopyright"]
+   local tOrganisation
+   put the cUserOrganisation of stack "Home" into tOrganisation
+   if tStandaloneSettingsA["OSX,copyright"] = "" then put revDefaultCopyright(item 1 of it, tOrganisation) into tStandaloneSettingsA["OSX,copyright"]
+   if tStandaloneSettingsA["OSX,identifier"] = "" then put revDefaultIdentifier(tOrganisation, tStandaloneSettingsA["name"]) into tStandaloneSettingsA["OSX,identifier"]
+   if tStandaloneSettingsA["Windows,LegalCopyright"] = "" then put revDefaultCopyright(item 1 of it, tOrganisation) into tStandaloneSettingsA["Windows,LegalCopyright"]
    if tStandaloneSettingsA["Windows,companyname"] = "" then put the cUserOrganisation of stack "Home" into tStandaloneSettingsA["Windows,companyname"]
    
    -- Since the intel choice, set the default here:
@@ -701,6 +703,26 @@ on revDefaultStandaloneSettings pStack
    
    set the customproperties["cRevStandaloneSettings"] of stack pStack to tStandaloneSettingsA
 end revDefaultStandaloneSettings
+
+-- OXTB7: "<year> <organisation> All rights reserved worldwide", as
+-- before; with no organisation in Preferences, one space after the year,
+-- not two
+function revDefaultCopyright pYear, pOrganisation
+   if pOrganisation is empty then return pYear && "All rights reserved worldwide"
+   return pYear && pOrganisation && "All rights reserved worldwide"
+end revDefaultCopyright
+
+-- OXTB7: "com.<organisation>.<name>", lower case with no spaces, as
+-- before; with no organisation, "com.<name>": "com..<name>" has an empty
+-- part, which a bundle identifier may not
+function revDefaultIdentifier pOrganisation, pName
+   local tIdentifier
+   put "com" into tIdentifier
+   put replaceText(toLower(pOrganisation)," ","") into pOrganisation
+   if pOrganisation is not empty then put "." & pOrganisation after tIdentifier
+   put "." & replaceText(toLower(pName)," ","") after tIdentifier
+   return tIdentifier
+end revDefaultIdentifier
 
 local sStackFiles
 

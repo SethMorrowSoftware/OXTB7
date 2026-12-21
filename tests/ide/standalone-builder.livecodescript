@@ -1,0 +1,127 @@
+script "oxtb7StandaloneBuilderTest"
+-- What the standalone builder makes of a stack's own words: its name, its
+-- folder, and the organisation in Preferences.
+--
+-- revShellWord (revsaveasstandalone): the builder ran sh commands with a
+-- standalone's name and folders between single quotes, so a name with an
+-- apostrophe ("Bob's Game") broke them (no lib/ folder on SteamOS, no
+-- name or identifier in a Mac Info.plist), and one with a quote and a
+-- command after it ran that command on the machine that built it. Each
+-- name below goes through sh as one word, unchanged, and runs nothing.
+--
+-- revDefaultIdentifier and revDefaultCopyright (revsblibrary): with an
+-- organisation, the Mac bundle identifier and the copyright notices are
+-- what they were; with none, "com.<name>" (not "com..<name>") and
+-- "<year> All rights reserved worldwide" with one space.
+--
+-- oxtbStandaloneNames (revfrontscriptlibrary): the Standalone Settings'
+-- macOS tab and build targets say "macOS", each tab's label is its
+-- words, and the window's title names the pane by its tab's label
+-- ("Linux", "macOS"); every name a script or a stack's settings use is
+-- as it was.
+--
+-- Run by tools/ci/ide_checks.py with the IDE engine, no IDE:
+--
+--    oxtb7 -ui tests/ide/standalone-builder.livecodescript
+--
+--    OXTB7_TOOLSET   the Toolset folder tested
+--    OXTB7_TEST_OUT  file to write the results to: a PASS or FAIL line
+--                    for each check, then DONE
+
+local sOut
+
+on startup
+   try
+      lock messages
+      start using stack ($OXTB7_TOOLSET & "/libraries/revsaveasstandalone.livecodescript")
+      start using stack ($OXTB7_TOOLSET & "/libraries/revsblibrary.livecodescript")
+      get the name of stack ($OXTB7_TOOLSET & "/libraries/revfrontscriptlibrary.livecodescript")
+      get the name of stack ($OXTB7_TOOLSET & "/palettes/revstandalonesettings.rev")
+      unlock messages
+      insert the script of me into back
+      checkShellWords
+      checkDefaults
+      checkMacNames
+   catch tError
+      put "FAIL error:" && line 1 of tError & return after sOut
+   end try
+   put "DONE" & return after sOut
+   put sOut into URL ("binfile:" & $OXTB7_TEST_OUT)
+   lock messages
+   quit 0
+end startup
+
+-- Home's, which the front script asks where the Toolset is
+function revEnvironmentToolsetPath
+   return $OXTB7_TOOLSET
+end revEnvironmentToolsetPath
+
+command check pName, pGot, pWanted
+   if pGot is pWanted then
+      put "PASS" && pName & return after sOut
+   else
+      put "FAIL" && pName & ": got" && quote & pGot & quote & ", wanted" && quote & pWanted & quote & return after sOut
+   end if
+end check
+
+command checkShellWords
+   local tMarker, tName, tGot
+   put specialFolderPath("temporary") & "/oxtb7-shell-word-ran" into tMarker
+   delete file tMarker
+   repeat for each line tName in "MyApp" & return & "Bob's Game" & return & \
+         "x'; touch '" & tMarker & "'; echo '" & return & \
+         "$(touch " & tMarker & ")" & return & "`touch " & tMarker & "`" & return & \
+         "a  b" & quote & "c" & return & "it's" && quote & "quoted" & quote & "'' too"
+      put shell("printf '%s' " & revShellWord(tName)) into tGot
+      check "sh reads" && tName && "as one word, unchanged", tGot, tName
+      check "and runs nothing in" && tName, there is a file tMarker, false
+      delete file tMarker
+   end repeat
+   -- an empty one is still a word
+   check "an empty name is one empty word", shell("printf '[%s]' " & revShellWord(empty)), "[]"
+   -- and a plain one is quoted as before
+   check "a plain name is quoted as before", revShellWord("/home/me/My App/lib"), "'/home/me/My App/lib'"
+end checkShellWords
+
+command checkDefaults
+   check "an organisation's identifier is as before", revDefaultIdentifier("Acme Widgets", "My App"), "com.acmewidgets.myapp"
+   check "with no organisation, no empty part", revDefaultIdentifier("", "My App"), "com.myapp"
+   check "an organisation's copyright is as before", revDefaultCopyright("2026", "Acme Widgets"), "2026 Acme Widgets All rights reserved worldwide"
+   check "with no organisation, one space", revDefaultCopyright("2026", ""), "2026 All rights reserved worldwide"
+end checkDefaults
+
+command checkMacNames
+   local tStack, tTabs, tCard, tName, tOther
+   put the long id of stack "revStandaloneSettings" into tStack
+   put the long id of group "cards" of card 1 of tStack into tTabs
+   put the long id of card "OS X" of tStack into tCard
+   -- as saved
+   check "the macOS tab is saved as OS X", the label of button "OS X" of tTabs, "OS X"
+   check "the General tab is saved with no label", the label of button "General" of tTabs, empty
+   dispatch "oxtbStandaloneNames" to stack "revfrontscriptlibrary" with tStack
+   check "the macOS tab says macOS", the label of button "OS X" of tTabs, "macOS"
+   check "and keeps its name", there is a button "OS X" of tTabs, true
+   check "the Linux tab says Linux", the label of button "Unix" of tTabs, "Linux"
+   repeat for each item tName in "General,Stacks,Copy Files,Windows,Android,BSD,SteamOS,Haiku"
+      check "the" && tName && "tab's label is its words", the label of button tName of tTabs, tName
+   end repeat
+   repeat for each item tName in "MacOSX PowerPC-32,MacOSX x86-32,MacOSX x86-64,MacOSX arm64"
+      check tName && "says macOS" && word 2 of tName, the label of button tName of tCard, "macOS" && word 2 of tName
+   end repeat
+   -- the title names the pane by its tab's label
+   check "a tab names its pane by its label", the script of tTabs contains "& " & quote & " - " & quote & "&(the label of the target)", true
+   check "and so does the window as it opens", the script of tStack contains "&" & quote & " - " & quote & "&the label of btn (the short name of this cd of me) of me", true
+   check "which is Linux for the UNIX card", the label of button (the short name of card "UNIX" of tStack) of tTabs, "Linux"
+   check "and macOS for the OS X card", the label of button (the short name of tCard) of tTabs, "macOS"
+   check "and General for the general card", the label of button (the short name of card 1 of tStack) of tTabs, "General"
+   -- a stack of the user's with such a tab is left as it is
+   lock messages
+   create stack "oxtb7 Other Settings"
+   set the defaultStack to "oxtb7 Other Settings"
+   create group "cards"
+   create button "OS X" in group "cards"
+   unlock messages
+   put the long id of stack "oxtb7 Other Settings" into tOther
+   dispatch "oxtbStandaloneNames" to stack "revfrontscriptlibrary" with tOther
+   check "another stack's OS X button is left as it is", the label of button "OS X" of group "cards" of card 1 of tOther, empty
+end checkMacNames

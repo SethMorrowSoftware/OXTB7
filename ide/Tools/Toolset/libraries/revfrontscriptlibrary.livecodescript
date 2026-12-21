@@ -382,6 +382,9 @@ on preOpenStack
    try
       oxtbDarkStackWords the long id of the target, the systemAppearance is "dark"
    end try
+   try
+      oxtbStandaloneNames the long id of the target
+   end try
 
    local tScaleFactor
    put the cREVGeneral["scalefactor"] of this stack into tScaleFactor
@@ -485,6 +488,34 @@ command oxtbDarkStackWords pTarget, pDark
       set the foregroundColor of pTarget to empty
    end if
 end oxtbDarkStackWords
+
+# OXTB7: the Standalone Settings name macOS as Apple has since 2016: its
+# tab says "macOS" (it said "OS X") and its build targets "macOS x86-64"
+# and so on ("MacOSX x86-64"). Each tab's label is its words, and the
+# window's title names the pane by its tab's label (patch_stacks.py), so
+# the title says "Linux" and "macOS" where it said "Unix" and "OS X". The
+# names, which the settings a stack keeps and the builder read, are as
+# they were. In memory only, as oxtbInspectorSections; the stack is not
+# changed.
+constant kOxtbMacTargets = "MacOSX PowerPC-32,MacOSX x86-32,MacOSX x86-64,MacOSX arm64"
+
+command oxtbStandaloneNames pTarget
+   local tTabs, tCard
+   if word 1 of pTarget is "card" then put the long id of the owner of pTarget into pTarget
+   if word 1 of pTarget is not "stack" or the short name of pTarget is not "revStandaloneSettings" then exit oxtbStandaloneNames
+   if not (the effective filename of pTarget begins with revEnvironmentToolsetPath() & slash) then exit oxtbStandaloneNames
+   if there is not a group "cards" of card 1 of pTarget then exit oxtbStandaloneNames
+   put the long id of group "cards" of card 1 of pTarget into tTabs
+   repeat with i = 1 to the number of buttons of tTabs
+      if the label of button i of tTabs is empty then set the label of button i of tTabs to the short name of button i of tTabs
+   end repeat
+   if there is a button "OS X" of tTabs then set the label of button "OS X" of tTabs to "macOS"
+   if there is not a card "OS X" of pTarget then exit oxtbStandaloneNames
+   put the long id of card "OS X" of pTarget into tCard
+   repeat for each item tName in kOxtbMacTargets
+      if there is a button tName of tCard then set the label of button tName of tCard to "macOS" && word 2 of tName
+   end repeat
+end oxtbStandaloneNames
 
 # OXTB7: labels cut off on Linux and Windows. The IDE's windows were laid
 # out with macOS's fonts, and Linux's and Windows' are wider, so in the
