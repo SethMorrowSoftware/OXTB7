@@ -110,9 +110,11 @@ class Names(unittest.TestCase):
             data = read('ide', 'Tools', 'Toolset', *name.split('/'))
             for old, new, _ in patch_stacks.changes_for(name, data):
                 self.assertEqual(len(old), len(new), (name, old[:40]))
-            # the Project Browser is LiveCode 7.1.4's, saved in the 2.7
-            # format, as it was imported; every other stack in the 7 format
-            self.assertEqual(data[:8], b'REVO2700' if name == 'palettes/revProjectBrowser.livecode'
+            # the Project Browser is LiveCode 7.1.4's and the Object
+            # Library's controls are 2004's, each saved in the 2.7 format, as
+            # it was imported; every other stack in the 7 format
+            self.assertEqual(data[:8], b'REVO2700' if name in ('palettes/revProjectBrowser.livecode',
+                                                               '../Resources/Object Libraries/revObjectLibrary.rev')
                              else b'REVO7000', name)
 
     def test_stack_patch_refuses_a_changed_stack(self):
@@ -129,6 +131,37 @@ class Names(unittest.TestCase):
         self.assertTrue(new.endswith(b'\nend x'))
         with self.assertRaises(SystemExit):
             patch_stacks.padded(b'short', b'much longer than that')
+
+    def test_the_object_librarys_notes_say_what_a_standalone_gets(self):
+        # its 15 scripted controls said to transfer the "Revolution Icons"
+        # library with the Distribution Builder, names of 2004. Their
+        # pictures are in Standard Images; the 7 that use only the pictures
+        # their button is set to say the builder copies them, and the 8 that
+        # switch to pictures their custom properties name say to keep those
+        # in the stack (tests/ide/object-library.livecodescript checks which
+        # is which, on the controls themselves)
+        objects = read('ide', 'Tools', 'Resources', 'Object Libraries', 'revObjectLibrary.rev')
+        for word in (b'Revolution', b'Distribution Builder', b'tranferred'):
+            self.assertNotIn(word, objects)
+        self.assertEqual(objects.count(patch_stacks.OBJECT_COPIED), 7)
+        self.assertEqual(objects.count(patch_stacks.OBJECT_KEEP), 8)
+        # the description field as it was saved: the first control's words
+        library = read('ide', 'Tools', 'Toolset', 'palettes', 'revimagelibrary.rev')
+        self.assertNotIn(b'Revolution Icons', library)
+        self.assertEqual(library.count(patch_stacks.OBJECT_COPIED), 1)
+        # what the notes say of the builder: it copies, from Standard Images
+        # among others, the pictures a stack's buttons are set to, and these
+        # five are the properties it reads them from
+        builder = read('ide', 'Tools', 'Toolset', 'libraries', 'revsaveasstandalone.livecodescript')
+        self.assertIn(b'repeat for each item tIcon in "icon,disabledicon,hilitedicon,visitedicon,armedicon"', builder)
+        self.assertIn(b'put "revGeneralIcons" & return', builder)
+        self.assertIn(b'revEnumerateIcons tLine', builder)
+
+    def test_the_android_identifier_answer_has_no_runrev_example(self):
+        settings = read('ide', 'Tools', 'Toolset', 'palettes', 'revstandalonesettings.rev')
+        self.assertNotIn(b'com.runrev.app', settings)
+        self.assertNotIn(b'seperated', settings)
+        self.assertEqual(settings.count(b'For example com.example.app_1 is valid while com.example.app.1 is invalid.'), 3)
 
     def test_preferences_carry_over_from_oxt_lite_7(self):
         home = read('ide', 'Tools', 'Toolset', 'home.rev')

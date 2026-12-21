@@ -283,7 +283,49 @@ REMOVE = (b'"Before Revolution can remove this stack from memory please:"',
           b'"Before OXTB7 can remove this stack from memory please:"')
 
 
+# the Object Library's notes on the pictures of its scripted controls
+OBJECT_NOTE = (b'Note that this control requires the "Revolution Icons" image library to be tranferred to your '
+               b'stack using Distribution Builder when you are preparing your stack for distribution.')
+OBJECT_COPIED = (b'Its pictures are in the "Standard Images" library. When you build a standalone application, '
+                 b'OXTB7 copies them into it for you.')
+OBJECT_KEEP = (b'Its pictures are in the "Standard Images" library. A standalone gets only those its button is '
+               b'set to when it is built: put the others in your stack, with the same ids.')
+
+
 PATCHES = {
+    '../Resources/Object Libraries/revObjectLibrary.rev': [
+        # the Object Library's note under each of its 15 scripted controls,
+        # which said to transfer the "Revolution Icons" library to your
+        # stack with the Distribution Builder (names of 2004). Every
+        # picture they use is in Standard Images (revGeneralIcons). The
+        # standalone builder copies the pictures a stack's buttons are set
+        # to (icon, disabledIcon, hilitedIcon, visitedIcon and armedIcon:
+        # revEnumerateIcons and revCopyIcons in revsaveasstandalone), and
+        # not one a script switches to from a custom property. So:
+        # - the resizers, the flippers and the hierarchical field widget
+        #   use only their icon and hiliteIcon, which the builder copies
+        #   (the Windows resizer's cursor was taken out in 2008, bug 6340);
+        # - the little arrows, the move widgets and the disclosure
+        #   triangles switch to pictures their custom properties name,
+        #   which a standalone has only if the stack holds them
+        same(b'set on the stack.\n\n' + OBJECT_NOTE, b'set on the stack.\n\n' + OBJECT_COPIED),
+        same(b'set on the button.\n\nNote that this control requires the "Revolution Icons" image library and '
+             b'the "Revolution Cursors" image library to be tranferred to your stack using Distribution Builder '
+             b'when you are preparing your stack for distribution.',
+             b'set on the button.\n\n' + OBJECT_COPIED),
+        same(b'the hiliteIcon of the button.\n\n' + OBJECT_NOTE,
+             b'the hiliteIcon of the button.\n\n' + OBJECT_COPIED, 5),
+        same(b'for a disabled appearance.\n\n' + OBJECT_NOTE,
+             b'for a disabled appearance.\n\n' + OBJECT_KEEP, 2),
+        same(b'cMoveRightIcon\n\n' + OBJECT_NOTE, b'cMoveRightIcon\n\n' + OBJECT_KEEP),
+        same(b'cMoveDownIcon\n\n' + OBJECT_NOTE, b'cMoveDownIcon\n\n' + OBJECT_KEEP),
+        same(b'cDisclosedDisabledIcon\n\n' + OBJECT_NOTE, b'cDisclosedDisabledIcon\n\n' + OBJECT_KEEP, 4),
+    ],
+    'palettes/revimagelibrary.rev': [
+        # the Object Library's description field as it was saved: the Mac
+        # Style Stack Resizer's words, shown until a control is chosen
+        same(OBJECT_NOTE, OBJECT_COPIED),
+    ],
     'palettes/revdocumentationlibrary.rev': [
         # the Dictionary's headings and syntax while the IDE is dark: OXT
         # Lite 7 drew LiveCode's #606060 as #808080 on the dark pane (3.6
@@ -513,6 +555,15 @@ PATCHES = {
          lines(b'  ideCorePropertyInspectorRefreshPropertyLabels\n', b'  -- (LiveCode 8 Inspector)\n'), 1),
     ],
     'palettes/revstandalonesettings.rev': [
+        # the answer to an Android identifier that is not one: its example
+        # was RunRev's (com.runrev.app_1), and "separated" was misspelled
+        same(b"The identifier can contain any number of items seperated by a '.' character. Each item must "
+             b"only contain letters 'a-z', numbers '0-9' and the following special characters '_'. No item "
+             b"can be numerical only. For example com.runrev.app_1 is valid while com.runrev.app.1 is invalid.",
+             b"The identifier can have any number of items separated by a '.' character. Each item must "
+             b"only contain letters 'a-z', numbers '0-9' and the following special characters '_'. No item "
+             b"can be numerical only. For example com.example.app_1 is valid while com.example.app.1 is invalid.",
+             3),
         # tooltips and words of the Standalone Settings
         (b'\x00\x19Revolution paint brushes.', b'\x00\x19OXTB7 paint brushes.     ', 1),
         (b'\x00+Revolution print and page set dialog stacks', b'\x00+OXTB7 print and page setup dialog stacks   ', 1),
