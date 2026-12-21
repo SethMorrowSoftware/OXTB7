@@ -398,4 +398,11 @@ private:
     
     void DnDClientEvent(GdkEvent*);
 };
+// OXTB7: a window's place and size in the stack's pixels and the screen's,
+// once a script has set the pixelScale (lnxdc.cpp)
+bool MCLinuxScaledWindows(void);
+MCRectangle MCLinuxWindowToDevice(const MCRectangle &p_rect);
+MCRectangle MCLinuxWindowFromDevice(const MCRectangle &p_rect);
+uint32_t MCLinuxWindowSizeToDevice(uint32_t p_size);
+
 #endif
