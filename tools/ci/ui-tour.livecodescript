@@ -22,8 +22,9 @@ script "oxtbUiTour"
 --           word, "OXT Lite" or "OpenXTalk Lite"
 --    FIT    a control whose words do not fit: a button's label wider than
 --           the button, a field's line wider than the field that has no
---           scroll bar for it, or more lines than it shows; or a control
---           past the window's right or bottom edge
+--           scroll bar for it, or more lines than it shows; a control
+--           past the window's right or bottom edge, or words before its
+--           left one; or two controls with words on each other
 --    READ   a list whose selected line's words do not read on its hilite:
 --           in a picture of them, the pixels farthest in lightness from
 --           the hilite's colour (the commonest) are less than
@@ -66,7 +67,8 @@ constant kBrandWords = "LiveCode,Livecode,LIVECODE,Live Code,Revolution,RunRev,R
 constant kLabelStyles = "standard,default,rectangle,roundrect,shadow,transparent,opaque,checkbox,radioButton"
 
 local sOut, sLog, sOnly, sWork, sStarted, sCount, sWatchdog, sStep
--- the controls with words of the card looked at: owner, rect, name a line
+-- the controls with words of the card looked at, a line each: owner,
+-- where its words are, name, and what of it is drawn (tourOverlapsIn)
 local sWorded
 
 on openStack
@@ -505,7 +507,7 @@ command tourLook pStack, pShot, pTitle
 end tourLook
 
 command tourLookAt pShot, pControl, pWidth, pHeight
-   local tName
+   local tName, tWords
    if not tourShown(pControl, pWidth, pHeight) then exit tourLookAt
    put tourControlName(pControl) into tName
    switch word 1 of pControl
@@ -521,10 +523,19 @@ command tourLookAt pShot, pControl, pWidth, pHeight
    end if
    -- words past the window's edge
    if word 1 of pControl is among the items of "button,field" and tourHasWords(pControl) then
-      put word 5 to -1 of pControl & tab & the rect of pControl & tab & tName & return after sWorded
+      put tourWordsRect(pControl) into tWords
+      put word 5 to -1 of pControl & tab & tWords & tab & tName & tab \
+            & tourDrawnRect(pControl) & return after sWorded
       if (the right of pControl > pWidth + 2 or the bottom of pControl > pHeight + 2) \
             and not tourInScroller(pControl) then
          tourRecord "FIT" && pShot & tab & tName & tab & "past the window's edge (" & the rect of pControl & " in" && pWidth & "x" & pHeight & ")"
+      end if
+      -- or before its left edge, some of them cut by it: a right-aligned
+      -- label's, in a field that starts past it ("Custom URL Scheme" on
+      -- the Android pane)
+      if tWords is not empty and item 1 of tWords < -1 and item 3 of tWords > 1 \
+            and not tourInScroller(pControl) then
+         tourRecord "FIT" && pShot & tab & tName & tab & "its words start past the window's left edge (at" && item 1 of tWords & ")"
       end if
    end if
 end tourLookAt
@@ -659,29 +670,119 @@ command tourReadCheck pShot, pField, pName
    end if
 end tourReadCheck
 
--- Two controls with words, in the same group or card, on each other by
--- more than 3 pixels each way: the one in front hides the other's words
--- ("Debug" under "Handler" in the Script Editor's menu bar)
+-- A control's words under another control drawn in front of them, in
+-- the same group or card ("Debug" under "Handler" in the Script Editor's
+-- menu bar, the Android pane's In App Purchasing under its check box)
 command tourOverlaps pShot
-   local tA, tB, tRectA, tRectB, tCount
+   local tLine
+   repeat for each line tLine in tourOverlapsIn(sWorded)
+      tourRecord "FIT" && pShot & tab & tLine
+   end repeat
+end tourOverlaps
+
+-- pWorded: a line for each control with words, in the card's order (the
+-- last is in front), tab-separated: its owner, the rect of its words
+-- (tourWordsRect), its name and the rect of what is drawn of it
+-- (tourDrawnRect). Returns "<name> <tab> under <name>" for each control
+-- whose words a control in front of it covers by more than 2 pixels each
+-- way. (The rects of two neighbours' controls often overlap, a label's
+-- field taller than its words; their words do not.)
+function tourOverlapsIn pWorded
+   local tA, tB, tCount, tFound
    set the itemDelimiter to tab
-   put the number of lines of sWorded into tCount
+   put the number of lines of pWorded into tCount
    repeat with i = 1 to tCount
-      put line i of sWorded into tA
+      put line i of pWorded into tA
+      if item 2 of tA is empty then next repeat
       repeat with j = i + 1 to tCount
-         put line j of sWorded into tB
-         if item 1 of tA is not item 1 of tB then next repeat
-         set the itemDelimiter to comma
-         put item 2 of tA into tRectA
-         put item 2 of tB into tRectB
-         set the itemDelimiter to tab
-         if tourOverlapBy(tRectA, tRectB) > 3 then
-            tourRecord "FIT" && pShot & tab & item 3 of tA & tab & "under" && item 3 of tB
+         put line j of pWorded into tB
+         if item 1 of tA is not item 1 of tB or item 4 of tB is empty then next repeat
+         if tourOverlapBy(item 2 of tA, item 4 of tB) > 2 then
+            put item 3 of tA & tab & "under" && item 3 of tB & return after tFound
          end if
       end repeat
    end repeat
-   set the itemDelimiter to comma
-end tourOverlaps
+   delete the last char of tFound
+   return tFound
+end tourOverlapsIn
+
+-- Where a control's words are drawn, as a rect inside it (empty: none).
+-- A field's: its lines' words, as the engine lays them out. A button's:
+-- its label, placed by its textAlign and margins, as high as its font
+-- (a check box's or radio button's box is part of it); all of it, when
+-- it has an icon
+function tourWordsRect pControl
+   local tRect, tWords, tLine, tWidth, tMiddle, tHalf
+   put the rect of pControl into tRect
+   if word 1 of pControl is "field" then
+      repeat with i = 1 to min(the number of lines of the text of pControl, 50)
+         if word 1 to -1 of line i of the text of pControl is empty then next repeat
+         put the formattedRect of word 1 to -1 of line i of pControl into tLine
+         if tWords is empty then
+            put tLine into tWords
+         else
+            put min(item 1 of tWords, item 1 of tLine) into item 1 of tWords
+            put min(item 2 of tWords, item 2 of tLine) into item 2 of tWords
+            put max(item 3 of tWords, item 3 of tLine) into item 3 of tWords
+            put max(item 4 of tWords, item 4 of tLine) into item 4 of tWords
+         end if
+      end repeat
+      return tourClip(tWords, tRect)
+   end if
+   if word 1 of pControl is not "button" then return tRect
+   if the icon of pControl is not 0 then return tRect
+   put the formattedWidth of pControl - tourMargin(pControl, 1) - tourMargin(pControl, 3) into tWidth
+   put round((item 2 of tRect + item 4 of tRect) / 2) into tMiddle
+   put round(the effective textSize of pControl * 0.6) into tHalf
+   switch the textAlign of pControl
+      case "left"
+         put item 1 of tRect + tourMargin(pControl, 1) into tLine
+         break
+      case "right"
+         put item 3 of tRect - tourMargin(pControl, 3) - tWidth into tLine
+         break
+      default
+         put round((item 1 of tRect + item 3 of tRect - tWidth) / 2) into tLine
+   end switch
+   return tourClip(tLine & comma & tMiddle - tHalf & comma & tLine + tWidth & comma & tMiddle + tHalf, tRect)
+end tourWordsRect
+
+-- What a user sees drawn of a control: all of its rect, but for a field
+-- with no fill, border or scroll bar and a button that draws only its
+-- label (a check box and a radio button, with their box; a transparent
+-- one with no border or icon; a menu bar's menu), whose words are all
+function tourDrawnRect pControl
+   if word 1 of pControl is "field" then
+      if the opaque of pControl or the showBorder of pControl \
+            or the vScrollbar of pControl or the hScrollbar of pControl then return the rect of pControl
+      return tourWordsRect(pControl)
+   end if
+   if word 1 of pControl is not "button" then return the rect of pControl
+   switch the style of pControl
+      case "checkbox"
+      case "radioButton"
+         return tourWordsRect(pControl)
+      case "transparent"
+         if the showBorder of pControl or the icon of pControl is not 0 then return the rect of pControl
+         return tourWordsRect(pControl)
+      case "menu"
+         if the menuMode of pControl is "pulldown" then return tourWordsRect(pControl)
+         return the rect of pControl
+      default
+         return the rect of pControl
+   end switch
+end tourDrawnRect
+
+-- The part of pRect inside pBox (empty: none)
+function tourClip pRect, pBox
+   if pRect is empty then return empty
+   put max(item 1 of pRect, item 1 of pBox) into item 1 of pRect
+   put max(item 2 of pRect, item 2 of pBox) into item 2 of pRect
+   put min(item 3 of pRect, item 3 of pBox) into item 3 of pRect
+   put min(item 4 of pRect, item 4 of pBox) into item 4 of pRect
+   if item 3 of pRect <= item 1 of pRect or item 4 of pRect <= item 2 of pRect then return empty
+   return pRect
+end tourClip
 
 -- By how many pixels two rects overlap, the less of the two ways
 function tourOverlapBy pA, pB

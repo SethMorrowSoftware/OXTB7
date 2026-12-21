@@ -208,6 +208,14 @@ command checkTheAboutBox
    check "the copyright line ends left of About | Legal", the right of field "Copyright" of stack "revAbout" <= \
          the left of field "displayData" of stack "revAbout", true
    check "the edition line is right of the logo", the left of field "Edition" of stack "revAbout" >= 255, true
+   -- the hint to pause the credits (shown while the mouse is on them) is
+   -- below the copyright line, not on it, and in the window
+   put "Double-click to pause" into field "Pause" of stack "revAbout"
+   check "the pause hint is below the copyright line", the top of field "Pause" of stack "revAbout" >= \
+         the bottom of field "Copyright" of stack "revAbout", true
+   check "and in the window", the bottom of field "Pause" of stack "revAbout" <= the height of stack "revAbout", true
+   check "and fits", fitsOnOneLine(the long id of field "Pause" of stack "revAbout"), true
+   put empty into field "Pause" of stack "revAbout"
    check "its text is about.txt, with the link to OXTB7", \
          "https://github.com/SethMorrowSoftware/OXTB7" is in field "Credits" of stack "revAbout", true
    check "its version line is this engine's", field "Version" of stack "revAbout", the version && "| Build" && the buildNumber

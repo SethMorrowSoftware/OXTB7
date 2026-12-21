@@ -82,6 +82,27 @@ command checkALookAlike
    makeLabel "checkbox", "Label in pane A", "10,290", 10, "Pane A"
    create button "In pane B" in group "Pane B"
    set the rect of button "In pane B" to item 3 of the rect of button "Label in pane A" + 2, 290, item 3 of the rect of button "Label in pane A" + 62, 310
+   -- a heading with a check box of no words on its last word, one with
+   -- a neighbour where the box would go, and a check box with words
+   makeLabel "field", "A heading under a box", "10,350", -60
+   create button "Box on a heading"
+   set the style of button "Box on a heading" to "checkbox"
+   set the label of button "Box on a heading" to " "
+   set the rect of button "Box on a heading" to the formattedWidth of field "A heading under a box" - 10, 350, \
+         the formattedWidth of field "A heading under a box" + 12, 370
+   makeLabel "field", "A blocked heading", "10,375", -60
+   create button "Box on a blocked heading"
+   set the style of button "Box on a blocked heading" to "checkbox"
+   set the showName of button "Box on a blocked heading" to false
+   set the rect of button "Box on a blocked heading" to the formattedWidth of field "A blocked heading" - 10, 375, \
+         the formattedWidth of field "A blocked heading" + 12, 395
+   create button "By the blocked box"
+   set the rect of button "By the blocked box" to item 3 of the rect of button "Box on a blocked heading" + 4, 375, \
+         item 3 of the rect of button "Box on a blocked heading" + 64, 395
+   makeLabel "field", "A heading under words", "200,350", -60
+   create button "Box with words"
+   set the style of button "Box with words" to "checkbox"
+   set the rect of button "Box with words" to 200 + the formattedWidth of field "A heading under words" - 10, 350, 398, 370
    -- a card that is not open
    create card "Second"
    makeLabel "checkbox", "Label on a closed card", "10,10", 10
@@ -108,6 +129,15 @@ command checkALookAlike
    check "the label beside it keeps its rect", the rect of button "Blocked label here" of tCard, \
          item 2 to 5 of line lineOf("button", "Blocked label here", tRect) of tRect
    check "a label keeps its height", the height of button "Free label with room" of tCard, 20
+   check "a box of no words on a heading's words is moved past them", \
+         item 1 of the rect of button "Box on a heading" of tCard, \
+         item 3 of the formattedRect of word 1 to -1 of field "A heading under a box" of tCard + 4
+   check "and keeps its size and height", item 2 to 4 of the rect of button "Box on a heading" of tCard, \
+         350 & comma & item 3 of the formattedRect of word 1 to -1 of field "A heading under a box" of tCard + 26 & comma & 370
+   check "one whose place is taken is left as it is", the rect of button "Box on a blocked heading" of tCard, \
+         item 2 to 5 of line lineOf("button", "Box on a blocked heading", tRect) of tRect
+   check "a check box with words is left as it is", the rect of button "Box with words" of tCard, \
+         item 2 to 5 of line lineOf("button", "Box with words", tRect) of tRect
    -- fitting again changes nothing
    put saveRects(tCard) into tRect
    dispatch "oxtbFitLabels" to stack "revfrontscriptlibrary" with tCard
@@ -187,9 +217,51 @@ command checkTheStandaloneSettings
    go card "Copy Files" of stack "revStandaloneSettings"
    dispatch "oxtbFitLabels" to stack "revfrontscriptlibrary" with the long id of card "Copy Files" of stack "revStandaloneSettings"
    check "Copy Files: Copy Referenced Files fits", oxtbFitNeeds(the long id of button "Copy Referenced Files" of card "Copy Files" of stack "revStandaloneSettings"), 0
+   checkTheAndroidPane
    close stack "revStandaloneSettings"
    unlock messages
 end checkTheStandaloneSettings
+
+-- The Android pane: its URL Scheme label inside the window, a label for
+-- its box for push notifications' sender ID, and its In App Purchasing
+-- heading's box beside the heading's words, not on them
+command checkTheAndroidPane
+   local tCard, tLabel, tField, tLike, tCount, tBox, tWords
+   go card "Android" of stack "revStandaloneSettings"
+   put the long id of card "Android" of stack "revStandaloneSettings" into tCard
+   check "Android: the URL Scheme label says URL Scheme", word 1 to -1 of field "Custom Url Scheme Label" of tCard, "URL Scheme"
+   check "Android: its words start inside the window", \
+         item 1 of the formattedRect of word 1 to -1 of field "Custom Url Scheme Label" of tCard >= 0, true
+   check "Android: its input field keeps its name", there is a field "Custom URL Scheme" of tCard, true
+   check "Android: the push sender ID box has no label before the pane opens", \
+         there is a field "Push Sender ID Label" of tCard, false
+   dispatch "oxtbFitLabels" to stack "revfrontscriptlibrary" with tCard
+   check "Android: it has one once it is open", there is a field "Push Sender ID Label" of tCard, true
+   if there is not a field "Push Sender ID Label" of tCard then exit checkTheAndroidPane
+   put the long id of field "Push Sender ID Label" of tCard into tLabel
+   put the long id of field "Push Sender ID" of tCard into tField
+   put the long id of field "Status Bar Icon Label" of tCard into tLike
+   check "Android: it says Push Sender ID", field "Push Sender ID Label" of tCard, "Push Sender ID"
+   check "Android: it is in the box's group", the long id of the owner of tLabel, the long id of the owner of tField
+   check "Android: it is beside the box, as the Status Bar Icon's label is beside its own", \
+         item 3 of the rect of tLabel & comma & item 2 of the rect of tLabel, \
+         item 3 of the rect of tLike & comma & item 2 of the rect of tField - 1
+   check "Android: it is right-aligned and locked, as that label is", \
+         the textAlign of tLabel && the lockText of tLabel && the dontWrap of tLabel && the traversalOn of tLabel, \
+         the textAlign of tLike && the lockText of tLike && the dontWrap of tLike && the traversalOn of tLike
+   check "Android: it fits", oxtbFitNeeds(tLabel), 0
+   check "Android: and its words are in the window", item 1 of the formattedRect of word 1 to -1 of tLabel >= 0, true
+   dispatch "oxtbFitLabels" to stack "revfrontscriptlibrary" with tCard
+   put 0 into tCount
+   repeat with i = 1 to the number of fields of tCard
+      if the short name of field i of tCard is "Push Sender ID Label" then add 1 to tCount
+   end repeat
+   check "Android: opening it again makes no second label", tCount, 1
+   put the long id of button "In App Purchasing" of group "In App Purchasing" of tCard into tBox
+   put the formattedRect of word 1 to -1 of field "Icon Label" of group "In App Purchasing" of tCard into tWords
+   check "Android: the In App Purchasing box is after its heading's words", item 1 of the rect of tBox >= item 3 of tWords, true
+   check "Android: and inside the window", item 3 of the rect of tBox <= the width of stack "revStandaloneSettings", true
+end checkTheAndroidPane
 
 -- whether pControl could take pNeeds pixels beside it, on the side its
 -- words grow to: inside the window, and not blocked (oxtbFitBlocked)

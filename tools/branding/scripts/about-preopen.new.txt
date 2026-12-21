@@ -2,10 +2,12 @@ on preOpenStack
    local tPath, tField
    lock screen
    -- OXTB7: its own edition, copyright and title, in fields wide enough
+   -- (the pause hint below the copyright)
    put "OpenXTalk Beyond 7" into field "Edition"
    set the rect of field "Edition" of me to 260,22,493,50
    set the rect of field "displayData" of me to 395,275,500,295
    set the rect of field "Copyright" of me to 26,275,390,295
+   set the rect of field "Pause" of me to 179,297,343,317
    put the version && "| Build" && the buildNumber into field "version"
    set the blendLevel of field "version" to 40
    set the htmlText of field "Copyright" of me to "<p>&copy; LiveCode Ltd. and the OXTB7 contributors</p>"

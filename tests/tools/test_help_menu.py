@@ -100,6 +100,17 @@ class TheMenu(unittest.TestCase):
         self.assertIn('if pMenuName is "Help" and "/|oxtCheckForUpdates" is not in pMenu then', updater)
         self.assertIn('"Check for Updates/|oxtCheckForUpdates"', library())
 
+    def test_the_updaters_words_say_oxtb7(self):
+        updater = read(os.path.join(TOOLSET, 'updates', 'oxtUpdater.livecodescript')).decode('utf-8')
+        self.assertNotIn('OpenXTalk Update', updater)
+        self.assertNotIn('The OpenXTalk toolset is up to date', updater)
+        self.assertIn('constant kOxtDialogTitle = "OXTB7 Update"', updater)
+        self.assertIn('answer "OXTB7\'s IDE is up to date (build" && tLocalVer & ")." with "OK"', updater)
+        # the dialog shipped in updates/ keeps its saved title: each showing
+        # sets OXTB7's
+        show = updater[updater.index('private command oxtShowDialog'):updater.index('end oxtShowDialog')]
+        self.assertIn('set the title of stack "oxtUpdateDialog" to kOxtDialogTitle', show)
+
     def test_the_stacks_are_patched(self):
         script = os.path.join(ROOT, 'tools', 'branding', 'patch_stacks.py')
         self.assertEqual(subprocess.call([sys.executable, script, '--check']), 0)
@@ -117,6 +128,14 @@ class TheAboutBox(unittest.TestCase):
         self.assertFalse(b'"About Revolution" && line 4 of the revLicenseInfo' in about)
         # openCard no longer puts "About" back as the title
         self.assertFalse(b'set the title of this stack to "About"\n' in about)
+
+    def test_the_pause_hint_is_below_the_copyright_line(self):
+        # "Double-click to pause" (shown while the mouse is on the credits)
+        # was on the copyright line's last pixels: 289 to 309 against 275
+        # to 295
+        about = read(os.path.join(TOOLSET, 'palettes', 'revabout.rev'))
+        self.assertIn(b'set the rect of field "Copyright" of me to 26,275,390,295\n'
+                      b'   set the rect of field "Pause" of me to 179,297,343,317\n', about)
 
     def test_the_new_handlers_are_in_the_patch_scripts(self):
         for name in ('menubar-help-build', 'menubar-help-pick', 'about-open-card'):

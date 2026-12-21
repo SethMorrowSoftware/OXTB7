@@ -5,6 +5,8 @@ script "oxtUpdater"
 --  buildversion; OXT Lite 7's feed is not OXTB7's)
 -- ======================================================================
 
+constant kOxtDialogTitle = "OXTB7 Update"
+
 local sLoaded
 local sPendingInstall -- remote version while a downloaded update awaits user choice
 local sPendingFiles, sPendingRemoved, sPendingModified
@@ -290,7 +292,7 @@ private function oxtEnsureDialogStack
    set the defaultStack to "oxtUpdateDialog"
    set the rect of stack "oxtUpdateDialog" to 200,150,720,510
    set the resizable of stack "oxtUpdateDialog" to false
-   set the title of stack "oxtUpdateDialog" to "OpenXTalk Update"
+   set the title of stack "oxtUpdateDialog" to kOxtDialogTitle
 
    create field "info"
    set the rect of field "info" of stack "oxtUpdateDialog" to 10,10,510,285
@@ -344,6 +346,8 @@ private command oxtShowDialog pText
    if there is not a stack "oxtUpdateDialog" then
       go invisible stack tPath
    end if
+   -- (the dialog shipped in updates/ was saved with OXT Lite 7's title)
+   set the title of stack "oxtUpdateDialog" to kOxtDialogTitle
    put pText into field "info" of stack "oxtUpdateDialog"
    set the enabled of button "Install Now" of stack "oxtUpdateDialog" to false
    if there is a graphic "progressBar" of stack "oxtUpdateDialog" then
@@ -405,7 +409,7 @@ command oxtRunUpdateCheck
    end if
 
    if tRemoteVer + 0 <= tLocalVer then
-      answer "The OpenXTalk toolset is up to date. (build" && tLocalVer & ")" with "OK"
+      answer "OXTB7's IDE is up to date (build" && tLocalVer & ")." with "OK"
       exit oxtRunUpdateCheck
    end if
 

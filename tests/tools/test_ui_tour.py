@@ -312,6 +312,24 @@ class TourScriptTest(unittest.TestCase):
         scroller = self.handler('tourInScroller')
         self.assertIn('if the vScrollbar of tOwner or the hScrollbar of tOwner then return true', scroller)
 
+    def test_words_under_a_control_in_front_of_them_are_found(self):
+        # the rects were read with the comma as the item delimiter, so
+        # "item 2" of a tab-separated line was a word of its owner and no
+        # two controls were ever found on each other
+        look = self.handler('tourLookAt')
+        self.assertIn('put tourWordsRect(pControl) into tWords', look)
+        self.assertIn('& tourDrawnRect(pControl) & return after sWorded', look)
+        self.assertIn('repeat for each line tLine in tourOverlapsIn(sWorded)', self.handler('tourOverlaps'))
+        overlaps = self.handler('tourOverlapsIn')
+        self.assertIn('set the itemDelimiter to tab', overlaps)
+        self.assertNotIn('comma', overlaps)
+        self.assertIn('if tourOverlapBy(item 2 of tA, item 4 of tB) > 2 then', overlaps)
+        self.assertTrue(os.path.isfile(os.path.join(ROOT, 'tests', 'ide', 'ui-tour-look.livecodescript')))
+
+    def test_words_cut_by_the_windows_left_edge_are_found(self):
+        look = self.handler('tourLookAt')
+        self.assertIn('if tWords is not empty and item 1 of tWords < -1 and item 3 of tWords > 1', look)
+
     def test_script_errors_go_to_the_log_not_a_dialog(self):
         self.assertIn('on errorDialog', self.script)
         self.assertIn('on tourScriptError', self.script)

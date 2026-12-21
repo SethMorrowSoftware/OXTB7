@@ -510,6 +510,7 @@ command oxtbFitLabels pTarget
    put the long id of the owner of tCard into tStack
    if word 1 of tStack is not "stack" or the short name of tStack is not among the items of kOxtbFitStacks then exit oxtbFitLabels
    if the mode of tStack is 0 or the long id of this card of tStack is not tCard then exit oxtbFitLabels
+   oxtbFitPushLabel tCard
    repeat with i = 1 to the number of controls of tCard
       put the long id of control i of tCard into tControl
       put oxtbFitNeeds(tControl) into tNeeds
@@ -533,7 +534,65 @@ command oxtbFitLabels pTarget
       set the rect of tControl to min(item 1 of tStrip, item 1 of the rect of tControl), item 2 of tStrip, \
             max(item 3 of tStrip, item 3 of the rect of tControl), item 4 of tStrip
    end repeat
+   repeat with i = 1 to the number of controls of tCard
+      oxtbFitUncover tCard, the long id of control i of tCard
+   end repeat
 end oxtbFitLabels
+
+-- A check box with no words of its own, put beside a label's words, that
+-- covers some of them in a wider font ("In App Purchasin[g]" on the
+-- Android pane, whose box is beside its heading): moved to 4 pixels after
+-- them, when nothing is there and it stays in the window
+command oxtbFitUncover pCard, pBox
+   local tField, tWords, tRect, tLeft, tStrip
+   if word 1 of pBox is not "button" or the style of pBox is not "checkbox" then exit oxtbFitUncover
+   if the showName of pBox and word 1 to -1 of the label of pBox is not empty then exit oxtbFitUncover
+   if the showName of pBox and the label of pBox is empty then exit oxtbFitUncover
+   if not oxtbFitSeen(pBox) then exit oxtbFitUncover
+   put the rect of pBox into tRect
+   repeat with i = 1 to the number of controls of pCard
+      put the long id of control i of pCard into tField
+      if word 1 of tField is not "field" or not the lockText of tField then next repeat
+      if the long id of the owner of tField is not the long id of the owner of pBox then next repeat
+      if word 1 to -1 of line 1 of the text of tField is empty or not oxtbFitSeen(tField) then next repeat
+      put the formattedRect of word 1 to -1 of line 1 of tField into tWords
+      -- (the box meets the words by more than 2 pixels each way)
+      if min(item 3 of tWords, item 3 of tRect) - max(item 1 of tWords, item 1 of tRect) <= 2 \
+            or min(item 4 of tWords, item 4 of tRect) - max(item 2 of tWords, item 2 of tRect) <= 2 then next repeat
+      put item 3 of tWords + 4 into tLeft
+      put tLeft, item 2 of tRect, tLeft + the width of pBox, item 4 of tRect into tStrip
+      if item 3 of tStrip > the width of the owner of pCard then exit oxtbFitUncover
+      if oxtbFitBlocked(pCard, pBox, tStrip, tField) then exit oxtbFitUncover
+      set the rect of pBox to tStrip
+      exit oxtbFitUncover
+   end repeat
+end oxtbFitUncover
+
+-- The Android pane's box for the sender ID of its push notifications
+-- (field "Push Sender ID", which the Android standalone builder reads)
+-- was saved with no label beside it: a box no one could name. The first
+-- time the pane opens, a label is made for it, a copy of the Status Bar
+-- Icon's below it, beside it, as the pane's other labels are beside
+-- theirs. In memory only, as the rest; no message of its making is sent,
+-- so the IDE does not count the window as changed.
+command oxtbFitPushLabel pCard
+   local tField, tLike, tLabel
+   if the short name of pCard is not "Android" then exit oxtbFitPushLabel
+   if there is not a field "Push Sender ID" of pCard or there is not a field "Status Bar Icon Label" of pCard \
+         or there is a field "Push Sender ID Label" of pCard then exit oxtbFitPushLabel
+   put the long id of field "Push Sender ID" of pCard into tField
+   put the long id of field "Status Bar Icon Label" of pCard into tLike
+   if word 1 of the owner of tField is not "group" then exit oxtbFitPushLabel
+   lock messages
+   create field "Push Sender ID Label" in (the long id of the owner of tField)
+   put it into tLabel
+   set the properties of tLabel to the properties of tLike
+   set the name of tLabel to "Push Sender ID Label"
+   set the rect of tLabel to item 1 of the rect of tLike, item 2 of the rect of tField - 1, \
+         item 3 of the rect of tLike, item 2 of the rect of tField + the height of tLike - 1
+   set the text of tLabel to "Push Sender ID"
+   unlock messages
+end oxtbFitPushLabel
 
 -- the pixels pControl's words need beyond its width: a label button's or
 -- a locked one-line field's (as tools/ci/ui-tour.livecodescript measures
@@ -568,15 +627,15 @@ end oxtbFitMargin
 
 -- whether a control a user can see with pControl meets pStrip: any
 -- control on the card but a group, a hidden one (oxtbFitSeen), one in
--- another pane than pControl's (oxtbFitApart), and one that meets the
--- strip only in its top or bottom kOxtbFitEdge pixels
-function oxtbFitBlocked pCard, pControl, pStrip
+-- another pane than pControl's (oxtbFitApart), one that meets the strip
+-- only in its top or bottom kOxtbFitEdge pixels, and pAlso (if given)
+function oxtbFitBlocked pCard, pControl, pStrip, pAlso
    local tOther, tRect
    add kOxtbFitEdge to item 2 of pStrip
    subtract kOxtbFitEdge from item 4 of pStrip
    repeat with i = 1 to the number of controls of pCard
       put the long id of control i of pCard into tOther
-      if tOther is pControl or word 1 of tOther is "group" then next repeat
+      if tOther is pControl or tOther is pAlso or word 1 of tOther is "group" then next repeat
       put the rect of tOther into tRect
       if item 1 of pStrip >= item 3 of tRect or item 1 of tRect >= item 3 of pStrip \
             or item 2 of pStrip >= item 4 of tRect or item 2 of tRect >= item 4 of pStrip then next repeat
