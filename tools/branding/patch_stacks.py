@@ -38,7 +38,19 @@ sets):
     (lookAndFeel "Dark", macOS and Windows in dark mode), which takes no
     colour from a card and drew them white on the box's white picture:
     each field is given the grey it inherits. The room is the branch for
-    engines before 7, which never runs.
+    engines before 7, which never runs;
+  - the Help menu is built and answered by libraries/oxtbhelp.livecodescript,
+    and the About box is titled "About OXTB7" with OXTB7's edition and
+    copyright line;
+  - the Start Center's preOpenStack sends oxtbStartCenterSetup to the same
+    library (OXTB7's links' words and pictures) in place of OXT Lite 7's
+    call of setStackTheme, a handler no library has, whose error stopped
+    the Start Center before its card's preOpenCard; its launchResource
+    hands every link but the sample projects to oxtbStartCenterLaunch, in
+    the room of LiveCode's links to its own pages;
+  - revCore's ideCoreEditionColour, the colour the Start Center draws its
+    pictures and links in, is the colour of the look chosen in Preferences
+    (oxtbAccent) in place of LiveCode's Community edition green.
 """
 
 import os
@@ -101,6 +113,9 @@ REGIONS = {
     'palettes/revpreferencesgui.rev': [('prefs-appearance.old.txt', 'prefs-appearance.new.txt')],
     'palettes/revabout.rev': [('about-preopen.old.txt', 'about-preopen.new.txt'),
                               ('about-open-card.old.txt', 'about-open-card.new.txt')],
+    'palettes/revstartcenter.livecode': [('startcenter-preopen.old.txt', 'startcenter-preopen.new.txt'),
+                                         ('startcenter-launch.old.txt', 'startcenter-launch.new.txt')],
+    'palettes/revCore.livecode': [('core-edition-colour.old.txt', 'core-edition-colour.new.txt')],
 }
 
 

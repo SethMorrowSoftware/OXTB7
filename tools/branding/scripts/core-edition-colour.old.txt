@@ -1,0 +1,14 @@
+function ideCoreEditionColour
+   local tEdition
+   put revLicenseType() into tEdition
+   
+   switch tEdition
+      case "community"
+         return "173,208,54"
+         break
+      case "commercial"
+      default
+         return "28,154,206"
+         break
+   end switch
+end ideCoreEditionColour

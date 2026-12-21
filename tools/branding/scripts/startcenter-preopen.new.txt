@@ -1,0 +1,10 @@
+on preOpenStack
+   -- OXTB7: its links' words and pictures (libraries/oxtbhelp). OXT Lite
+   -- 7 called setStackTheme here, which no library has: the error stopped
+   -- the card's preOpenCard (no logo, old recent stacks)
+   try
+      dispatch "oxtbStartCenterSetup" to stack "oxtbHelp"
+   end try
+   put true into sDontShowVideo
+   go card "menu"
+end preOpenStack
