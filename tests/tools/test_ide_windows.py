@@ -384,8 +384,25 @@ class TheDictionaryTest(unittest.TestCase):
         text = library('oxtbhelp.livecodescript')
         start = text.index('function oxtbDictionaryAlternateRowColour')
         body = text[start:text.index('end oxtbDictionaryAlternateRowColour', start)]
-        self.assertIn('if tDark is true then return kDictionaryDarkAlternate\n   return empty', body)
+        self.assertIn('if oxtbDictionaryDark() then return kDictionaryDarkAlternate\n   return empty', body)
+        start = text.index('function oxtbDictionaryDark')
+        dark = text[start:text.index('end oxtbDictionaryDark', start)]
+        self.assertIn('put value("oxtbIdeDark()", stack "oxtbToolbar") into tDark', dark)
+        self.assertIn('return tDark is true', dark)
         self.assertIn('set the dgProp["alternate row color"] of group "Grid" of card "Index" of stack kDictionary', text)
+
+    def test_only_a_dark_ide_inverts_its_bars(self):
+        # its toolbar, footer and list header, light grey gradients
+        text = library('oxtbhelp.livecodescript')
+        start = text.index('command oxtbDictionaryBars')
+        bars = text[start:text.index('end oxtbDictionaryBars', start)]
+        for name in ('image "toolbar-backing"', 'image "Footbar"', 'group "dgHeaderMask" of group "Grid"'):
+            self.assertIn(name, bars)
+        self.assertIn('is among the items of "dgBackground,Background"', bars)
+        self.assertIn('set the ink of tObject to "notSrcCopy"', bars)
+        self.assertIn('set the ink of tObject to "srcCopy"', bars)
+        setup = text[text.index('command oxtbDictionarySetup'):text.index('end oxtbDictionarySetup')]
+        self.assertIn('oxtbDictionaryBars oxtbDictionaryDark()', setup)
 
 
 class TheResourceCenterWordsTest(unittest.TestCase):
