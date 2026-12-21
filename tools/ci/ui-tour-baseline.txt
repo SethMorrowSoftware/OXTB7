@@ -19,7 +19,9 @@
 # credits of the About box, the Help menu's LiveCode 7.1.4 Release Notes
 # (LiveCode's own PDF), a library's name a stack's settings keep
 # ("Revolution Zip") and the Script Editor's colour scheme a user's
-# preferences keep by its name ("Revolution classic")
+# preferences keep by its name ("Revolution classic"); and the Resource
+# Center's Tutorials, articles their authors wrote for Revolution's
+# newsletter, left as they were written
 BRAND	toolbar	button "Help" (10)	LiveCode
 BRAND	menu-Help	menu "Help"	LiveCode
 BRAND	about	field "Copyright" (1)	LiveCode
@@ -27,6 +29,7 @@ BRAND	about	field "Credits" (3)	LiveCode
 BRAND	about	field "Credits" (3)	OXT Lite
 BRAND	standalone-settings-general	field "scriptlibraries" (4)	Revolution
 BRAND	preferences-script-editor	button "Colorization Scheme" (10)	Revolution
+BRAND	resource-center-hangman	field "Field" (104)	Revolution
 
 # Fields that scroll by script: the About box's credits and the Script
 # Editor's line numbers
@@ -67,8 +70,11 @@ FIT	linux	standalone-settings-android	field "hardware.sensor.accelerometer label
 FIT	linux	find-and-replace	button "Stack" (8)
 
 # The Start Center's samples, as their authors made them: the Mobile
-# Template's label that its settings card shows one line of
+# Template's label that its settings card shows one line of; and the
+# Resource Center's sample scripts' examples, laid out for the Mac's
+# narrower font (Text Menu's "...to see the result.")
 FIT	linux	samples-mobiletemplate	field "Label Field" (6)
+FIT	linux	resource-center-textmenu-populatingwithcontent	field "Explanation" (106)
 
 # Words that do not stand out, as their windows' authors drew them (an
 # INK is under 90 of 255 apart in lightness, as a READ is): the Project

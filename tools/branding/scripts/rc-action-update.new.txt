@@ -1,0 +1,22 @@
+command actionUpdate
+   local tCard, tLeftName, tRightName, tLeftType, tRightType
+   -- OXTB7: a page offers only what it can open (oxtbResourceOffer)
+   put the short name of this card of me into tCard
+   if the id of this card of me is "91444" then
+      put "Display HelloWorld" into tCard
+   else
+      put actionGetName(tCard, "left") into tLeftName
+      dispatch "oxtbResourceOffer" to stack "oxtbHelp" with actionGetType(tCard, "left"), tLeftName
+      put the result into tLeftType
+   end if
+   put actionGetName(tCard, "right") into tRightName
+   dispatch "oxtbResourceOffer" to stack "oxtbHelp" with actionGetType(tCard, "right"), tRightName
+   put the result into tRightType
+   set the cLeftName of group "Actions" of me to tLeftName
+   set the cRightName of group "Actions" of me to tRightName
+   set the cLeftType of group "Actions" of me to tLeftType
+   set the cRightType of group "Actions" of me to tRightType
+   set the cLeftIcon of group "Actions" of me to actionGetIcon(tLeftType)
+   set the cRightIcon of group "Actions" of me to actionGetIcon(tRightType)
+   send "update" to group "Actions" of me
+end actionUpdate

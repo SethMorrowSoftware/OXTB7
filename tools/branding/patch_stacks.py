@@ -67,10 +67,16 @@ sets):
     libraries/oxtbhelp, so its User Guide is OXTB7's too; Preferences, the Standalone Settings and the
     Application Browser say OXTB7 where they said Revolution or LiveCode;
   - the Resource Center's preOpenStack has the same library give its
-    Getting Started and User Guide pages OXTB7's words
+    Getting Started, User Guide and sample script pages OXTB7's words
     (oxtbResourceCenterSetup), and its links, and the toolbar's hidden
     Tutorials button, go to www.openxtalk.org in place of LiveCode's
-    lessons portal, which is gone;
+    lessons portal, which is gone. Its pages' stacks open from the files
+    the same library finds (oxtbResourceFind: the Sample Projects' and
+    two Tutorials' stacks come with OXTB7, in Resources), and a page
+    whose file is not there offers none (actionUpdate, resourceAvailable
+    and resourceLaunch, REGIONS): each offered a download from RunRev's
+    servers, which are gone, and then tried to open the file it had not
+    got;
   - Preferences' Updates pane opens on a first start (REGIONS): it set each
     checkbox's hilite to its setting, which a first start has not, and the
     error stopped the pane's preOpenCard; one not set is unchecked.
@@ -737,6 +743,9 @@ REGIONS = {
                               ('about-hilite.old.txt', 'about-hilite.new.txt')],
     'palettes/revstartcenter.livecode': [('startcenter-preopen.old.txt', 'startcenter-preopen.new.txt'),
                                          ('startcenter-launch.old.txt', 'startcenter-launch.new.txt')],
+    'palettes/revresourcecenter.rev': [('rc-action-update.old.txt', 'rc-action-update.new.txt'),
+                                       ('rc-available.old.txt', 'rc-available.new.txt'),
+                                       ('rc-launch.old.txt', 'rc-launch.new.txt')],
     'palettes/revCore.livecode': [('core-edition-colour.old.txt', 'core-edition-colour.new.txt'),
                                   ('core-folder-path.old.txt', 'core-folder-path.new.txt')],
 }

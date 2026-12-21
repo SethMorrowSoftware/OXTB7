@@ -1,0 +1,28 @@
+on resourceLaunch pType, pTag
+   local tTag, tFile
+   put pTag into tTag
+   switch pType
+      case "Video"
+         local tSource
+         put resourceGetFolder("Video") & slash & resourceLocalFilename(pType,tTag) into tSource
+         set the cSource of card "Video Viewer" to resourceGetFolder("Video") & slash & resourceLocalFilename(pType,tTag)
+         go to card "Video Viewer"
+      break
+      case "pdf"
+         if pTag is "userguide" then
+            documentationLaunchUserGuide
+         else
+            put resourceGetFolder("pdf") & slash & resourceLocalFilename(pType, tTag) into tFile
+            if there is a file tfile then
+               revGoPDF tFile
+            else
+               error "Revdocs, can't open pdf. File:" && tFile && "does not exist"
+            end if
+         end if
+      break
+      case "stack"
+         put resourceGetFolder("stack", true) & slash & tTag into tFile
+         go stack tFile
+   end switch
+   set the itemDelimiter to comma
+end resourceLaunch
