@@ -82,10 +82,14 @@ FIT	linux	samples-mobiletemplate	field "Label Field" (6)
 FIT	linux	resource-center-textmenu-populatingwithcontent	field "Explanation" (106)
 
 # The plugins, as their authors laid them out: the sample plugin's target,
-# an object's long name that its field shows the start of, and the Tab
-# Ruler's Grid menu, whose arrow its Edit menu is put over
+# an object's long name that its field shows the start of, the Tab
+# Ruler's Grid menu, whose arrow its Edit menu is put over, and RegEx
+# Builder's CaseSensitive check box and its version line (TT), a few
+# pixels short in Linux's wider DejaVu Sans
 FIT	linux	plugins-revexample	field "Target" (6)
 FIT	linux	plugins-revtabruler	button "Grid" (2)
+FIT	linux	plugins-regexbuilder	button "CaseSensitive" (7)
+FIT	linux	plugins-regexbuilder	field "TT" (9)
 
 # Words that do not stand out, as their windows' authors drew them (an
 # INK is under 90 of 255 apart in lightness, as a READ is): the Project
