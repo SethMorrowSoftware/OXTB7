@@ -5,19 +5,14 @@ on launchResource pResource
       case "sample_2"
       case "sample_3"
       case "sample_4"
+         -- OXTB7: the samples come with the IDE, so each opens from its
+         -- own file; LiveCode's first tried a download of it from
+         -- livecodeshare.runrev.com, which is gone, and opened nothing
          put the sample_name of group pResource into tStackName
-         
          if there is a stack tStackName then
             go stack tStackName
          else
-            if the sample_download of group pResource is not empty then
-               go stack url (the sample_download of group pResource)
-               if the result is not empty then
-                  go stack (the sample_stack of group pResource)
-               end if 
-            else
-               go stack (the sample_stack of group pResource)
-            end if
+            go stack (the sample_stack of group pResource)
          end if
          break
       default
