@@ -518,6 +518,37 @@ class TheCutLabelsTest(unittest.TestCase):
         self.assertTrue(os.path.isfile(os.path.join(ROOT, 'tests', 'ide', 'fit-labels.livecodescript')))
 
 
+class TheDarkWordsTest(unittest.TestCase):
+    """IDE windows that set their own words black (Replicate, the script
+    error window, Change Case), in a dark IDE: the theme's words as each
+    opens (tests/ide/dark-words.livecodescript runs the handler)."""
+
+    def setUp(self):
+        self.front = library('revfrontscriptlibrary.livecodescript')
+
+    def body(self, name):
+        m = re.search(r'(?ms)^(?:on|command|function) %s\b.*?^end %s\b' % (name, name), self.front)
+        self.assertTrue(m, name)
+        return m.group(0)
+
+    def test_each_opening_stack_asks_whether_the_ide_is_dark(self):
+        text = self.body('preOpenStack')
+        self.assertIn('   try\n      oxtbDarkStackWords the long id of the target, the systemAppearance is "dark"\n   end try\n', text)
+        self.assertLess(text.index('oxtbDarkStackWords'), text.index('pass preOpenStack'))
+
+    def test_only_the_three_windows_of_the_toolset_are_changed_and_only_dark(self):
+        self.assertIn('constant kOxtbDarkWordsStacks = "revReplicate,revErrorDisplay,revChangeCase"', self.front)
+        text = self.body('oxtbDarkStackWords')
+        self.assertIn('if pDark is not true then exit oxtbDarkStackWords', text)
+        self.assertIn('is not among the items of kOxtbDarkWordsStacks then exit oxtbDarkStackWords', text)
+        self.assertIn('if not (the effective filename of pTarget begins with revEnvironmentToolsetPath() & slash) then exit', text)
+        self.assertIn('if the backgroundColor of pTarget is not empty then exit oxtbDarkStackWords', text)
+        # black only, emptied: the theme's
+        self.assertIn('if tColour is "black" or tColour is "0,0,0" or tColour is "#000000" then\n'
+                      '      set the foregroundColor of pTarget to empty', text)
+        self.assertNotIn('save stack', text)
+
+
 class TheMessageWatcherTest(unittest.TestCase):
     """The watcher hides the IDE's messages by asking revOKTarget, which
     knew only stacks named rev...: the Tools palette's timer in

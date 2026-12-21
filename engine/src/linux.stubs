@@ -161,6 +161,7 @@ gdk libgdk-x11-2.0.so.0
 	gdk_visual_get_system: () -> (pointer)
 	gdk_visual_get_best: () -> (pointer)
 	gdk_init: (integer, pointer) -> ()
+	gdk_init_check: (integer, pointer) -> (integer)
 	gdk_window_hide: (pointer) -> ()
 	gdk_window_destroy: (pointer) -> ()
 	gdk_window_register_dnd: (pointer) -> ()

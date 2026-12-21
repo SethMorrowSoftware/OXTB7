@@ -52,7 +52,6 @@ FIT	linux	script-editor	field "Label Field" (8)
 # are longer than their field (the Windows icons) show their start, as
 # they should. (The Android pane's numbers are one more than its saved
 # ones: its Push Sender ID label is made as it opens.)
-FIT	linux	inspector-basic-properties	button "sharedHilite" (19)
 FIT	linux	standalone-settings-windows	field "iconFile" (3)
 FIT	linux	standalone-settings-windows	field "documenticonfile" (4)
 FIT	linux	standalone-settings-android	field "Icon Label" (29)
@@ -61,5 +60,4 @@ FIT	linux	standalone-settings-android	field "hardware.camera.autofocus label" (3
 FIT	linux	standalone-settings-android	field "hardware.camera.flash label" (36)
 FIT	linux	standalone-settings-android	field "hardware.camera.front label" (37)
 FIT	linux	standalone-settings-android	field "hardware.sensor.accelerometer label" (38)
-FIT	linux	standalone-settings-android	button "AD" (139)
 FIT	linux	find-and-replace	button "Stack" (8)

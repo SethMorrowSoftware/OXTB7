@@ -233,6 +233,22 @@ class Names(unittest.TestCase):
         self.assertEqual(search.count(b"choose 'OXTB7 UI Elements in Lists' from the View menu.\""), 2)
         self.assertIn(b'toggleMenuItem("OXTB7 UI Elements in Lists"', menubar)
 
+    def test_the_file_menu_does_not_offer_to_share_on_revonline(self):
+        # RevOnline, where File > Share This Stack... sent a stack, has
+        # closed; the menu as built and its saved text, which also listed
+        # the recent files of the machine OXT Lite was saved on
+        menubar = read('ide', 'Tools', 'Toolset', 'palettes', 'revmenubar.rev')
+        self.assertFalse(b'put enableMenuItem("Share This Stack..."' in menubar)
+        self.assertFalse(b'\n(Share This Stack...\n' in menubar)
+        self.assertTrue(b'(&Revert to Saved...' + b' ' * 23 + b'\n-\n(Standalone Application Settings...\n' in menubar)
+        self.assertTrue(b'Open Recent File\n\t(None Found' in menubar)
+        for name in (b'toolicons.oxtstack', b'macRemover.livecode', b'Video-test-play.livecode', b'MQTT.oxtstack'):
+            self.assertFalse(name in menubar, name)
+        # the items round it are built as before
+        for item in (b'put enableMenuItem("&Revert to Saved...", tIsUserTarget',
+                     b'put enableMenuItem("Standalone Application Settings...", tIsUserTarget)'):
+            self.assertTrue(item in menubar, item)
+
     def test_windows_version_info(self):
         rc = read('engine', 'rsrc', 'development.rc').decode('latin-1')
         self.assertIn('"ProductName",\t\t"OXTB7\\0"', rc)
@@ -247,6 +263,51 @@ class Names(unittest.TestCase):
         self.assertIn('oxtstack', plist['CFBundleDocumentTypes'][0]['CFBundleTypeExtensions'])
         self.assertIn('livecode', plist['CFBundleDocumentTypes'][0]['CFBundleTypeExtensions'])
         self.assertIn('rev', plist['CFBundleDocumentTypes'][0]['CFBundleTypeExtensions'])
+
+    def test_the_finder_calls_the_ides_files_oxtb7_stacks(self):
+        # Finder's Kind of a stack, and the copyright its Get Info shows;
+        # the identifiers, which macOS keeps the IDE's settings and file
+        # links by, are LiveCode's as before
+        plist = plistlib.loads(read('engine', 'rsrc', 'LiveCode-Info.plist'))
+        self.assertEqual(plist['CFBundleDocumentTypes'][0]['CFBundleTypeName'], 'OXTB7 Stack')
+        self.assertEqual(plist['NSHumanReadableCopyright'], '\u00a9 LiveCode Ltd. and the OXTB7 contributors')
+        kinds = [t['UTTypeDescription'] for t in plist['UTExportedTypeDeclarations']]
+        self.assertEqual(kinds, ['OXTB7 Object', 'OXTB7 Stack', 'OXTB7 Stack', 'OXTB7 Stack'])
+        self.assertEqual(plist['CFBundleIdentifier'], 'com.runrev.livecode')
+        self.assertEqual([t['UTTypeIdentifier'] for t in plist['UTExportedTypeDeclarations']],
+                         ['com.runrev.livecode.objects-1', 'com.runrev.revolution.stack',
+                          'com.runrev.livecode.stack', 'com.runrev.livecode.stack'])
+
+    def test_documents_the_engine_writes_name_oxtb7(self):
+        odt = read('engine', 'src', 'odt.cpp').decode('utf-8')
+        self.assertIn('"<meta:generator>OXTB7/" MC_BUILD_ENGINE_SHORT_VERSION "</meta:generator>"', odt)
+        self.assertIn('#include "revbuild.h"', odt)
+        ps = read('engine', 'src', 'lnxpsprinter.cpp').decode('utf-8')
+        self.assertIn('"%%%%Creator: OXTB7 %s\\n"', ps)
+        self.assertIn('"%%%%Page: %d %d\\n", page_count, page_count', ps)
+        self.assertNotIn('LiveCode %', ps)
+        mac = read('engine', 'src', 'osxprinter.cpp').decode('utf-8')
+        self.assertNotIn('LiveCode Custom Paper', mac)
+
+    def test_the_engine_says_why_it_cannot_open_a_display_naming_no_product(self):
+        # a standalone says it too; tools/ci/ide_checks.py starts the engine
+        # without a display to see it said
+        src = read('engine', 'src', 'lnxdcs.cpp').decode('utf-8').replace('\r\n', '\n')  # CRLF in a Windows checkout
+        start = src.index('if ((dpy = gdk_display_open(MCdisplayname)) == NULL)')
+        block = src[start:src.index('return False;', start)]
+        self.assertNotIn('LiveCode', block)
+        self.assertIn('This application could not start because', block)
+        # gdk_init quits before the message; the name a quote in DISPLAY
+        # would close goes to the shell quoted
+        self.assertIn('t_gdk_ready = gdk_init_check(0, NULL);', src)
+        self.assertNotIn('    gdk_init(0, NULL);', src)
+        self.assertIn('memcpy(t_quoted + t_quoted_length, "\'\\\\\'\'", 4);', block)
+        self.assertIn("--msgbox '%s' 20 70 2>/dev/null\",\n            t_quoted)", block)
+        # and quits with status 1, as gdk_init did
+        self.assertIn('if (!t_gdk_ready)\n            exit(1);\n', block)
+        self.assertIn("if code != 1:", read('tools', 'ci', 'ide_checks.py').decode('utf-8'))
+        stubs = read('engine', 'src', 'linux.stubs').decode('utf-8').replace('\r\n', '\n')
+        self.assertIn('\tgdk_init_check: (integer, pointer) -> (integer)\n', stubs)
 
     def test_the_ide_engine_is_oxtb7(self):
         gyp = read('engine', 'engine.gyp').decode('utf-8').replace('\r\n', '\n')  # CRLF in a Windows checkout

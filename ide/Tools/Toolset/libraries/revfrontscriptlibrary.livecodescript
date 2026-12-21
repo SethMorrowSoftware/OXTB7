@@ -379,6 +379,9 @@ on preOpenStack
    try
       oxtbInspectorEffectsColors the long id of the target, the systemAppearance is "dark"
    end try
+   try
+      oxtbDarkStackWords the long id of the target, the systemAppearance is "dark"
+   end try
 
    local tScaleFactor
    put the cREVGeneral["scalefactor"] of this stack into tScaleFactor
@@ -457,6 +460,31 @@ command oxtbInspectorEffectsColors pTarget, pDark
       set the backColor of graphic "selection" of tGroup to "181,213,255"
    end if
 end oxtbInspectorEffectsColors
+
+# OXTB7: IDE windows that set their own words black (Edit > Replicate...,
+# the window a script error opens with Script Debug Mode off, and the
+# Inspector's Change Case...) drew them black on the dark window of a dark
+# desktop theme, where they could not be read. While the IDE is dark,
+# these stacks take the theme's words: their foregroundColor (and so their
+# textColor) is emptied as they open. Only these: other IDE stacks that set
+# black words draw them on white (the rulers) or have none. In a light IDE
+# they keep their black words. In memory only, as oxtbInspectorSections;
+# the stacks are not changed.
+constant kOxtbDarkWordsStacks = "revReplicate,revErrorDisplay,revChangeCase"
+
+command oxtbDarkStackWords pTarget, pDark
+   local tColour
+   if pDark is not true then exit oxtbDarkStackWords
+   if word 1 of pTarget is "card" then put the long id of the owner of pTarget into pTarget
+   if word 1 of pTarget is not "stack" then exit oxtbDarkStackWords
+   if the short name of pTarget is not among the items of kOxtbDarkWordsStacks then exit oxtbDarkStackWords
+   if not (the effective filename of pTarget begins with revEnvironmentToolsetPath() & slash) then exit oxtbDarkStackWords
+   if the backgroundColor of pTarget is not empty then exit oxtbDarkStackWords
+   put the foregroundColor of pTarget into tColour
+   if tColour is "black" or tColour is "0,0,0" or tColour is "#000000" then
+      set the foregroundColor of pTarget to empty
+   end if
+end oxtbDarkStackWords
 
 # OXTB7: labels cut off on Linux and Windows. The IDE's windows were laid
 # out with macOS's fonts, and Linux's and Windows' are wider, so in the

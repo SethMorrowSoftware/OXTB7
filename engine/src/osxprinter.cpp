@@ -876,7 +876,7 @@ void MCMacOSXPrinter::GetProperties(bool p_include_output)
 			t_margins . right = 0.0;
 			t_margins . bottom = 0.0;
 					
-			PMPaperCreateCustom(m_printer, CFSTR("LiveCode"), CFSTR("LiveCode Custom Paper"), GetPageWidth(), GetPageHeight(), &t_margins, &t_paper);
+			PMPaperCreateCustom(m_printer, CFSTR("LiveCode"), CFSTR("Custom Paper"), GetPageWidth(), GetPageHeight(), &t_margins, &t_paper);
 		}
 		
 		PMCreatePageFormatWithPMPaper(&m_page_format, t_paper);
@@ -890,7 +890,7 @@ void MCMacOSXPrinter::GetProperties(bool p_include_output)
 		t_margins . right = 0.0;
 		t_margins . bottom = 0.0;
 		PMPaper t_paper;
-		t_err = PMPaperCreateCustom(m_printer, CFSTR("LiveCode"), CFSTR("LiveCode Custom Paper"), GetPageWidth(), GetPageHeight(), &t_margins, &t_paper);
+		t_err = PMPaperCreateCustom(m_printer, CFSTR("LiveCode"), CFSTR("Custom Paper"), GetPageWidth(), GetPageHeight(), &t_margins, &t_paper);
 		if (t_err == noErr)
 		{
 			PMCreatePageFormatWithPMPaper(&m_page_format, t_paper);

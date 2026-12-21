@@ -288,9 +288,56 @@ class TourScriptTest(unittest.TestCase):
     def test_an_inspector_section_is_chosen_as_a_user_chooses_it(self):
         # menuHistory gives the Section menu the section's label and sends
         # menuPick; a menuPick sent alone left the label of the first
-        step = self.handler('tour_inspector')
+        step = self.handler('tourInspectorSections')
         self.assertIn('set the menuHistory of button "Section" of this card of stack tPalette to tLine', step)
         self.assertNotIn('send "menuPick" && quote & tSection', step)
+
+    def test_the_inspector_is_pictured_for_each_kind_of_object(self):
+        # the button's pictures keep their old names, which the baseline
+        # names; the card's and the stack's open from the Object menu as a
+        # user opens them, with nothing selected for the stack
+        steps = tour_constant('kSteps').split(',')
+        for name, control, item, prefix in (
+                ('tour_inspector', '"button" && quote & "Hello" & quote', 'Object Inspector', 'inspector-'),
+                ('tour_field_inspector', '"field" && quote & "Words" & quote', 'Object Inspector', 'field-inspector-'),
+                ('tour_image_inspector', '"image" && quote & "Picture" & quote', 'Object Inspector', 'image-inspector-'),
+                ('tour_card_inspector', 'empty', 'Card Inspector', 'card-inspector-'),
+                ('tour_stack_inspector', 'empty', 'Stack Inspector', 'stack-inspector-')):
+            self.assertIn(name[len('tour_'):].replace('_', '-'), steps)
+            self.assertIn('tourInspectorSections %s, "%s", "%s"\n' % (control, item, prefix), self.handler(name))
+        sections = self.handler('tourInspectorSections')
+        self.assertIn('if pControl is empty then\n      select empty\n', sections)
+        self.assertIn('send "menuPick" && quote & pItem & quote to button "Object" of stack "revMenubar"', sections)
+        self.assertIn('tourShot tPalette, pPrefix & tourFileName(tSection)', sections)
+
+    def test_the_script_error_window_is_pictured_for_a_real_error(self):
+        # as the IDE's errorDialog opens it, for the lines the engine gives
+        # for a call of a function no script has
+        step = self.handler('tour_error_display')
+        self.assertIn('error-display', tour_constant('kSteps').split(','))
+        self.assertIn('put "219,1,7,tourNoSuchHandler" & return & "353,0,0," & tButton into tError', step)
+        self.assertIn('set the executionError of stack "revErrorDisplay" to tError', step)
+        self.assertIn('modeless "revErrorDisplay"', step)
+        self.assertLess(step.index('tourShot "revErrorDisplay", "error-display"'), step.index('close stack "revErrorDisplay"'))
+
+    def test_a_control_past_the_edge_is_found_by_what_is_drawn_of_it(self):
+        # a check box wider than its window, its words inside it, is drawn
+        # inside it (the Inspector's "Find command ignores")
+        look = self.handler('tourLookAt')
+        self.assertIn('if tDrawn is not empty and (item 3 of tDrawn > pWidth + 2 or item 4 of tDrawn > pHeight + 2)', look)
+        self.assertNotIn('the right of pControl > pWidth', look)
+
+    def test_a_modal_window_from_a_menu_is_pictured_while_it_waits(self):
+        # the message that pictures and closes it is sent before the menu
+        # opens it, so a modal one (Replicate) is pictured and closed, and
+        # the tour goes on
+        window = self.handler('tourMenuWindow')
+        self.assertLess(window.index('send "tourShotWindow"'), window.index('send "menuPick"'))
+        shot = self.handler('tourShotWindow')
+        self.assertLess(shot.index('tourShot pStack, pShot'), shot.index('close stack pStack'))
+        self.assertIn('tourMenuWindow "Edit", "Replicate...", "revReplicate", "replicate"', self.handler('tour_replicate'))
+        self.assertIn('tourMenuWindow "Development", "Plugins|Plugin Settings", "revPlugInEditor", "plugin-settings"',
+                      self.handler('tour_plugin_settings'))
 
     def test_the_dictionary_is_pictured_with_an_entry(self):
         step = self.handler('tour_dictionary')
@@ -318,7 +365,8 @@ class TourScriptTest(unittest.TestCase):
         # two controls were ever found on each other
         look = self.handler('tourLookAt')
         self.assertIn('put tourWordsRect(pControl) into tWords', look)
-        self.assertIn('& tourDrawnRect(pControl) & return after sWorded', look)
+        self.assertIn('put tourDrawnRect(pControl) into tDrawn', look)
+        self.assertIn('& tDrawn & return after sWorded', look)
         self.assertIn('repeat for each line tLine in tourOverlapsIn(sWorded)', self.handler('tourOverlaps'))
         overlaps = self.handler('tourOverlapsIn')
         self.assertIn('set the itemDelimiter to tab', overlaps)

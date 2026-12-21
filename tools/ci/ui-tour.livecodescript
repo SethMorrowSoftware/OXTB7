@@ -8,11 +8,13 @@ script "oxtbUiTour"
 -- It waits for the IDE to finish starting, then opens its windows one by
 -- one, as their menus do: the toolbar and its menus, the Tools palette,
 -- the Start Center, the About box, the Dictionary, the Resource Center,
--- the Message Box, the Property Inspector (each section, for a button of
--- a stack of the user's), the Script Editor, the Application and Project
--- Browsers, each pane of Preferences, each card of the Standalone
--- Settings, the Menu Builder, Find and Replace, the Message Watcher, the
--- Object and Image Libraries, and the answer and ask dialogs. For each it
+-- the Message Box, the Property Inspector (each section, for a button, a
+-- field and an image of a stack of the user's, its card and the stack),
+-- the Script Editor, the Application and Project Browsers, each pane of
+-- Preferences, each card of the Standalone Settings, the Menu Builder,
+-- Replicate, the script error window, Plugin Settings, Find and Replace,
+-- the Message Watcher, the Object and Image Libraries, and the answer and
+-- ask dialogs. For each it
 -- writes a picture of its card as the engine draws it (drawn offscreen, so
 -- that no other window covers it) and looks through its controls:
 --
@@ -23,9 +25,10 @@ script "oxtbUiTour"
 --    FIT    a control whose words do not fit: a button's label wider than
 --           the button (or than the part of it a locked group it is in
 --           shows), a field's line wider than the field that has no
---           scroll bar for it, or more lines than it shows; a control
---           past the window's right or bottom edge, or words before its
---           left one; or two controls with words on each other
+--           scroll bar for it, or more lines than it shows; what is
+--           drawn of a control past the window's right or bottom edge, or
+--           words before its left one; or two controls with words on each
+--           other
 --    READ   a list whose selected line's words do not read on its hilite:
 --           in a picture of them, the pixels farthest in lightness from
 --           the hilite's colour (the commonest) are less than
@@ -57,7 +60,7 @@ script "oxtbUiTour"
 --    DONE
 -- The script leaves the IDE running; ui_tour.py ends it.
 
-constant kSteps = "toolbar,menus,tools,start-center,about,dictionary,resource-center,message-box,inspector,script-editor,application-browser,project-browser,preferences,standalone-settings,menu-builder,find-and-replace,message-watcher,object-library,image-library,answer,ask,preferences-reset"
+constant kSteps = "toolbar,menus,tools,start-center,about,dictionary,resource-center,message-box,inspector,field-inspector,image-inspector,card-inspector,stack-inspector,script-editor,application-browser,project-browser,preferences,standalone-settings,menu-builder,replicate,error-display,plugin-settings,find-and-replace,message-watcher,object-library,image-library,answer,ask,preferences-reset"
 -- the stack of the user's that the inspector, the Script Editor, the
 -- Standalone Settings and the Menu Builder are opened for
 constant kSample = "OXTB7 Tour Sample"
@@ -280,10 +283,52 @@ end tour_message_box
 
 -- each section of the inspector for a button
 on tour_inspector
-   local tPalette, tSection, tSections, tFailed, tLine
    tourSample
-   select button "Hello" of card 1 of stack kSample
-   send "menuPick" && quote & "Object Inspector" & quote to button "Object" of stack "revMenubar"
+   tourInspectorSections "button" && quote & "Hello" & quote, "Object Inspector", "inspector-"
+end tour_inspector
+
+-- and for a field, an image, the card and the stack, which have sections
+-- of their own
+on tour_field_inspector
+   tourSample
+   tourInspectorSections "field" && quote & "Words" & quote, "Object Inspector", "field-inspector-"
+end tour_field_inspector
+
+on tour_image_inspector
+   local tDefault
+   tourSample
+   if there is not an image "Picture" of card 1 of stack kSample then
+      put the defaultStack into tDefault
+      set the defaultStack to kSample
+      create image "Picture"
+      set the rect of image "Picture" to 320,40,380,100
+      set the defaultStack to tDefault
+   end if
+   tourInspectorSections "image" && quote & "Picture" & quote, "Object Inspector", "image-inspector-"
+end tour_image_inspector
+
+on tour_card_inspector
+   tourSample
+   tourInspectorSections empty, "Card Inspector", "card-inspector-"
+end tour_card_inspector
+
+on tour_stack_inspector
+   tourSample
+   tourInspectorSections empty, "Stack Inspector", "stack-inspector-"
+end tour_stack_inspector
+
+-- The inspector the Object menu's pItem opens (for pControl of the
+-- sample's card, selected first), pictured in each section its Section
+-- menu lists, as a click builds it
+command tourInspectorSections pControl, pItem, pPrefix
+   local tPalette, tSection, tSections, tFailed, tLine
+   go stack kSample
+   if pControl is empty then
+      select empty
+   else
+      do "select" && pControl && "of card 1 of stack" && quote & kSample & quote
+   end if
+   send "menuPick" && quote & pItem & quote to button "Object" of stack "revMenubar"
    tourWait 800
    put tourInspector() into tPalette
    if tPalette is empty then throw "the inspector did not open"
@@ -293,7 +338,7 @@ on tour_inspector
       send "mouseDown 1" to button "Section" of this card of stack tPalette
    end try
    put the text of button "Section" of this card of stack tPalette into tSections
-   tourRecord "INFO inspector sections" && tourJoin(tSections)
+   tourRecord "INFO" && pPrefix & "sections" && tourJoin(tSections)
    put 0 into tLine
    repeat for each line tSection in tSections
       add 1 to tLine
@@ -303,7 +348,7 @@ on tour_inspector
          -- menuPick is sent
          set the menuHistory of button "Section" of this card of stack tPalette to tLine
          tourWait 400
-         tourShot tPalette, "inspector-" & tourFileName(tSection)
+         tourShot tPalette, pPrefix & tourFileName(tSection)
       catch tError
          if tError is empty then put "(an error with no words)" into tError
          put tSection & ":" && tourJoin(line 1 to 4 of tError) & return after tFailed
@@ -312,7 +357,7 @@ on tour_inspector
    if tFailed is not empty then throw "sections that did not open:" && tourJoin(tFailed)
    close stack tPalette
    select empty
-end tour_inspector
+end tourInspectorSections
 
 function tourInspector
    local tStack
@@ -404,6 +449,61 @@ on tour_menu_builder
    tourShot "revMenuManager", "menu-builder"
    close stack "revMenuManager"
 end tour_menu_builder
+
+-- Edit > Replicate..., for the sample's button: a modal dialog, pictured
+-- while it waits
+on tour_replicate
+   tourSample
+   go stack kSample
+   select button "Hello" of card 1 of stack kSample
+   tourMenuWindow "Edit", "Replicate...", "revReplicate", "replicate"
+   select empty
+end tour_replicate
+
+-- the window a script error opens while Script Debug Mode is off, as the
+-- IDE's errorDialog opens it (the tour's own catches errors first), for
+-- an error in the sample's button
+on tour_error_display
+   local tError, tButton
+   tourSample
+   put the long id of button "Hello" of card 1 of stack kSample into tButton
+   -- the lines the engine gives for a call of a function no script has
+   -- (as for "put tourNoSuchHandler(1) into x" in the button's script;
+   -- a real one, made with do, is the debugger's while Script Debug
+   -- Mode is on): its kind and where it is, then the object
+   put "219,1,7,tourNoSuchHandler" & return & "353,0,0," & tButton into tError
+   set the executionError of stack "revErrorDisplay" to tError
+   set the scriptError of stack "revErrorDisplay" to empty
+   set the errorObject of stack "revErrorDisplay" to tButton
+   modeless "revErrorDisplay"
+   tourWait 600
+   tourShot "revErrorDisplay", "error-display"
+   close stack "revErrorDisplay"
+end tour_error_display
+
+-- Development > Plugins > Plugin Settings
+on tour_plugin_settings
+   tourSample
+   go stack kSample
+   tourMenuWindow "Development", "Plugins|Plugin Settings", "revPlugInEditor", "plugin-settings"
+end tour_plugin_settings
+
+-- pItem of the toolbar's menu pMenu, whose window pStack is pictured and
+-- closed by a message sent before it opens: a modal one waits until then
+command tourMenuWindow pMenu, pItem, pStack, pShot
+   send "tourShotWindow" && quote & pStack & quote & comma & quote & pShot & quote to me in 1200 milliseconds
+   send "menuPick" && quote & pItem & quote to button pMenu of stack "revMenubar"
+   tourWait 1500
+end tourMenuWindow
+
+on tourShotWindow pStack, pShot
+   if there is not a stack pStack or the mode of stack pStack is 0 then
+      tourRecord "INFO no window" && pStack && "open for" && pShot
+      exit tourShotWindow
+   end if
+   tourShot pStack, pShot
+   close stack pStack
+end tourShotWindow
 
 on tour_find_and_replace
    send "menuPick" && quote & "Find and Replace..." & quote to button "Edit" of stack "revMenubar"
@@ -523,7 +623,7 @@ command tourLook pStack, pShot, pTitle
 end tourLook
 
 command tourLookAt pShot, pControl, pWidth, pHeight
-   local tName, tWords
+   local tName, tWords, tDrawn
    if not tourShown(pControl, pWidth, pHeight) then exit tourLookAt
    put tourControlName(pControl) into tName
    switch word 1 of pControl
@@ -537,12 +637,14 @@ command tourLookAt pShot, pControl, pWidth, pHeight
    if the tooltip of pControl is not empty then
       tourBrandCheck pShot, tName && "tooltip", the tooltip of pControl
    end if
-   -- words past the window's edge
+   -- words past the window's edge: what is drawn of it (a check box
+   -- wider than its window, its words inside it, is not)
    if word 1 of pControl is among the items of "button,field" and tourHasWords(pControl) then
       put tourWordsRect(pControl) into tWords
+      put tourDrawnRect(pControl) into tDrawn
       put word 5 to -1 of pControl & tab & tWords & tab & tName & tab \
-            & tourDrawnRect(pControl) & return after sWorded
-      if (the right of pControl > pWidth + 2 or the bottom of pControl > pHeight + 2) \
+            & tDrawn & return after sWorded
+      if tDrawn is not empty and (item 3 of tDrawn > pWidth + 2 or item 4 of tDrawn > pHeight + 2) \
             and not tourInScroller(pControl) then
          tourRecord "FIT" && pShot & tab & tName & tab & "past the window's edge (" & the rect of pControl & " in" && pWidth & "x" & pHeight & ")"
       end if

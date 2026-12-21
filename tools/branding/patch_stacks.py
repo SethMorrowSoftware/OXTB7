@@ -140,6 +140,14 @@ def same_right(old, new, count=1):
     return (old, b' ' * (len(old) - len(new)) + new, count)
 
 
+def same_label(old, new, tail, count=1):
+    """same() for lines of a menu's text: new padded with spaces at the
+    end of its last label, then tail (the line ends and lines after it)"""
+    if len(new) + len(tail) > len(old):
+        raise SystemExit('%r is longer than %r' % (new[:40], old[:40]))
+    return (old, new + b' ' * (len(old) - len(new) - len(tail)) + tail, count)
+
+
 def lines(old, new):
     """new, script lines that replace the script lines old, made as long
     as old with a comment line of spaces after them"""
@@ -175,6 +183,10 @@ PREFS_RESET_INSPECTOR_NEW = (b'   if there is a stack "idePropertyInspector" the
 PREFS_RESET_NEVER_OLD = (b'   set the hilite of  button "Never notify me of releases" of cd "Updates" to false\n'
                          b'   send "mouseUp" to  button "Never notify me of releases" of cd "Updates"\n')
 PREFS_RESET_NEVER_NEW = b'   -- OXTB7: (no "Never notify me of releases" here)\n'
+
+FILE_MENU_SHARE_OLD = (b'   put enableMenuItem("Share This Stack...", tIsUserTarget) & return after tFile\n'
+                       b'   put "-" & return after tFile\n')
+FILE_MENU_SHARE_NEW = b'   -- (Share This Stack... sent it to RevOnline, which has closed)\n'
 
 VIEW_MENU_PICK_OLD = (
     b'      case "LiveCode UI Elements In Lists"\n'
@@ -330,6 +342,27 @@ PATCHES = {
         # the toolbar's Tutorials button (hidden in OXTB7's toolbar):
         # LiveCode's lessons portal, which is gone
         (b'launch url "http://lessons.runrev.com"', b'launch url "https://www.openxtalk.org"', 1),
+        # File > Share This Stack... sent the stack to RevOnline, which has
+        # closed (LiveCode took the item out too, bug 17176): the menu as
+        # built, and its saved text, which also listed the recent files of
+        # the machine OXT Lite was saved on. The menu is built on each
+        # click, so the saved text is only what a stack reading it sees;
+        # its padding goes at the end of a label. The menuPick case is
+        # left: nothing reaches it.
+        (FILE_MENU_SHARE_OLD, lines(FILE_MENU_SHARE_OLD, FILE_MENU_SHARE_NEW), 1),
+        same_label(b'(&Revert to Saved...\n-\n(Share This Stack...\n-\n', b'(&Revert to Saved...', b'\n-\n'),
+        same_label(b'Open Recent File\n\ttoolicons.oxtstack\n\tUntitled 1.livecode\n\tmacRemover.livecode\n'
+                   b'\tVideo-test-play.livecode\n\tMQTT.oxtstack\n', b'Open Recent File\n\t(None Found', b'\n'),
+    ],
+    'palettes/revplugineditor.rev': [
+        # Development > Plugins > Plugin Settings: when a plugin opens, and
+        # the tooltips of that and of the list of messages sent to it
+        same(b'LiveCode starts up', b'OXTB7 starts up'),
+        same(b'LiveCode quits', b'OXTB7 quits'),
+        same(b'The plugin window will open automatically when LiveCode\n opens',
+             b'The plugin window will open automatically when OXTB7\n opens'),
+        same(b'Click a message name to send it to the plugin whenever Revolution receives the corresponding system message',
+             b'Click a message name to send it to the plugin whenever OXTB7 receives the corresponding system message'),
     ],
     'palettes/revstartcenter.livecode': [
         # the video card's play button (never shown: the Start Center opens
