@@ -44,7 +44,9 @@ end oxtUpdaterInsertIntoBack
 -- ---------------------------------------------------------------------
 
 on revHookBuildObjectEditorMenu pMenuName, pMenu, @rModifiedMenu
-   if pMenuName is "Help" then
+   -- OXTB7's own Help menu (libraries/oxtbhelp.livecodescript) has the
+   -- item already, in its place above About OXTB7
+   if pMenuName is "Help" and "/|oxtCheckForUpdates" is not in pMenu then
       put pMenu into rModifiedMenu
       -- the stock item's handler fetches a long-dead runrev.com URL and
       -- fails silently; drop it so only our item remains

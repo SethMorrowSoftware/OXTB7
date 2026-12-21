@@ -94,10 +94,13 @@ PATCHES = {
 # stack file -> [(file with the old handler, file with the new one)], in scripts/
 REGIONS = {
     'home.rev': [('home-customization-path.old.txt', 'home-customization-path.new.txt')],
-    'palettes/revmenubar.rev': [('menubar-size-toolbar.old.txt', 'menubar-size-toolbar.new.txt')],
+    'palettes/revmenubar.rev': [('menubar-size-toolbar.old.txt', 'menubar-size-toolbar.new.txt'),
+                                ('menubar-help-build.old.txt', 'menubar-help-build.new.txt'),
+                                ('menubar-help-pick.old.txt', 'menubar-help-pick.new.txt')],
     'palettes/revtools.rev': [('tools-preopen.old.txt', 'tools-preopen.new.txt')],
     'palettes/revpreferencesgui.rev': [('prefs-appearance.old.txt', 'prefs-appearance.new.txt')],
-    'palettes/revabout.rev': [('about-preopen.old.txt', 'about-preopen.new.txt')],
+    'palettes/revabout.rev': [('about-preopen.old.txt', 'about-preopen.new.txt'),
+                              ('about-open-card.old.txt', 'about-open-card.new.txt')],
 }
 
 
