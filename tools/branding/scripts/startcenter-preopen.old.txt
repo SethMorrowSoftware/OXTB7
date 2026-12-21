@@ -1,0 +1,17 @@
+on preOpenStack
+   # bwmilby 2026-08-26: set fg/bg colors based on current theme
+   setStackTheme "revStartCenter"
+   
+   --[Remove Start Center Video]
+   put true into sDontShowVideo
+   
+   if sDontShowVideo then
+      go card "menu"
+   else
+      if the platform is "win32" then
+         go card "createitNoQt"
+      else
+         go card "createit"
+      end if
+   end if
+end preOpenStack

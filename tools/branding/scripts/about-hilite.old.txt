@@ -1,0 +1,12 @@
+function aboutHiliteColor
+   switch revLicenseType()
+      case "commercial"
+         return "44,113,170"
+         break
+      case "community"
+         return "135,183,43"
+         break
+      default
+         return "44,113,170"
+   end switch
+end aboutHiliteColor

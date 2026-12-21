@@ -12,6 +12,9 @@ script "oxtbhelp"
 -- system's plain panel. Now:
 --
 --   Start Center, Dictionary, User Guide   the IDE's own, as before
+--   Resource Center                        the IDE's tutorials, sample
+--                                          scripts and projects, which
+--                                          OXT Lite 7's menu had left out
 --   Forums                                 the OpenXTalk forums
 --   OXTB7 Website                          OXTB7's site, with the downloads
 --   Report a Bug                           OXTB7's issues on GitHub
@@ -27,6 +30,12 @@ script "oxtbhelp"
 -- "Dictionary", "API", "License Agreement", "Update" and the others that
 -- lead somewhere OXTB7 has. The ones that only led to LiveCode Ltd's
 -- pages (Buy, Support, Relicense, Tutorials...) do nothing.
+--
+-- The Start Center (palettes/revstartcenter.livecode) is OXTB7's too: its
+-- preOpenStack sends oxtbStartCenterSetup here, which gives its links
+-- OXTB7's words and pictures, and its launchResource hands every link but
+-- the sample projects to oxtbStartCenterLaunch, which opens what the Help
+-- menu's item of the same tag opens. See "The Start Center" below.
 
 constant kWebsite = "https://sethmorrowsoftware.github.io/OXTB7/"
 constant kRepository = "https://github.com/SethMorrowSoftware/OXTB7"
@@ -41,6 +50,7 @@ function oxtbHelpMenu
    put "Start Center/|Start Center" & return after tMenu
    put "Dictionary/|Dictionary" & return after tMenu
    put "User Guide/|User Guide" & return after tMenu
+   put "Resource Center/|Resource Center" & return after tMenu
    put "-" & return after tMenu
    put "Forums/|Forums" & return after tMenu
    put "OXTB7 Website/|Website" & return after tMenu
@@ -98,6 +108,8 @@ function oxtbHelpAction pWhich
          return "url" & tab & kWebsite
       case "Report a Bug"
          return "url" & tab & kRepository & "/issues"
+      case "Source Code"
+         return "url" & tab & kRepository
       case "Release Notes"
          return "url" & tab & kRepository & "/releases"
       case "LiveCode Release Notes"
@@ -194,3 +206,181 @@ end oxtbHelpUpdaterFile
 function oxtbHelpHasUpdater
    return there is a file oxtbHelpUpdaterFile()
 end oxtbHelpHasUpdater
+
+--------------------------------------------------------- The Start Center
+
+-- LiveCode 7.1.4's Start Center linked to its own pages (an introduction
+-- video, LiveCode University, RevOnline...), all gone now, in its
+-- edition's green. Its eight links keep their places and their groups'
+-- names, which its launchResource is sent; each now shows and opens one
+-- of OXTB7's. The Start Center colours its pictures and links with
+-- revCore's ideCoreEditionColour, which now returns the colour of the
+-- look chosen in Preferences (oxtbAccent).
+-- OXT Lite 7's preOpenStack called setStackTheme, which no library of OXT
+-- Lite 7 or OXTB7 has, so the Start Center stopped before its card's
+-- preOpenCard: it showed no logo, the recent stacks of the machine it
+-- was saved on, and "Show on startup" as saved. It calls
+-- oxtbStartCenterSetup instead, in a try.
+
+constant kStartCenter = "revStartCenter"
+constant kIconStack = "revIcons"
+constant kIconPrefix = "oxtbStart "
+
+-- The links, one a line: the group's name, the title, the line under it
+-- (Getting Started's have one), the picture (resources/startcenter/
+-- <picture>.png, drawn by tools/branding/draw_startcenter.py) and the Help
+-- menu's tag for what it opens (oxtbHelpAction), tab between them
+function oxtbStartCenterLinks
+   local tLinks
+   -- Getting Started
+   put "intro_video" & tab & "Welcome to OXTB7" & tab & "OpenXTalk Beyond 7 on the web" & tab & "welcome" & tab & "Website" & return after tLinks
+   put "beginners_guide" & tab & "User Guide" & tab & "How the IDE works, as a PDF" & tab & "user-guide" & tab & "User Guide" & return after tLinks
+   put "first_app" & tab & "What's New" & tab & "The notes of every OXTB7 release" & tab & "whats-new" & tab & "Release Notes" & return after tLinks
+   put "university" & tab & "Dictionary" & tab & "Every command, function and property" & tab & "dictionary" & tab & "Dictionary" & return after tLinks
+   -- Resources
+   put "tutorials" & tab & "Check for Updates" & tab & empty & tab & "updates" & tab & "oxtCheckForUpdates" & return after tLinks
+   put "sample_stacks" & tab & "Report a Bug" & tab & empty & tab & "report-bug" & tab & "Report a Bug" & return after tLinks
+   put "forum" & tab & "Community Forum" & tab & empty & tab & "forum" & tab & "Forums" & return after tLinks
+   put "dictionary" & tab & "Source Code" & tab & empty & tab & "source" & tab & "Source Code" after tLinks
+   return tLinks
+end oxtbStartCenterLinks
+
+-- The line of oxtbStartCenterLinks for the group pName, or empty
+function oxtbStartCenterLink pName
+   local tLink
+   set the itemDelimiter to tab
+   repeat for each line tLink in oxtbStartCenterLinks()
+      if item 1 of tLink is pName then return tLink
+   end repeat
+   return empty
+end oxtbStartCenterLink
+
+-- Sent by the Start Center's preOpenStack: each link's words and picture.
+-- Only the stack in memory changes; it is never saved. Whatever fails
+-- leaves the rest as the stack has it.
+command oxtbStartCenterSetup
+   local tLink, tIcon
+   if there is no stack kStartCenter then exit oxtbStartCenterSetup
+   set the itemDelimiter to tab
+   lock screen
+   repeat for each line tLink in oxtbStartCenterLinks()
+      try
+         oxtbStartCenterWords item 1 of tLink, item 2 of tLink, item 3 of tLink
+         put oxtbStartCenterImage(item 4 of tLink) into tIcon
+         if tIcon is not 0 then
+            set the icon of button (item 1 of tLink) of card "menu" of stack kStartCenter to tIcon
+         end if
+      catch tError
+      end try
+   end repeat
+   try
+      oxtbStartCenterTitles
+   end try
+   unlock screen
+end oxtbStartCenterSetup
+
+-- The four titles (Projects, Getting Started...) are LiveCode's light
+-- grey, made for its white Start Center: on the IDE's light grey they
+-- could hardly be read. A slate grey while the IDE is light; the old grey
+-- while it is dark (the toolbar library's oxtbIdeDark), where it reads.
+constant kStartCenterTitles = "projects title,getting started title,resources title,samples title"
+constant kTitleLight = "100,116,139"
+constant kTitleDark = "192,192,192"
+function oxtbStartCenterTitleColour
+   local tDark
+   put false into tDark
+   try
+      put value("oxtbIdeDark()", stack "oxtbToolbar") into tDark
+   end try
+   if tDark is true then return kTitleDark
+   return kTitleLight
+end oxtbStartCenterTitleColour
+
+private command oxtbStartCenterTitles
+   local tColour, tField
+   put oxtbStartCenterTitleColour() into tColour
+   repeat for each item tField in kStartCenterTitles
+      set the textColor of field tField of card "menu" of stack kStartCenter to tColour
+   end repeat
+end oxtbStartCenterTitles
+
+-- A link's words: its field's first line the title, its second the line
+-- under it. Putting text into a line keeps that line's style (Getting
+-- Started's titles are bold and larger).
+private command oxtbStartCenterWords pName, pTitle, pLine
+   put pTitle into line 1 of field (pName && "label") of card "menu" of stack kStartCenter
+   if pLine is not empty then
+      put pLine into line 2 of field (pName && "label") of card "menu" of stack kStartCenter
+   end if
+end oxtbStartCenterWords
+
+-- The ID of the image showing resources/startcenter/<pName>.png, made in
+-- stack revIcons the first time, as the toolbar's are
+-- (oxtbtoolbar.livecodescript); 0 when there is no such file. Its
+-- @extra-high and @ultra-high files are the engine's to choose.
+function oxtbStartCenterImage pName
+   local tName, tFile, tOldStack, tImage
+   put kIconPrefix & pName into tName
+   if there is an image tName of card 1 of stack kIconStack then
+      return the short id of image tName of card 1 of stack kIconStack
+   end if
+   put oxtbHelpResources() & "startcenter/" & pName & ".png" into tFile
+   if there is no file tFile then return 0
+   put the defaultStack into tOldStack
+   lock messages
+   set the defaultStack to kIconStack
+   create invisible image tName
+   put it into tImage
+   set the defaultStack to tOldStack
+   set the filename of tImage to tFile
+   unlock messages
+   return the short id of tImage
+end oxtbStartCenterImage
+
+-- The Toolset's resources folder, with a slash at its end
+private function oxtbHelpResources
+   local tPath
+   put the filename of me into tPath
+   set the itemDelimiter to slash
+   -- .../Toolset/libraries/oxtbhelp.livecodescript -> .../Toolset/
+   delete item -2 to -1 of tPath
+   return tPath & "/resources/"
+end oxtbHelpResources
+
+-- Sent by the Start Center's launchResource for a link (not a sample
+-- project): opens what the Help menu's item opens
+command oxtbStartCenterLaunch pName
+   local tLink
+   put oxtbStartCenterLink(pName) into tLink
+   if tLink is empty then exit oxtbStartCenterLaunch
+   set the itemDelimiter to tab
+   oxtbHelpMenuPick item 5 of tLink
+end oxtbStartCenterLaunch
+
+-- The colour of the look chosen in Preferences > Appearance (the toolbar
+-- library's oxtbLook): the accents of tools/branding/draw_toolbar.py.
+-- revCore's ideCoreEditionColour returns it, for the Start Center's
+-- pictures and links; LiveCode 7.1.4 returned its Community edition's
+-- green, which OXTB7 has no other use for.
+function oxtbAccent
+   local tLook
+   try
+      put value("oxtbLook()", stack "oxtbToolbar") into tLook
+   end try
+   switch tLook
+      case "beyond"
+         return "124,58,237"
+      case "beyond-orange"
+      case "orange"
+      case "classic"
+         return "255,119,0"
+      case "beyond-blue"
+      case "blue"
+         return "47,111,214"
+      case "beyond-graphite"
+      case "graphite"
+         return "110,120,136"
+   end switch
+   -- hunter green: the default look's, and its green ones'
+   return "53,138,81"
+end oxtbAccent

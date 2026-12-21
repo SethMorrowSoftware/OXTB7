@@ -38,7 +38,20 @@ sets):
     (lookAndFeel "Dark", macOS and Windows in dark mode), which takes no
     colour from a card and drew them white on the box's white picture:
     each field is given the grey it inherits. The room is the branch for
-    engines before 7, which never runs.
+    engines before 7, which never runs;
+  - the Help menu is built and answered by libraries/oxtbhelp.livecodescript,
+    and the About box is titled "About OXTB7" with OXTB7's edition and
+    copyright line, its About | Legal links in the colour of the look
+    chosen (oxtbAccent) in place of LiveCode's Community green;
+  - the Start Center's preOpenStack sends oxtbStartCenterSetup to the same
+    library (OXTB7's links' words and pictures) in place of OXT Lite 7's
+    call of setStackTheme, a handler no library has, whose error stopped
+    the Start Center before its card's preOpenCard; its launchResource
+    hands every link but the sample projects to oxtbStartCenterLaunch, in
+    the room of LiveCode's links to its own pages;
+  - revCore's ideCoreEditionColour, the colour the Start Center draws its
+    pictures and links in, is the colour of the look chosen in Preferences
+    (oxtbAccent) in place of LiveCode's Community edition green.
 """
 
 import os
@@ -48,10 +61,60 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.normpath(os.path.join(HERE, '..', '..'))
 TOOLSET = os.path.join(REPO, 'ide', 'Tools', 'Toolset')
 
+
+def lines(old, new):
+    """new, script lines that replace the script lines old, made as long
+    as old with a comment line of spaces after them"""
+    if len(new) + 6 > len(old) or not new.endswith(b'\n'):
+        raise SystemExit('%r is too long to replace %r' % (new[:40], old[:40]))
+    return new + b'   --' + b' ' * (len(old) - len(new) - 6) + b'\n'
+
+
 # stack file (relative to Toolset) -> [(old, new, count)]
 PATCHES = {
     'palettes/revmenubar.rev': [
         (b'put "OXTL7" into tTitle', b'put "OXTB7" into tTitle', 1),
+        # the toolbar's Dictionary button
+        (b'Launch LiveCode Dictionary', b'Opens the OXTB7 Dictionary', 1),
+    ],
+    'palettes/revstartcenter.livecode': [
+        # the video card's play button (never shown: the Start Center opens
+        # on its menu card) had a stray quote, so its script did not compile
+        (b'      updatePlayerSliderLocation"\n', b'      updatePlayerSliderLocation \n', 1),
+    ],
+    'palettes/revdictionary.rev': [
+        # its saved title is "the IDE Dictionary"; setStackTheme is a
+        # handler no library has, called in a try
+        (b'   try\n      setStackTheme "revDictionary"\n   end try\n',
+         lines(b'   try\n      setStackTheme "revDictionary"\n   end try\n',
+               b'   set the title of me to "OXTB7 Dictionary"\n'), 1),
+    ],
+    'palettes/revresourcecenter.rev': [
+        # its saved title is "LiveCode Resource Center"; it was set to
+        # itself to show (bug 7851)
+        (b'   # OK-2009-03-27: Bug 7851.\n   set the title of me to the title of me\n',
+         lines(b'   # OK-2009-03-27: Bug 7851.\n   set the title of me to the title of me\n',
+               b'   # Bug 7851\n   set the title of me to "OXTB7 Resource Center"\n'), 1),
+        # updateHeaderFooter put the footer where the title belongs, at the
+        # top right, and left the title where the stack was saved (cut off
+        # by the window's right edge until the window was resized)
+        (b'set the topRight of image "footer" of group id 2127 to the width of this stack- 10, 0',
+         b'set the topRight of image "topTitle" of group id 2127 to the width of this stack-10,0', 1),
+        # the sample "Rounding a number up to a ceiling" writes a function
+        # named ceiling, which the 7 engine has built in, so its example
+        # button's script did not compile and the button did nothing: its
+        # function is roundUp, in the script, the text shown and the
+        # script copied
+        (b'put ceiling(it) into field "Total Price"', b'put roundUp(it) into field "Total Price"', 1),
+        (b'if ceiling(field "Incident")', b'if roundUp(field "Incident")', 1),
+        (b'function ceiling theNumber', b'function roundUp theNumber', 2),
+        (b'end ceiling', b'end roundUp', 2),
+        (b'answer ceiling(field "Example Number")', b'answer roundUp(field "Example Number")', 1),
+        (b'</font> ceiling(field &quot;Example', b'</font> roundUp(field &quot;Example', 1),
+        (b'</font> ceiling theNumber</p>', b'</font> roundUp theNumber</p>', 1),
+        (b'</font> ceiling</p>', b'</font> roundUp</p>', 1),
+        (b'prevHandler\x08\x00\x07ceiling', b'prevHandler\x08\x00\x07roundUp', 1),
+        (b'handlerList\x08\x00\x0fmouseUp\nceiling', b'handlerList\x08\x00\x0fmouseUp\nroundUp', 1),
     ],
     'palettes/revpreferencesgui.rev': [
         (b"OXTL's own windows", b"OXTB's own windows", 3),
@@ -100,7 +163,11 @@ REGIONS = {
     'palettes/revtools.rev': [('tools-preopen.old.txt', 'tools-preopen.new.txt')],
     'palettes/revpreferencesgui.rev': [('prefs-appearance.old.txt', 'prefs-appearance.new.txt')],
     'palettes/revabout.rev': [('about-preopen.old.txt', 'about-preopen.new.txt'),
-                              ('about-open-card.old.txt', 'about-open-card.new.txt')],
+                              ('about-open-card.old.txt', 'about-open-card.new.txt'),
+                              ('about-hilite.old.txt', 'about-hilite.new.txt')],
+    'palettes/revstartcenter.livecode': [('startcenter-preopen.old.txt', 'startcenter-preopen.new.txt'),
+                                         ('startcenter-launch.old.txt', 'startcenter-launch.new.txt')],
+    'palettes/revCore.livecode': [('core-edition-colour.old.txt', 'core-edition-colour.new.txt')],
 }
 
 

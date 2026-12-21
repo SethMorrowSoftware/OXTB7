@@ -1,0 +1,55 @@
+on launchResource pResource
+   local tStackName
+   switch pResource
+      case "intro_video"
+         launch url "http://livecode.com/links/getting-started-video"
+         break
+      case "beginners_guide"
+         launch url "http://livecode.com/links/livecode/beginners-course"
+         break
+      case "first_app"
+         launch url "http://livecode.com/links/livecode/first-app"
+         break
+      case "template_projects"
+         
+         break
+      case "tutorials"
+         launch url "http://livecode.com/links/livecode/tutorials"
+         break
+      case "sample_stacks"
+         launch url "http://livecode.com/links/livecode/revonline"
+         break
+      case "forum"
+         launch url "http://livecode.com/links/livecode/forum"
+         break
+      case "dictionary"
+         --launch url "http://livecode.com/links/livecode/api"
+         revIDEShowDictionary
+         break
+      case "academies"
+         launch url "http://livecode.com/links/academy"
+         break
+      case "university"
+         launch url "http://livecode.com/links/livecode/get-livecode-university"
+         break
+      case "sample_1"
+      case "sample_2"
+      case "sample_3"
+      case "sample_4"
+         put the sample_name of group pResource into tStackName
+         
+         if there is a stack tStackName then
+            go stack tStackName
+         else
+            if the sample_download of group pResource is not empty then
+               go stack url (the sample_download of group pResource)
+               if the result is not empty then
+                  go stack (the sample_stack of group pResource)
+               end if 
+            else
+               go stack (the sample_stack of group pResource)
+            end if
+         end if
+         break
+   end switch
+end launchResource
