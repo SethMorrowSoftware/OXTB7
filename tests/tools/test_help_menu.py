@@ -129,6 +129,14 @@ class TheAboutBox(unittest.TestCase):
         # openCard no longer puts "About" back as the title
         self.assertFalse(b'set the title of this stack to "About"\n' in about)
 
+    def test_the_pause_hint_is_below_the_copyright_line(self):
+        # "Double-click to pause" (shown while the mouse is on the credits)
+        # was on the copyright line's last pixels: 289 to 309 against 275
+        # to 295
+        about = read(os.path.join(TOOLSET, 'palettes', 'revabout.rev'))
+        self.assertIn(b'set the rect of field "Copyright" of me to 26,275,390,295\n'
+                      b'   set the rect of field "Pause" of me to 179,297,343,317\n', about)
+
     def test_the_new_handlers_are_in_the_patch_scripts(self):
         for name in ('menubar-help-build', 'menubar-help-pick', 'about-open-card'):
             for side in ('old', 'new'):

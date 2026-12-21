@@ -436,6 +436,13 @@ PATCHES = {
         (b'Enter the information and have Revolution write the PLIST file for you',
          b'  Enter the information and have OXTB7 write the PLIST file for you   ', 1),
         (b'the LiveCode Haiku standalone needs:', b'the OXTB7 Haiku standalone needs:   ', 2),
+        # the Android pane's "Custom URL Scheme" label: right-aligned in a
+        # field that starts 2 pixels before the window, so Linux's wider
+        # font cut its "C" off at the window's edge. "URL Scheme" is what
+        # Android and iOS call it, and fits (its field's text, after the
+        # field's revUniqueID; the input field of that name, and the script
+        # that fills it, are left alone)
+        (b'\x0c\x00\x11Custom URL Scheme', b'\x0c\x00\x11       URL Scheme', 1),
     ],
     'palettes/revabout.rev': [
         # the credits field's saved text (loadText replaces it from about.txt

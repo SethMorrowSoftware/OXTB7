@@ -29,17 +29,26 @@ BRAND	preferences-script-editor	button "Colorization Scheme" (10)	Revolution
 FIT	linux	about	field "Credits" (3)
 FIT	linux	script-editor	field "Numbers" (4)
 
+# Words that are meant to be where they are: the Find window's "Search
+# ... cards only" check box, whose label leaves spaces for the Marked or
+# Unmarked menu put over them, and the Script Editor's words for a script
+# with a password, which its group lays out (beside the window, under the
+# script) only when it shows them
+FIT	linux	find-and-replace	button "Search Marked Cards Only" (22)
+FIT	linux	script-editor	field "Label Field" (8)
+
 # Linux (DejaVu Sans): words cut off, to be given their room. Paths that
 # are longer than their field (the Windows icons) show their start, as
-# they should
+# they should. (The Android pane's numbers are one more than its saved
+# ones: its Push Sender ID label is made as it opens.)
 FIT	linux	inspector-basic-properties	button "sharedHilite" (19)
 FIT	linux	standalone-settings-windows	field "iconFile" (3)
 FIT	linux	standalone-settings-windows	field "documenticonfile" (4)
-FIT	linux	standalone-settings-android	field "Icon Label" (28)
-FIT	linux	standalone-settings-android	field "hardware.camera label" (33)
-FIT	linux	standalone-settings-android	field "hardware.camera.autofocus label" (34)
-FIT	linux	standalone-settings-android	field "hardware.camera.flash label" (35)
-FIT	linux	standalone-settings-android	field "hardware.camera.front label" (36)
-FIT	linux	standalone-settings-android	field "hardware.sensor.accelerometer label" (37)
+FIT	linux	standalone-settings-android	field "Icon Label" (29)
+FIT	linux	standalone-settings-android	field "hardware.camera label" (34)
+FIT	linux	standalone-settings-android	field "hardware.camera.autofocus label" (35)
+FIT	linux	standalone-settings-android	field "hardware.camera.flash label" (36)
+FIT	linux	standalone-settings-android	field "hardware.camera.front label" (37)
+FIT	linux	standalone-settings-android	field "hardware.sensor.accelerometer label" (38)
 FIT	linux	standalone-settings-android	button "AD" (139)
 FIT	linux	find-and-replace	button "Stack" (8)

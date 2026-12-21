@@ -438,6 +438,43 @@ class TheCutLabelsTest(unittest.TestCase):
         self.assertIn('if not oxtbFitSeen(tOther) then next repeat', text)
         self.assertIn('if oxtbFitApart(pControl, tOther) then next repeat', text)
 
+    def test_a_box_of_no_words_on_a_labels_words_is_moved_past_them(self):
+        # the Android pane's "In App Purchasin[g]": its check box beside
+        # its heading, on the heading's last letters in a wider font
+        self.assertIn('oxtbFitUncover tCard, the long id of control i of tCard', self.body('oxtbFitLabels'))
+        text = self.body('oxtbFitUncover')
+        self.assertIn('the style of pBox is not "checkbox" then exit oxtbFitUncover', text)
+        self.assertIn('word 1 to -1 of the label of pBox is not empty then exit oxtbFitUncover', text)
+        self.assertIn('if oxtbFitBlocked(pCard, pBox, tStrip, tField) then exit oxtbFitUncover', text)
+        sets = re.findall(r'(?m)^\s*set the (\w+) of (\w+)', text)
+        self.assertEqual(sets, [('rect', 'pBox')])
+        self.assertIn('tOther is pAlso', self.body('oxtbFitBlocked'))
+
+    def test_the_android_push_box_has_a_label(self):
+        # field "Push Sender ID" was saved with none: one is made, once,
+        # when the pane opens, with no message the IDE would count as an
+        # edit of the window
+        fit = self.body('oxtbFitLabels')
+        self.assertLess(fit.index('oxtbFitPushLabel tCard'), fit.index('repeat with i = 1'))
+        text = self.body('oxtbFitPushLabel')
+        self.assertIn('if the short name of pCard is not "Android" then exit oxtbFitPushLabel', text)
+        self.assertIn('or there is a field "Push Sender ID Label" of pCard then exit oxtbFitPushLabel', text)
+        self.assertLess(text.index('lock messages'), text.index('create field "Push Sender ID Label"'))
+        self.assertIn('set the text of tLabel to "Push Sender ID"', text)
+        data = stack('revstandalonesettings.rev')
+        self.assertNotIn(b'Push Sender ID Label', data)
+        self.assertIn(b'into field "Push Sender ID"', data)
+
+    def test_the_android_url_scheme_label_is_inside_the_window(self):
+        # its field starts 2 pixels before the window: "Custom URL Scheme"
+        # lost its "C" there in Linux's font. Its input field's name, and
+        # the script that fills it, are as they were
+        data = stack('revstandalonesettings.rev')
+        self.assertIn(b'\x0c\x00\x11       URL Scheme', data)
+        self.assertNotIn(b'\x0c\x00\x11Custom URL Scheme', data)
+        self.assertIn(b'into field "Custom URL Scheme"', data)
+        self.assertEqual(data.count(b'Custom URL Scheme'), 3)
+
     def test_the_engine_test_is_there(self):
         self.assertTrue(os.path.isfile(os.path.join(ROOT, 'tests', 'ide', 'fit-labels.livecodescript')))
 
