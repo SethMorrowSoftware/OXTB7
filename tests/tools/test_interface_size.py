@@ -213,8 +213,10 @@ class TheMenu(unittest.TestCase):
         apply = handler(self.lib, 'oxtbInterfaceSizeApply')
         self.assertIn('if not oxtbInterfaceSizable() then exit oxtbInterfaceSizeApply', apply)
         self.assertIn('if abs(the pixelScale - tScale) <= 0.0001 then exit oxtbInterfaceSizeApply', apply)
-        self.assertLess(apply.index('exit oxtbInterfaceSizeApply\n   set the pixelScale'),
-                        apply.index('set the pixelScale to tScale'))
+        # (and before anything is set: the stacks' display scales, then the pixelScale)
+        exit_at = apply.index('if abs(the pixelScale - tScale) <= 0.0001 then exit oxtbInterfaceSizeApply')
+        self.assertLess(exit_at, apply.index('oxtbInterfaceStackScale'))
+        self.assertLess(exit_at, apply.index('set the pixelScale to tScale'))
 
     def test_the_screens_own_scale_is_kept_from_before_any_change(self):
         base = handler(self.lib, 'oxtbInterfaceBaseScale')
@@ -285,6 +287,67 @@ class ScaledRedraw(unittest.TestCase):
         step = step[:step.index('- name:', 10)]
         self.assertIn('xvfb-run', step)
         self.assertNotIn('if:', step)
+
+
+class StacksKeepTheirSize(unittest.TestCase):
+    """Interface size draws OXTB7's windows larger and leaves the stacks
+    being made at their real size (LittleNemo, forum p27832: "I need to
+    see real dimensions to design a user interface"). The engine has a
+    per-stack _oxtbDisplayScale under the scaleFactor, the development
+    engine's alone, and the IDE gives a stack being made the inverse of
+    the size."""
+
+    def setUp(self):
+        self.view = code(read('engine', 'src', 'stackview.cpp'))
+        self.dev = code(read('engine', 'src', 'mode_development.cpp'))
+        self.lib = read(LIB, 'oxtbtoolbar.livecodescript')
+
+    def test_the_view_draws_at_both_scales(self):
+        calc = cpp_function(self.view, 'void MCStack::view_calculate_viewports(')
+        self.assertIn('MCGAffineTransformMakeScale(view_get_effective_content_scale(), '
+                      'view_get_effective_content_scale())', calc)
+        eff = cpp_function(self.view, 'MCGFloat MCStack::view_get_effective_content_scale(void) const')
+        self.assertIn('return m_view_content_scale * m_view_display_scale;', eff)
+        self.assertIn('m_view_display_scale = 1.0;', self.view)
+
+    def test_the_scale_factor_reads_and_sets_its_own(self):
+        ifc = code(read('engine', 'src', 'exec-interface-stack.cpp'))
+        self.assertIn('r_scale = view_get_content_scale();',
+                      cpp_function(ifc, 'void MCStack::GetScaleFactor('))
+
+    def test_the_property_is_the_development_engines_alone(self):
+        lex = read('engine', 'src', 'lextable.cpp')
+        i = lex.index('{"_oxtbdisplayscale", TT_PROPERTY, P_OXTB_DISPLAY_SCALE}')
+        self.assertLess(lex.rindex('#ifdef MODE_DEVELOPMENT', 0, i), i)
+        self.assertGreater(lex.index('#endif', i), i)
+        self.assertIn('DEFINE_RW_OBJ_PROPERTY(P_OXTB_DISPLAY_SCALE, Double, MCStack, OxtbDisplayScale)', self.dev)
+        self.assertIn('view_set_display_scale(p_value);',
+                      cpp_function(self.dev, 'void MCStack::SetOxtbDisplayScale('))
+        # nothing saves it
+        for name in ('stack3.cpp', 'stack2.cpp', 'stack.cpp'):
+            self.assertNotIn('m_view_display_scale', code(read('engine', 'src', name)), name)
+
+    def test_an_older_engine_never_gets_a_custom_property(self):
+        keeps = handler(self.lib, 'oxtbInterfaceKeepsStacks')
+        self.assertIn('the _oxtbDisplayScale of me', keeps)
+        scale = handler(self.lib, 'oxtbInterfaceStackScale')
+        self.assertIn('not oxtbInterfaceKeepsStacks()', scale)
+        self.assertLess(scale.index('oxtbInterfaceKeepsStacks()'), scale.index('set the _oxtbDisplayScale'))
+        # set only in oxtbInterfaceStackScale
+        self.assertEqual(script_code(self.lib).count('set the _oxtbDisplayScale'), 1)
+
+    def test_a_stack_being_made_gets_the_inverse(self):
+        scale = handler(self.lib, 'oxtbInterfaceStackScale')
+        self.assertIn('put 100 / oxtbInterfaceSize() into tScale', scale)
+        self.assertIn('if oxtbInterfaceIdeStack(pStack) then', scale)
+
+    def test_each_stack_as_it_opens_and_each_open_one_when_a_size_is_chosen(self):
+        front = read(LIB, 'revfrontscriptlibrary.livecodescript')
+        self.assertIn('dispatch "oxtbInterfaceStackScale" to stack "oxtbToolbar" with the long id of the target',
+                      handler(front, 'preOpenStack'))
+        apply_ = handler(self.lib, 'oxtbInterfaceSizeApply')
+        self.assertLess(apply_.index('oxtbInterfaceStackScale the long id of stack tStack'),
+                        apply_.index('set the pixelScale to tScale'))
 
 
 if __name__ == '__main__':

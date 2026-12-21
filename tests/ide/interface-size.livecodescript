@@ -9,7 +9,11 @@ script "oxtb7InterfaceSizeTest"
 --    look's note under both;
 --  * a size picked from it is kept as the preference and sets the
 --    pixelScale to the screen's own times it; 100% sets it back;
---  * anything else picked is ignored.
+--  * anything else picked is ignored;
+--  * at a size, the stacks being made keep their own size: each gets the
+--    inverse of the size as its _oxtbDisplayScale (an engine property,
+--    under the scaleFactor), and OXTB7's own stacks 1; the scaleFactor, the
+--    rect and what the stack saves are as they were; at 100% all are 1.
 -- On Windows and macOS, whose engines cannot set the pixelScale, there is
 -- no menu. (The tour's interface-size step chooses 125% in the whole IDE
 -- and checks every window on the screen.)
@@ -86,6 +90,7 @@ command checkInterfaceSize
    check "the menu shows 150%", the label of tMenu, "150%"
    dispatch "oxtbInterfaceSizeApply" to tLib
    check "at 150% the pixelScale is the screen's own times 1.5", abs(the pixelScale - tBase * 1.5) < 0.0001, true
+   checkStacksKeepTheirSize tLib, 150
    dispatch "oxtbPrefsSizePicked" to tLib with "Large", tMenu
    check "anything else picked is ignored", the cOxtbInterfaceSize of stack "revPreferences", 150
    dispatch "oxtbPrefsAppearance" to tLib with tCard
@@ -93,7 +98,51 @@ command checkInterfaceSize
    dispatch "oxtbPrefsSizePicked" to tLib with "100%", tMenu
    dispatch "oxtbInterfaceSizeApply" to tLib
    check "back at 100% the pixelScale is the screen's own", abs(the pixelScale - tBase) < 0.0001, true
+   dispatch "oxtbInterfaceStackScale" to tLib with the long id of stack "Size Design Test"
+   check "back at 100% a stack being made is at 1", the _oxtbDisplayScale of stack "Size Design Test", 1
 end checkInterfaceSize
+
+-- at pSize: a stack being made at its own size, OXTB7's at the size
+command checkStacksKeepTheirSize pLib, pSize
+   local tDesign, tIde, tFile
+   check "this engine keeps a stack at its own size", value("oxtbInterfaceKeepsStacks()", pLib), true
+   create stack "Size Design Test"
+   set the rect of stack "Size Design Test" to 100, 100, 500, 400
+   put the long id of stack "Size Design Test" into tDesign
+   create stack "revSizeIde"
+   put the long id of stack "revSizeIde" into tIde
+   check "a stack being made is not OXTB7's", isIdeStack(pLib, tDesign), false
+   check "a rev... stack is OXTB7's", isIdeStack(pLib, tIde), true
+   check "the toolbar library is OXTB7's", isIdeStack(pLib, pLib), true
+   dispatch "oxtbInterfaceStackScale" to pLib with tDesign
+   dispatch "oxtbInterfaceStackScale" to pLib with tIde
+   check "at" && pSize & "% a stack being made is drawn at the inverse", \
+         abs(the _oxtbDisplayScale of tDesign - 100 / pSize) < 0.0001, true
+   check "at" && pSize & "% OXTB7's stacks are drawn at the size", the _oxtbDisplayScale of tIde, 1
+   check "its scaleFactor is its own", the scaleFactor of tDesign, 1
+   check "its rect is its own", the rect of tDesign, "100,100,500,400"
+   -- a card of it, as the front script's preOpenStack passes the target
+   set the _oxtbDisplayScale of tDesign to 1
+   dispatch "oxtbInterfaceStackScale" to pLib with the long id of card 1 of tDesign
+   check "a card's stack is found from the card", abs(the _oxtbDisplayScale of tDesign - 100 / pSize) < 0.0001, true
+   -- the display scale is never saved
+   put specialFolderPath("temporary") & "/oxtb7-size-design.livecode" into tFile
+   set the filename of tDesign to tFile
+   save tDesign
+   delete stack "Size Design Test"
+   put the long id of stack tFile into tDesign
+   check "a saved stack opens at 1", the _oxtbDisplayScale of tDesign, 1
+   check "it saved no custom property for it", "_oxtbDisplayScale" is among the lines of the customKeys of tDesign, false
+   delete stack "revSizeIde"
+   delete file tFile
+end checkStacksKeepTheirSize
+
+-- the library's oxtbInterfaceIdeStack(pStack), pStack a long id (its
+-- quotes written as quote in the expression value evaluates)
+function isIdeStack pLib, pStack
+   replace quote with quote & " & quote & " & quote in pStack
+   return value("oxtbInterfaceIdeStack(" & quote & pStack & quote & ")", pLib)
+end isIdeStack
 
 function menusNamed pGroup, pName
    local tCount

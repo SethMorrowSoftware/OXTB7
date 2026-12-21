@@ -2883,7 +2883,7 @@ void MCStack::loadwindowshape()
 			// IM-2014-10-22: [[ Bug 13746 ]] Scale window shape to both stack scale and backing buffer scale
 			MCGFloat t_scale;
 			t_scale = view_getbackingscale();
-			t_scale *= view_get_content_scale();
+			t_scale *= view_get_effective_content_scale();
 			
 			uint32_t t_width, t_height;
 			t_width = t_image->getrect().width;

@@ -104,6 +104,7 @@ void MCStack::view_init(void)
 	m_view_transform = MCGAffineTransformMakeIdentity();
 	
 	m_view_content_scale = 1.0;
+	m_view_display_scale = 1.0;
 
 	// IM-2014-01: [[ HiDPI ]] Initialize the view backing surface scale
 	m_view_backing_scale = 1.0;
@@ -132,6 +133,7 @@ void MCStack::view_copy(const MCStack &p_view)
 	m_view_transform = p_view.m_view_transform;
 	
 	m_view_content_scale = p_view.m_view_content_scale;
+	m_view_display_scale = p_view.m_view_display_scale;
 
 	// IM-2014-01: [[ HiDPI ]] Initialize the view backing surface scale
 	m_view_backing_scale = p_view.m_view_backing_scale;
@@ -233,6 +235,44 @@ void MCStack::view_set_content_scale(MCGFloat p_scale)
 MCGFloat MCStack::view_get_content_scale(void) const
 {
 	return m_view_content_scale;
+}
+
+// OXTB7: the _oxtbDisplayScale. Preferences > Appearance > Interface size
+// draws the IDE larger by setting the pixelScale, which every window is
+// drawn at; the IDE gives each stack being made the inverse of the size as
+// its display scale, so that it is drawn at its own size, where it was:
+// a designer sees a stack's real size and place, while the IDE's windows
+// grow. It works as the scaleFactor does (the window is the stack's rect,
+// its place too, at the scale), multiplied with it, and is kept apart from
+// it, so the scaleFactor a script reads and sets is its own. Nothing
+// reads it but the view: a stack's rect, its cards' and controls' rects,
+// the mouse's place on a card and what a stack saves are as they were.
+MCGFloat MCStack::view_get_display_scale(void) const
+{
+	return m_view_display_scale;
+}
+
+void MCStack::view_set_display_scale(MCGFloat p_scale)
+{
+	if (m_view_display_scale == p_scale)
+		return;
+	
+	m_view_display_scale = p_scale;
+	
+#ifdef FEATURE_PLATFORM_PLAYER
+	for(MCPlayer *t_player = MCplayers; t_player != nil; t_player = t_player -> getnextplayer())
+		t_player -> scale_native_rect();
+#endif
+	
+	// (as a scaleFactor that changes, but without moving the window to
+	// keep it on the screen: it is set back where the stack had it)
+	view_update_transform(false);
+	loadwindowshape();
+}
+
+MCGFloat MCStack::view_get_effective_content_scale(void) const
+{
+	return m_view_content_scale * m_view_display_scale;
 }
 
 //////////
@@ -394,7 +434,8 @@ void MCStack::view_calculate_viewports(const MCRectangle &p_stack_rect, MCRectan
 	MCRectangle t_view_rect;
 
 	MCGAffineTransform t_transform;
-	t_transform = MCGAffineTransformMakeScale(m_view_content_scale, m_view_content_scale);
+	// OXTB7: with the _oxtbDisplayScale (view_get_effective_content_scale)
+	t_transform = MCGAffineTransformMakeScale(view_get_effective_content_scale(), view_get_effective_content_scale());
 	
 	MCRectangle t_stack_rect;
 	

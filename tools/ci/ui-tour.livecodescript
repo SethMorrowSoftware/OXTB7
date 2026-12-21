@@ -583,6 +583,16 @@ on tour_interface_size
    end repeat
    -- the windows' own sizes, as the window system has them
    put tourWindowSizes() after tProblems
+   -- the user's stack at its own size: its window is its stack's rect at
+   -- the screen's own pixelScale, not the Interface size's, its
+   -- scaleFactor its own (oxtbInterfaceStackScale)
+   tourSample
+   go stack kSample
+   tourWait 800
+   if value("oxtbInterfaceKeepsStacks()", stack "oxtbToolbar") then
+      if the scaleFactor of stack kSample is not 1 then put "the user's stack's scaleFactor is" && the scaleFactor of stack kSample && "at 125%; " after tProblems
+      put tourWindowSizes(kSample, tBase) after tProblems
+   end if
    send "menuPick" && quote & "100%" & quote to tMenu
    tourWait 2500
    if abs(the pixelScale - tBase) > 0.001 then put "the pixelScale is" && the pixelScale && "at 100% again, not" && tBase & "; " after tProblems
@@ -592,9 +602,13 @@ end tour_interface_size
 
 -- Each of OXTB7's windows whose size on the screen is not its stack's at
 -- the pixelScale, by more than a pixel or two: xdotool asks the window
--- system, so where there is none (a CI runner without it) nothing is said
-function tourWindowSizes
+-- system, so where there is none (a CI runner without it) nothing is said.
+-- With pStacks and pScale, those stacks' windows at that scale instead
+-- (a stack of the user's, at the screen's own).
+function tourWindowSizes pStacks, pScale
    local tOut, tLines, tName, tW, tH, tProblems
+   if pStacks is empty then put "revMenubar,revTools,revPreferencesGUI" into pStacks
+   if pScale is empty then put the pixelScale into pScale
    put shell("for w in $(xdotool search --onlyvisible --name . 2>/dev/null); do echo " & quote & "$(xdotool getwindowname $w)" & tab & "$(xdotool getwindowgeometry $w | tail -1)" & quote & "; done") into tLines
    repeat for each line tLine in tLines
       set the itemDelimiter to tab
@@ -605,12 +619,12 @@ function tourWindowSizes
       put item 1 of tW into tW
       set the itemDelimiter to comma
       if tW is not an integer or tH is not an integer then next repeat
-      repeat for each item tStack in "revMenubar,revTools,revPreferencesGUI"
+      repeat for each item tStack in pStacks
          if tStack is not among the lines of the openStacks then next repeat
-         if the title of stack tStack is not tName and not (the title of stack tStack is empty and the short name of stack tStack is tName) then next repeat
+         if the title of stack tStack is not tName and not (the title of stack tStack is empty and the short name of stack tStack is tName) and not (the short name of stack tStack & " *" is tName) then next repeat
          tourRecord "INFO interface size:" && tStack && "window" && tW & "x" & tH && "for" && the width of stack tStack & "x" & the height of stack tStack
-         if abs(tW - the width of stack tStack * the pixelScale) > 2 or abs(tH - the height of stack tStack * the pixelScale) > 2 then
-            put tStack & "'s window is" && tW & "x" & tH && "for a" && the width of stack tStack & "x" & the height of stack tStack && "stack at" && the pixelScale & "; " after tProblems
+         if abs(tW - the width of stack tStack * pScale) > 2 or abs(tH - the height of stack tStack * pScale) > 2 then
+            put tStack & "'s window is" && tW & "x" & tH && "for a" && the width of stack tStack & "x" & the height of stack tStack && "stack at" && pScale & "; " after tProblems
          end if
       end repeat
    end repeat

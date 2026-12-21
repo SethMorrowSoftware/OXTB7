@@ -537,6 +537,7 @@ LT factor_table[] =
 #ifdef MODE_DEVELOPMENT
 		{"_hscrollbarid", TT_PROPERTY, P_HSCROLLBARID},
 		{"_ideoverride", TT_PROPERTY, P_IDE_OVERRIDE},
+		{"_oxtbdisplayscale", TT_PROPERTY, P_OXTB_DISPLAY_SCALE},
 		{"_unplacedgroupids", TT_PROPERTY, P_UNPLACED_GROUP_IDS},
 		{"_vscrollbarid", TT_PROPERTY, P_VSCROLLBARID},
 #endif
