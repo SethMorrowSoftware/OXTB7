@@ -31,6 +31,11 @@ on moveStack
 end moveStack
 
 on resizeStack
+  -- OXTB7: a ruler's own resizeStack must not fit the rulers again. On Linux
+  -- the ruler's window can come back a different height from the one asked
+  -- for; fitting it again asked for that height once more, which resized it
+  -- again, and View > Rulers froze the IDE in that loop.
+  if char 1 to 9 of revTargetStack() is "revRulers" then pass resizeStack
   revPartCalculateRulers
   pass resizeStack
 end resizeStack

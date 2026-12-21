@@ -1713,6 +1713,11 @@ on revCalculateRulers
    lock messages
    hide stack "revRulersH"
    hide stack "revRulersV"
+   -- OXTB7: the horizontal ruler is 16 pixels tall (14 on macOS), but its
+   -- stack kept the 32 every new stack starts with as its minHeight. On Linux
+   -- its window came up 32 tall, half of it blank, and each resizeStack that
+   -- followed fitted the rulers again.
+   if the minHeight of stack "revRulersH" > 14 then set the minHeight of stack "revRulersH" to 14
    switch the cREVRulerMeasurement of stack "revPreferences"
       case "centimeters"
          set the icon of btn 1 of stack "revRulersH" to 200708

@@ -13,7 +13,7 @@ script "oxtbUiTour"
 -- the Script Editor, the Application and Project Browsers, each pane of
 -- Preferences, each card of the Standalone Settings, the Menu Builder,
 -- Replicate, the script error window, Plugin Settings and each plugin
--- OXTB7 ships, Find and Replace,
+-- OXTB7 ships, the Icon chooser, the rulers, Find and Replace,
 -- the Message Watcher, the Object and Image Libraries, and the answer and
 -- ask dialogs. For each it
 -- writes a picture of its card as the engine draws it (drawn offscreen, so
@@ -67,7 +67,7 @@ script "oxtbUiTour"
 --    DONE
 -- The script leaves the IDE running; ui_tour.py ends it.
 
-constant kSteps = "toolbar,menus,tools,start-center,samples,user-stacks,about,dictionary,resource-center,message-box,inspector,field-inspector,image-inspector,card-inspector,stack-inspector,script-editor,application-browser,project-browser,preferences,standalone-settings,menu-builder,replicate,error-display,plugin-settings,plugins,find-and-replace,message-watcher,object-library,image-library,answer,ask,preferences-reset"
+constant kSteps = "toolbar,menus,tools,start-center,samples,user-stacks,about,dictionary,resource-center,message-box,inspector,field-inspector,image-inspector,card-inspector,stack-inspector,script-editor,application-browser,project-browser,preferences,standalone-settings,menu-builder,replicate,error-display,plugin-settings,plugins,icon-chooser,rulers,find-and-replace,message-watcher,object-library,image-library,answer,ask,preferences-reset"
 -- the plugins OXTB7 ships (Plugins/), by the names the Development menu's
 -- Plugins items have (tour_plugins)
 constant kPlugins = "RegExBuilder,revExample,revNavigator,revSmartSave,revTabRuler,SmartProperties"
@@ -646,6 +646,49 @@ on tour_plugins
       close stack tName
    end repeat
 end tour_plugins
+
+-- the Icon chooser, as the Inspector's Icons & Border pane opens it for
+-- the button's icon: its button beside the Icon field. It is modal: the
+-- message that pictures and closes it is sent before it opens
+on tour_icon_chooser
+   local tPalette, tButton
+   tourSample
+   go stack kSample
+   select button "Hello" of card 1 of stack kSample
+   send "menuPick" && quote & "Object Inspector" & quote to button "Object" of stack "revMenubar"
+   tourWait 800
+   put tourInspector() into tPalette
+   if tPalette is empty then throw "the inspector did not open"
+   send "mouseDown 1" to button "Section" of this card of stack tPalette
+   set the menuHistory of button "Section" of this card of stack tPalette to \
+         lineOffset("Icons & Border", the text of button "Section" of this card of stack tPalette)
+   tourWait 400
+   repeat with i = 1 to the number of buttons of this card of stack tPalette
+      if the script of button i of this card of stack tPalette contains \
+            "put the cReturnValue of stack" && quote & "revIconChooser" & quote && "into fld" && quote & "icon" & quote then
+         put the long id of button i of this card of stack tPalette into tButton
+         exit repeat
+      end if
+   end repeat
+   if tButton is empty then throw "no button opens the Icon chooser for the icon"
+   send "tourShotWindow" && quote & "revIconChooser" & quote & comma & quote & "icon-chooser" & quote to me in 1200 milliseconds
+   send "mouseUp 1" to tButton
+   tourWait 300
+   close stack tPalette
+   select empty
+end tour_icon_chooser
+
+-- View > Rulers: the rulers above and beside the stack, then hidden again
+on tour_rulers
+   tourSample
+   go stack kSample
+   send "menuPick" && quote & "Rulers" & quote to button "View" of stack "revMenubar"
+   tourWait 800
+   tourShot "revRulersH", "rulers-horizontal"
+   tourShot "revRulersV", "rulers-vertical"
+   send "menuPick" && quote & "Rulers" & quote to button "View" of stack "revMenubar"
+   tourWait 300
+end tour_rulers
 
 -- pItem of the toolbar's menu pMenu, whose window pStack is pictured and
 -- closed by a message sent before it opens: a modal one waits until then

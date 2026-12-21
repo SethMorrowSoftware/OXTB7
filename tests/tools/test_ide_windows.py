@@ -968,5 +968,41 @@ class TheTourTest(unittest.TestCase):
         self.assertIn(b'on selectionChanged', stack('revpreferencesgui.rev'))
 
 
+class TheRulersTest(unittest.TestCase):
+    """View > Rulers: on Linux the horizontal ruler's window came up 32
+    pixels tall, its stack's minHeight, and each resizeStack of the ruler
+    fitted the rulers again, which froze the IDE. tests/ide/rulers.livecodescript
+    runs the rulers; this keeps the two halves of the fix and the tour's
+    pictures of them"""
+
+    def test_a_rulers_own_resize_does_not_fit_the_rulers_again(self):
+        rulers = library('revrulersscriptlibrary.livecodescript')
+        handler = rulers[rulers.index('\non resizeStack'):rulers.index('\nend resizeStack')]
+        guard = 'if char 1 to 9 of revTargetStack() is "revRulers" then pass resizeStack'
+        self.assertIn(guard, handler)
+        self.assertLess(handler.index(guard), handler.index('revPartCalculateRulers'))
+
+    def test_the_ruler_may_be_as_short_as_it_is(self):
+        back = library('revbackscriptlibrary.livecodescript')
+        handler = back[back.index('\non revCalculateRulers'):back.index('\nend revCalculateRulers')]
+        self.assertIn('set the minHeight of stack "revRulersH" to 14', handler)
+        # before the ruler is shown at its height
+        self.assertLess(handler.index('minHeight'), handler.index('show stack "revRulersH"'))
+
+    def test_the_tour_pictures_the_rulers_and_the_icon_chooser(self):
+        with open(os.path.join(ROOT, 'tools', 'ci', 'ui-tour.livecodescript'), encoding='utf-8') as f:
+            tour = f.read()
+        steps = re.search(r'constant kSteps = "([^"]*)"', tour).group(1).split(',')
+        self.assertIn('icon-chooser', steps)
+        self.assertIn('rulers', steps)
+        step = tour[tour.index('\non tour_rulers'):tour.index('\nend tour_rulers')]
+        self.assertIn('tourShot "revRulersH", "rulers-horizontal"', step)
+        self.assertIn('tourShot "revRulersV", "rulers-vertical"', step)
+        # the rulers are closed again, as View > Rulers closes them
+        self.assertEqual(step.count('send "menuPick" && quote & "Rulers" & quote to button "View"'), 2)
+        step = tour[tour.index('\non tour_icon_chooser'):tour.index('\nend tour_icon_chooser')]
+        self.assertIn('"revIconChooser"', step)
+
+
 if __name__ == '__main__':
     unittest.main()
