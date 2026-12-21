@@ -477,6 +477,26 @@ class TheFiles(unittest.TestCase):
         self.assertEqual(len(problems), 2, problems)
         self.assertFalse(os.path.exists(out))
 
+    def test_a_lone_artifact_unpacked_straight_into_the_path(self):
+        # download-artifact with a pattern that matches one artifact puts
+        # its file in the path itself, not in a folder of its name: the
+        # first nightly (2026-12-21) said macOS, FreeBSD and Haiku were
+        # "not downloaded"
+        for artifact in ('OXTB7-mac', 'OXTB7-freebsd-x86_64', 'OXTB7-haiku-x86_64'):
+            folder = os.path.join(self.artifacts, artifact)
+            for name in os.listdir(folder):
+                shutil.move(os.path.join(folder, name), os.path.join(self.artifacts, name))
+            os.rmdir(folder)
+        out = os.path.join(self.dir, 'out')
+        self.assertEqual(nightly.assemble(self.artifacts, out, log=lambda *a: None), [])
+        self.assertEqual(len(os.listdir(out)), 9)
+
+    def test_a_package_downloaded_twice_is_refused(self):
+        shutil.copy(os.path.join(self.artifacts, 'OXTB7-mac', 'OXTB7-mac.zip'), self.artifacts)
+        problems = nightly.assemble(self.artifacts, os.path.join(self.dir, 'out'), log=lambda *a: None)
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn('downloaded 2 times', problems[0])
+
     def test_the_upload_is_held_to_the_folder(self):
         out = os.path.join(self.dir, 'out')
         nightly.assemble(self.artifacts, out, log=lambda *a: None)

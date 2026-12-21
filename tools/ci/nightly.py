@@ -694,23 +694,34 @@ def package_name(platform, artifact):
 
 
 def assemble(artifacts_dir, out, log=log):
-    """Problems (empty when every package is in out). Each artifact's
-    folder must hold its one package and nothing else."""
+    """Problems (empty when every package is in out). Each package must
+    be found once under artifacts_dir, and nothing else. Where it lies
+    does not matter: download-artifact puts an artifact in a folder of its
+    own name when a pattern matches several, but straight into the path
+    when it matches one (the macOS, FreeBSD and Haiku packages; the first
+    nightly, 2026-12-21, found them "not downloaded")."""
     problems = []
     found = []
+    seen = {}
+    for folder, _, files in os.walk(artifacts_dir):
+        for name in files:
+            seen.setdefault(name, []).append(os.path.join(folder, name))
+    wanted = set()
     for platform, _, artifacts in PLATFORMS:
         for artifact in artifacts:
-            folder = os.path.join(artifacts_dir, artifact)
             want = package_name(platform, artifact)
-            have = sorted(os.listdir(folder)) if os.path.isdir(folder) else None
-            if have is None:
-                problems.append('%s: not downloaded' % artifact)
-            elif have != [want]:
-                problems.append('%s: holds %s, not %s alone' % (artifact, ', '.join(have) or 'nothing', want))
-            elif not os.path.getsize(os.path.join(folder, want)):
+            wanted.add(want)
+            paths = seen.get(want, [])
+            if not paths:
+                problems.append('%s: %s was not downloaded' % (artifact, want))
+            elif len(paths) > 1:
+                problems.append('%s: %s was downloaded %d times' % (artifact, want, len(paths)))
+            elif not os.path.getsize(paths[0]):
                 problems.append('%s: %s is empty' % (artifact, want))
             else:
-                found.append(os.path.join(folder, want))
+                found.append(paths[0])
+    for name in sorted(set(seen) - wanted):
+        problems.append('%s is not a package the nightly takes' % name)
     if problems:
         return problems
     if os.path.isdir(out) and os.listdir(out):
