@@ -8,6 +8,9 @@
 #   ICON <platform> <window> <control>   a button that is its icon alone,
 #                                        whose icon does not show on what
 #                                        it is drawn on
+#   INK <platform> <window> <control>    a control whose words do not
+#                                        stand out from what they are
+#                                        drawn on
 #
 # A finding that is not here fails the tour; one here that is no longer
 # found is printed, to be taken out. Fix a finding rather than add it.
@@ -66,3 +69,50 @@ FIT	linux	find-and-replace	button "Stack" (8)
 # The Start Center's samples, as their authors made them: the Mobile
 # Template's label that its settings card shows one line of
 FIT	linux	samples-mobiletemplate	field "Label Field" (6)
+
+# Words that do not stand out, as their windows' authors drew them (an
+# INK is under 90 of 255 apart in lightness, as a READ is): the Project
+# Browser's count of a script's lines, white on a pale blue when it is 0;
+# the Inspector's Geometry diagram's grey labels on its grey; the About
+# box's grey version line; the Dictionary's sorted column's label on its
+# gradient; the Script Editor's line numbers and the Application Browser's
+# hint, grey on grey; the Start Center's grey words on the dark window;
+# and the Mobile Template sample's title, and its buttons, whose words the
+# sample sets black, on the dark face a dark desktop theme gives them
+INK	linux	project-browser	field "script_lines" (4)
+INK	linux	project-browser	field "script_lines" (20)
+INK	linux	project-browser	field "script_lines" (24)
+INK	linux	project-browser	field "script_lines" (32)
+INK	linux	project-browser	field "script_lines" (36)
+INK	linux	inspector-geometry	field "Right object" (1)
+INK	linux	inspector-geometry	field "Bottom object" (2)
+INK	linux	inspector-geometry	field "Top object" (4)
+INK	linux	inspector-geometry	field "Left object" (5)
+INK	linux	field-inspector-geometry	field "Right object" (1)
+INK	linux	field-inspector-geometry	field "Bottom object" (2)
+INK	linux	field-inspector-geometry	field "Top object" (4)
+INK	linux	field-inspector-geometry	field "Left object" (5)
+INK	linux	image-inspector-geometry	field "Right object" (1)
+INK	linux	image-inspector-geometry	field "Bottom object" (2)
+INK	linux	image-inspector-geometry	field "Top object" (4)
+INK	linux	image-inspector-geometry	field "Left object" (5)
+INK	linux	about	field "Version" (5)
+INK	linux	dictionary	field "HeaderLabel" (117)
+INK	linux	dictionary-entry	field "HeaderLabel" (117)
+INK	linux	script-editor	field "Numbers" (4)
+INK	linux	application-browser	field "select a card" (3)
+INK	linux	start-center	field "sample_text" (5)
+INK	linux	start-center	field "sample_text" (6)
+INK	linux	start-center	field "sample_text" (7)
+INK	linux	start-center	field "intro_video label" (10)
+INK	linux	start-center	field "beginners_guide label" (11)
+INK	linux	start-center	field "first_app label" (12)
+INK	linux	start-center	field "university label" (13)
+INK	linux	start-center	field "tutorials label" (14)
+INK	linux	start-center	field "sample_stacks label" (15)
+INK	linux	start-center	field "forum label" (16)
+INK	linux	start-center	field "dictionary label" (17)
+INK	linux	start-center	field "openStack" (19)
+INK	linux	samples-mobiletemplate	field "title" (1)
+INK	linux	samples-mobiletemplate	button "Update" (6)
+INK	linux	samples-mobiletemplate	button "Reset" (10)

@@ -32,6 +32,7 @@ LOG = (
     'FIT about\tfield "Credits" (3)\t12 lines in 9\n'
     'READ about\tfield "Menu" (2)\tits selected line\'s words are 41 from its hilite\n'
     'ICON about\tbutton "Grid" (4)\tits picture (icon 202672, at 1,2,3,4) is 27 from what it is drawn on\n'
+    'INK about\tfield "Words" (5)\tits words are 0 from what they are drawn on\n'
     'ERROR can\'t find handler | 573\n'
     'STEP about FAILED 219,12,4\n'
     'DONE\n')
@@ -65,6 +66,7 @@ class ParseLogTest(unittest.TestCase):
         self.assertEqual(run['read'], [('about', 'field "Menu" (2)', "its selected line's words are 41 from its hilite")])
         self.assertEqual(run['icon'], [('about', 'button "Grid" (4)',
                                         'its picture (icon 202672, at 1,2,3,4) is 27 from what it is drawn on')])
+        self.assertEqual(run['ink'], [('about', 'field "Words" (5)', 'its words are 0 from what they are drawn on')])
         self.assertEqual(run['info'], ['the IDE has started'])
 
     def test_a_windows_log_reads_the_same(self):
@@ -96,7 +98,8 @@ class FindingsTest(unittest.TestCase):
         self.assertEqual(found, ['BRAND\ttoolbar\tbutton "Help" (10)\tLiveCode',
                                  'FIT\tlinux\tabout\tfield "Credits" (3)',
                                  'READ\tlinux\tabout\tfield "Menu" (2)',
-                                 'ICON\tlinux\tabout\tbutton "Grid" (4)'])
+                                 'ICON\tlinux\tabout\tbutton "Grid" (4)',
+                                 'INK\tlinux\tabout\tfield "Words" (5)'])
         self.assertEqual(ui_tour.findings(self.run_of(), 'win32')[1],
                          'FIT\twindows\tabout\tfield "Credits" (3)')
         self.assertEqual(ui_tour.findings(self.run_of(), 'darwin')[1],
@@ -281,7 +284,7 @@ class TourScriptTest(unittest.TestCase):
             self.assertIn(name, text(ui_tour.__file__))
 
     def test_it_writes_the_lines_ui_tour_reads(self):
-        for word in ('STARTED', 'DONE', 'STEP', 'ERROR', 'SHOT', 'BRAND', 'FIT', 'READ', 'ICON', 'INFO'):
+        for word in ('STARTED', 'DONE', 'STEP', 'ERROR', 'SHOT', 'BRAND', 'FIT', 'READ', 'ICON', 'INK', 'INFO'):
             self.assertRegex(self.script, r'tourRecord "%s\b' % word, word)
 
     def test_a_lists_selected_line_must_read_on_its_hilite(self):
@@ -309,9 +312,14 @@ class TourScriptTest(unittest.TestCase):
         self.assertIn('the width of pButton > kIconMost or the height of pButton > kIconMost', check)
         self.assertIn('put tourIconSize(pButton) into tSize', check)
         self.assertIn('item 1 of the loc of pButton - item 1 of tSize div 2', check)
-        self.assertIn('if sIconShot is not pShot then', check)
-        self.assertIn('export snapshot from this card of stack (the short name of tStack) to tPicture as PNG', check)
-        self.assertIn('299 * byteToNum(byte i + 2 of sIconData) + 587 * byteToNum(byte i + 3 of sIconData)', check)
+        self.assertIn('   tourCardPicture pShot, pButton\n   return tourFarIn(tRect)\n', check)
+        picture = self.handler('tourCardPicture')
+        self.assertIn('if sIconShot is pShot then exit tourCardPicture', picture)
+        self.assertIn('export snapshot from this card of stack (the short name of tStack) to tPicture as PNG', picture)
+        far = self.handler('tourFarIn')
+        self.assertIn('299 * byteToNum(byte i + 2 of sIconData) + 587 * byteToNum(byte i + 3 of sIconData)', far)
+        self.assertIn('if tFace is empty or tCount[k] > tCount[tFace] then put k into tFace', far)
+        self.assertIn('put max(tFar, abs(k - tFace)) into tFar', far)
         record = self.handler('tourIconCheck')
         # (0 apart: one lightness all through, which draws nothing there)
         self.assertIn('if tFar is an integer and tFar > 0 and tFar < kIconContrast then', record)
@@ -327,6 +335,37 @@ class TourScriptTest(unittest.TestCase):
         size = self.handler('tourIconSize')
         self.assertIn('put tStack & return & tMain & return & the substacks of stack tMain into tStacks', size)
         self.assertIn('repeat for each line tMain in the mainStacks', size)
+
+    def test_words_must_stand_out_from_what_they_are_drawn_on(self):
+        # every control with words the look reaches: in the picture of its
+        # card, where its words are, the farthest lightness from the
+        # commonest (what they are drawn on)
+        check = self.handler('tourInkCheck')
+        self.assertIn('if not the enabled of tObject then exit tourInkCheck', check)
+        self.assertIn('if word 1 of pControl is "button" and (the icon of pControl is not 0 '
+                      'or the style of pControl is "menu") then exit tourInkCheck', check)
+        self.assertIn('put tourWordsRect(pControl) into tRect', check)
+        self.assertIn('tourCardPicture pShot, pControl', check)
+        self.assertIn('put tourFarIn(tRect) into tFar', check)
+        self.assertIn('if tFar is an integer and tFar < kInkContrast then', check)
+        self.assertEqual(int(re.search(r'^constant kInkContrast = (\d+)$', self.script, re.M).group(1)), 90)
+        look = self.handler('tourLookAt')
+        self.assertIn('and tourHasWords(pControl) then\n      tourInkCheck pShot, pControl, tName\n', look)
+
+    def test_stacks_a_user_makes_are_pictured_with_their_own_colours(self):
+        # a white stack whose words have no colour (white on white in a
+        # dark desktop is an INK), and one that sets its own, which keeps them
+        self.assertIn('user-stacks', tour_constant('kSteps').split(','))
+        step = self.handler('tour_user_stacks')
+        self.assertIn('tourUserStack "oxtbUiTourWhite", "255,255,255", empty', step)
+        self.assertIn('tourUserStack "oxtbUiTourOwn", "200,30,30", "255,255,0"', step)
+        self.assertIn('tourShot "oxtbUiTourWhite", "user-stacks-white"', step)
+        self.assertIn('throw "a stack\'s own colours changed"', step)
+        made = self.handler('tourUserStack')
+        for line in ('set the style of button "Check" to "checkbox"',
+                     'set the style of button "Radio" to "radioButton"',
+                     'set the opaque of field "Words" to false'):
+            self.assertIn(line, made)
 
     def handler(self, name):
         start = re.search(r'^(?:on|command|function) %s\b' % name, self.script, re.M).start()
@@ -465,7 +504,7 @@ class BaselineTest(unittest.TestCase):
                 self.assertEqual(len(fields), 4, line)
                 self.assertIn(fields[3], words, line)
             else:
-                self.assertIn(fields[0], ('FIT', 'READ', 'ICON'), line)
+                self.assertIn(fields[0], ('FIT', 'READ', 'ICON', 'INK'), line)
                 self.assertEqual(len(fields), 4, line)
                 self.assertIn(fields[1], ('linux', 'windows', 'macos'), line)
         self.assertEqual(len(self.lines), len(set(self.lines)))

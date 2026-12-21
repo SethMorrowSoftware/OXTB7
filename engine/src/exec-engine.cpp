@@ -2023,10 +2023,15 @@ void MCEngineGetEditionType(MCExecContext& ctxt, MCStringRef& r_edition)
     ctxt . Throw();
 }
 
+extern bool MCappearancedark;
+
 void MCEngineGetSystemAppearance(MCExecContext& ctxt, MCStringRef& r_appearance)
 {
     if (MCS_getsystemappearance(r_appearance))
+    {
+        MCappearancedark = MCStringIsEqualToCString(r_appearance, "dark", kMCStringOptionCompareCaseless);
         return;
+    }
     
     ctxt . Throw();
 }

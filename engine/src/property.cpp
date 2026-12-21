@@ -66,6 +66,9 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #include "resolution.h"
 #include "debuglog.h"
 
+// OXTB7: the systemAppearance tells the engine whether the desktop is dark
+extern bool MCappearancedark;
+
 ////////////////////////////////////////////////////////////////////////////////
 
 static MCPropertyInfo kMCPropertyInfoTable[] =
@@ -4382,6 +4385,7 @@ Exec_stat MCProperty::set_object_property(MCExecPoint& ep)
             MCStringRef t_appearance = nil;
             if (MCS_getsystemappearance(t_appearance))
             {
+                MCappearancedark = MCStringIsEqualToCString(t_appearance, "dark", kMCStringOptionCompareCaseless);
                 ep . setvalueref(t_appearance);
                 break;
             }

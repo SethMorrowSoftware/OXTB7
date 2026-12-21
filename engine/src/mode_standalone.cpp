@@ -150,6 +150,13 @@ extern void add_simulator_redirect(const char *);
 extern void add_ios_fontmap(const char *);
 
 // Apply dark mode appearance to the stack before preOpenStack is sent.
+// OXTB7: only where the stack leaves its colours empty. OXT Lite 7 set the
+// stack's text and background colours here whatever the stack had set,
+// in a light desktop too (black text, no background), so a stack lost its
+// own colours as a standalone; LiveCode 7.1.4 set none. Asking for the
+// systemAppearance also tells the engine whether the desktop is dark, and
+// text the stack leaves uncoloured is then drawn to stand out from its
+// background (MCObject::getdarktextcolor), so no text colour is set.
 static void MCStandaloneApplyAppearance(MCStack *p_stack)
 {
 	MCAutoStringRef t_script;
@@ -157,15 +164,13 @@ static void MCStandaloneApplyAppearance(MCStack *p_stack)
 		"local tTheme\n"
 		"put the systemAppearance into tTheme\n"
 		"if tTheme contains \"dark\" then\n"
-		"  set the foregroundColor of this stack to 255,255,255\n"
-		"  if the platform contains \"lin\" then set the backgroundColor of this stack to \"\"\n"
-		"  if the platform contains \"mac\" then set the backgroundColor of this stack to \"56,56,56\"\n"
-		"  if the platform contains \"win\" then set the backgroundColor of this stack to \"30,30,30\"\n"
+		"  if the backgroundColor of this stack is empty and the backgroundPattern of this stack is empty then\n"
+		"    if the platform contains \"mac\" then set the backgroundColor of this stack to \"56,56,56\"\n"
+		"    if the platform contains \"win\" then set the backgroundColor of this stack to \"30,30,30\"\n"
+		"  end if\n"
 		"  if the platform contains \"mac\" or the platform contains \"win\" then set the lookAndFeel to \"Dark\"\n"
 		"end if\n"
 		"if tTheme contains \"light\" then\n"
-		"  set the foregroundColor of this stack to 0,0,0\n"
-		"  set the backgroundColor of this stack to \"\"\n"
 		"  set the lookAndFeel to \"Appearance Manager\"\n"
 		"end if\n",
 		&t_script))
