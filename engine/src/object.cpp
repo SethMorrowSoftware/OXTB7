@@ -1341,11 +1341,131 @@ Boolean MCObject::resizeparent()
 	return False;
 }
 
+// OXTB7: in a dark desktop, words a stack leaves uncoloured. OXT Lite 7
+// drew them white whatever they were drawn on: in the IDE with its Home
+// stack's white, which every stack inherits, and as a standalone with the
+// white it set as the stack's foregroundColor, which took the place of the
+// stack's own (mode_standalone.cpp). A white card showed white words on
+// white. Now uncoloured words and lines (but a button's on a face the
+// theme draws) are black where the stack itself paints them a light
+// background, and white otherwise, as before: in a standalone without
+// setting the stack's colour, in the IDE with Home's.
+// A colour any object of the stack sets is used as before (the Dark look
+// still takes only the object's own), and a light desktop draws everything
+// as LiveCode 7.1.4 did.
+extern bool MCappearancedark;
+
+// the IDE's Home stack is the IDE's, not the stack's: its colours are the
+// IDE's light or dark ones
+static MCObject *MCObjectDarkHome(void)
+{
+	return MCModeCanLoadHome() ? MCdispatcher -> gethome() : nil;
+}
+
+// Whether p_object's words are drawn on a light background the stack
+// paints: the object's own fill (an opaque field, or a button with its own
+// backgroundColor), or for one that draws none, the first owner that
+// paints one (an opaque group, or the card), in a colour set on it or an
+// owner. Not the theme's, nor one an ink, a blend or a pattern changes.
+static bool MCObjectIsOnLight(MCObject *p_object, MCDC *dc)
+{
+	uint2 i;
+	MCObject *t_home = MCObjectDarkHome();
+	MCObject *t_painter = nil;
+	if (p_object -> gettype() == CT_FIELD)
+	{
+		if (p_object -> getflag(F_OPAQUE))
+			t_painter = p_object;
+	}
+	else if (p_object -> gettype() == CT_BUTTON)
+	{
+		uint4 t_style = getstyleint(p_object -> getflags());
+		if (t_style != F_CHECK && t_style != F_RADIO && p_object -> getflag(F_OPAQUE))
+		{
+			// a face the theme draws
+			if (!p_object -> getcindex(DI_BACK, i))
+				return false;
+			t_painter = p_object;
+		}
+	}
+	// (a graphic's lines and the rest are drawn on what their owners paint)
+
+	if (t_painter == nil)
+		for (MCObject *t_owner = p_object -> getparent(); t_owner != nil && t_owner != MCdispatcher && t_owner != t_home; t_owner = t_owner -> getparent())
+		{
+			if (t_owner -> gettype() == CT_GROUP && !t_owner -> getflag(F_OPAQUE))
+				continue;
+			if (t_owner -> gettype() == CT_GROUP || t_owner -> gettype() == CT_CARD)
+				t_painter = t_owner;
+			break;
+		}
+	if (t_painter == nil)
+		return false;
+
+	// drawn as it is, the words and what is under them
+	for (MCObject *t_object = p_object; ; t_object = t_object -> getparent())
+	{
+		if (t_object -> getink() != GXcopy || t_object -> getopacity() != 255)
+			return false;
+		if (t_object == t_painter)
+			break;
+	}
+
+	// its colour: the painter's own, or an owner's it inherits
+	for (MCObject *t_owner = t_painter; t_owner != nil && t_owner != MCdispatcher && t_owner != t_home; t_owner = t_owner -> getparent())
+	{
+		if (t_owner -> getpindex(DI_BACK, i))
+			return false;
+		if (t_owner -> getcindex(DI_BACK, i))
+		{
+			MCColor t_back;
+			MCPatternRef t_pattern = nil;
+			int2 x, y;
+			if (!t_owner -> getforecolor(DI_BACK, False, False, t_back, t_pattern, x, y, dc, t_owner) || t_pattern != nil)
+				return false;
+			// Rec. 601 luma, 16-bit channels, as the systemAppearance's
+			uint32_t t_luma = (299 * (uint32_t)t_back . red + 587 * (uint32_t)t_back . green + 114 * (uint32_t)t_back . blue) / 1000;
+			return t_luma >= 0x8000;
+		}
+	}
+	return false;
+}
+
+static bool MCObjectGetDarkTextColor(MCObject *p_object, MCColor &r_color, MCDC *dc)
+{
+	uint2 i;
+	if (p_object -> getcindex(DI_FORE, i) || p_object -> getpindex(DI_FORE, i) || p_object -> getflag(F_DISABLED))
+		return false;
+
+	MCObject *t_home = MCObjectDarkHome();
+
+	// a colour an owner sets, or the grey of a disabled group, is the
+	// object's as before (the Dark look inherits neither)
+	if (MClook != LF_DARK)
+		for (MCObject *t_owner = p_object -> getparent(); t_owner != nil && t_owner != MCdispatcher && t_owner != t_home; t_owner = t_owner -> getparent())
+			if (t_owner -> getcindex(DI_FORE, i) || t_owner -> getpindex(DI_FORE, i) || t_owner -> getflag(F_DISABLED))
+				return false;
+
+	if (MCObjectIsOnLight(p_object, dc))
+	{
+		r_color = dc -> getblack();
+		return true;
+	}
+
+	// white, as before: the IDE's Home stack's, or the standalone's
+	if (t_home != nil)
+		return false;
+	r_color = dc -> getwhite();
+	return true;
+}
+
 Boolean MCObject::getforecolor(uint2 di, Boolean rev, Boolean hilite,
                                MCColor &c, MCPatternRef &r_pattern,
                                int2 &x, int2 &y, MCDC *dc, MCObject *o)
 {
 	uint2 i;
+	if (MCappearancedark && di == DI_FORE && o == this && dc -> getdepth() > 1 && MCObjectGetDarkTextColor(this, c, dc))
+		return True;
 	if (dc->getdepth() > 1)
 	{
 		Boolean hasindex = getcindex(di, i);

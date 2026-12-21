@@ -386,6 +386,10 @@ MCPlatformSoundRecorderRef MCrecorder;
 // AL-2014-18-02: [[ UnicodeFileFormat ]] Make stackfile version 7.0 the default.
 uint4 MCstackfileversion = 7000;
 uint2 MClook;
+// OXTB7: whether the desktop was dark when the systemAppearance was last
+// asked for (the IDE and a standalone ask as they start): text a stack
+// leaves uncoloured is then drawn to contrast with its background
+bool MCappearancedark = false;
 MCStringRef MCttbgcolor;
 MCStringRef MCttfont;
 uint2 MCttsize;

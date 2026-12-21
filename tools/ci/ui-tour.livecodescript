@@ -65,7 +65,7 @@ script "oxtbUiTour"
 --    DONE
 -- The script leaves the IDE running; ui_tour.py ends it.
 
-constant kSteps = "toolbar,menus,tools,start-center,samples,about,dictionary,resource-center,message-box,inspector,field-inspector,image-inspector,card-inspector,stack-inspector,script-editor,application-browser,project-browser,preferences,standalone-settings,menu-builder,replicate,error-display,plugin-settings,find-and-replace,message-watcher,object-library,image-library,answer,ask,preferences-reset"
+constant kSteps = "toolbar,menus,tools,start-center,samples,user-stacks,about,dictionary,resource-center,message-box,inspector,field-inspector,image-inspector,card-inspector,stack-inspector,script-editor,application-browser,project-browser,preferences,standalone-settings,menu-builder,replicate,error-display,plugin-settings,find-and-replace,message-watcher,object-library,image-library,answer,ask,preferences-reset"
 -- the stack of the user's that the Message Box, the inspector, the Script
 -- Editor, the Standalone Settings and the Menu Builder are opened for.
 -- Named as a user's first stack would be: the User Guide's pictures
@@ -243,6 +243,56 @@ on tour_samples
    end repeat
    close stack "revStartCenter"
 end tour_samples
+
+-- Two stacks as a user makes them: a white one whose words have no
+-- colour of their own, and one that sets its own colours (yellow words on
+-- red). In a dark desktop the white one's words, check box and radio
+-- button are drawn black (white on white is an INK), and each keeps the
+-- colours it set
+on tour_user_stacks
+   local tDefault
+   put the defaultStack into tDefault
+   tourUserStack "oxtbUiTourWhite", "255,255,255", empty
+   tourUserStack "oxtbUiTourOwn", "200,30,30", "255,255,0"
+   set the defaultStack to tDefault
+   tourShot "oxtbUiTourWhite", "user-stacks-white"
+   tourShot "oxtbUiTourOwn", "user-stacks-own"
+   if the backgroundColor of stack "oxtbUiTourWhite" is not "255,255,255" or the foregroundColor of stack "oxtbUiTourWhite" is not empty \
+         or the backgroundColor of stack "oxtbUiTourOwn" is not "200,30,30" or the foregroundColor of stack "oxtbUiTourOwn" is not "255,255,0" then
+      throw "a stack's own colours changed"
+   end if
+   delete stack "oxtbUiTourWhite"
+   delete stack "oxtbUiTourOwn"
+end tour_user_stacks
+
+command tourUserStack pName, pBack, pFore
+   create stack pName
+   set the defaultStack to pName
+   set the rect of stack pName to 700,120,1060,320
+   set the backgroundColor of stack pName to pBack
+   set the foregroundColor of stack pName to pFore
+   create field "Words"
+   set the rect of field "Words" to 20,20,340,50
+   set the opaque of field "Words" to false
+   set the showBorder of field "Words" to false
+   put "The quick brown fox jumps over the lazy dog." into field "Words"
+   -- (and in the white one a field with the theme's own fill: a stack
+   -- that sets its words' colour sets it for what they are drawn on)
+   if pFore is empty then
+      create field "Box"
+      set the rect of field "Box" to 20,60,340,90
+      put "Words in a field of their own" into field "Box"
+   end if
+   create button "Check"
+   set the style of button "Check" to "checkbox"
+   set the rect of button "Check" to 20,100,340,124
+   set the label of button "Check" to "A check box"
+   create button "Radio"
+   set the style of button "Radio" to "radioButton"
+   set the rect of button "Radio" to 20,130,340,154
+   set the label of button "Radio" to "A radio button"
+   go stack pName
+end tourUserStack
 
 on tour_about
    tourHelp "About"
@@ -672,6 +722,7 @@ command tourLookAt pShot, pControl, pWidth, pHeight
    -- words past the window's edge: what is drawn of it (a check box
    -- wider than its window, its words inside it, is not)
    if word 1 of pControl is among the items of "button,field" and tourHasWords(pControl) then
+      tourInkCheck pShot, pControl, tName
       put tourWordsRect(pControl) into tWords
       put tourDrawnRect(pControl) into tDrawn
       put word 5 to -1 of pControl & tab & tWords & tab & tName & tab \
@@ -868,7 +919,7 @@ end tourIconCheck
 -- in a picture of its card (tourIconCheck), or empty for a button that is
 -- left out. The picture is taken once for each pShot.
 function tourIconFar pShot, pButton
-   local tObject, tRect, tBox, tSize, tStack, tPicture, tImage, tLuma, tCount, tFace, tFar, tInset, i
+   local tObject, tRect, tBox, tSize, tInset
    if the icon of pButton is 0 then return empty
    if the width of pButton > kIconMost or the height of pButton > kIconMost then return empty
    put pButton into tObject
@@ -898,25 +949,39 @@ function tourIconFar pShot, pButton
       put min(item 4 of tRect, item 4 of tBox) into item 4 of tRect
    end if
    if item 3 of tRect - item 1 of tRect < 3 or item 4 of tRect - item 2 of tRect < 3 then return empty
-   if sIconShot is not pShot then
-      -- the button's stack: what follows the first "of stack" in its long id
-      put the long id of pButton into tStack
-      delete char 1 to offset(" of stack ", tStack) + 3 of tStack
-      export snapshot from this card of stack (the short name of tStack) to tPicture as PNG
-      put the long id of image "oxtbUiTourPicture" of card 1 of stack "oxtbUiTour" into tImage
-      set the text of tImage to tPicture
-      put the imageData of tImage into sIconData
-      put the width of tImage into sIconWidth
-      put pShot into sIconShot
-   end if
+   tourCardPicture pShot, pButton
+   return tourFarIn(tRect)
+end tourIconFar
+
+-- A picture of pControl's card, in sIconData, taken once for each pShot
+command tourCardPicture pShot, pControl
+   local tStack, tPicture, tImage
+   if sIconShot is pShot then exit tourCardPicture
+   -- the control's stack: what follows the first "of stack" in its long id
+   put the long id of pControl into tStack
+   delete char 1 to offset(" of stack ", tStack) + 3 of tStack
+   export snapshot from this card of stack (the short name of tStack) to tPicture as PNG
+   put the long id of image "oxtbUiTourPicture" of card 1 of stack "oxtbUiTour" into tImage
+   set the text of tImage to tPicture
+   put the imageData of tImage into sIconData
+   put the width of tImage into sIconWidth
+   put pShot into sIconShot
+end tourCardPicture
+
+-- In pRect of the picture of the card (tourCardPicture), how far, of 255,
+-- the lightness farthest from the commonest one is from it: the
+-- commonest is what is drawn on, the farthest what is drawn. Empty for
+-- less than 3 pixels each way in the picture.
+function tourFarIn pRect
+   local tLuma, tCount, tFace, tFar, i
    -- (only what is in the picture: the card's width, and its rows)
-   put max(0, item 1 of tRect) into item 1 of tRect
-   put max(0, item 2 of tRect) into item 2 of tRect
-   put min(sIconWidth, item 3 of tRect) into item 3 of tRect
-   put min(item 4 of tRect, the number of bytes of sIconData div (4 * sIconWidth)) into item 4 of tRect
-   if item 3 of tRect - item 1 of tRect < 3 or item 4 of tRect - item 2 of tRect < 3 then return empty
-   repeat with y = item 2 of tRect to item 4 of tRect - 1
-      repeat with x = item 1 of tRect to item 3 of tRect - 1
+   put max(0, item 1 of pRect) into item 1 of pRect
+   put max(0, item 2 of pRect) into item 2 of pRect
+   put min(sIconWidth, item 3 of pRect) into item 3 of pRect
+   put min(item 4 of pRect, the number of bytes of sIconData div (4 * sIconWidth)) into item 4 of pRect
+   if item 3 of pRect - item 1 of pRect < 3 or item 4 of pRect - item 2 of pRect < 3 then return empty
+   repeat with y = item 2 of pRect to item 4 of pRect - 1
+      repeat with x = item 1 of pRect to item 3 of pRect - 1
          put (y * sIconWidth + x) * 4 into i
          put round((299 * byteToNum(byte i + 2 of sIconData) + 587 * byteToNum(byte i + 3 of sIconData) \
                + 114 * byteToNum(byte i + 4 of sIconData)) / 1000) into tLuma
@@ -932,7 +997,33 @@ function tourIconFar pShot, pButton
       put max(tFar, abs(k - tFace)) into tFar
    end repeat
    return tFar
-end tourIconFar
+end tourFarIn
+
+-- A control's words: they must stand out from what they are drawn on. In
+-- the picture of the card, where its words are (tourWordsRect), the
+-- commonest lightness is what they are drawn on and the farthest from it
+-- the words'. Less than kInkContrast (of 255) apart, a user cannot read
+-- them: an INK (white words on a white card, black ones on a dark grey
+-- window). Left out: a control that is disabled, in itself or in a group
+-- (drawn faint on purpose), a button with a picture, and a menu, whose
+-- words are its choice (none, in an empty combo box), not its name.
+constant kInkContrast = 90
+command tourInkCheck pShot, pControl, pName
+   local tObject, tRect, tFar
+   put pControl into tObject
+   repeat while word 1 of tObject is among the items of "button,field,group"
+      if not the enabled of tObject then exit tourInkCheck
+      put word 5 to -1 of tObject into tObject
+   end repeat
+   if word 1 of pControl is "button" and (the icon of pControl is not 0 or the style of pControl is "menu") then exit tourInkCheck
+   put tourWordsRect(pControl) into tRect
+   if the number of items of tRect is not 4 then exit tourInkCheck
+   tourCardPicture pShot, pControl
+   put tourFarIn(tRect) into tFar
+   if tFar is an integer and tFar < kInkContrast then
+      tourRecord "INK" && pShot & tab & pName & tab & "its words are" && tFar && "from what they are drawn on in lightness (" & kInkContrast && "needed)"
+   end if
+end tourInkCheck
 
 -- The width and height of pButton's icon, found where the engine looks
 -- (engine/src/object.cpp, MCObject::resolveimage): its stack, that stack's

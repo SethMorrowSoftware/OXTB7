@@ -40,8 +40,9 @@ Written to <out>:
 The tour fails, exit status 1, when it did not get to its end, a step
 failed, the IDE had a script error, or it found words of LiveCode's or OXT
 Lite's, words that do not fit, a list's selected line whose words do not
-read on its hilite, or an icon that does not show on what it is drawn on,
-that tools/ci/ui-tour-baseline.txt does not list. A finding of the
+read on its hilite, an icon that does not show on what it is drawn on, or
+words that do not stand out from what they are drawn on, that
+tools/ci/ui-tour-baseline.txt does not list. A finding of the
 baseline no longer found is printed, to be taken out of it. Only the Python 3 standard library is used.
 """
 
@@ -72,9 +73,9 @@ def parse_log(text):
     started, done (bools), steps [(name, ok, error)], errors [text],
     shots [(file, stack, title)], brand [(shot, where, word, words)],
     fit [(shot, where, what)], read [(shot, where, what)],
-    icon [(shot, where, what)], info [text]"""
+    icon [(shot, where, what)], ink [(shot, where, what)], info [text]"""
     run = {'started': False, 'done': False, 'steps': [], 'errors': [], 'shots': [],
-           'brand': [], 'fit': [], 'read': [], 'icon': [], 'info': []}
+           'brand': [], 'fit': [], 'read': [], 'icon': [], 'ink': [], 'info': []}
     for line in text.replace('\r\n', '\n').replace('\r', '\n').split('\n'):
         word, _, rest = line.partition(' ')
         if word == 'STARTED':
@@ -93,7 +94,7 @@ def parse_log(text):
         elif word == 'BRAND':
             fields = rest.split('\t')
             run['brand'].append(tuple((fields + ['', '', '', ''])[:4]))
-        elif word in ('FIT', 'READ', 'ICON'):
+        elif word in ('FIT', 'READ', 'ICON', 'INK'):
             fields = rest.split('\t')
             run[word.lower()].append(tuple((fields + ['', '', ''])[:3]))
         elif word == 'INFO':
@@ -114,16 +115,18 @@ def platform_name(platform=None):
 def findings(run, platform=None):
     """What the look found, as the baseline lists it, tab-separated:
     "BRAND <shot> <where> <word>", "FIT <platform> <shot> <where>",
-    "READ <platform> <shot> <where>" and "ICON <platform> <shot> <where>".
+    "READ <platform> <shot> <where>", "ICON <platform> <shot> <where>" and
+    "INK <platform> <shot> <where>".
     Words that do not fit depend on the platform's fonts, and the pixels a
     FIT names on their sizes, so a FIT is of one platform and its pixels
     are not part of it; how a selected line is drawn depends on the
     platform's theme, so a READ is too, and what a window's icons are
-    drawn on also, so an ICON is"""
+    drawn on also, so an ICON is, and an INK"""
     found = ['BRAND\t%s\t%s\t%s' % b[:3] for b in run['brand']]
     found += ['FIT\t%s\t%s\t%s' % ((platform_name(platform),) + f[:2]) for f in run['fit']]
     found += ['READ\t%s\t%s\t%s' % ((platform_name(platform),) + r[:2]) for r in run['read']]
     found += ['ICON\t%s\t%s\t%s' % ((platform_name(platform),) + i[:2]) for i in run['icon']]
+    found += ['INK\t%s\t%s\t%s' % ((platform_name(platform),) + i[:2]) for i in run['ink']]
     return list(dict.fromkeys(found))
 
 
@@ -133,13 +136,13 @@ def read_baseline(path=BASELINE):
 
 
 # the kinds of finding that are of one platform: the baseline names it
-PLATFORM_KINDS = ('FIT\t', 'READ\t', 'ICON\t')
+PLATFORM_KINDS = ('FIT\t', 'READ\t', 'ICON\t', 'INK\t')
 
 
 def compare(found, allowed, platform=None):
     """(new, gone): the findings not in the baseline, and the baseline's
-    that are no longer found (of the baseline's FITs, READs and ICONs, only
-    this platform's)"""
+    that are no longer found (of the baseline's FITs, READs, ICONs and
+    INKs, only this platform's)"""
     here = platform_name(platform)
     mine = [a for a in allowed if not a.startswith(PLATFORM_KINDS) or a.split('\t')[1] == here]
     return ([f for f in found if f not in allowed], [a for a in mine if a not in found])
@@ -300,7 +303,7 @@ def write_page(out, runs, title):
                 if shot == name:
                     notes.append('%s: %s says &ldquo;%s&rdquo;: %s' % (appearance, html.escape(where),
                                                                      html.escape(word), html.escape(words)))
-            for shot, where, what in run['fit'] + run['read'] + run['icon']:
+            for shot, where, what in run['fit'] + run['read'] + run['icon'] + run['ink']:
                 if shot == name:
                     notes.append('%s: %s: %s' % (appearance, html.escape(where), html.escape(what)))
         window = next(iter(by[name].values()))
