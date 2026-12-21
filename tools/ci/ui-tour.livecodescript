@@ -55,7 +55,7 @@ script "oxtbUiTour"
 --    DONE
 -- The script leaves the IDE running; ui_tour.py ends it.
 
-constant kSteps = "toolbar,menus,tools,start-center,about,dictionary,resource-center,message-box,inspector,script-editor,application-browser,project-browser,preferences,standalone-settings,menu-builder,find-and-replace,message-watcher,object-library,image-library,answer,ask"
+constant kSteps = "toolbar,menus,tools,start-center,about,dictionary,resource-center,message-box,inspector,script-editor,application-browser,project-browser,preferences,standalone-settings,menu-builder,find-and-replace,message-watcher,object-library,image-library,answer,ask,preferences-reset"
 -- the stack of the user's that the inspector, the Script Editor, the
 -- Standalone Settings and the Menu Builder are opened for
 constant kSample = "OXTB7 Tour Sample"
@@ -350,6 +350,17 @@ on tour_preferences
    end repeat
    close stack "revPreferencesGUI"
 end tour_preferences
+
+-- Reset All Preferences to Defaults, as a click does. Last, as it resets
+-- what the steps before set (the tour's preferences are thrown away)
+on tour_preferences_reset
+   send "menuPick" && quote & "Preferences" & quote to button "Edit" of stack "revMenubar"
+   tourWait 800
+   send "mouseUp" to button "Reset Preferences to Defaults" of this card of stack "revPreferencesGUI"
+   tourWait 800
+   tourShot "revPreferencesGUI", "preferences-after-reset"
+   close stack "revPreferencesGUI"
+end tour_preferences_reset
 
 -- each card, by the buttons along its top
 on tour_standalone_settings

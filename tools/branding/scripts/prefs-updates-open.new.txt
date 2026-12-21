@@ -1,11 +1,9 @@
 on preOpenCard
-   -- OXTB7: one not set yet (a first start) is false, not an error
-   set the hilite of button "Notify me of stable releases" to the cNotifyMeOfStableReleases of stack "revPreferences" is true
-   set the hilite of button "Notify me of maintainence releases" to the cNotifyMeOfMaintainenceReleases of stack "revPreferences" is true
-   set the hilite of button "Notify me of beta releases" to the cNotifyMeOfBetaReleases of stack "revPreferences" is true
-   set the hilite of button "Notify me of development releases" to the cNotifyMeOfDevelopmentReleases of stack "revPreferences" is true
-   set the enabled of button "Notify me of stable releases" of cd "Updates" to true
-   set the enabled of button "Notify me of maintainence releases" of cd "Updates" to true
-   set the enabled of button "Notify me of beta releases" of cd "Updates" to true
-   set the enabled of button "Notify me of development releases" of cd "Updates" to true
+   -- OXTB7: LiveCode's installer read these four, and it is not in an
+   -- OXTB7 package: its updater (updates/oxtUpdater) gets the latest
+   -- release when Check For Updates is clicked. They did nothing
+   repeat for each item tKind in "stable,maintainence,beta,development"
+      hide button ("Notify me of" && tKind && "releases") of cd "Updates"
+   end repeat
+   set the topLeft of button "Check For Updates" of cd "Updates" to 161,8
 end preOpenCard

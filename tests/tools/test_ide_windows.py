@@ -2,10 +2,10 @@
 as tools/branding/patch_stacks.py leaves the stacks: the toolbar's menu
 widths, the Project Browser on a first start and its colours, the Script
 Editor's menus and docs pane, and words of LiveCode's and Revolution's in
-the windows, and labels Linux's and Windows' fonts cut off.
-tests/ide/ide-windows.livecodescript, tests/ide/resource-center.livecodescript
-and tests/ide/fit-labels.livecodescript run the same handlers with the
-engine.
+the windows, labels Linux's and Windows' fonts cut off, and the IDE's
+messages in the Message Watcher. tests/ide/ide-windows.livecodescript,
+resource-center.livecodescript, fit-labels.livecodescript and
+message-watcher.livecodescript run the same handlers with the engine.
 
     python3 -m unittest discover -s tests/tools"""
 
@@ -177,15 +177,11 @@ class ThePreferencesTest(unittest.TestCase):
     def test_a_first_starts_updates_pane_opens(self):
         # OXT Lite 7's set each checkbox's hilite to a setting not set yet
         # (empty) on a first start: the error stopped the Updates card's
-        # preOpenCard
-        for kind, name in ((b'stable', b'Stable'), (b'maintainence', b'Maintainence'),
-                           (b'beta', b'Beta'), (b'development', b'Development')):
-            self.assertEqual(self.data.count(b'set the hilite of button "Notify me of %s releases" to the '
-                                             b'cNotifyMeOf%sReleases of stack "revPreferences" is true\n'
-                                             % (kind, name)), 1)
-            self.assertEqual(self.data.count(b'set the enabled of button "Notify me of %s releases" of cd '
-                                             b'"Updates" to true\n' % kind), 1)
-        self.assertNotIn(b'to the cNotifyMeOfStableReleases of stack "revPreferences"\n', self.data)
+        # preOpenCard. It now reads none of them: it hides the four
+        # (ThePreferencesTest2)
+        self.assertFalse(b'to the cNotifyMeOfStableReleases of stack "revPreferences"\n' in self.data)
+        self.assertFalse(b'to the cNotifyMeOfStableReleases of stack "revPreferences" is true\n' in self.data)
+        self.assertEqual(self.data.count(b'hide button ("Notify me of" && tKind && "releases") of cd "Updates"\n'), 1)
 
     def test_its_words_say_oxtb7(self):
         # (but the address of OXT Lite 7's legacy database drivers)
@@ -444,6 +440,139 @@ class TheCutLabelsTest(unittest.TestCase):
 
     def test_the_engine_test_is_there(self):
         self.assertTrue(os.path.isfile(os.path.join(ROOT, 'tests', 'ide', 'fit-labels.livecodescript')))
+
+
+class TheMessageWatcherTest(unittest.TestCase):
+    """The watcher hides the IDE's messages by asking revOKTarget, which
+    knew only stacks named rev...: the Tools palette's timer in
+    oxtbtoolbar filled it (tests/ide/message-watcher.livecodescript runs
+    it)."""
+
+    def setUp(self):
+        front = library('revfrontscriptlibrary.livecodescript')
+        m = re.search(r'(?ms)^function revOKTarget\b.*?^end revOKTarget\b', front)
+        self.ok = m.group(0)
+        m = re.search(r'(?ms)^private function revOKTargetInToolset\b.*?^end revOKTargetInToolset\b', front)
+        self.toolset = m.group(0) if m else ''
+
+    def test_the_ides_oxt_stacks_are_the_ides_only_in_the_toolset(self):
+        self.assertIn('if char 1 to 3 of tStackName is "oxt" and revOKTargetInToolset(tStack) then return true',
+                      self.ok)
+        self.assertIn('put the effective filename of me into tToolset', self.toolset)
+        self.assertIn('delete item -2 to -1 of tToolset', self.toolset)
+
+    def test_what_it_answered_before_it_still_answers(self):
+        lines = [l.strip() for l in self.ok.split('\n')]
+        rev = lines.index('if char 1 to 3 of tStackName is "rev" then return true')
+        oxt = next(i for i, l in enumerate(lines) if l.startswith('if char 1 to 3 of tStackName is "oxt"'))
+        self.assertLess(rev, oxt)
+        self.assertEqual(lines[-2:], ['return false', 'end revOKTarget'])
+
+    def test_the_ides_oxt_stacks_are_in_the_toolset(self):
+        for path in (('libraries', 'oxtbtoolbar.livecodescript'), ('libraries', 'oxtbhelp.livecodescript'),
+                     ('updates', 'oxtUpdater.livecodescript')):
+            self.assertTrue(os.path.isfile(os.path.join(TOOLSET, *path)), path)
+
+    def test_the_engine_test_is_there(self):
+        self.assertTrue(os.path.isfile(os.path.join(ROOT, 'tests', 'ide', 'message-watcher.livecodescript')))
+
+
+class ThePreferencesTest2(unittest.TestCase):
+    """Reset All Preferences to Defaults, which stopped on an error after
+    it made the new preferences; the colour menus' labels; the Updates
+    pane (tests/ide/preferences.livecodescript runs them, and the tour's
+    preferences-reset step clicks Reset in the whole IDE)."""
+
+    def setUp(self):
+        self.data = stack('revpreferencesgui.rev')
+
+    def test_reset_calls_nothing_this_ide_has_not(self):
+        for gone in (b'\n   idePropertyInspectorXMLDeleteUserOrdering\n',
+                     b'\n  revIDEMessageSend "idePreferenceChanged:cShowRevolutionStacks"\n',
+                     b'\n  ideCorePropertyInspectorRefreshPropertyLabels\n',
+                     b'button "Never notify me of releases"',
+                     b'put 2 into field "gridSize" of card "general" of me'):
+            self.assertFalse(gone in self.data, gone)
+        self.assertEqual(self.data.count(b'put 2 into fld "gridSize" of cd "Appearance" of me'), 1)
+        self.assertEqual(self.data.count(b'  dispatch "ideShowUIElements"\n'), 1)
+        self.assertEqual(self.data.count(b'   if there is a stack "idePropertyInspector" then\n'
+                                         b'      send "idePropertyInspectorCacheDelete" to stack "idePropertyInspector"\n'
+                                         b'   end if\n'), 1)
+
+    def test_the_colour_menus_show_the_colours_name(self):
+        self.assertEqual(self.data.count(b'   set the label of me to colorToName(pColor)\n'), 2)
+        self.assertFalse(b'set the label of me to pColor' in self.data)
+        self.assertFalse(b'set the label of me to  pColor' in self.data)
+
+    def test_the_updates_pane_hides_what_only_livecodes_installer_read(self):
+        with open(os.path.join(ROOT, 'tools', 'branding', 'scripts', 'prefs-updates-open.new.txt'), 'rb') as f:
+            text = f.read().replace(b'\r\n', b'\n')
+        self.assertIn(b'repeat for each item tKind in "stable,maintainence,beta,development"\n'
+                      b'      hide button ("Notify me of" && tKind && "releases") of cd "Updates"\n', text)
+        # (padded() puts its spaces above the handler's last line)
+        head = text.rsplit(b'\n', 1)[0]
+        self.assertTrue(head in self.data)
+
+    def test_check_for_updates_runs_oxtb7s_updater_first(self):
+        ide = library('revidelibrary.livecodescript')
+        m = re.search(r'(?ms)^command revIDECheckForUpdates\b.*?^end revIDECheckForUpdates\b', ide)
+        text = m.group(0)
+        ours = text.index('send "oxtRunUpdateCheck" to stack "oxtUpdater"')
+        self.assertLess(ours, text.index('open process tCommand for neither'))
+        self.assertIn('if there is a stack "oxtUpdater" then', text)
+
+    def test_the_tour_clicks_reset_last(self):
+        with open(os.path.join(ROOT, 'tools', 'ci', 'ui-tour.livecodescript'), encoding='utf-8') as f:
+            tour = f.read()
+        steps = re.search(r'constant kSteps = "([^"]*)"', tour).group(1).split(',')
+        self.assertEqual(steps[-1], 'preferences-reset')
+        self.assertIn('send "mouseUp" to button "Reset Preferences to Defaults"', tour)
+
+    def test_the_engine_test_is_there(self):
+        self.assertTrue(os.path.isfile(os.path.join(ROOT, 'tests', 'ide', 'preferences.livecodescript')))
+
+
+class TheIdesHandlersTest(unittest.TestCase):
+    """A call to an IDE handler (ideSomething, revIDESomething) that no IDE
+    file has is an error when it runs: Reset All Preferences to Defaults stopped on
+    three of LiveCode 8's. Every such call left is one no one reaches,
+    named here with why."""
+
+    UNREACHED = {
+        # the Project Browser's custom controls and localisation, LiveCode
+        # 8's, which nothing in this IDE turns on or calls
+        'idecustomcontrolclone', 'idecustomcontrolcreateonstack', 'idelanguagesettext',
+        # LiveCode 8's Project Browser (ideProjectBrowser.livecode), which
+        # this IDE does not open, and a stack name in its saved properties
+        'idelog', 'idecursors',
+    }
+
+    def test_every_ide_handler_called_is_one_the_ide_has(self):
+        texts = {}
+        for folder, _, names in os.walk(TOOLSET):
+            for name in names:
+                if name.endswith(('.rev', '.livecode', '.livecodescript', '.oxtstack')):
+                    path = os.path.join(folder, name)
+                    with open(path, 'rb') as f:
+                        texts[path] = f.read().decode('latin-1').replace('\r\n', '\n').replace('\r', '\n')
+        defined = set()
+        for text in texts.values():
+            for m in re.finditer(r'(?im)^[ \t]*(?:private[ \t]+)?(?:on|command|function|getprop|setprop)[ \t]+(\w+)', text):
+                defined.add(m.group(1).lower())
+        missing = {}
+        for path, text in texts.items():
+            for line in text.split('\n'):
+                s = line.strip()
+                if not s or s.startswith(('--', '#', '//')):
+                    continue
+                names = [m.group(1) for m in re.finditer(r'\b((?:ide|revIDE)[A-Z]\w*)\(', s)]
+                m = re.match(r'(?:(?:then|else)\s+)?((?:ide|revIDE)[A-Z]\w*)\b(?!\s*[(=])', s)
+                if m:
+                    names.append(m.group(1))
+                for n in names:
+                    if n.lower() not in defined and n.lower() not in self.UNREACHED:
+                        missing.setdefault(n, set()).add(os.path.relpath(path, TOOLSET))
+        self.assertEqual(missing, {})
 
 
 class TheTourTest(unittest.TestCase):

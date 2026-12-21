@@ -1275,14 +1275,38 @@ function revOKTarget pWhich
    else put the long id of the target into tParse
    get wordOffset("stack",tParse)
    
-   local tStackName
+   local tStackName, tStack
    put word (it) to (it+1) of tParse into tStackName
+   put tStackName into tStack
    put the short name of tStackName into tStackName
    if char 1 to 3 of tStackName is "rev" then return true
    if tStackName is among the items of "Script Error,Execution Error,Script Errors,Home,Message Box,Script Debugger,Answer Dialog,Ask Dialog,file selector,Updater Wrapper" then return true
+   -- OXTB7: the IDE's own stacks whose names begin with "oxt", not "rev"
+   -- (libraries/oxtbtoolbar and oxtbhelp, updates/oxtUpdater). The Tools
+   -- palette's quarter-second timer in oxtbtoolbar filled the Message
+   -- Watcher, which hides only the IDE's messages, with oxtbTmTick,
+   -- oxtbModern and oxtbLook. Only a file in the Toolset folder is the
+   -- IDE's: a user's stack of such a name is still the user's.
+   if char 1 to 3 of tStackName is "oxt" and revOKTargetInToolset(tStack) then return true
    
    return false
 end revOKTarget
+
+-- OXTB7: whether pStack is a file in the IDE's Toolset folder, the
+-- folder this library's own folder (libraries) is in
+private function revOKTargetInToolset pStack
+   local tToolset, tFile
+   try
+      put the effective filename of me into tToolset
+      set the itemDelimiter to "/"
+      delete item -2 to -1 of tToolset
+      put the effective filename of pStack into tFile
+   catch tError
+      return false
+   end try
+   if tToolset is empty or tFile is empty then return false
+   return char 1 to (the number of chars of tToolset + 1) of tFile is (tToolset & "/")
+end revOKTargetInToolset
 
 --on colorChanged
 --  put revPalettesList() into tList

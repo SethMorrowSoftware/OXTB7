@@ -162,6 +162,20 @@ PROJECT_BROWSER_RECT = lines(
     b'   if it is a rect then set the rect of me to it\n'
     b'   reColorStack\n')
 
+PREFS_COLOUR_LABEL_OLD = (b'   set the label of me to "tempLabel"\n'
+                          b'   set the label of me to %bpColor\n')
+PREFS_COLOUR_LABEL_NEW = b'   set the label of me to colorToName(pColor)\n'
+PREFS_RESET_INSPECTOR_OLD = (b'   lock screen\n'
+                             b'   idePropertyInspectorXMLDeleteUserOrdering\n'
+                             b'   send "idePropertyInspectorCacheDelete" to stack "idePropertyInspector"\n'
+                             b'   unlock screen\n')
+PREFS_RESET_INSPECTOR_NEW = (b'   if there is a stack "idePropertyInspector" then\n'
+                             b'      send "idePropertyInspectorCacheDelete" to stack "idePropertyInspector"\n'
+                             b'   end if\n')
+PREFS_RESET_NEVER_OLD = (b'   set the hilite of  button "Never notify me of releases" of cd "Updates" to false\n'
+                         b'   send "mouseUp" to  button "Never notify me of releases" of cd "Updates"\n')
+PREFS_RESET_NEVER_NEW = b'   -- OXTB7: (no "Never notify me of releases" here)\n'
+
 VIEW_MENU_PICK_OLD = (
     b'      case "LiveCode UI Elements In Lists"\n'
     b'         lock screen\n'
@@ -385,6 +399,35 @@ PATCHES = {
         same(b'Colorization:', b'Colors:', 2),
         # (and "contols")
         same(b'Sort order for contols in the Project Browser', b'Sort order of controls in the Project Browser', 2),
+        # The Script Editor pane's two colour menus showed their own names
+        # ("Background Colo", "bug Background Col", cut by the button) on a
+        # first start, and an RGB triplet once a colour was chosen: their
+        # cColor set the label to the colour, not its name in the menu,
+        # which their colorToName gives
+        (PREFS_COLOUR_LABEL_OLD % b'', lines(PREFS_COLOUR_LABEL_OLD % b'', PREFS_COLOUR_LABEL_NEW), 1),
+        (PREFS_COLOUR_LABEL_OLD % b' ', lines(PREFS_COLOUR_LABEL_OLD % b' ', PREFS_COLOUR_LABEL_NEW), 1),
+        # Reset All Preferences to Defaults stopped on an error after it
+        # made the new preferences, so the IDE did not take them until it
+        # was restarted, and an error showed: it asked LiveCode's newer
+        # Inspector (idePropertyInspector, not in this IDE) to forget its
+        # orderings, then set a button "Never notify me of releases" that
+        # the Updates pane does not have, and the grid size in a field
+        # that is on the Appearance pane, not the General one
+        (PREFS_RESET_INSPECTOR_OLD, lines(PREFS_RESET_INSPECTOR_OLD, PREFS_RESET_INSPECTOR_NEW), 1),
+        (PREFS_RESET_NEVER_OLD, lines(PREFS_RESET_NEVER_OLD, PREFS_RESET_NEVER_NEW), 1),
+        same(b'put 2 into field "gridSize" of card "general" of me', b'put 2 into fld "gridSize" of cd "Appearance" of me'),
+        # "OXTB7 UI elements appear in stack lists", and View > OXTB7 UI
+        # Elements in Lists, which clicks it: an error, before the lists
+        # were told. revIDEMessageSend is LiveCode 8's; this IDE's message
+        # library has ideShowUIElements, which the View menu calls after
+        (b'  revIDEMessageSend "idePreferenceChanged:cShowRevolutionStacks"\n',
+         lines(b'  revIDEMessageSend "idePreferenceChanged:cShowRevolutionStacks"\n',
+               b'  dispatch "ideShowUIElements"\n'), 1),
+        # "Property labels are:", Description of option or OXTB7 property
+        # name: an error, after the Inspector was told, from LiveCode 8's
+        # Inspector's handler, which this IDE has not
+        (b'  ideCorePropertyInspectorRefreshPropertyLabels\n',
+         lines(b'  ideCorePropertyInspectorRefreshPropertyLabels\n', b'  -- (LiveCode 8 Inspector)\n'), 1),
     ],
     'palettes/revstandalonesettings.rev': [
         # tooltips and words of the Standalone Settings

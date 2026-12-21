@@ -285,7 +285,9 @@ command checkTheDocsPane pDark
    check "the main stack's links are left as they were", the linkColor of stack "revNewScriptEditor" is tMain
 end checkTheDocsPane
 
--- The Updates pane's preOpenCard with its four settings not set, and set
+-- The Updates pane's preOpenCard on a first start, with its four settings
+-- not set. (It read them, and stopped on an error; it now hides the four
+-- boxes, which only LiveCode's installer read: tests/ide/preferences)
 command checkTheUpdatesPane
    local tError, tCard, tAll
    lock messages
@@ -294,9 +296,6 @@ command checkTheUpdatesPane
    set the defaultStack to "revPreferencesGUI"
    unlock messages
    put the long id of card "Updates" of stack "revPreferencesGUI" into tCard
-   repeat for each item tName in "stable,maintainence,beta,development"
-      set the hilite of button ("Notify me of" && tName && "releases") of tCard to true
-   end repeat
    try
       send "preOpenCard" to tCard
    catch tError
@@ -305,13 +304,8 @@ command checkTheUpdatesPane
    if tError is not empty then put "  " & line 1 of tError & return after sOut
    put true into tAll
    repeat for each item tName in "stable,maintainence,beta,development"
-      if the hilite of button ("Notify me of" && tName && "releases") of tCard is not false then put false into tAll
+      if the visible of button ("Notify me of" && tName && "releases") of tCard then put false into tAll
    end repeat
-   check "each setting not set is unchecked", tAll
-   set the cNotifyMeOfStableReleases of stack "revPreferences" to true
-   set the cNotifyMeOfBetaReleases of stack "revPreferences" to "false"
-   send "preOpenCard" to tCard
-   check "a setting that is true is checked", the hilite of button "Notify me of stable releases" of tCard
-   check "one that is false is not", the hilite of button "Notify me of beta releases" of tCard is false
-   check "and each is enabled", the enabled of button "Notify me of development releases" of tCard
+   check "the four Notify me boxes are hidden", tAll
+   check "Check For Updates shows", the visible of button "Check For Updates" of tCard
 end checkTheUpdatesPane
