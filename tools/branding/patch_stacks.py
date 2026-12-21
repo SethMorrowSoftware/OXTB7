@@ -559,8 +559,8 @@ PATCHES = {
         same(b'The Database library and drivers were changed in version 2.9. This may have caused problems '
              b'with some applications. Click the download button to obtain and use the legacy drivers from '
              b'version 2.8.1.',
-             b'The Database library and drivers were changed in Revolution 2.9. The older ones, from version '
-             b'2.8.1, are not offered for download: they were made for 32-bit Revolution.', 2),
+             b'The Database library and drivers were changed in version 2.9. The older ones, from version '
+             b'2.8.1, are not offered for download: they only work in old 32-bit versions.', 2),
         (b'saving files on MacOS', b'saving files on macOS', 1),
         # its labels, tooltips and messages: OXTB7 where OXT Lite 7 said
         # OXTL and LiveCode said Revolution (each string padded with

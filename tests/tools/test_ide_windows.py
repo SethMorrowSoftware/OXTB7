@@ -801,6 +801,12 @@ class ThePreferencesTest2(unittest.TestCase):
         # the words, the field's and the property's it puts back
         self.assertEqual(self.data.count(b'The older ones, from version 2.8.1, are not offered for download'), 2)
         self.assertFalse(b'Click the download button' in self.data)
+        # shown on Linux too, where the screenshot tour's BRAND check reads
+        # it: no other product's name
+        self.assertEqual(self.data.count(b'changed in version 2.9.'), 2)
+        self.assertEqual(self.data.count(b'they only work in old 32-bit versions.'), 2)
+        self.assertFalse(b'32-bit Revolution' in self.data)
+        self.assertFalse(b'changed in Revolution 2.9' in self.data)
 
     def test_check_for_updates_runs_oxtb7s_updater_first(self):
         ide = library('revidelibrary.livecodescript')
