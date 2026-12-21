@@ -47,7 +47,7 @@ class VersionFile(unittest.TestCase):
         # OXTB7 is LiveCode 7.1.4 based; a 7.4.x number keeps the IDE's
         # update checker and the pages' version order working
         self.assertEqual(self.v['BUILD_MAJOR_VERSION'], '7')
-        self.assertGreaterEqual(int(self.v['BUILD_REVISION']), 10060)
+        self.assertGreaterEqual(int(self.v['BUILD_REVISION']), 10061)
 
     def test_server_smoke_expects_this_version(self):
         with open(os.path.join(ROOT, 'tests', 'smoke', 'server-smoke.expected'),
