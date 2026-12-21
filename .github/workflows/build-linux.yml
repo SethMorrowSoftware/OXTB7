@@ -164,6 +164,28 @@ jobs:
       - name: Compile the IDE's scripts and run the IDE tests
         run: python3 tools/ci/ide_checks.py OXTB7-linux-${{ matrix.arch }}
 
+      # Pictures of every IDE window as a user opens them, light and dark,
+      # each looked through for words of LiveCode's or OXT Lite's and words
+      # that do not fit (tools/ci/ui_tour.py, against
+      # tools/ci/ui-tour-baseline.txt); a page shows each window light and
+      # dark side by side (index.html of the artifact ide-screenshots-...)
+      - name: IDE screenshots, light and dark
+        if: matrix.arch == 'x86_64'
+        timeout-minutes: 20
+        run: >
+          xvfb-run -a -s "-screen 0 1280x800x24"
+          python3 tools/ci/ui_tour.py OXTB7-linux-${{ matrix.arch }}
+          --out ide-screenshots --title "IDE screenshots, Linux ${{ matrix.arch }}"
+
+      - name: Upload the IDE screenshots
+        if: always() && matrix.arch == 'x86_64'
+        uses: actions/upload-artifact@v7
+        with:
+          name: ide-screenshots-linux-${{ matrix.arch }}
+          path: ide-screenshots
+          if-no-files-found: ignore
+          retention-days: 14
+
       # Save as Standalone, as a user would, for SteamOS; the app must take
       # GTK 2 from its own lib/ folder. On x86_64 it also runs in Arch Linux
       # (SteamOS 3's base) with GTK 3 and no GTK 2, as on a Steam Deck.

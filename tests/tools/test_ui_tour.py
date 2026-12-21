@@ -1,0 +1,273 @@
+"""tools/ci/ui_tour.py, the pictures of the IDE's windows: how it reads the
+tour's lines, what it calls a finding, how it compares them with
+tools/ci/ui-tour-baseline.txt and the page it writes; and that the tour
+script, the baseline and the workflows that run it agree with each other.
+The tour itself runs in the real IDE, in CI (build-linux.yml,
+build-windows.yml).
+
+    python3 -m unittest discover -s tests/tools"""
+
+import os
+import re
+import shutil
+import sys
+import tempfile
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.join(ROOT, 'tools', 'ci'))
+import ui_tour  # noqa: E402
+
+TOUR = os.path.join(ROOT, 'tools', 'ci', 'ui-tour.livecodescript')
+WORKFLOWS = os.path.join(ROOT, '.github', 'workflows')
+
+LOG = (
+    'STARTED\n'
+    'INFO the IDE has started\n'
+    'SHOT 01-toolbar.png\trevMenubar\tOXTB7\n'
+    'BRAND toolbar\tbutton "Help" (10)\tLiveCode\tLiveCode 7.1.4 Release Notes\n'
+    'STEP toolbar ok\n'
+    'SHOT 02-about.png\trevAbout\tAbout OXTB7\n'
+    'FIT about\tfield "Credits" (3)\t12 lines in 9\n'
+    'FIT about\tfield "Credits" (3)\t12 lines in 9\n'
+    'ERROR can\'t find handler | 573\n'
+    'STEP about FAILED 219,12,4\n'
+    'DONE\n')
+
+
+def text(path):
+    """A file's text as the repository holds it, whatever a Windows
+    checkout did to its line ends"""
+    with open(path, 'rb') as f:
+        return f.read().replace(b'\r\n', b'\n').decode('utf-8')
+
+
+def tour_constant(name):
+    m = re.search(r'^constant %s = "([^"]*)"' % name, text(TOUR), re.M)
+    return m.group(1)
+
+
+class ParseLogTest(unittest.TestCase):
+
+    def test_reads_every_kind_of_line(self):
+        run = ui_tour.parse_log(LOG)
+        self.assertTrue(run['started'])
+        self.assertTrue(run['done'])
+        self.assertEqual(run['steps'], [('toolbar', True, ''), ('about', False, '219,12,4')])
+        self.assertEqual(run['errors'], ["can't find handler | 573"])
+        self.assertEqual(run['shots'], [('01-toolbar.png', 'revMenubar', 'OXTB7'),
+                                        ('02-about.png', 'revAbout', 'About OXTB7')])
+        self.assertEqual(run['brand'], [('toolbar', 'button "Help" (10)', 'LiveCode',
+                                         'LiveCode 7.1.4 Release Notes')])
+        self.assertEqual(run['fit'], [('about', 'field "Credits" (3)', '12 lines in 9')] * 2)
+        self.assertEqual(run['info'], ['the IDE has started'])
+
+    def test_a_windows_log_reads_the_same(self):
+        self.assertEqual(ui_tour.parse_log(LOG.replace('\n', '\r\n')), ui_tour.parse_log(LOG))
+
+    def test_a_log_cut_short_is_not_done(self):
+        run = ui_tour.parse_log('STARTED\nSTEP toolbar ok\n')
+        self.assertTrue(run['started'])
+        self.assertFalse(run['done'])
+        self.assertEqual(ui_tour.problems(run, 'dark'),
+                         ['dark: the tour did not get to its end (last step: toolbar)'])
+        self.assertEqual(ui_tour.problems(ui_tour.parse_log(''), 'light'),
+                         ['light: the tour never started'])
+
+    def test_a_failed_step_and_a_script_error_are_problems(self):
+        run = ui_tour.parse_log(LOG)
+        self.assertEqual(ui_tour.problems(run, 'light'),
+                         ['light: step about failed: 219,12,4',
+                          "light: script error in the IDE: can't find handler | 573"])
+
+
+class FindingsTest(unittest.TestCase):
+
+    def run_of(self):
+        return ui_tour.parse_log(LOG)
+
+    def test_a_brand_finding_is_of_every_platform_and_a_fit_of_one(self):
+        found = ui_tour.findings(self.run_of(), 'linux')
+        self.assertEqual(found, ['BRAND\ttoolbar\tbutton "Help" (10)\tLiveCode',
+                                 'FIT\tlinux\tabout\tfield "Credits" (3)'])
+        self.assertEqual(ui_tour.findings(self.run_of(), 'win32')[1],
+                         'FIT\twindows\tabout\tfield "Credits" (3)')
+        self.assertEqual(ui_tour.findings(self.run_of(), 'darwin')[1],
+                         'FIT\tmacos\tabout\tfield "Credits" (3)')
+
+    def test_platform_names(self):
+        self.assertEqual(ui_tour.platform_name('linux'), 'linux')
+        self.assertEqual(ui_tour.platform_name('freebsd14'), 'freebsd')
+        self.assertEqual(ui_tour.platform_name('win32'), 'windows')
+        self.assertEqual(ui_tour.platform_name('darwin'), 'macos')
+
+    def test_compare_new_and_gone(self):
+        found = ['BRAND\ta\tb\tLiveCode', 'FIT\tlinux\tx\ty']
+        allowed = ['BRAND\ta\tb\tLiveCode', 'BRAND\tgone\tb\tRevolution',
+                   'FIT\tlinux\told\tz', 'FIT\twindows\tx\ty']
+        new, gone = ui_tour.compare(found, allowed, 'linux')
+        self.assertEqual(new, ['FIT\tlinux\tx\ty'])
+        # another platform's FIT is not looked for here, so never "gone"
+        self.assertEqual(gone, ['BRAND\tgone\tb\tRevolution', 'FIT\tlinux\told\tz'])
+
+    def test_nothing_new_and_nothing_gone_against_itself(self):
+        found = ui_tour.findings(self.run_of(), 'linux')
+        self.assertEqual(ui_tour.compare(found, found, 'linux'), ([], []))
+
+
+class PageTest(unittest.TestCase):
+
+    def setUp(self):
+        self.out = tempfile.mkdtemp()
+
+    def tearDown(self):
+        shutil.rmtree(self.out)
+
+    def test_light_and_dark_side_by_side_with_words_escaped(self):
+        light = ui_tour.parse_log('STARTED\nSHOT 01-about.png\trevAbout\tAbout <OXTB7>\n'
+                                  'FIT about\tfield "x"\t<b>3 lines</b> in 2\nDONE\n')
+        dark = ui_tour.parse_log('STARTED\nSHOT 01-about.png\trevAbout\tAbout <OXTB7>\n'
+                                 'SHOT 02-ask.png\task\tAsk\nDONE\n')
+        ui_tour.write_page(self.out, {'light': light, 'dark': dark}, 'Shots & more')
+        page = text(os.path.join(self.out, 'index.html'))
+        self.assertIn('<title>Shots &amp; more</title>', page)
+        self.assertIn('src="light/shots/01-about.png"', page)
+        self.assertIn('src="dark/shots/01-about.png"', page)
+        self.assertIn('About &lt;OXTB7&gt;', page)
+        self.assertIn('&lt;b&gt;3 lines&lt;/b&gt; in 2', page)
+        self.assertNotIn('<b>3', page)
+        # a window pictured in one appearance only
+        self.assertIn('(not pictured)', page)
+        self.assertLess(page.index('<h2>about</h2>'), page.index('<h2>ask</h2>'))
+
+    def test_shot_name(self):
+        self.assertEqual(ui_tour.shot_name('07-preferences-general.png'), 'preferences-general')
+
+    def test_summary_names_what_is_new_and_what_is_gone(self):
+        run = ui_tour.parse_log('STARTED\nSTEP a ok\nSTEP b FAILED x\nSHOT 01-a.png\ts\tt\n')
+        out = ui_tour.summary({'light': run}, ['FIT\tlinux\ta\tb'], ['BRAND\tx\ty\tRev'], ['trouble'])
+        self.assertIn('- light: 1 of 2 steps, 1 pictures, 0 script errors, did not finish', out)
+        self.assertIn('- trouble', out)
+        self.assertIn('not in the baseline: `FIT | linux | a | b`', out)
+        self.assertIn('take it out of the baseline): `BRAND | x | y | Rev`', out)
+
+
+class TourScriptTest(unittest.TestCase):
+    """The tour's script, its baseline and ui_tour.py agree"""
+
+    def setUp(self):
+        self.script = text(TOUR)
+
+    def test_every_step_has_its_handler(self):
+        steps = tour_constant('kSteps').split(',')
+        self.assertGreater(len(steps), 15)
+        self.assertEqual(len(steps), len(set(steps)))
+        for step in steps:
+            self.assertRegex(self.script, r'(?m)^on tour_%s$' % step.replace('-', '_'), step)
+
+    def test_it_is_a_script_only_stack_the_ide_can_open(self):
+        self.assertTrue(self.script.startswith('script "oxtbUiTour"\n'))
+        # the engine's compiler takes ASCII only in a script-only stack
+        self.assertTrue(all(ord(c) < 128 for c in self.script))
+        for name in ('OXTB7_TOUR_OUT', 'OXTB7_TOUR_LOG', 'OXTB7_TOUR_ONLY', 'OXTB7_TOUR_WORK'):
+            self.assertIn('$' + name, self.script)
+            self.assertIn(name, text(ui_tour.__file__))
+
+    def test_it_writes_the_lines_ui_tour_reads(self):
+        for word in ('STARTED', 'DONE', 'STEP', 'ERROR', 'SHOT', 'BRAND', 'FIT', 'INFO'):
+            self.assertRegex(self.script, r'tourRecord "%s\b' % word, word)
+
+    def test_script_errors_go_to_the_log_not_a_dialog(self):
+        self.assertIn('on errorDialog', self.script)
+        self.assertIn('on tourScriptError', self.script)
+        self.assertIn('tourRecord "ERROR"', self.script)
+
+    def test_the_brand_words_are_liveCodes_and_oxt_lites(self):
+        words = tour_constant('kBrandWords').split(',')
+        for word in ('LiveCode', 'Revolution', 'RunRev', 'OXT Lite', 'OpenXTalk Lite', 'Rev'):
+            self.assertIn(word, words)
+        for word in words:
+            self.assertNotIn('OXTB7', word)
+            self.assertNotIn('OpenXTalk Beyond', word)
+
+
+class BaselineTest(unittest.TestCase):
+
+    def setUp(self):
+        self.lines = ui_tour.read_baseline()
+
+    def test_every_line_is_a_finding_as_the_tour_prints_it(self):
+        words = tour_constant('kBrandWords').split(',')
+        for line in self.lines:
+            fields = line.split('\t')
+            if fields[0] == 'BRAND':
+                self.assertEqual(len(fields), 4, line)
+                self.assertIn(fields[3], words, line)
+            else:
+                self.assertEqual(fields[0], 'FIT', line)
+                self.assertEqual(len(fields), 4, line)
+                self.assertIn(fields[1], ('linux', 'windows', 'macos'), line)
+        self.assertEqual(len(self.lines), len(set(self.lines)))
+
+    def test_the_windows_it_names_are_the_tours(self):
+        # a window's picture is named by tourFileName from a step's name
+        # (and a menu's, a pane's or a card's); each starts with one
+        steps = tour_constant('kSteps').split(',') + ['menu']
+        for line in self.lines:
+            window = line.split('\t')[1 if line.startswith('BRAND') else 2]
+            self.assertTrue(any(window == s or window.startswith(s + '-') for s in steps), line)
+
+    def test_liveCodes_name_is_kept_only_where_it_is_the_right_one(self):
+        # the About box's copyright and credits, LiveCode 7.1.4's release
+        # notes in the Help menu, and the names of libraries a stack's
+        # settings keep; any other is a window still LiveCode's
+        brand = sorted(tuple(l.split('\t')[1:3]) for l in self.lines if l.startswith('BRAND'))
+        self.assertEqual(brand, sorted([
+            ('about', 'field "Copyright" (1)'),
+            ('about', 'field "Credits" (3)'),
+            ('about', 'field "Credits" (3)'),
+            ('menu-Help', 'menu "Help"'),
+            ('object-library', 'field "description" (2)'),
+            ('standalone-settings-general', 'field "scriptlibraries" (4)'),
+            ('toolbar', 'button "Help" (10)')]))
+
+
+class WorkflowTest(unittest.TestCase):
+
+    def step(self, name, title='IDE screenshots, light and dark'):
+        workflow = text(os.path.join(WORKFLOWS, 'build-%s.yml' % name))
+        at = workflow.index('- name: %s' % title)
+        end = workflow.find('\n      - name:', at + 1)
+        return workflow[at:end if end > 0 else len(workflow)]
+
+    def test_linux_x86_64_takes_the_pictures_under_xvfb_and_keeps_them(self):
+        step = self.step('linux')
+        self.assertIn("if: matrix.arch == 'x86_64'", step)
+        self.assertIn('xvfb-run', step)
+        self.assertIn('tools/ci/ui_tour.py OXTB7-linux-${{ matrix.arch }}', step)
+        self.assertIn('--out ide-screenshots', step)
+        # Linux's findings are in the baseline, so a new one fails the build
+        self.assertNotIn('continue-on-error', step)
+        upload = self.step('linux', 'Upload the IDE screenshots')
+        self.assertIn("if: always() && matrix.arch == 'x86_64'", upload)
+        self.assertIn('name: ide-screenshots-linux-${{ matrix.arch }}', upload)
+        self.assertIn('path: ide-screenshots', upload)
+
+    def test_windows_x64_takes_them_in_a_dark_desktop(self):
+        step = self.step('windows')
+        self.assertIn("if: matrix.arch == 'x64'", step)
+        self.assertIn('--dark-desktop', step)
+        self.assertIn('tools/ci/ui_tour.py OXTB7-windows-${{ matrix.arch }}', step)
+        # Windows' findings are not in the baseline yet
+        self.assertIn('continue-on-error: true', step)
+        upload = self.step('windows', 'Upload the IDE screenshots')
+        self.assertIn('name: ide-screenshots-windows-${{ matrix.arch }}', upload)
+
+    def test_the_pictures_never_reach_a_release(self):
+        release = text(os.path.join(WORKFLOWS, 'release.yml'))
+        for pattern in re.findall(r'pattern: (\S+)', release):
+            self.assertFalse('ide-screenshots'.startswith(pattern.rstrip('*')), pattern)
+
+
+if __name__ == '__main__':
+    unittest.main()

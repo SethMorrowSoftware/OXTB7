@@ -1,0 +1,705 @@
+script "oxtbUiTour"
+-- Pictures of the IDE's own windows, light and dark, as a user sees them,
+-- and a look at each for what a user would see wrong. Run in the real IDE
+-- by tools/ci/ui_tour.py, which names this file on the IDE's command line:
+-- the IDE opens it once it has started, as it opens a stack a user
+-- double-clicks.
+--
+-- It waits for the IDE to finish starting, then opens its windows one by
+-- one, as their menus do: the toolbar and its menus, the Tools palette,
+-- the Start Center, the About box, the Dictionary, the Resource Center,
+-- the Message Box, the Property Inspector (each section, for a button of
+-- a stack of the user's), the Script Editor, the Application and Project
+-- Browsers, each pane of Preferences, each card of the Standalone
+-- Settings, the Menu Builder, Find and Replace, the Message Watcher, the
+-- Object and Image Libraries, and the answer and ask dialogs. For each it
+-- writes a picture of its card as the engine draws it (drawn offscreen, so
+-- that no other window covers it) and looks through its controls:
+--
+--    BRAND  words of LiveCode's or OXT Lite's that a user reads in it:
+--           its title, a button's label or menu, a field's text or a
+--           tooltip, with "LiveCode", "Revolution", "RunRev", "Rev" as a
+--           word, "OXT Lite" or "OpenXTalk Lite"
+--    FIT    a control whose words do not fit: a button's label wider than
+--           the button, a field's line wider than the field that has no
+--           scroll bar for it, or more lines than it shows; or a control
+--           past the window's right or bottom edge
+--
+-- ui_tour.py compares them with tools/ci/ui-tour-baseline.txt: one that is
+-- not there fails the tour, so a window cannot take LiveCode's name back,
+-- or cut its words, without someone seeing it.
+--
+-- A step still running after 20 seconds (a dialog it waits on) gets its
+-- dialogs pictured and closed. Script errors in the IDE's windows go to
+-- the log instead of a dialog.
+--
+-- Environment:
+--    OXTB7_TOUR_OUT   the folder for the pictures (PNG)
+--    OXTB7_TOUR_LOG   the file for the lines below
+--    OXTB7_TOUR_ONLY  comma-separated steps to run (empty: all)
+--    OXTB7_TOUR_WORK  a folder for the stack of the user's it makes
+--
+-- Lines:
+--    STARTED
+--    INFO <words>
+--    ERROR <a script error, its lines joined with " | ">
+--    SHOT <file> <tab> <stack> <tab> <title>
+--    BRAND <shot> <tab> <control> <tab> <word> <tab> <the words around it>
+--    FIT <shot> <tab> <control> <tab> <what does not fit>
+--    STEP <name> ok | STEP <name> FAILED <error>
+--    DONE
+-- The script leaves the IDE running; ui_tour.py ends it.
+
+constant kSteps = "toolbar,menus,tools,start-center,about,dictionary,resource-center,message-box,inspector,script-editor,application-browser,project-browser,preferences,standalone-settings,menu-builder,find-and-replace,message-watcher,object-library,image-library,answer,ask"
+-- the stack of the user's that the inspector, the Script Editor, the
+-- Standalone Settings and the Menu Builder are opened for
+constant kSample = "OXTB7 Tour Sample"
+-- LiveCode's and OXT Lite's names, as a user reads them: each a word of
+-- its own, in these letters ("livecode" in a file's name is not one)
+constant kBrandWords = "LiveCode,Livecode,LIVECODE,Live Code,Revolution,RunRev,Runrev,runrev.com,livecode.com,livecode.org,OXT Lite,OXT-Lite,OpenXTalk Lite,OpenXTalk-Lite,OXTL,oxtl7,Rev"
+-- the button styles whose label is drawn in the button's rect
+constant kLabelStyles = "standard,default,rectangle,roundrect,shadow,transparent,opaque,checkbox,radioButton"
+
+local sOut, sLog, sOnly, sWork, sStarted, sCount, sWatchdog, sStep
+-- the controls with words of the card looked at: owner, rect, name a line
+local sWorded
+
+on openStack
+   if sStarted is not true then
+      put true into sStarted
+      put $OXTB7_TOUR_OUT into sOut
+      put $OXTB7_TOUR_LOG into sLog
+      put $OXTB7_TOUR_ONLY into sOnly
+      put $OXTB7_TOUR_WORK into sWork
+      hide stack "oxtbUiTour"
+      send "tourWhenStarted 0" to me in 1 second
+   end if
+   pass openStack
+end openStack
+
+-- Waits until the IDE has finished starting (home.rev sets the
+-- cREVLaunching of stack "Home" while it opens its palettes), then a
+-- little more for their deferred messages
+on tourWhenStarted pTries
+   local tLaunching
+   put false into tLaunching
+   if there is a stack "Home" then put the cREVLaunching of stack "Home" into tLaunching
+   if tLaunching is true and pTries < 120 then
+      send "tourWhenStarted" && pTries + 1 to me in 500 milliseconds
+   else
+      send "tourRun" to me in 2 seconds
+   end if
+end tourWhenStarted
+
+on tourRun
+   local tStep, tHandler, tError
+   put 0 into sCount
+   tourRecord "STARTED"
+   tourRecord "INFO platform" && the platform && the systemVersion && the processor
+   tourRecord "INFO version" && the version && the buildNumber
+   tourRecord "INFO systemAppearance" && the systemAppearance
+   tourRecord "INFO screenRect" && the screenRect
+   tourRecord "INFO openStacks" && tourJoin(the openStacks)
+   tourCatchErrors
+   repeat for each item tStep in kSteps
+      if sOnly is not empty and tStep is not among the items of sOnly then next repeat
+      put "tour_" & tStep into tHandler
+      replace "-" with "_" in tHandler
+      put tStep into sStep
+      send "tourWatchdog" && quote & tStep & quote to me in 20 seconds
+      put the result into sWatchdog
+      try
+         send tHandler to me
+         tourRecord "STEP" && tStep && "ok"
+      catch tError
+         if tError is empty then put "(an error with no words)" into tError
+         tourRecord "STEP" && tStep && "FAILED" && tourJoin(line 1 to 8 of tError)
+      end try
+      cancel sWatchdog
+      tourCloseDialogs
+   end repeat
+   put empty into sStep
+   tourRecord "INFO openStacks at the end" && tourJoin(the openStacks)
+   tourRecord "DONE"
+end tourRun
+
+-- Errors in the IDE's scripts go to the log, not to the IDE's error
+-- dialog: a front script inserted last is the first to get errorDialog
+command tourCatchErrors
+   local tError, tDefault
+   try
+      put the defaultStack into tDefault
+      set the defaultStack to "oxtbUiTour"
+      lock messages
+      create invisible button "oxtbUiTourErrors"
+      set the script of it to "on errorDialog pError" & return & \
+            "   dispatch " & quote & "tourScriptError" & quote & " to stack " & \
+            quote & "oxtbUiTour" & quote & " with pError" & return & "end errorDialog"
+      insert the script of it into front
+      -- the field tourTextWidth measures words in
+      create invisible field "oxtbUiTourMeasure"
+      unlock messages
+      set the defaultStack to tDefault
+   catch tError
+      unlock messages
+      tourRecord "INFO catching errors:" && tourJoin(tError)
+   end try
+end tourCatchErrors
+
+on tourScriptError pError
+   tourRecord "ERROR" && sStep & ":" && tourJoin(line 1 to 8 of pError)
+end tourScriptError
+
+-- A step that waits on a dialog: the dialogs are pictured and closed, so
+-- that the step, and the tour, go on
+on tourWatchdog pStep
+   tourRecord "INFO the step" && pStep && "still runs after 20 seconds; its dialogs are closed"
+   tourCloseDialogs
+end tourWatchdog
+
+command tourCloseDialogs
+   local tStack
+   repeat for each line tStack in the openStacks
+      if the mode of stack tStack >= 5 then
+         tourRecord "INFO closing the dialog" && tStack && quote & the title of stack tStack & quote
+         close stack tStack
+      end if
+   end repeat
+end tourCloseDialogs
+
+----------------------------------------------------------------
+-- Steps
+
+on tour_toolbar
+   tourShot "revMenubar", "toolbar"
+end tour_toolbar
+
+-- Each menu of the toolbar's menu bar, built as a click builds it: its
+-- items are read as words a user reads
+on tour_menus
+   local tGroup, tButton, tName, tText
+   put the long id of group "revMenubar" of card 1 of stack "revMenubar" into tGroup
+   repeat with i = 1 to the number of buttons of tGroup
+      put the long id of button i of tGroup into tButton
+      put the short name of tButton into tName
+      try
+         send "mouseDown 1" to tButton
+      end try
+      put the text of tButton into tText
+      tourRecord "INFO menu" && tName & ":" && tourJoin(tText)
+      tourBrandCheck "menu-" & tName, "menu" && quote & tName & quote, tText
+   end repeat
+end tour_menus
+
+on tour_tools
+   if the mode of stack "revTools" is 0 then palette "revTools"
+   tourWait 300
+   tourShot "revTools", "tools"
+end tour_tools
+
+on tour_start_center
+   tourHelp "Start Center"
+   tourShot "revStartCenter", "start-center"
+   close stack "revStartCenter"
+end tour_start_center
+
+on tour_about
+   tourHelp "About"
+   tourShot "revAbout", "about"
+   close stack "revAbout"
+end tour_about
+
+on tour_dictionary
+   tourHelp "Dictionary"
+   tourWait 1500
+   tourShot "revDictionary", "dictionary"
+   close stack "revDictionary"
+end tour_dictionary
+
+-- its first card, and each card the tree on its left opens
+on tour_resource_center
+   local tCard
+   tourHelp "Resource Center"
+   tourWait 1000
+   tourShot "revResourceCenter", "resource-center"
+   repeat for each item tCard in "GettingStarted,UserGuide"
+      if there is a card tCard of stack "revResourceCenter" then
+         go card tCard of stack "revResourceCenter"
+         tourWait 500
+         tourShot "revResourceCenter", "resource-center-" & tourFileName(tCard)
+      end if
+   end repeat
+   close stack "revResourceCenter"
+end tour_resource_center
+
+on tour_message_box
+   send "menuPick" && quote & "Message Box" & quote to button "Tools" of stack "revMenubar"
+   tourWait 500
+   tourShot "Message Box", "message-box"
+   close stack "Message Box"
+end tour_message_box
+
+-- each section of the inspector for a button
+on tour_inspector
+   local tPalette, tSection, tSections, tFailed
+   tourSample
+   select button "Hello" of card 1 of stack kSample
+   send "menuPick" && quote & "Object Inspector" & quote to button "Object" of stack "revMenubar"
+   tourWait 800
+   put tourInspector() into tPalette
+   if tPalette is empty then throw "the inspector did not open"
+   -- the menu as a click builds it for the object (the saved one is a
+   -- stack's)
+   try
+      send "mouseDown 1" to button "Section" of this card of stack tPalette
+   end try
+   put the text of button "Section" of this card of stack tPalette into tSections
+   tourRecord "INFO inspector sections" && tourJoin(tSections)
+   repeat for each line tSection in tSections
+      if tSection is empty or tSection is "-" or char 1 of tSection is "(" then next repeat
+      try
+         send "menuPick" && quote & tSection & quote to button "Section" of this card of stack tPalette
+         tourWait 400
+         tourShot tPalette, "inspector-" & tourFileName(tSection)
+      catch tError
+         if tError is empty then put "(an error with no words)" into tError
+         put tSection & ":" && tourJoin(line 1 to 4 of tError) & return after tFailed
+      end try
+   end repeat
+   if tFailed is not empty then throw "sections that did not open:" && tourJoin(tFailed)
+   close stack tPalette
+   select empty
+end tour_inspector
+
+function tourInspector
+   local tStack
+   repeat for each line tStack in the openStacks
+      if tStack begins with "revPropertyPalette" then return tStack
+   end repeat
+   return empty
+end tourInspector
+
+on tour_script_editor
+   local tEditor
+   tourSample
+   edit the script of button "Hello" of card 1 of stack kSample
+   tourWait 800
+   repeat for each line tEditor in the openStacks
+      if tEditor begins with "revNewScriptEditor" then exit repeat
+   end repeat
+   if not (tEditor begins with "revNewScriptEditor") then throw "the Script Editor did not open"
+   tourShot tEditor, "script-editor"
+   close stack tEditor
+end tour_script_editor
+
+on tour_application_browser
+   tourSample
+   send "menuPick" && quote & "Application Browser" & quote to button "Tools" of stack "revMenubar"
+   tourWait 800
+   tourShot "revApplicationOverview", "application-browser"
+   close stack "revApplicationOverview"
+end tour_application_browser
+
+on tour_project_browser
+   tourSample
+   send "menuPick" && quote & "Project Browser" & quote to button "Tools" of stack "revMenubar"
+   tourWait 800
+   tourShot "revProjectBrowser", "project-browser"
+end tour_project_browser
+
+-- each pane, as its list on the left shows them
+on tour_preferences
+   local tPanes, tName
+   send "menuPick" && quote & "Preferences" & quote to button "Edit" of stack "revMenubar"
+   tourWait 800
+   put the text of field "Menu" of card 1 of stack "revPreferencesGUI" into tPanes
+   repeat with i = 1 to the number of lines of tPanes
+      if line i of tPanes is empty then next repeat
+      set the hilitedLines of field "Menu" of card 1 of stack "revPreferencesGUI" to i
+      send "mouseUp" to field "Menu" of card 1 of stack "revPreferencesGUI"
+      tourWait 400
+      put tourFileName(line i of tPanes) into tName
+      tourShot "revPreferencesGUI", "preferences-" & tName
+   end repeat
+   close stack "revPreferencesGUI"
+end tour_preferences
+
+-- each card, by the buttons along its top
+on tour_standalone_settings
+   local tTabs, tTab
+   tourSample
+   send "menuPick" && quote & "Standalone Application Settings..." & quote to button "File" of stack "revMenubar"
+   tourWait 800
+   put "General,Stacks,Copy Files,Unix,Windows,OS X,BSD,SteamOS,Haiku,Android" into tTabs
+   repeat for each item tTab in tTabs
+      if there is not a button tTab of card 1 of stack "revStandaloneSettings" then next repeat
+      send "mouseUp" to button tTab of card 1 of stack "revStandaloneSettings"
+      tourWait 400
+      tourShot "revStandaloneSettings", "standalone-settings-" & tourFileName(tTab)
+   end repeat
+   close stack "revStandaloneSettings"
+end tour_standalone_settings
+
+on tour_menu_builder
+   tourSample
+   go stack kSample
+   send "menuPick" && quote & "Menu Builder" & quote to button "Tools" of stack "revMenubar"
+   tourWait 800
+   tourShot "revMenuManager", "menu-builder"
+   close stack "revMenuManager"
+end tour_menu_builder
+
+on tour_find_and_replace
+   send "menuPick" && quote & "Find and Replace..." & quote to button "Edit" of stack "revMenubar"
+   tourWait 800
+   tourShot "revSearch", "find-and-replace"
+   close stack "revSearch"
+end tour_find_and_replace
+
+on tour_message_watcher
+   tourDevelopment "Message Watcher", "revMessageWatcher", "message-watcher"
+end tour_message_watcher
+
+on tour_object_library
+   -- (the first card of the Image Library's stack)
+   tourDevelopment "Object Library", "revImageLibrary", "object-library"
+end tour_object_library
+
+on tour_image_library
+   tourDevelopment "Image Library", "revImageLibrary", "image-library"
+end tour_image_library
+
+command tourDevelopment pItem, pStack, pShot
+   send "menuPick" && quote & pItem & quote to button "Development" of stack "revMenubar"
+   tourWait 800
+   tourShot pStack, pShot
+   close stack pStack
+end tourDevelopment
+
+-- the IDE's own answer and ask dialogs, pictured while they wait
+on tour_answer
+   send "tourShotDialog" && quote & "answer" & quote to me in 1 second
+   answer "The quick brown fox jumps over the lazy dog." with "Cancel" or "OK"
+end tour_answer
+
+on tour_ask
+   send "tourShotDialog" && quote & "ask" & quote to me in 1 second
+   ask "What is your name?" with "Ada"
+end tour_ask
+
+on tourShotDialog pShot
+   local tStack
+   repeat for each line tStack in the openStacks
+      if the mode of stack tStack >= 5 then
+         tourShot tStack, pShot
+         close stack tStack
+         exit tourShotDialog
+      end if
+   end repeat
+   tourRecord "INFO no dialog open for" && pShot
+end tourShotDialog
+
+----------------------------------------------------------------
+-- Helpers
+
+-- A choice from the Help menu, as the menu makes it
+command tourHelp pWhich
+   dispatch "oxtbHelpMenuPick" to stack "oxtbHelp" with pWhich
+   tourWait 800
+end tourHelp
+
+-- A stack of the user's with a button and a field, saved, so that the
+-- Standalone Settings open for it
+command tourSample
+   local tDefault
+   if there is a stack kSample then exit tourSample
+   put the defaultStack into tDefault
+   create stack kSample
+   set the defaultStack to kSample
+   set the rect of stack kSample to 700,120,1100,420
+   create button "Hello"
+   set the rect of button "Hello" to 40,40,160,63
+   create field "Words"
+   set the rect of field "Words" to 40,80,300,180
+   put "The quick brown fox jumps over the lazy dog." into field "Words"
+   set the script of button "Hello" to "on mouseUp" & return & "   answer " & quote & "Hello" & quote & return & "end mouseUp"
+   save stack kSample as (sWork & "/" & kSample & ".livecode")
+   go stack kSample
+   set the defaultStack to tDefault
+end tourSample
+
+-- A picture of pStack's card, then a look through it
+command tourShot pStack, pName
+   local tFile, tTitle
+   if there is not a stack pStack then throw "no stack" && pStack
+   if the mode of stack pStack is 0 then throw "the stack" && pStack && "is not open"
+   add 1 to sCount
+   put format("%02d", sCount) & "-" & pName & ".png" into tFile
+   put the title of stack pStack into tTitle
+   if tTitle is empty then put the short name of stack pStack into tTitle
+   try
+      export snapshot from this card of stack pStack to file (sOut & "/" & tFile) as PNG
+   catch tError
+      tourRecord "INFO no picture of" && pStack & ":" && tourJoin(line 1 of tError)
+   end try
+   tourRecord "SHOT" && tFile & tab & pStack & tab & tTitle
+   tourLook pStack, pName, tTitle
+end tourShot
+
+-- Looks through the controls a user sees on pStack's card
+command tourLook pStack, pShot, pTitle
+   local tCard, tControl, tWidth, tHeight
+   put the long id of this card of stack pStack into tCard
+   put the width of stack pStack into tWidth
+   put the height of stack pStack into tHeight
+   tourBrandCheck pShot, "title", pTitle
+   put empty into sWorded
+   repeat with i = 1 to the number of controls of tCard
+      put the long id of control i of tCard into tControl
+      try
+         tourLookAt pShot, tControl, tWidth, tHeight
+      catch tError
+         if tError is empty then put "(an error with no words)" into tError
+         tourRecord "INFO the look stopped at" && tControl & ":" && tourJoin(line 1 to 4 of tError)
+      end try
+   end repeat
+   tourOverlaps pShot
+end tourLook
+
+command tourLookAt pShot, pControl, pWidth, pHeight
+   local tName
+   if not tourShown(pControl, pWidth, pHeight) then exit tourLookAt
+   put tourControlName(pControl) into tName
+   switch word 1 of pControl
+      case "button"
+         tourLookButton pShot, pControl, tName
+         break
+      case "field"
+         tourLookField pShot, pControl, tName
+         break
+   end switch
+   if the tooltip of pControl is not empty then
+      tourBrandCheck pShot, tName && "tooltip", the tooltip of pControl
+   end if
+   -- words past the window's edge
+   if word 1 of pControl is among the items of "button,field" and tourHasWords(pControl) then
+      put word 5 to -1 of pControl & tab & the rect of pControl & tab & tName & return after sWorded
+      if the right of pControl > pWidth + 2 or the bottom of pControl > pHeight + 2 then
+         tourRecord "FIT" && pShot & tab & tName & tab & "past the window's edge (" & the rect of pControl & " in" && pWidth & "x" & pHeight & ")"
+      end if
+   end if
+end tourLookAt
+
+command tourLookButton pShot, pButton, pName
+   local tLabel, tNeeds
+   put the label of pButton into tLabel
+   if tLabel is empty then put the short name of pButton into tLabel
+   if the style of pButton is "menu" then
+      -- a menu bar's menu, as a click builds it
+      if the menuMode of pButton is "pulldown" then
+         try
+            send "mouseDown 1" to pButton
+         end try
+      end if
+      tourBrandCheck pShot, pName, tLabel & return & the text of pButton
+      -- a menu bar's title: its words in its width
+      if the menuMode of pButton is "pulldown" and the showName of pButton then
+         put tourTextWidth(pButton, tLabel) into tNeeds
+         if tNeeds > the width of pButton then
+            tourRecord "FIT" && pShot & tab & pName & tab & "its title needs" && tNeeds && "pixels and has" && the width of pButton
+         end if
+      end if
+      exit tourLookButton
+   end if
+   if not the showName of pButton then exit tourLookButton
+   tourBrandCheck pShot, pName, tLabel
+   if the style of pButton is not among the items of kLabelStyles then exit tourLookButton
+   if the icon of pButton is not 0 then exit tourLookButton
+   -- (its formattedWidth counts the margin after the label too)
+   put the formattedWidth of pButton - tourMargin(pButton, 3) into tNeeds
+   if tNeeds > the width of pButton + 2 then
+      tourRecord "FIT" && pShot & tab & pName & tab & "its label needs" && tNeeds && "pixels and has" && the width of pButton
+   end if
+end tourLookButton
+
+-- A field that shows words, not one to type in: its lines must fit, when
+-- it has no scroll bar to show the rest (an input's words scroll as they
+-- are typed)
+command tourLookField pShot, pField, pName
+   local tText, tNeeds, tHas
+   put the text of pField into tText
+   if tText is empty then exit tourLookField
+   tourBrandCheck pShot, pName, tText
+   if not the lockText of pField then exit tourLookField
+   if the dontWrap of pField and not the hScrollbar of pField and the width of pField > 4 then
+      put the formattedWidth of pField - tourMargin(pField, 3) into tNeeds
+      put the width of pField - the borderWidth of pField into tHas
+      if tNeeds > tHas + 2 then
+         tourRecord "FIT" && pShot & tab & pName & tab & "its words need" && tNeeds && "pixels and it has" && tHas
+      end if
+   end if
+   -- (more than half a line hidden at the bottom: less is the descent of
+   -- the last line's letters, which shows)
+   if not the vScrollbar of pField and the height of pField > 4 then
+      put the formattedHeight of pField - tourMargin(pField, 4) into tNeeds
+      put the height of pField - the borderWidth of pField into tHas
+      if tNeeds > tHas + the effective textHeight of pField / 2 then
+         tourRecord "FIT" && pShot & tab & pName & tab & "its lines need" && tNeeds && "pixels and it has" && tHas
+      end if
+   end if
+end tourLookField
+
+-- Two controls with words, in the same group or card, on each other by
+-- more than 3 pixels each way: the one in front hides the other's words
+-- ("Debug" under "Handler" in the Script Editor's menu bar)
+command tourOverlaps pShot
+   local tA, tB, tRectA, tRectB, tCount
+   set the itemDelimiter to tab
+   put the number of lines of sWorded into tCount
+   repeat with i = 1 to tCount
+      put line i of sWorded into tA
+      repeat with j = i + 1 to tCount
+         put line j of sWorded into tB
+         if item 1 of tA is not item 1 of tB then next repeat
+         set the itemDelimiter to comma
+         put item 2 of tA into tRectA
+         put item 2 of tB into tRectB
+         set the itemDelimiter to tab
+         if tourOverlapBy(tRectA, tRectB) > 3 then
+            tourRecord "FIT" && pShot & tab & item 3 of tA & tab & "under" && item 3 of tB
+         end if
+      end repeat
+   end repeat
+   set the itemDelimiter to comma
+end tourOverlaps
+
+-- By how many pixels two rects overlap, the less of the two ways
+function tourOverlapBy pA, pB
+   set the itemDelimiter to comma
+   return min(min(item 3 of pA, item 3 of pB) - max(item 1 of pA, item 1 of pB), \
+         min(item 4 of pA, item 4 of pB) - max(item 2 of pA, item 2 of pB))
+end tourOverlapBy
+
+function tourHasWords pControl
+   if word 1 of pControl is "field" then return the text of pControl is not empty
+   return the showName of pControl and (the label of pControl is not empty or the short name of pControl is not empty)
+end tourHasWords
+
+-- How wide pText is in pObject's font, size and style: drawn in a field
+-- of the tour's own, with no margins
+function tourTextWidth pObject, pText
+   local tField
+   put the long id of field "oxtbUiTourMeasure" of card 1 of stack "oxtbUiTour" into tField
+   set the dontWrap of tField to true
+   set the margins of tField to 0
+   set the textFont of tField to the effective textFont of pObject
+   set the textSize of tField to the effective textSize of pObject
+   set the textStyle of tField to the effective textStyle of pObject
+   -- (a menu's "&" marks its key: "&&" is one "&")
+   replace "&&" with numToChar(1) in pText
+   replace "&" with empty in pText
+   replace numToChar(1) with "&" in pText
+   set the text of tField to pText
+   return the formattedWidth of tField
+end tourTextWidth
+
+-- One BRAND line for each of LiveCode's or OXT Lite's names in pText
+command tourBrandCheck pShot, pWhere, pText
+   local tWord, tLine
+   repeat for each item tWord in kBrandWords
+      put tourLineWith(tWord, pText) into tLine
+      if tLine is not empty then
+         tourRecord "BRAND" && pShot & tab & pWhere & tab & tWord & tab & tLine
+      end if
+   end repeat
+end tourBrandCheck
+
+-- The first line of pText with pWord as a word of its own, in its letters,
+-- at most 100 characters of it: not after a letter, and not followed by a
+-- lower case one ("Rev" and "RevOnline", not "Review" or "revIDE")
+function tourLineWith pWord, pText
+   local tLine, tAt, tNext, tBefore, tAfter, tLower, tLetters
+   put "abcdefghijklmnopqrstuvwxyz" into tLower
+   put tLower & toUpper(tLower) into tLetters
+   set the caseSensitive to true
+   repeat for each line tLine in pText
+      put offset(pWord, tLine) into tAt
+      repeat while tAt > 0
+         put char tAt - 1 of tLine into tBefore
+         put char tAt + the number of chars of pWord of tLine into tAfter
+         if (tAt is 1 or tBefore is not among the chars of tLetters) and \
+               (tAfter is empty or tAfter is not among the chars of tLower) then
+            return char 1 to 100 of tLine
+         end if
+         put offset(pWord, tLine, tAt) into tNext
+         if tNext is 0 then exit repeat
+         add tNext to tAt
+      end repeat
+   end repeat
+   return empty
+end tourLineWith
+
+-- Whether a user sees the control: it and the groups it is in are shown,
+-- and some of it is inside each of those groups (which clip what they
+-- hold) and inside the window
+function tourShown pControl, pWidth, pHeight
+   local tObject, tRect
+   put the rect of pControl into tRect
+   if not tourMeets(tRect, 0 & comma & 0 & comma & pWidth & comma & pHeight) then return false
+   put pControl into tObject
+   repeat while word 1 of tObject is among the items of "button,field,group,graphic,image,scrollbar,player,EPS"
+      if not the visible of tObject then return false
+      if word 1 of tObject is "group" and not tourMeets(tRect, the rect of tObject) then return false
+      -- its owner's long id: the rest of its own ("button id 12 of ...")
+      put word 5 to -1 of tObject into tObject
+   end repeat
+   return true
+end tourShown
+
+-- Whether two rects share some pixels
+function tourMeets pA, pB
+   return item 1 of pA < item 3 of pB and item 1 of pB < item 3 of pA and \
+         item 2 of pA < item 4 of pB and item 2 of pB < item 4 of pA
+end tourMeets
+
+-- A margin of a field or button: 1 left, 2 top, 3 right, 4 bottom
+function tourMargin pObject, pSide
+   local tMargins
+   put the margins of pObject into tMargins
+   if the number of items of tMargins < 4 then return item 1 of tMargins
+   return item pSide of tMargins
+end tourMargin
+
+-- A control's name and number, as its card has it, for the log
+function tourControlName pControl
+   return word 1 of pControl && quote & the short name of pControl & quote && "(" & the number of pControl & ")"
+end tourControlName
+
+function tourFileName pText
+   local tName, tChar
+   repeat for each char tChar in toLower(pText)
+      if tChar is among the chars of "abcdefghijklmnopqrstuvwxyz0123456789" then
+         put tChar after tName
+      else if tChar is "&" then
+         put "-and-" after tName
+      else if tName is not empty and char -1 of tName is not "-" then
+         put "-" after tName
+      end if
+   end repeat
+   replace "--" with "-" in tName
+   if char -1 of tName is "-" then delete char -1 of tName
+   return tName
+end tourFileName
+
+command tourWait pMilliseconds
+   wait pMilliseconds milliseconds with messages
+end tourWait
+
+command tourRecord pLine
+   put textEncode(pLine & lf, "UTF-8") after URL ("binfile:" & sLog)
+end tourRecord
+
+function tourJoin pText
+   replace return with " | " in pText
+   return pText
+end tourJoin

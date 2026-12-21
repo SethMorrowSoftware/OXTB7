@@ -81,6 +81,25 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      # Pictures of every IDE window, light and dark (tools/ci/ui_tour.py).
+      # The look's findings on Windows are not in the baseline yet, so the
+      # step reports them without failing the build
+      - name: IDE screenshots, light and dark
+        if: matrix.arch == 'x64'
+        continue-on-error: true
+        timeout-minutes: 20
+        shell: pwsh
+        run: python tools/ci/ui_tour.py OXTB7-windows-${{ matrix.arch }} --out ide-screenshots --dark-desktop --title "IDE screenshots, Windows ${{ matrix.arch }}"
+
+      - name: Upload the IDE screenshots
+        if: always() && matrix.arch == 'x64'
+        uses: actions/upload-artifact@v7
+        with:
+          name: ide-screenshots-windows-${{ matrix.arch }}
+          path: ide-screenshots
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: Pack the IDE
         shell: pwsh
         run: Compress-Archive -Path OXTB7-windows-${{ matrix.arch }} -DestinationPath OXTB7-windows-${{ matrix.arch }}.zip
