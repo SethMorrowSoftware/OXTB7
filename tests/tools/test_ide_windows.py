@@ -2,8 +2,9 @@
 as tools/branding/patch_stacks.py leaves the stacks: the toolbar's menu
 widths, the Project Browser on a first start and its colours, the Script
 Editor's menus and docs pane, and words of LiveCode's and Revolution's in
-the windows. tests/ide/ide-windows.livecodescript and
-tests/ide/resource-center.livecodescript run the same handlers with the
+the windows, and labels Linux's and Windows' fonts cut off.
+tests/ide/ide-windows.livecodescript, tests/ide/resource-center.livecodescript
+and tests/ide/fit-labels.livecodescript run the same handlers with the
 engine.
 
     python3 -m unittest discover -s tests/tools"""
@@ -249,10 +250,12 @@ class TheScriptEditorTest(unittest.TestCase):
 
     def setUp(self):
         self.data = stack('revscripteditor.rev')
+        # (kept with LF; a Windows checkout may give CRLF, as
+        # patch_stacks.read() allows)
         with open(os.path.join(ROOT, 'tools', 'branding', 'scripts', 'se-colorization-schemes.old.txt'), 'rb') as f:
-            self.old = f.read()
+            self.old = f.read().replace(b'\r\n', b'\n')
         with open(os.path.join(ROOT, 'tools', 'branding', 'scripts', 'se-colorization-schemes.new.txt'), 'rb') as f:
-            self.new = f.read()
+            self.new = f.read().replace(b'\r\n', b'\n')
 
     def test_its_colours_are_made_to_read_on_a_dark_field(self):
         self.assertEqual(self.data.count(b'command seForDark @pArray'), 1)
@@ -395,6 +398,52 @@ class TheResourceCenterWordsTest(unittest.TestCase):
         text = library('oxtbhelp.livecodescript')
         self.assertIn('constant kRcTextColour = "34,34,34"', text)
         self.assertIn('if the textColor of tStack is empty then set the textColor of tStack to kRcTextColour', text)
+
+
+class TheCutLabelsTest(unittest.TestCase):
+    """Labels of the Standalone Settings and Find and Replace that Linux's
+    and Windows' wider fonts cut: made wider as each card opens
+    (tests/ide/fit-labels.livecodescript runs them)."""
+
+    def setUp(self):
+        self.front = library('revfrontscriptlibrary.livecodescript')
+
+    def body(self, name):
+        m = re.search(r'(?ms)^(?:on|command|function) %s\b.*?^end %s\b' % (name, name), self.front)
+        self.assertTrue(m, name)
+        return m.group(0)
+
+    def test_each_opening_card_asks_first_whatever_else_it_does(self):
+        text = self.body('preOpenCard')
+        ask = text.index('   try\n      oxtbFitLabelsLater the long id of the target\n   end try\n')
+        self.assertLess(ask, text.index('if lNoRecurse then'))
+        self.assertEqual(self.front.count('oxtbFitLabelsLater the long id of the target'), 1)
+
+    def test_only_the_two_windows_are_fitted(self):
+        self.assertIn('constant kOxtbFitStacks = "revStandaloneSettings,revSearch"', self.front)
+        for name in ('oxtbFitLabelsLater', 'oxtbFitLabels'):
+            text = self.body(name)
+            self.assertIn('is not among the items of kOxtbFitStacks then exit %s' % name, text)
+
+    def test_a_users_card_is_sent_nothing(self):
+        text = self.body('oxtbFitLabelsLater')
+        stacks = text.index('kOxtbFitStacks then exit oxtbFitLabelsLater')
+        self.assertLess(stacks, text.index('send "oxtbFitPendingLabels" to me'))
+
+    def test_only_a_labels_rect_is_set_and_only_on_the_open_card(self):
+        text = self.body('oxtbFitLabels')
+        sets = re.findall(r'(?m)^\s*set the (\w+) of (\w+)', text)
+        self.assertEqual(sets, [('rect', 'tControl')])
+        self.assertIn('the long id of this card of tStack is not tCard then exit oxtbFitLabels', text)
+        self.assertIn('if tNeeds <= 0 or tNeeds > kOxtbFitMost then next repeat', text)
+
+    def test_a_hidden_control_or_one_in_another_pane_does_not_block(self):
+        text = self.body('oxtbFitBlocked')
+        self.assertIn('if not oxtbFitSeen(tOther) then next repeat', text)
+        self.assertIn('if oxtbFitApart(pControl, tOther) then next repeat', text)
+
+    def test_the_engine_test_is_there(self):
+        self.assertTrue(os.path.isfile(os.path.join(ROOT, 'tests', 'ide', 'fit-labels.livecodescript')))
 
 
 class TheTourTest(unittest.TestCase):
