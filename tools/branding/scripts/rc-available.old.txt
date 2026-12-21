@@ -1,0 +1,7 @@
+function resourceAvailable pType, pTag
+   if pType is "script" or pTag is "userguide" then
+      return "true"
+   else
+      return there is a file (resourceGetFolder(pType, false) & slash & (resourceLocalFilename(pType, pTag)))
+   end if
+end resourceAvailable

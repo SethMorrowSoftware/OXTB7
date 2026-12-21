@@ -7,6 +7,12 @@ menu had left it out. tools/branding/patch_stacks.py changes the stacks,
 tools/branding/draw_branding.py draws the Resource Center's banner and
 footer, and tests/ide/resource-center.livecodescript lays them out with
 the engine.
+
+Its Tutorials' and Sample Projects' pages offered their stacks as
+downloads from RunRev's servers, which are gone; the stacks that come
+with OXTB7 open from Resources, and a page with no file offers none. Its
+sample scripts' pages name OXTB7 where they named Revolution and
+Transcript (the engine test checks each page's words).
 """
 import os
 import re
@@ -18,6 +24,8 @@ TOOLSET = os.path.join(ROOT, 'ide', 'Tools', 'Toolset')
 PALETTES = os.path.join(TOOLSET, 'palettes')
 SKIN = os.path.join(TOOLSET, 'resources', 'community', 'ideSkin')
 LIBRARY = os.path.join(TOOLSET, 'libraries', 'oxtbhelp.livecodescript')
+RESOURCES = os.path.join(ROOT, 'ide', 'Tools', 'Resources')
+SCRIPTS = os.path.join(ROOT, 'tools', 'branding', 'scripts')
 sys.path.insert(0, os.path.join(ROOT, 'tools', 'branding'))
 import ico  # noqa: E402
 
@@ -94,6 +102,49 @@ class TheResourceCenter(unittest.TestCase):
         for y in range(h):
             r, g, b = rows[y][4 * 1000:4 * 1000 + 3]
             self.assertLessEqual(max(r, g, b) - min(r, g, b), 40, y)
+
+
+class ItsStacks(unittest.TestCase):
+
+    def test_the_stacks_that_come_with_oxtb7_are_there(self):
+        text = read(LIBRARY).decode('utf-8')
+        found = re.findall(r'put "([a-z_]+\.rev)" & tab & "([^"]+)" & return after tStacks|'
+                           r'put "([a-z_]+\.rev)" & tab & "([^"]+)" after tStacks', text)
+        pairs = [(a or c, b or d) for a, b, c, d in found]
+        self.assertEqual(len(pairs), 6)
+        for tag, path in pairs:
+            self.assertTrue(os.path.isfile(os.path.join(RESOURCES, *path.split('/'))), path)
+
+    def test_its_handlers_are_oxtb7s(self):
+        # actionUpdate, resourceAvailable and resourceLaunch ask OXTB7's
+        # library; nothing else in the stack calls resourceDownload but the
+        # Actions group's mouseUp, for a resource that is not available,
+        # which a page no longer offers
+        data = read(PALETTES, 'revresourcecenter.rev')
+        for name in ('rc-action-update', 'rc-available', 'rc-launch'):
+            old = read(SCRIPTS, name + '.old.txt').replace(b'\r\n', b'\n')
+            new = read(SCRIPTS, name + '.new.txt').replace(b'\r\n', b'\n')
+            self.assertNotIn(old, data, name)
+            self.assertIn(new.rsplit(b'\n', 1)[0], data, name)
+        self.assertIn(b'dispatch "oxtbResourceOffer" to stack "oxtbHelp"', data)
+        self.assertNotIn(b'put resourceGetFolder("stack", true) & slash & tTag into tFile', data)
+
+    def test_the_library_answers_both(self):
+        text = read(LIBRARY).decode('utf-8')
+        for handler in ('command oxtbResourceFind pType, pTag', 'command oxtbResourceOffer pType, pTag',
+                        'command oxtbResourceCenterSampleWords pStack'):
+            self.assertIn(handler, text)
+        self.assertIn('      oxtbResourceCenterSampleWords tStack\n', text)
+        # the samples' buttons' words, light on the system's dark face
+        self.assertIn('command oxtbResourceCenterButtonWords pStack', text)
+        self.assertIn('      oxtbResourceCenterButtonWords tStack\n', text)
+
+    def test_its_constants_come_before_their_use(self):
+        # a constant read before its line is its own name (engine note 1.2)
+        text = read(LIBRARY).decode('utf-8')
+        for name in re.findall(r'(?m)^constant (k\w+)', text):
+            first = re.search(r'\b%s\b' % name, text).start()
+            self.assertEqual(text.rfind('\n', 0, first) + 1, text.find('constant %s' % name), name)
 
 
 if __name__ == '__main__':

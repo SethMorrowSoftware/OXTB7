@@ -45,8 +45,10 @@ script "oxtbhelp"
 --
 -- So is the Resource Center (palettes/revresourcecenter.rev): its
 -- preOpenStack sends oxtbResourceCenterSetup here, which opens a first
--- start on Getting Started and gives its Getting Started and User Guide
--- pages OXTB7's words. See "The Resource Center".
+-- start on Getting Started and gives its Getting Started, User Guide and
+-- sample script pages OXTB7's words, and its pages ask here which of
+-- their stacks they can open (oxtbResourceOffer, oxtbResourceFind). See
+-- "The Resource Center".
 
 constant kWebsite = "https://sethmorrowsoftware.github.io/OXTB7/"
 constant kRepository = "https://github.com/SethMorrowSoftware/OXTB7"
@@ -324,7 +326,25 @@ private command oxtbStartCenterTitles
    repeat for each item tField in kStartCenterTitles
       set the textColor of field tField of card "menu" of stack kStartCenter to tColour
    end repeat
+   set the foregroundColor of card "menu" of stack kStartCenter to oxtbStartCenterWordsColour()
 end oxtbStartCenterTitles
+
+-- The rest of its words (each link's, the samples', the recent stacks,
+-- "Open..." and "Show on startup") take its card's mid grey, made for a
+-- white window: on the dark IDE's dark grey they were dim, 68 of 255 apart
+-- in lightness (the screenshot tour's INK). A light grey while the IDE is
+-- dark; the card's own grey, as the stack has it, while it is light.
+constant kWordsLight = "111,111,111"
+constant kWordsDark = "176,176,176"
+function oxtbStartCenterWordsColour
+   local tDark
+   put false into tDark
+   try
+      put value("oxtbIdeDark()", stack "oxtbToolbar") into tDark
+   end try
+   if tDark is true then return kWordsDark
+   return kWordsLight
+end oxtbStartCenterWordsColour
 
 -- A link's words: its field's first line the title, its second the line
 -- under it. Putting text into a line keeps that line's style (Getting
@@ -473,7 +493,197 @@ command oxtbResourceCenterSetup
       set the text of field id kRcUserGuideField of card "UserGuide" of tStack to \
             oxtbResourceCenterWords("UserGuide")
    end try
+   try
+      oxtbResourceCenterSampleWords tStack
+   end try
+   try
+      oxtbResourceCenterButtonWords tStack
+   end try
 end oxtbResourceCenterSetup
+
+-- The samples' push buttons, option menus and combo boxes (in each page's
+-- group "Example") are drawn with the system's face, which is dark while
+-- the IDE is dark, and took the stack's dark grey words: dark on dark.
+-- While the IDE is dark they take the IDE's own colour for words (Home's,
+-- the system's, light); while it is light, the stack's, as before. A
+-- button with a colour of its own (its face or its words, as none is
+-- saved with one) is left as it is.
+function oxtbResourceCenterFaced pButton
+   if the backgroundColor of pButton is not empty then return false
+   switch the style of pButton
+      case "standard"
+      case "default"
+      case "rectangle"
+      case "roundrect"
+      case "shadow"
+         return true
+      case "menu"
+         return the menuMode of pButton is among the items of "option,comboBox"
+   end switch
+   return false
+end oxtbResourceCenterFaced
+
+command oxtbResourceCenterButtonWords pStack
+   local tDark, tColour, tCard, tGroup, tButton
+   put false into tDark
+   try
+      put value("oxtbIdeDark()", stack "oxtbToolbar") into tDark
+   end try
+   if tDark is true then
+      put "255,255,255" into tColour
+      try
+         if there is a stack "Home" then put the effective foregroundColor of stack "Home" into tColour
+      end try
+   end if
+   repeat with tCard = 1 to the number of cards of pStack
+      if there is not a group "Example" of card tCard of pStack then next repeat
+      put the long id of group "Example" of card tCard of pStack into tGroup
+      repeat with tButton = 1 to the number of buttons of tGroup
+         if oxtbResourceCenterFaced(the long id of button tButton of tGroup) then
+            set the foregroundColor of button tButton of tGroup to tColour
+         end if
+      end repeat
+   end repeat
+end oxtbResourceCenterButtonWords
+
+-- The sample scripts' pages (each card whose page offers its script to
+-- copy) explained the language as Revolution's, which named it
+-- Transcript: "Remember that in Revolution, menus are implemented as
+-- buttons", "Transcript treats everything as text". Their words name
+-- OXTB7, the language or the engine, by these phrases, styles kept (in
+-- each field's htmlText). The Revolution mailing list keeps its name, and
+-- the Tutorials' pages, articles their authors wrote for Revolution's
+-- newsletter, are left as they were written.
+function oxtbResourceCenterPhrases
+   local tPhrases
+   put "a Revolution message" & tab & "a built-in message" & return after tPhrases
+   put "The Revolution engine" & tab & "The engine" & return after tPhrases
+   put "certain Transcript functions" & tab & "certain functions" & return after tPhrases
+   put "a Transcript synonym" & tab & "a synonym" & return after tPhrases
+   put "Transcript" & tab & "OXTB7" & return after tPhrases
+   put "Revolution" & tab & "OXTB7" after tPhrases
+   return tPhrases
+end oxtbResourceCenterPhrases
+
+-- pText with the phrases' new words, the Revolution mailing list's name
+-- kept
+function oxtbResourceCenterSampleText pText
+   local tPhrase
+   set the itemDelimiter to tab
+   replace "Revolution mailing list" with numToChar(1) in pText
+   repeat for each line tPhrase in oxtbResourceCenterPhrases()
+      replace item 1 of tPhrase with item 2 of tPhrase in pText
+   end repeat
+   replace numToChar(1) with "Revolution mailing list" in pText
+   return pText
+end oxtbResourceCenterSampleText
+
+-- A sample script's page: its words are in its group "mainContent" (the
+-- list is in a group every page has), and it offers its script to copy
+-- (the stack's cTypes, which keeps "Display "Hello World""'s by another
+-- name: the stack's actionUpdate looks it up by the card's id)
+constant kRcHelloWorldCard = 91444
+constant kRcHelloWorldName = "Display HelloWorld"
+
+function oxtbResourceCenterSamplePage pCard
+   local tName
+   if the id of pCard is kRcHelloWorldCard then
+      put kRcHelloWorldName into tName
+   else
+      put the short name of pCard into tName
+   end if
+   return the cTypes[tName & ",right"] of the owner of pCard is "script" \
+         and there is a group "mainContent" of pCard
+end oxtbResourceCenterSamplePage
+
+
+command oxtbResourceCenterSampleWords pStack
+   local tCard, tGroup, tField, tHtml
+   repeat with tCard = 1 to the number of cards of pStack
+      if not oxtbResourceCenterSamplePage(the long id of card tCard of pStack) then next repeat
+      put the long id of group "mainContent" of card tCard of pStack into tGroup
+      repeat with tField = 1 to the number of fields of tGroup
+         if "Revolution" is not in the text of field tField of tGroup \
+               and "Transcript" is not in the text of field tField of tGroup then next repeat
+         put the htmlText of field tField of tGroup into tHtml
+         set the htmlText of field tField of tGroup to oxtbResourceCenterSampleText(tHtml)
+      end repeat
+   end repeat
+end oxtbResourceCenterSampleWords
+
+-- The Tutorials' and Sample Projects' pages offered each page's stack
+-- (and on some a video or a PDF) as a download from RunRev's servers
+-- (revonline.runrev.com), which are gone: the download failed, and the
+-- Resource Center then tried to open the file it had not got. A stack
+-- that comes with OXTB7, in its Resources folder, opens from there, as the
+-- Start Center's samples do; a file downloaded before, into the user
+-- folder's Resources, opens from there as before; and a page whose file
+-- is in neither offers none. The stacks that come with OXTB7: a page's
+-- file (its tag), a tab and the file in Resources, a line each.
+function oxtbResourceCenterStacks
+   local tStacks
+   put "internet_chat.rev" & tab & "Sample Projects/Internet Chat.rev" & return after tStacks
+   put "simple_calculator.rev" & tab & "Sample Projects/Simple Calculator.rev" & return after tStacks
+   put "video_capture.rev" & tab & "Sample Projects/Video Capture.rev" & return after tStacks
+   put "bouncy.rev" & tab & "Sample Projects/Bouncy.rev" & return after tStacks
+   put "browser_sampler.rev" & tab & "Examples/Browser Sampler.rev" & return after tStacks
+   put "sqlite_sampler.rev" & tab & "Examples/SQLite Sampler.rev" after tStacks
+   return tStacks
+end oxtbResourceCenterStacks
+
+-- The file of a page's resource of type pType (stack, pdf or video) and
+-- tag pTag, as the result: the file that comes with OXTB7, or where the
+-- Resource Center downloaded it to (resourceGetFolder and
+-- resourceLocalFilename, the stack's own), there or not
+command oxtbResourceFind pType, pTag
+   local tStack, tFolder, tName
+   if pType is "stack" then
+      set the itemDelimiter to tab
+      repeat for each line tStack in oxtbResourceCenterStacks()
+         if item 1 of tStack is pTag then
+            put revEnvironmentResourcesPath(item 2 of tStack) into tName
+            if there is a file tName then return tName
+         end if
+      end repeat
+   end if
+   switch pType
+      case "stack"
+         put "Tutorials" into tFolder
+         break
+      case "pdf"
+      case "video"
+         put "Video Tutorials" into tFolder
+         break
+      default
+         return empty
+   end switch
+   put pTag into tName
+   set the itemDelimiter to "."
+   if the number of items of tName > 1 then delete the last item of tName
+   switch pType
+      case "pdf"
+         put ".pdf" after tName
+         break
+      case "video"
+         put ".avi" after tName
+         break
+      default
+         put ".rev" after tName
+   end switch
+   put revEnvironmentUserResourcesPath(tFolder, false) into tFolder
+   if tFolder is empty then return empty
+   return tFolder & slash & tName
+end oxtbResourceFind
+
+-- The type of the resource a page offers, as the result: pType, or empty
+-- when the page cannot open it (a page shows no button for an empty one)
+command oxtbResourceOffer pType, pTag
+   if pType is empty then return empty
+   if pType is "script" or pTag is "userguide" then return pType
+   oxtbResourceFind pType, pTag
+   if the result is not empty and there is a file the result then return pType
+   return empty
+end oxtbResourceOffer
 
 ------------------------------------------------------------ The Dictionary
 

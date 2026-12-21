@@ -229,6 +229,12 @@ command checkTheTitles
    repeat for each item tField in "projects title,getting started title,resources title,samples title"
       check "title" && quote & tField & quote && "is in it", the textColor of field tField of card "menu" of stack "revStartCenter" is tWant
    end repeat
+   -- and the rest of its words: the card's grey as saved while the IDE is
+   -- light, a light grey while it is dark
+   put value("oxtbStartCenterWordsColour()", stack "oxtbHelp") into tWant
+   check "its words' colour is light or dark's", (tWant is "111,111,111" and value("oxtbStartCenterTitleColour()", stack "oxtbHelp") is "100,116,139") \
+         or (tWant is "176,176,176" and value("oxtbStartCenterTitleColour()", stack "oxtbHelp") is "192,192,192")
+   check "its card's words are in it", the foregroundColor of card "menu" of stack "revStartCenter" is tWant
 end checkTheTitles
 
 -- a click on a link: launchResource hands it to the library

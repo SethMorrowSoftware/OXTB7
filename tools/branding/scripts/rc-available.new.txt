@@ -1,0 +1,5 @@
+function resourceAvailable pType, pTag
+   -- OXTB7: what OXTB7's library offers (oxtbResourceOffer)
+   dispatch "oxtbResourceOffer" to stack "oxtbHelp" with pType, pTag
+   return the result is not empty
+end resourceAvailable

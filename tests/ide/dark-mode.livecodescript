@@ -26,6 +26,9 @@ script "oxtb7DarkModeTest"
 --   Script Editor's window light blue links while the IDE is dark, and
 --   the olive while it is light. Its "Full Document" and "Launch
 --   Documentation" buttons are wider, for Linux's and Windows' fonts.
+-- * The Start Center's words but its titles were its card's mid grey on
+--   the dark window: oxtbStartCenterWordsColour gives a light grey while
+--   the IDE is dark.
 -- * Preferences' Updates pane, on a first start (its four settings not
 --   set yet), set a checkbox's hilite to empty: the error stopped the
 --   card's preOpenCard and the pane did not open. One not set is false.
@@ -66,12 +69,14 @@ on startup
          check "the desktop is light", the systemAppearance is "light"
          checkTheEditorColours false
          checkTheLogo false
+         checkTheStartCenterWords false
          checkTheDictionary false
          checkTheDocsPane false
          appearance "dark"
          check "the desktop is dark", the systemAppearance is "dark"
          checkTheEditorColours true
          checkTheLogo true
+         checkTheStartCenterWords true
          checkTheDictionary true
          checkTheDocsPane true
       end if
@@ -187,6 +192,20 @@ command checkTheEditorColours pDark
    check "dark: with a background colour chosen, black stays black", \
          forDark("if color", "0,0,0", "255,255,255") is "0,0,0"
 end checkTheEditorColours
+
+-- The Start Center's words but its titles take its card's mid grey,
+-- made for a white window, dim on the dark IDE's dark grey: oxtbhelp's
+-- oxtbStartCenterWordsColour gives a light grey while the IDE is dark,
+-- and the card's own grey while it is light
+command checkTheStartCenterWords pDark
+   local tColour
+   put value("oxtbStartCenterWordsColour()", stack "oxtbHelp") into tColour
+   if pDark then
+      check "dark: the Start Center's words are light grey", tColour is "176,176,176"
+   else
+      check "light: the Start Center's words are its card's grey", tColour is "111,111,111"
+   end if
+end checkTheStartCenterWords
 
 command checkTheLogo pDark
    local tHome, tPath, tSkin

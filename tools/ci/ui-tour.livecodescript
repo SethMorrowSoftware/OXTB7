@@ -321,13 +321,16 @@ on tour_dictionary
    close stack "revDictionary"
 end tour_dictionary
 
--- its first card, and each card the tree on its left opens
+-- its first card, and a card of each kind the tree on its left opens:
+-- Getting Started, the User Guide, a sample script, a sample project
+-- (its stack comes with OXTB7) and a tutorial (an article whose stack was
+-- on RunRev's servers, which are gone)
 on tour_resource_center
    local tCard
    tourHelp "Resource Center"
    tourWait 1000
    tourShot "revResourceCenter", "resource-center"
-   repeat for each item tCard in "GettingStarted,UserGuide"
+   repeat for each item tCard in "GettingStarted,UserGuide,Textmenu:populatingwithcontent,InternetChat,Hangman"
       if there is a card tCard of stack "revResourceCenter" then
          go card tCard of stack "revResourceCenter"
          tourWait 500

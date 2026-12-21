@@ -520,8 +520,10 @@ class BaselineTest(unittest.TestCase):
     def test_liveCodes_name_is_kept_only_where_it_is_the_right_one(self):
         # the About box's copyright and credits, LiveCode 7.1.4's release
         # notes in the Help menu, the names of libraries a stack's
-        # settings keep, and the Script Editor's colour scheme a user's
-        # preferences keep by name; any other is a window still LiveCode's
+        # settings keep, the Script Editor's colour scheme a user's
+        # preferences keep by name, and a Resource Center tutorial, an
+        # article written for Revolution's newsletter; any other is a
+        # window still LiveCode's
         brand = sorted(tuple(l.split('\t')[1:3]) for l in self.lines if l.startswith('BRAND'))
         self.assertEqual(brand, sorted([
             ('about', 'field "Copyright" (1)'),
@@ -529,6 +531,7 @@ class BaselineTest(unittest.TestCase):
             ('about', 'field "Credits" (3)'),
             ('menu-Help', 'menu "Help"'),
             ('preferences-script-editor', 'button "Colorization Scheme" (10)'),
+            ('resource-center-hangman', 'field "Field" (104)'),
             ('standalone-settings-general', 'field "scriptlibraries" (4)'),
             ('toolbar', 'button "Help" (10)')]))
 
