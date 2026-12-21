@@ -8,7 +8,10 @@ script "oxtb7ResourceCenterTest"
 -- Started and User Guide pages said "Please visit our Lessons Portal" and
 -- linked lessons.runrev.com, which is gone; oxtbResourceCenterSetup, which
 -- its preOpenStack sends, gives them OXTB7's words, and the pictures link
--- www.openxtalk.org.
+-- www.openxtalk.org. On a first start, with no page kept, it opened on the
+-- card the stack was saved on, a sample script about Revolution, with
+-- Sample Projects hilited in its list; oxtbResourceCenterSetup now opens
+-- it on Getting Started, hilited.
 --
 -- Run by tools/ci/ide_checks.py with the IDE engine, no IDE:
 --
@@ -18,7 +21,7 @@ script "oxtb7ResourceCenterTest"
 --    OXTB7_TEST_OUT  file to write the results to: a PASS or FAIL line
 --                    for each check, then DONE
 
-local sOut
+local sOut, sPrefs
 
 on startup
    try
@@ -31,6 +34,7 @@ on startup
       checkTheHeaderAndFooter
       checkTheCeilingSample
       checkThePages
+      checkTheFirstPage
    catch tError
       put "FAIL error:" && line 1 of tError & return after sOut
    end try
@@ -48,6 +52,16 @@ end ideCoreFolderPath
 function revEnvironmentToolsetPath
    return $OXTB7_TOOLSET
 end revEnvironmentToolsetPath
+
+-- the documentation library's, which keeps the Resource Center's
+-- preferences
+function revDocumentationPrefGet pPref
+   return sPrefs[pPref]
+end revDocumentationPrefGet
+
+command revDocumentationPrefSet pPref, pValue
+   put pValue into sPrefs[pPref]
+end revDocumentationPrefSet
 
 command check pWhat, pOk
    if pOk is true then
@@ -136,3 +150,31 @@ command checkThePages
    -- the library has no words for a page it does not know
    check "no words for another page", value("oxtbResourceCenterWords(" & quote & "Other" & quote & ")", stack "oxtbHelp") is empty
 end checkThePages
+
+-- The page it opens on: Getting Started on a first start, hilited in its
+-- list; the page and hilite a user left it on after that
+command checkTheFirstPage
+   local tError, tTree, tId
+   put empty into sPrefs
+   try
+      dispatch "oxtbResourceCenterSetup" to stack "oxtbHelp"
+   catch tError
+   end try
+   check "a first start runs without an error", tError is empty
+   check "a first start opens on Getting Started", sPrefs["lastCard"] is "GettingStarted"
+   check "there is such a card", there is a card "GettingStarted" of stack "revResourceCenter"
+   -- the id the list gives Getting Started's branch (its setGettingStartedBranch)
+   put the long id of group "Tree" of card "GettingStarted" of stack "revResourceCenter" into tTree
+   put value("branchCreateId(" & quote & "0" & quote & " & return & " & quote & "false" & quote & " & return & " \
+         & quote & "Getting Started" & quote & " & return & 0 & return & empty)", tTree) into tId
+   check "and hilites Getting Started in its list", sPrefs["resourceTree"] is tId and tId is not empty
+   put "Arrays" into sPrefs["lastCard"]
+   put "abc" & return & "def" & tab & "true" into sPrefs["resourceTree"]
+   dispatch "oxtbResourceCenterSetup" to stack "oxtbHelp"
+   check "after that it opens on the page it was left on", sPrefs["lastCard"] is "Arrays"
+   check "with the list as it was left", sPrefs["resourceTree"] is "abc" & return & "def" & tab & "true"
+   -- a list left with nothing hilited is left so too
+   put empty into sPrefs["lastCard"]
+   dispatch "oxtbResourceCenterSetup" to stack "oxtbHelp"
+   check "a list kept with no page is left as it was", sPrefs["lastCard"] is empty
+end checkTheFirstPage

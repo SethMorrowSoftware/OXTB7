@@ -38,8 +38,9 @@ script "oxtbhelp"
 -- menu's item of the same tag opens. See "The Start Center" below.
 --
 -- So is the Resource Center (palettes/revresourcecenter.rev): its
--- preOpenStack sends oxtbResourceCenterSetup here, which gives its Getting
--- Started and User Guide pages OXTB7's words. See "The Resource Center".
+-- preOpenStack sends oxtbResourceCenterSetup here, which opens a first
+-- start on Getting Started and gives its Getting Started and User Guide
+-- pages OXTB7's words. See "The Resource Center".
 
 constant kWebsite = "https://sethmorrowsoftware.github.io/OXTB7/"
 constant kRepository = "https://github.com/SethMorrowSoftware/OXTB7"
@@ -400,6 +401,19 @@ constant kResourceCenter = "revResourceCenter"
 constant kRcGettingStartedField = 563246
 constant kRcUserGuideField = 779515
 
+-- The page a first start opens on. With no page kept in the preferences
+-- the stack stayed on the card it was saved on, a sample script about
+-- Revolution, under the list's hilite of the card it was saved from
+-- (Sample Projects). Its preferences keep the page by its card's name and
+-- the list's hilite by its branch's id, the base64 of the MD5 of the
+-- branch's name and its two other lines (branchCreateId).
+constant kRcFirstCard = "GettingStarted"
+constant kRcFirstBranch = "Getting Started0"
+
+function oxtbResourceCenterFirstTree
+   return base64Encode(md5Digest(kRcFirstBranch))
+end oxtbResourceCenterFirstTree
+
 function oxtbResourceCenterWords pPage
    switch pPage
       case "GettingStarted"
@@ -413,12 +427,19 @@ function oxtbResourceCenterWords pPage
    return empty
 end oxtbResourceCenterWords
 
--- Sent by the Resource Center's preOpenStack: each page's words. A page
--- that is not there is left as it is.
+-- Sent by the Resource Center's preOpenStack, after it loads its
+-- preferences: the page a first start opens on, and each page's words. A
+-- page that is not there is left as it is.
 command oxtbResourceCenterSetup
    local tStack
    if there is not a stack kResourceCenter then exit oxtbResourceCenterSetup
    put the long id of stack kResourceCenter into tStack
+   try
+      if revDocumentationPrefGet("lastCard") is empty and revDocumentationPrefGet("resourceTree") is empty then
+         revDocumentationPrefSet "lastCard", kRcFirstCard
+         revDocumentationPrefSet "resourceTree", oxtbResourceCenterFirstTree()
+      end if
+   end try
    try
       set the text of field id kRcGettingStartedField of card "GettingStarted" of tStack to \
             oxtbResourceCenterWords("GettingStarted")

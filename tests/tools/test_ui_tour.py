@@ -152,6 +152,82 @@ class PageTest(unittest.TestCase):
         self.assertIn('take it out of the baseline): `BRAND | x | y | Rev`', out)
 
 
+class FirstStartTest(unittest.TestCase):
+    """Each run starts from no preferences, and the user's come back"""
+
+    def setUp(self):
+        self.home = tempfile.mkdtemp()
+        self.prefs = os.path.join(self.home, '.runrev', 'preferences')
+
+    def tearDown(self):
+        shutil.rmtree(self.home)
+
+    def write(self, name, words):
+        with open(os.path.join(self.prefs, name), 'w') as f:
+            f.write(words)
+
+    def read(self, name):
+        with open(os.path.join(self.prefs, name)) as f:
+            return f.read()
+
+    def test_the_users_preferences_are_set_aside_and_put_back(self):
+        os.makedirs(self.prefs)
+        self.write('oxtb7.rev', 'the user\'s')
+        with ui_tour.first_start(self.prefs):
+            self.assertFalse(os.path.exists(self.prefs))
+            os.makedirs(self.prefs)
+            self.write('oxtb7.rev', 'the run\'s')
+        self.assertEqual(self.read('oxtb7.rev'), 'the user\'s')
+        self.assertEqual(os.listdir(os.path.dirname(self.prefs)), ['preferences'])
+
+    def test_put_back_when_the_run_fails(self):
+        os.makedirs(self.prefs)
+        self.write('oxtb7.rev', 'the user\'s')
+        with self.assertRaises(ValueError):
+            with ui_tour.first_start(self.prefs):
+                os.makedirs(self.prefs)
+                raise ValueError('the IDE did not start')
+        self.assertEqual(self.read('oxtb7.rev'), 'the user\'s')
+
+    def test_a_user_with_none_is_left_with_none(self):
+        with ui_tour.first_start(self.prefs):
+            os.makedirs(self.prefs)
+            self.write('oxtb7.rev', 'the run\'s')
+        self.assertFalse(os.path.exists(self.prefs))
+
+    def test_a_folder_left_by_a_killed_run_is_never_overwritten(self):
+        os.makedirs(self.prefs)
+        os.makedirs(self.prefs + '.oxtb7-ui-tour-kept')
+        with self.assertRaises(RuntimeError):
+            with ui_tour.first_start(self.prefs):
+                pass
+        self.assertTrue(os.path.isdir(self.prefs + '.oxtb7-ui-tour-kept'))
+        self.assertTrue(os.path.isdir(self.prefs))
+
+    def test_the_folder_is_the_ides(self):
+        # home.rev's revInternal__SetupPaths
+        folder = ui_tour.preferences_folder()
+        if sys.platform == 'win32':
+            self.assertTrue(folder.endswith(os.path.join('RunRev', 'Preferences')))
+        elif sys.platform == 'darwin':
+            self.assertTrue(folder.endswith(os.path.join('Library', 'Preferences', 'RunRev')))
+        else:
+            import pwd
+            self.assertEqual(folder, os.path.join(pwd.getpwuid(os.getuid()).pw_dir, '.runrev', 'preferences'))
+        with open(os.path.join(ROOT, 'ide', 'Tools', 'Toolset', 'home.rev'), 'rb') as f:
+            home = f.read()
+        self.assertIn(b'put the folder & slash & ".runrev/preferences" into sPreferencesPath', home)
+        self.assertIn(b'put specialFolderPath(0x001a) & "/RunRev/Preferences" into sPreferencesPath', home)
+        self.assertIn(b'put specialFolderPath("Preferences") & "/RunRev" into sPreferencesPath', home)
+
+    def test_every_run_is_a_first_start(self):
+        source = text(os.path.join(ROOT, 'tools', 'ci', 'ui_tour.py'))
+        start = source.index('def run_tour(')
+        body = source[start:source.index('\ndef ', start + 1)]
+        self.assertIn('with first_start(preferences_folder()):', body)
+        self.assertLess(body.index('first_start'), body.index('run_ide('))
+
+
 class TourScriptTest(unittest.TestCase):
     """The tour's script, its baseline and ui_tour.py agree"""
 

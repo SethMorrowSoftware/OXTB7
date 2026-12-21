@@ -11,10 +11,17 @@
 The other IDE checks run the engine with -ui, or picture only the toolbar,
 the Tools palette and a few windows (ide_smoke.py --shots); none of them
 opens each of the IDE's windows as a user does. This starts the package's
-IDE, as a user does, with a home folder of its own (so a user's first
-start), and names tools/ci/ui-tour.livecodescript on its command line; the
-IDE opens it once it has started, and it opens the windows one by one,
-pictures each and looks through it (see the script for which, and how).
+IDE, as a user does, on a user's first start, and names
+tools/ci/ui-tour.livecodescript on its command line; the IDE opens it once
+it has started, and it opens the windows one by one, pictures each and
+looks through it (see the script for which, and how).
+
+A first start: each run has a home folder of its own, and the IDE's
+preferences are set aside while it runs and put back after. The IDE does
+not keep them under $HOME: on Linux and the BSDs it reads "~" as the home
+folder the system has for the user (getpwuid), so a window kept as the
+last run left it (the Resource Center showed the page the light run had
+closed it on, in the dark run and in every run after).
 
 Dark is the IDE in a dark desktop, as ide_smoke.py makes one: on Linux a
 dark GTK 2 theme and a gsettings that says the desktop prefers dark; on
@@ -38,6 +45,7 @@ out of it. Only the Python 3 standard library is used.
 """
 
 import argparse
+import contextlib
 import html
 import os
 import re
@@ -167,18 +175,58 @@ def tour_env(work, appearance, out_dir, only):
     return env
 
 
+def preferences_folder():
+    """The folder the IDE keeps its preferences in (home.rev's
+    revInternal__SetupPaths), or None"""
+    if sys.platform == 'win32':
+        appdata = os.environ.get('APPDATA')
+        return os.path.join(appdata, 'RunRev', 'Preferences') if appdata else None
+    if sys.platform == 'darwin':
+        return os.path.join(os.path.expanduser('~'), 'Library', 'Preferences', 'RunRev')
+    # "~" as the engine reads it: the system's home folder for the user,
+    # whatever $HOME says
+    import pwd
+    return os.path.join(pwd.getpwuid(os.getuid()).pw_dir, '.runrev', 'preferences')
+
+
+@contextlib.contextmanager
+def first_start(folder):
+    """The IDE's preferences folder set aside while the block runs, so that
+    the IDE starts as it does the first time; then the user's put back, and
+    the run's thrown away. Set aside beside itself, so that a run that is
+    killed leaves it there to be found."""
+    if not folder:
+        yield
+        return
+    kept = folder + '.oxtb7-ui-tour-kept'
+    if os.path.exists(kept):
+        raise RuntimeError('%s is there from a tour that did not finish: put it back '
+                           'as %s (or delete it) and run the tour again' % (kept, folder))
+    had = os.path.exists(folder)
+    if had:
+        os.rename(folder, kept)
+    try:
+        yield
+    finally:
+        if os.path.isdir(folder):
+            shutil.rmtree(folder, ignore_errors=True)
+        if had:
+            os.rename(kept, folder)
+
+
 def run_tour(package, appearance, out_dir, only, timeout, work, dark_desktop=False):
-    """Runs the tour once; its lines, parsed"""
+    """Runs the tour once, from a first start; its lines, parsed"""
     if os.path.isdir(out_dir):
         shutil.rmtree(out_dir)
     os.makedirs(out_dir)
     env = tour_env(work, appearance, out_dir, only)
     log = env['OXTB7_TOUR_LOG']
     ide = ide_smoke.ide_paths(package)[0]
-    if appearance == 'dark' and dark_desktop and sys.platform in ('darwin', 'win32'):
-        with ide_smoke.dark_desktop():
-            return run_ide(ide, package, env, log, out_dir, timeout)
-    return run_ide(ide, package, env, log, out_dir, timeout)
+    with first_start(preferences_folder()):
+        if appearance == 'dark' and dark_desktop and sys.platform in ('darwin', 'win32'):
+            with ide_smoke.dark_desktop():
+                return run_ide(ide, package, env, log, out_dir, timeout)
+        return run_ide(ide, package, env, log, out_dir, timeout)
 
 
 def run_ide(ide, package, env, log, out_dir, timeout):

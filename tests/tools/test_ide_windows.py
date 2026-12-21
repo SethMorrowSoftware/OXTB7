@@ -112,6 +112,29 @@ class TheResourceCenterTest(unittest.TestCase):
         # before it locks messages and sizes itself, as before
         self.assertLess(text.index(b'oxtbResourceCenterSetup'), text.index(b'   lock messages\n   local tWidth\n'))
 
+    def test_a_first_start_opens_on_getting_started(self):
+        # the setup runs after the preferences are loaded and before the
+        # stack reads the page and the list's hilite from them
+        text = handler(stack('revresourcecenter.rev'), 'preOpenStack')
+        setup = text.index(b'oxtbResourceCenterSetup')
+        self.assertLess(text.index(b'   prefLoad\n'), setup)
+        self.assertLess(setup, text.index(b'put prefGet("resourceTree") into tState'))
+        self.assertLess(setup, text.index(b'put prefGet("lastCard") into tCard'))
+        lib = library('oxtbhelp.livecodescript')
+        start = lib.index('command oxtbResourceCenterSetup')
+        body = lib[start:lib.index('end oxtbResourceCenterSetup', start)]
+        self.assertIn('if revDocumentationPrefGet("lastCard") is empty and '
+                      'revDocumentationPrefGet("resourceTree") is empty then', body)
+        self.assertIn('revDocumentationPrefSet "lastCard", kRcFirstCard', body)
+        self.assertIn('constant kRcFirstCard = "GettingStarted"', lib)
+        # the list's id of Getting Started: its branch's name and two other
+        # lines, as setGettingStartedBranch gives them
+        self.assertIn('constant kRcFirstBranch = "Getting Started0"', lib)
+        self.assertIn(b'put urlEncode("0" & return & "false" & return & "Getting Started" & return & 0 & return & "")',
+                      stack('revresourcecenter.rev'))
+        self.assertIn(b'return base64Encode(md5digest(line 3 of pBranchDetails & line 4 of pBranchDetails & '
+                      b'line 5 of pBranchDetails))', stack('revresourcecenter.rev'))
+
     def test_its_links_go_to_openxtalk_org(self):
         data = stack('revresourcecenter.rev')
         self.assertNotIn(b'lessons.runrev.com', data)
