@@ -7,8 +7,17 @@ button no taller than its words, which is how the IDE lays them out (the
 Inspector's are 14 pixels high), the tails of g, p and y were cut off:
 "Live Resizing", "Purge stack on close", "Don't search", "Preview selected
 image". OXTB7 moves a one-line label up by as much as it would be cut,
-while its top stays inside the button. A label that fits is drawn where it
-was, so every button that drew its words whole draws them the same.
+while its letters stay inside the button. A label that fits is drawn where
+it was, so every button that drew its words whole draws them the same.
+
+How far the tails go is the font's descent, or a quarter of its ascent
+where that is more: Linux gives a font's line height less its ascent as
+its descent, 2 for DejaVu Sans at 12 (the IDE's font on many Linux
+systems, and on GitHub's Ubuntu runners), while its g goes 3 below the
+line. How far up the line may go is the button's top, and a sixth of the
+font's ascent above it, the room an ascent keeps above capitals for
+accents (DejaVu Sans at 12: ascent 12, an H 10 tall), so in a font whose
+line is taller than a 14-pixel check box the tails still show.
 
 The engine-run check is the screenshot tour's (tools/ci/ui-tour.livecodescript,
 tourDescentCheck): each check box and radio button of every window it
@@ -40,11 +49,31 @@ class LabelDescent(unittest.TestCase):
 
     def test_a_one_line_label_that_would_be_cut_moves_up(self):
         self.assertIn(
-            'if (nlines == 1) { int32_t t_cut, t_room; '
-            't_cut = (sy + fdescent) - (t_content_rect . y + t_content_rect . height); '
-            't_room = (sy - fascent) - t_content_rect . y; '
+            'if (nlines == 1) { int32_t t_tails, t_cut, t_room; '
+            't_tails = MCMax(fdescent, (fascent + 3) / 4); '
+            't_cut = (sy + t_tails) - (t_content_rect . y + t_content_rect . height); '
+            't_room = (sy - fascent) - t_content_rect . y + fascent / 6; '
             'if (t_cut > 0 && t_room > 0) sy -= MCMin(t_cut, t_room); } '
             'uint2 starty = sy;', self.src)
+
+    def test_the_measures_of_two_linux_fonts(self):
+        # the rule above, by the numbers the engine gets for the IDE's
+        # 14-pixel check boxes at size 12 (centery 17, top 10, bottom 24;
+        # sy as LiveCode 7.1.4 places the line)
+        def moved(ascent, descent, height):
+            sy = 17 - (height >> 1) + ascent + descent - 2
+            tails = max(descent, (ascent + 3) // 4)
+            cut = (sy + tails) - 24
+            room = (sy - ascent) - 10 + ascent // 6
+            return min(cut, room) if cut > 0 and room > 0 else 0
+        # Liberation Sans 12 (ascent 11, descent 3, height 15): up 1, as
+        # the first version of this did
+        self.assertEqual(moved(11, 3, 15), 1)
+        # DejaVu Sans 12 (ascent 12, descent 2, height 15): up 1; the
+        # first version moved it none, and its g lost its bottom row
+        self.assertEqual(moved(12, 2, 15), 1)
+        # Liberation Sans 11 in the same box fits: not moved
+        self.assertEqual(moved(10, 3, 14), 0)
 
     def test_it_is_placed_as_before_first(self):
         # the line is placed as LiveCode 7.1.4 places it, and by the icon
