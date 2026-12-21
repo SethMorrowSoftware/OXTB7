@@ -42,9 +42,29 @@ command checkPreferences
    checkTheColourMenus tStack
    checkTheUpdatesPane tStack
    checkCheckForUpdates
+   checkTheLegacyDrivers tStack
    check "the grid size field Reset fills is on the Appearance pane", there is a field "gridSize" of card "Appearance" of stack tStack, true
    check "the General pane has none", there is a field "gridSize" of card "general" of stack tStack, false
 end checkPreferences
+
+-- Compatibility: Revolution 2.8.1's database drivers are not downloaded
+-- (Download Now fetched a stack from OXT Lite 7's address and ran it), and
+-- the pane says why
+command checkTheLegacyDrivers pStack
+   local tGroup
+   put the long id of group "Compatibility" of card "Compatibility" of stack pStack into tGroup
+   set the visible of button "Download Now" of tGroup to true
+   dispatch "legacyDriversUpdateControls" to tGroup
+   check "Compatibility: Download Now is hidden", the visible of button "Download Now" of tGroup, false
+   check "Compatibility: and out of the pane", the left of button "Download Now" of tGroup > the right of tGroup, true
+   check "Compatibility: there is no address to download from", value("legacyDriversInstallationUrl()", tGroup), empty
+   check "Compatibility: the pane says why", "are not offered for download" is in the text of field "Label" of tGroup, true
+   check "Compatibility: and so does the text it puts back", "are not offered for download" is in the cLegacyDriversNotPresentText of tGroup, true
+   check "Compatibility: the old address is gone", "openxtalk.net" is in the script of tGroup, false
+   if the platform is "Linux" then
+      check "Compatibility: on Linux the pane is off, as before", the enabled of tGroup, false
+   end if
+end checkTheLegacyDrivers
 
 command checkTheColourMenus pStack
    local tCard

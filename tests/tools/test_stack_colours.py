@@ -20,8 +20,17 @@ card's), and white otherwise, as before (engine/src/object.cpp,
 MCObjectGetDarkTextColor). A colour any object of the stack sets is used as
 before, and a light desktop draws everything as LiveCode 7.1.4 did.
 
+But a button's words on a face a dark GTK theme draws (a standard
+button's the stack leaves unfilled, an option menu's, a bordered
+pulldown's, a tabbed panel's tabs: MCObjectIsOnDarkThemeFace) are on that
+dark face, not on the light background the stack paints: they are never
+drawn black for it, and a dark colour an owner sets (the Mobile Template
+sample's stack sets black) gives way to the theme's light words, the IDE
+Home stack's colour or white. Its colours, as scripts read them, are as
+the stack set them; a colour the button sets itself is used as before.
+
 The engine-run checks: tests/ide/standalone-colours.livecodescript builds
-two stacks into Linux standalones with the package's own standalone engine
+four stacks into Linux standalones with the package's own standalone engine
 and starts each on a light and on a dark desktop; the screenshot tour's
 user-stacks step and its INK line (tools/ci/ui-tour.livecodescript,
 tourInkCheck) read the words of every control it pictures in the IDE, in
@@ -129,15 +138,19 @@ class DarkWords(unittest.TestCase):
         self.assertIn('if (MClook != LF_DARK) for (MCObject *t_owner = p_object -> getparent(); '
                       't_owner != nil && t_owner != MCdispatcher && t_owner != t_home; '
                       't_owner = t_owner -> getparent()) if (t_owner -> getcindex(DI_FORE, i) '
-                      '|| t_owner -> getpindex(DI_FORE, i) || t_owner -> getflag(F_DISABLED)) '
-                      'return false;', self.check)
+                      '|| t_owner -> getpindex(DI_FORE, i) || t_owner -> getflag(F_DISABLED)) {', self.check)
+        # used, but for a dark colour on a face a dark theme draws
+        owner = self.check[self.check.index('t_owner -> getflag(F_DISABLED)) {'):]
+        self.assertTrue(owner.split('} return false; }', 1)[1].lstrip().startswith(
+            'if (!MCObjectIsOnDarkThemeFace(p_object) && MCObjectIsOnLight(p_object, dc))'), owner[:600])
         # the walk it stands in for
         forecolor = body(self.src, 'Boolean MCObject::getforecolor(')
         self.assertIn('if (di == DI_FORE && flags & F_DISABLED) { c = dc->getgray(); return True; }', forecolor)
 
     def test_black_on_light_and_white_as_before(self):
-        self.assertIn('if (MCObjectIsOnLight(p_object, dc)) { r_color = dc -> getblack(); return true; }',
-                      self.check)
+        # (never on a face a dark theme draws, light as the stack is)
+        self.assertIn('if (!MCObjectIsOnDarkThemeFace(p_object) && MCObjectIsOnLight(p_object, dc)) '
+                      '{ r_color = dc -> getblack(); return true; }', self.check)
         # the IDE's Home stack's white, or in a standalone the white OXT
         # Lite 7 set as the stack's colour
         self.assertTrue(self.check.endswith(
@@ -185,6 +198,74 @@ class DarkWords(unittest.TestCase):
         self.assertFalse(light((0x2b, 0x2b, 0x2b)))  # the dark GTK theme's
 
 
+class DarkThemeFaces(unittest.TestCase):
+    """A button's words on a face a dark GTK theme draws"""
+
+    def setUp(self):
+        self.src = code(read('engine', 'src', 'object.cpp'))
+        self.check = body(self.src, 'static bool MCObjectGetDarkTextColor(')
+        self.face = body(self.src, 'static bool MCObjectIsOnDarkThemeFace(')
+        self.dark = body(self.src, 'static bool MCObjectSetsDarkWords(')
+
+    def test_only_buttons_and_only_a_dark_gtk_theme(self):
+        # Windows' and macOS's themes keep their faces light
+        self.assertIn('if (p_object -> gettype() != CT_BUTTON || !IsNativeGTK()) return false;', self.face)
+        self.assertIn('const MCColor& t_back = MCscreen -> background_pixel; '
+                      'if (299 * (uint32_t)t_back . red + 587 * (uint32_t)t_back . green '
+                      '+ 114 * (uint32_t)t_back . blue >= 1000 * 0x8000U) return false;', self.face)
+        # the same test buttondraw.cpp makes
+        draw = code(read('engine', 'src', 'buttondraw.cpp'))
+        self.assertIn('return 299 * (uint32_t)t_back . red + 587 * (uint32_t)t_back . green '
+                      '+ 114 * (uint32_t)t_back . blue < 1000 * 0x8000U;', draw)
+
+    def test_the_faces_the_theme_draws(self):
+        # a standard button's, as button.h's standardbtn() and noback
+        self.assertIn('case F_STANDARD: case F_RECTANGLE: if (!(t_flags & F_3D) || (t_flags & F_AUTO_ARM) '
+                      '|| !(t_flags & F_SHOW_BORDER) || (t_flags & F_SHADOW) || !(t_flags & F_OPAQUE)) '
+                      'return false; if (p_object -> getcindex(DI_BACK, i) || p_object -> getpindex(DI_BACK, i)) '
+                      'return false;', self.face)
+        header = code(read('engine', 'src', 'button.h'))
+        for flag in ('flags & F_3D', '!(flags & F_AUTO_ARM)', 'flags & F_SHOW_BORDER', '!(flags & F_SHADOW)',
+                     'flags & F_OPAQUE'):
+            self.assertIn(flag, header[header.index('#define standardbtn()'):][:700], flag)
+        # an option menu's, a bordered pulldown's, a tabbed panel's tabs
+        self.assertIn('case WM_OPTION: return MCcurtheme -> iswidgetsupported(WTHEME_TYPE_OPTIONBUTTON) == True;',
+                      self.face)
+        self.assertIn('case WM_PULLDOWN: return (t_flags & F_SHOW_BORDER) != 0 '
+                      '&& MCcurtheme -> iswidgetsupported(WTHEME_TYPE_PULLDOWN) == True;', self.face)
+        self.assertIn('case WM_TOP_LEVEL: return MCcurtheme -> iswidgetsupported(WTHEME_TYPE_TAB) == True;',
+                      self.face)
+        # not a check box's or a radio button's: their words are on the card
+        self.assertNotIn('F_CHECK', self.face)
+        self.assertNotIn('F_RADIO', self.face)
+
+    def test_a_dark_colour_an_owner_sets_gives_way_there(self):
+        self.assertIn('if (!t_owner -> getflag(F_DISABLED) && MCObjectIsOnDarkThemeFace(p_object) '
+                      '&& MCObjectSetsDarkWords(t_owner, dc)) {', self.check)
+        # the IDE's Home stack's colour, or white
+        self.assertIn('if (t_home != nil && t_home -> getcindex(DI_FORE, i) && t_home -> getforecolor(DI_FORE, '
+                      'False, False, r_color, t_pattern, x, y, dc, t_home) && t_pattern == nil) return true; '
+                      'r_color = dc -> getwhite(); return true; }', self.check)
+        # a colour the button sets itself comes first, as before
+        self.assertLess(self.check.index('if (p_object -> getcindex(DI_FORE, i) || p_object -> getpindex(DI_FORE, i) '
+                                         '|| p_object -> getflag(F_DISABLED)) return false;'),
+                        self.check.index('MCObjectIsOnDarkThemeFace'))
+
+    def test_a_dark_colour_is_one_under_half_luma(self):
+        self.assertIn('if (!p_owner -> getcindex(DI_FORE, i)) return false;', self.dark)
+        self.assertIn('if (!p_owner -> getforecolor(DI_FORE, False, False, t_colour, t_pattern, x, y, dc, p_owner) '
+                      '|| t_pattern != nil) return false;', self.dark)
+        self.assertIn('return 299 * (uint32_t)t_colour . red + 587 * (uint32_t)t_colour . green '
+                      '+ 114 * (uint32_t)t_colour . blue < 1000 * 0x8000U;', self.dark)
+
+        def dark(rgb):
+            r, g, b = (c * 257 for c in rgb)
+            return 299 * r + 587 * g + 114 * b < 1000 * 0x8000
+        self.assertTrue(dark((0, 0, 0)))          # the Mobile Template's black
+        self.assertFalse(dark((255, 255, 0)))     # the tour's yellow words
+        self.assertFalse(dark((230, 230, 230)))   # a light grey
+
+
 class EngineRunTest(unittest.TestCase):
     def setUp(self):
         self.test = read('tests', 'ide', 'standalone-colours.livecodescript')
@@ -193,8 +274,13 @@ class EngineRunTest(unittest.TestCase):
         self.assertIn('_internal deploy linux tDeploy', self.test)
         self.assertIn('/Runtime/Linux', self.test)
         self.assertIn('repeat for each item tLook in "light,dark"', self.test)
-        self.assertIn('buildStandalone "OxtbRed", "200,30,30", "255,255,0", tEngine', self.test)
-        self.assertIn('buildStandalone "OxtbWhite", "255,255,255", empty, tEngine', self.test)
+        self.assertIn('buildStandalone "OxtbRed", "200,30,30", "255,255,0", tEngine, "field"', self.test)
+        self.assertIn('buildStandalone "OxtbWhite", "255,255,255", empty, tEngine, "field"', self.test)
+        # black words on a standard button's and an option menu's faces
+        self.assertIn('buildStandalone "OxtbButton", "251,249,244", "0,0,0", tEngine, "button"', self.test)
+        self.assertIn('buildStandalone "OxtbMenu", "251,249,244", "0,0,0", tEngine, "menu"', self.test)
+        self.assertIn('repeat for each item tKind in "Button,Menu"', self.test)
+        self.assertIn('set the menuMode of button "Words" to "option"', self.test)
         # a dark desktop is the GTK 2 theme the engine draws with, which it
         # asks first (engine/src/sysspec.cpp), and gsettings
         self.assertIn('GTK2_RC_FILES=', self.test)

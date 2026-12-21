@@ -8,6 +8,11 @@ script "oxtb7MessageWatcherTest"
 -- when it is a file in the Toolset folder; a user's stack of such a name
 -- elsewhere is still the user's, and nothing else changes.
 --
+-- Its Message Type field started 10 pixels inside its label, "Message
+-- Type:", where Linux's fonts draw the colon, so the words touched the
+-- field's border. resizeStack now starts the field 4 pixels after the
+-- label's words, and where they are narrower, where it started before.
+--
 -- Run by tools/ci/ide_checks.py with the IDE engine, no IDE:
 --
 --    oxtb7 -ui tests/ide/message-watcher.livecodescript
@@ -21,6 +26,7 @@ local sOut
 on startup
    try
       checkMessageWatcher
+      checkTypeField
    catch tError
       put "FAIL error:" && line 1 of tError & return after sOut
    end try
@@ -80,6 +86,57 @@ command checkMessageWatcher
    lock messages
    delete file tFile
 end checkMessageWatcher
+
+-- the Message Type field after its label, as the window opens and as it
+-- is resized: in the engine's own fonts, in larger words that are wider
+-- than the field's old place in any font, and in narrower ones
+command checkTypeField
+   local tWatcher, tCard, tLabel, tField
+   lock messages
+   if there is not a stack "revPreferences" then create stack "revPreferences"
+   get the name of stack ($OXTB7_TOOLSET & "/palettes/revmessagewatcher.rev")
+   put the short name of stack ($OXTB7_TOOLSET & "/palettes/revmessagewatcher.rev") into tWatcher
+   go stack tWatcher
+   put the long id of this card of stack tWatcher into tCard
+   put the long id of field "Type Label" of tCard into tLabel
+   put the long id of field "Message Type" of tCard into tField
+   set the defaultStack to tWatcher
+   unlock messages
+
+   dispatch "resizeStack" to tCard
+   check "the label has words", the formattedWidth of tLabel > 0, true
+   check "the field starts after the label's words, or where it did", \
+         the left of tField, max(labelWords(tLabel) + 4, the right of tLabel - 10)
+   check "it ends 8 pixels from the window's edge", the right of tField, the width of tCard - 8
+   check "it is beside its label", the top of tField, the top of tLabel
+   check "it is as tall as before", the height of tField, 23
+   check "Object Name ends where it does", the right of field "Object Name" of tCard, the width of tCard - 8
+
+   lock messages
+   set the textSize of tLabel to 18
+   set the width of stack tWatcher to the width of stack tWatcher + 60
+   unlock messages
+   dispatch "resizeStack" to tCard
+   check "larger words reach past the field's old place", labelWords(tLabel) > the right of tLabel - 10, true
+   check "the field starts 4 pixels after them", the left of tField, labelWords(tLabel) + 4
+   check "and ends 8 pixels from the wider window's edge", the right of tField, the width of tCard - 8
+
+   lock messages
+   set the textSize of tLabel to 8
+   unlock messages
+   dispatch "resizeStack" to tCard
+   check "with narrower words, where it started before", the left of tField, the right of tLabel - 10
+   check "and still to 8 pixels from the edge", the right of tField, the width of tCard - 8
+   lock messages
+   set the textSize of tLabel to empty
+   close stack tWatcher
+   unlock messages
+end checkTypeField
+
+-- where a label field's words end
+function labelWords pLabel
+   return the left of pLabel + the formattedWidth of pLabel - the rightMargin of pLabel
+end labelWords
 
 command check pName, pGot, pWanted
    if pGot is pWanted then

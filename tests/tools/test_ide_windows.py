@@ -593,6 +593,49 @@ class TheDarkMessageFieldsTest(unittest.TestCase):
         self.assertIn(b'Multiple Lines', box)
 
 
+class TheDarkErrorGridTest(unittest.TestCase):
+    """The script error window's list draws the line between its columns
+    in its borderColor, saved light grey; in a dark IDE it is a dark grey
+    as the window opens (tests/ide/dark-words.livecodescript runs the
+    handler, and the screenshot tour pictures the window)."""
+
+    def setUp(self):
+        self.front = library('revfrontscriptlibrary.livecodescript')
+
+    def body(self, name):
+        m = re.search(r'(?ms)^(?:on|command|function) %s\b.*?^end %s\b' % (name, name), self.front)
+        self.assertTrue(m, name)
+        return m.group(0)
+
+    def test_each_opening_stack_asks_whether_the_ide_is_dark(self):
+        text = self.body('preOpenStack')
+        self.assertIn('   try\n      oxtbDarkErrorGrid the long id of the target, the systemAppearance is "dark"\n   end try\n', text)
+        self.assertLess(text.index('oxtbDarkErrorGrid'), text.index('pass preOpenStack'))
+
+    def test_its_constants_come_before_its_handler(self):
+        self.assertIn('constant kOxtbErrorGrid = "220,220,220"', self.front)
+        self.assertIn('constant kOxtbDarkErrorGrid = "64,64,64"', self.front)
+        handler_at = self.front.index('command oxtbDarkErrorGrid')
+        self.assertLess(self.front.index('constant kOxtbErrorGrid'), handler_at)
+        self.assertLess(self.front.index('constant kOxtbDarkErrorGrid'), handler_at)
+
+    def test_only_the_toolset_error_window_and_only_dark(self):
+        text = self.body('oxtbDarkErrorGrid')
+        self.assertIn('if pDark is not true then exit oxtbDarkErrorGrid', text)
+        self.assertIn('if the short name of pTarget is not "revErrorDisplay" then exit oxtbDarkErrorGrid', text)
+        self.assertIn('if not (the effective filename of pTarget begins with revEnvironmentToolsetPath() & slash) '
+                      'then exit oxtbDarkErrorGrid', text)
+        # the saved grey only; never saved
+        self.assertIn('if the borderColor of tField is kOxtbErrorGrid then\n'
+                      '      set the borderColor of tField to kOxtbDarkErrorGrid', text)
+        self.assertNotIn('save stack', text)
+
+    def test_the_field_is_the_stacks_own(self):
+        window = stack('reverrordisplay.rev')
+        self.assertIn(b'Error', window)
+        self.assertIn(b'revErrorDisplay', window)
+
+
 class TheDarkIconsTest(unittest.TestCase):
     """The Inspector's three dark icons (the table grid, Center, the
     Geometry pane's arrows) in a dark IDE: a light copy with the same id in
@@ -683,11 +726,31 @@ class TheMessageWatcherTest(unittest.TestCase):
     def test_the_engine_test_is_there(self):
         self.assertTrue(os.path.isfile(os.path.join(ROOT, 'tests', 'ide', 'message-watcher.livecodescript')))
 
+    def test_the_message_type_field_starts_after_its_labels_words(self):
+        # it started 10 pixels inside "Message Type:", where Linux's fonts
+        # draw the colon; it starts after the words, or there when they
+        # are narrower, and ends 8 pixels from the window's edge as before
+        text = handler(stack('revmessagewatcher.rev'), 'resizeStack')
+        self.assertIn(b'get max(the formattedWidth of fld "Type Label" - 4, '
+                      b'the right of fld "Type Label" - 10)', text)
+        self.assertIn(b'set the rect of fld "Message Type" to it, the top of fld "Type Label", '
+                      b'the width of me - 8, the top of fld "Type Label" + 23', text)
+        self.assertNotIn(b'set the left of field "Message Type"', text)
+        self.assertNotIn(b'set the width of field "Message Type"', text)
+        # the rest of the window is laid out as before
+        for line in (b'set the width of field "Object Name" to the width of this card - the left of field '
+                     b'"Object Name" - 8',
+                     b'set the right of fld "object name" to the right of this cd - 8',
+                     b'set the top of fld "Type Label" to the bottom of fld "Messages" + 40',
+                     b'# OK-2008-03-14 : Bug 6064'):
+            self.assertIn(line, text)
+
 
 class ThePreferencesTest2(unittest.TestCase):
     """Reset All Preferences to Defaults, which stopped on an error after
     it made the new preferences; the colour menus' labels; the Updates
-    pane (tests/ide/preferences.livecodescript runs them, and the tour's
+    pane; the Compatibility pane's legacy drivers, never downloaded
+    (tests/ide/preferences.livecodescript runs them, and the tour's
     preferences-reset step clicks Reset in the whole IDE)."""
 
     def setUp(self):
@@ -719,6 +782,31 @@ class ThePreferencesTest2(unittest.TestCase):
         # (padded() puts its spaces above the handler's last line)
         head = text.rsplit(b'\n', 1)[0]
         self.assertTrue(head in self.data)
+
+    def test_legacy_drivers_are_never_downloaded(self):
+        # Download Now fetched a stack from OXT Lite 7's address and ran it
+        self.assertFalse(b'openxtalk.net' in self.data)
+        self.assertFalse(b'LegacyDriverInstaller.rev"' in self.data)
+        self.assertTrue(b'  return empty -- OXTB7: none to download' in self.data)
+        with open(os.path.join(ROOT, 'tools', 'branding', 'scripts', 'prefs-legacy-drivers.new.txt'), 'rb') as f:
+            text = f.read().replace(b'\r\n', b'\n').decode('ascii')
+        # hidden first, on every platform; never shown again
+        self.assertLess(text.index('  set the visible of button "Download Now" of me to false\n'),
+                        text.index('  if the platform is "linux" then\n'))
+        self.assertEqual(text.count('"Download Now" of me to true'), 0)
+        # drivers already installed are offered as before
+        self.assertIn('    if legacyDriversPresent() then\n'
+                      '      set the visible of button "Use Legacy Drivers" of me to true\n', text)
+        self.assertIn('set the text of field "Label" of me to the cLegacyDriversNotPresentText of me', text)
+        # the words, the field's and the property's it puts back
+        self.assertEqual(self.data.count(b'The older ones, from version 2.8.1, are not offered for download'), 2)
+        self.assertFalse(b'Click the download button' in self.data)
+        # shown on Linux too, where the screenshot tour's BRAND check reads
+        # it: no other product's name
+        self.assertEqual(self.data.count(b'changed in version 2.9.'), 2)
+        self.assertEqual(self.data.count(b'they only work in old 32-bit versions.'), 2)
+        self.assertFalse(b'32-bit Revolution' in self.data)
+        self.assertFalse(b'changed in Revolution 2.9' in self.data)
 
     def test_check_for_updates_runs_oxtb7s_updater_first(self):
         ide = library('revidelibrary.livecodescript')

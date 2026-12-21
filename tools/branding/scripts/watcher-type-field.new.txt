@@ -1,0 +1,5 @@
+  set the right of fld "object name" to the right of this cd - 8
+  set the top of fld "Type Label" to the bottom of fld "Messages" + 40
+  -- OXTB7: after its label's words
+  get max(the formattedWidth of fld "Type Label" - 4, the right of fld "Type Label" - 10)
+  set the rect of fld "Message Type" to it, the top of fld "Type Label", the width of me - 8, the top of fld "Type Label" + 23

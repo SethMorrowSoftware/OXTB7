@@ -1,0 +1,31 @@
+command legacyDriversUpdateControls
+  if the platform is "linux" then
+    set the enabled of me to false
+    set the hilite of button "Use Legacy Drivers" of me to false
+  else
+    set the enabled of me to true
+    # OK-2008-01-07 : Bug 5710
+    -- The cancel button must be dynamically set to match the loc of the progress bar in order to ensure it is lined up on all platforms.
+    --    set the loc of button "Cancel" of me to (item 1 of the loc of button "Cancel" of me), (item 2 of the loc of scrollbar "Progress Scrollbar" of me)
+    send "updateControls" to stack "revLegacyDownloadProgress"
+    if legacyDriversPresent() then
+      set the visible of button "Use Legacy Drivers" of me to true
+      set the left of button "Use Legacy Drivers" of me to the left of me + 13
+      
+      set the visible of button "Download Now" of me to false
+      set the left of button "Download Now" of me to the right of me + 20
+      
+      set the text of field "Label" of me to the cLegacyDriversPresentText of me
+      set the right of field "Status" of me to the right of me
+      set the loc of field "Status" of me to (item 1 of the loc of field "Status" of me), (item 2 of the loc of button "Use Legacy Drivers" of me - 1) 
+    else
+      set the visible of button "Use Legacy Drivers" of me to false
+      set the left of button "Use Legacy Drivers" of me to the right of me + 20
+      
+      set the visible of button "Download Now" of me to true
+      set the left of button "Download Now" of me to the left of me + 15
+      
+      set the text of field "Label" of me to the cLegacyDriversNotPresentText of me
+      set the left of field "Status" of me to the right of button "Download Now" of me + 10
+      set the loc of field "Status" of me to (item 1 of the loc of field "Status" of me), (item 2 of the loc of button "Download Now" of me)
+    end if

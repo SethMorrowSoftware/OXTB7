@@ -81,9 +81,10 @@ FIT	linux	resource-center-textmenu-populatingwithcontent	field "Explanation" (10
 # the Inspector's Geometry diagram's grey labels on its grey; the About
 # box's grey version line; the Dictionary's sorted column's label on its
 # gradient; the Script Editor's line numbers and the Application Browser's
-# hint, grey on grey; and the Mobile Template sample's title, and its
-# buttons, whose words the sample sets black, on the dark face a dark
-# desktop theme gives them
+# hint, grey on grey; and the Mobile Template sample's title. (Its Update
+# and Reset buttons, whose words the sample sets black, were black on the
+# dark face a dark desktop theme gives them; they take the theme's light
+# words there now, engine/src/object.cpp MCObjectIsOnDarkThemeFace.)
 INK	linux	project-browser	field "script_lines" (4)
 INK	linux	project-browser	field "script_lines" (20)
 INK	linux	project-browser	field "script_lines" (24)
@@ -107,5 +108,3 @@ INK	linux	dictionary-entry	field "HeaderLabel" (117)
 INK	linux	script-editor	field "Numbers" (4)
 INK	linux	application-browser	field "select a card" (3)
 INK	linux	samples-mobiletemplate	field "title" (1)
-INK	linux	samples-mobiletemplate	button "Update" (6)
-INK	linux	samples-mobiletemplate	button "Reset" (10)

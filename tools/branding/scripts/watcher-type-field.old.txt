@@ -1,0 +1,6 @@
+  set the width of field "Message Type" of me to the width of me - the left of field "Message Type" of me - 8
+  
+  set the right of fld "object name" to the right of this cd - 8
+  set the top of field "Type Label" to the bottom of field "Messages" + 40
+  set the top of field "Message Type" to the bottom of field "Messages" + 40
+  set the left of field "Message Type" of me to the right of field "Type Label" of me - 10

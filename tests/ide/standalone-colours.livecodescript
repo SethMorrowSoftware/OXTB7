@@ -12,15 +12,25 @@ script "oxtb7StandaloneColoursTest"
 -- engine/src/object.cpp (MCObjectGetDarkTextColor) say how OXTB7 draws
 -- them now.
 --
--- Two stacks are built into Linux standalones with the package's own
+-- A button's words are on the face the theme draws, not on the stack's
+-- background: on a dark desktop a dark GTK theme draws a standard
+-- button's face and an option menu's dark, so black words a stack sets
+-- for its light background were black on dark grey there. They take the
+-- theme's light words on those faces now; the stack's colours, as its
+-- scripts read them, are as it set them, and a light desktop draws them
+-- black as before.
+--
+-- Four stacks are built into Linux standalones with the package's own
 -- standalone engine (Runtime/Linux/<processor>/Standalone): one red with
--- yellow words, one white whose words have no colour. Each is started
+-- yellow words, one white whose words have no colour, and two light ones
+-- whose words are black, with a standard button and with an option menu.
+-- Each is started
 -- under xvfb-run on a light desktop, then on a dark one (the dark GTK 2
 -- theme of tools/ci/ide_smoke.py, which the engine draws with and asks
 -- first, and a gsettings first on the PATH that says the desktop prefers
 -- dark), and writes the colours it sees and
--- how far, in lightness, its field's words are from what they are drawn
--- on in a picture of its card.
+-- how far, in lightness, its field's or button's words are from what
+-- they are drawn on in a picture of its card.
 --
 -- Run by tools/ci/ide_checks.py with the IDE engine, no IDE:
 --
@@ -62,14 +72,16 @@ command check pName, pGot, pWanted
 end check
 
 command checkTheStandalones
-   local tEngine, tReport, tLook
+   local tEngine, tReport, tLook, tKind
    put specialFolderPath("temporary") & "/oxtb7-standalone-colours-" & the milliseconds into sFolder
    create folder sFolder
    put standaloneEngine() into tEngine
    check "the package has a Linux standalone engine", there is a file tEngine, true
    if there is not a file tEngine then exit checkTheStandalones
-   buildStandalone "OxtbRed", "200,30,30", "255,255,0", tEngine
-   buildStandalone "OxtbWhite", "255,255,255", empty, tEngine
+   buildStandalone "OxtbRed", "200,30,30", "255,255,0", tEngine, "field"
+   buildStandalone "OxtbWhite", "255,255,255", empty, tEngine, "field"
+   buildStandalone "OxtbButton", "251,249,244", "0,0,0", tEngine, "button"
+   buildStandalone "OxtbMenu", "251,249,244", "0,0,0", tEngine, "menu"
    repeat for each item tLook in "light,dark"
       put runStandalone("OxtbRed", tLook) into tReport
       check "the red stack, on a" && tLook && "desktop, says so", line 3 of tReport, tLook
@@ -80,6 +92,13 @@ command checkTheStandalones
       check "the white stack keeps its background on a" && tLook && "desktop", line 1 of tReport, "255,255,255"
       check "the white stack's words have no colour on a" && tLook && "desktop", line 2 of tReport, empty
       check "the white stack's words stand out on a" && tLook && "desktop (" & line 4 of tReport & ")", line 4 of tReport > 90, true
+      repeat for each item tKind in "Button,Menu"
+         put runStandalone("Oxtb" & tKind, tLook) into tReport
+         check "the" && tKind && "stack keeps its background on a" && tLook && "desktop", line 1 of tReport, "251,249,244"
+         check "the" && tKind && "stack keeps its black words, as its scripts read them, on a" && tLook && "desktop", line 2 of tReport, "0,0,0"
+         check "and its" && tolower(tKind) && "inherits them, as before, on a" && tLook && "desktop", line 5 of tReport, "0,0,0"
+         check "the" && tolower(tKind) & "'s words stand out from its face on a" && tLook && "desktop (" & line 4 of tReport & ")", line 4 of tReport > 90, true
+      end repeat
    end repeat
 end checkTheStandalones
 
@@ -94,26 +113,52 @@ function standaloneEngine
    return tRuntime & "/" & line 1 of tFolders & "/Standalone"
 end standaloneEngine
 
--- A stack with pBack and pFore as its colours and a field with no colour
--- of its own, built into a standalone in the test's folder. The
--- standalone writes to $OXTB7_APP_REPORT its stack's colours, the
--- systemAppearance, and how far (of 255) the lightness farthest from the
--- commonest is from it where its field's words are, in a picture of its
--- card, then quits.
-command buildStandalone pName, pBack, pFore, pEngine
-   local tDeploy, tScript, tDefault
+-- A stack with pBack and pFore as its colours and, by pKind, a field, a
+-- standard button or an option menu with no colour of its own ("Words"),
+-- built into a standalone in the test's folder. The standalone writes to
+-- $OXTB7_APP_REPORT its stack's colours, the systemAppearance, how far
+-- (of 255) the lightness farthest from the commonest is from it where
+-- the words are, in a picture of its card, and the words' colour as its
+-- scripts read it (the effective foregroundColor), then quits.
+command buildStandalone pName, pBack, pFore, pEngine, pKind
+   local tDeploy, tScript, tDefault, tWhere
    put the defaultStack into tDefault
    create stack pName
    set the rect of stack pName to 100,100,420,220
    set the backgroundColor of stack pName to pBack
    set the foregroundColor of stack pName to pFore
    set the defaultStack to pName
-   create field "Words"
-   set the rect of field "Words" to 20,20,300,60
-   set the opaque of field "Words" to false
-   set the showBorder of field "Words" to false
-   set the textSize of field "Words" to 24
-   put "WWWWWWWWWWWW" into field "Words"
+   switch pKind
+      case "button"
+         -- a standard button the stack leaves unfilled: the theme's face
+         create button "Words"
+         set the style of button "Words" to "standard"
+         set the rect of button "Words" to 20,20,300,70
+         set the textSize of button "Words" to 24
+         set the label of button "Words" to "WWWWWWWW"
+         -- inside its border
+         put "the rect of button" && quote & "Words" & quote into tWhere
+         break
+      case "menu"
+         create button "Words"
+         set the style of button "Words" to "menu"
+         set the menuMode of button "Words" to "option"
+         set the rect of button "Words" to 20,20,300,70
+         set the textSize of button "Words" to 24
+         set the text of button "Words" to "WWWWWW" & return & "Other"
+         set the label of button "Words" to "WWWWWW"
+         -- (its arrow at the right is the theme's)
+         put "the rect of button" && quote & "Words" & quote into tWhere
+         break
+      default
+         create field "Words"
+         set the rect of field "Words" to 20,20,300,60
+         set the opaque of field "Words" to false
+         set the showBorder of field "Words" to false
+         set the textSize of field "Words" to 24
+         put "WWWWWWWWWWWW" into field "Words"
+         put "the formattedRect of line 1 of field" && quote & "Words" & quote into tWhere
+   end switch
    put "on openStack" & return & \
          "   send " & quote & "appReport" & quote & " to me in 500 milliseconds" & return & \
          "end openStack" & return & \
@@ -125,7 +170,13 @@ command buildStandalone pName, pBack, pFore, pEngine
          "   set the text of image " & quote & "Picture" & quote & " to tPicture" & return & \
          "   put the imageData of image " & quote & "Picture" & quote & " into tData" & return & \
          "   put the width of image " & quote & "Picture" & quote & " into tWidth" & return & \
-         "   put the formattedRect of line 1 of field " & quote & "Words" & quote & " into tRect" & return & \
+         "   put " & tWhere & " into tRect" & return & \
+         "   if word 1 of the name of control " & quote & "Words" & quote & " is " & quote & "button" & quote & " then" & return & \
+         "      add 8 to item 1 of tRect" & return & \
+         "      add 8 to item 2 of tRect" & return & \
+         "      subtract 8 from item 4 of tRect" & return & \
+         "      put item 1 of tRect + round((item 3 of tRect - item 1 of tRect) * 0.6) into item 3 of tRect" & return & \
+         "   end if" & return & \
          "   repeat with y = item 2 of tRect to item 4 of tRect - 1" & return & \
          "      repeat with x = item 1 of tRect to item 3 of tRect - 1" & return & \
          "         put (y * tWidth + x) * 4 into tAt" & return & \
@@ -140,7 +191,7 @@ command buildStandalone pName, pBack, pFore, pEngine
          "   repeat for each key k in tCount" & return & \
          "      put max(tFar, abs(k - tFace)) into tFar" & return & \
          "   end repeat" & return & \
-         "   put tFar & cr after tOut" & return & \
+         "   put tFar & cr & the effective foregroundColor of control " & quote & "Words" & quote & " & cr after tOut" & return & \
          "   put tOut into URL (" & quote & "binfile:" & quote & " & $OXTB7_APP_REPORT)" & return & \
          "   quit 0" & return & \
          "end appReport" into tScript
