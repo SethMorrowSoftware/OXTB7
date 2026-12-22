@@ -81,6 +81,28 @@ class ParseLogTest(unittest.TestCase):
         self.assertEqual(ui_tour.problems(ui_tour.parse_log(''), 'light'),
                          ['light: the tour never started'])
 
+    def test_a_tour_that_stops_says_how_the_ide_ended(self):
+        run = ui_tour.parse_log('STARTED\nSTEP toolbar ok\n')
+        run['ended'] = 'the IDE was ended by signal 11 after 40 s'
+        self.assertEqual(ui_tour.problems(run, 'light'),
+                         ['light: the tour did not get to its end (last step: toolbar); '
+                          'the IDE was ended by signal 11 after 40 s'])
+
+    def test_how_the_ide_ended(self):
+        with tempfile.TemporaryDirectory() as d:
+            log = os.path.join(d, 'ide.log')
+            with open(log, 'w') as f:
+                f.write('one\n\ntwo\nthree\nfour\n')
+            self.assertEqual(ui_tour.how_it_ended(-11, 40.2, 600, log),
+                             'the IDE was ended by signal 11 after 40 s; it last printed: two / three / four')
+            self.assertEqual(ui_tour.how_it_ended(3, 12, 600, os.path.join(d, 'none')),
+                             'the IDE ended with exit status 3 after 12 s')
+            self.assertEqual(ui_tour.how_it_ended(None, 600.4, 600, os.path.join(d, 'none')),
+                             'the IDE was still running after 600 s (the time limit)')
+            # the tour's DONE is waited for, not the IDE's end: that is not a fault
+            self.assertEqual(ui_tour.how_it_ended(None, 90, 600, os.path.join(d, 'none')),
+                             'the IDE was still running after 90 s')
+
     def test_a_failed_step_and_a_script_error_are_problems(self):
         run = ui_tour.parse_log(LOG)
         self.assertEqual(ui_tour.problems(run, 'light'),

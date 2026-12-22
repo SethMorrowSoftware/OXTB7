@@ -141,11 +141,11 @@ class RunTest(unittest.TestCase):
     def env_of_run(self, environ):
         seen = {}
 
-        def fake_run(cmd, cwd, env, **kw):
+        def fake_run(cmd, cwd, env, timeout):
             seen.update(env)
-            return mock.Mock(returncode=0, stdout=b'')
+            return 0, ''
         with mock.patch.dict(os.environ, environ, clear=True), \
-                mock.patch.object(lcs_tests.subprocess, 'run', fake_run):
+                mock.patch.object(lcs_tests, 'run_timed', fake_run):
             lcs_tests.run(os.path.abspath(__file__), 10)
         return seen
 
@@ -208,6 +208,51 @@ class WorkflowTest(unittest.TestCase):
             text = f.read()
         self.assertIn('tools/ci/ui_tour.py OXTB7-mac --out ide-screenshots --dark-desktop', text)
         self.assertIn('name: ide-screenshots-mac', text)
+
+
+class Timed(unittest.TestCase):
+    """The runner's lines are read as they come, so that a run that is
+    stopped for its time still says where it was, and which tests were slow."""
+
+    def test_what_a_program_prints_and_its_status(self):
+        status, out = lcs_tests.run_timed(
+            [sys.executable, '-c', 'import sys; print("one"); print("two"); sys.exit(3)'],
+            ROOT, dict(os.environ), 30)
+        self.assertEqual(status, 3)
+        self.assertEqual(out.split(), ['one', 'two'])
+        self.assertEqual([line.strip() for at, line in lcs_tests.LINE_TIMES], ['one', 'two'])
+
+    def test_out_of_time_keeps_what_was_printed(self):
+        status, out = lcs_tests.run_timed(
+            [sys.executable, '-u', '-c', 'import time; print("PASS:  a: TestA [1/1]"); time.sleep(60)'],
+            ROOT, dict(os.environ), 3)
+        self.assertIsNone(status)
+        self.assertIn('TestA', out)
+
+    def test_results_that_come_together_are_one_group(self):
+        lines = [(1.0, 'PASS:  a: TestA [1/1]\n'), (1.5, 'noise\n'),
+                 (9.0, 'FAIL:  a: TestB [0/1]\n'), (9.01, 'FAIL:  a: TestB [0/1]\n'),
+                 (9.02, 'PASS:  a: TestB2 [1/1]\n'),
+                 (11.0, 'PASS:  b: TestC [2/2]\n')]
+        took = lcs_tests.durations(lines)
+        self.assertEqual([(name, count) for seconds, name, count in took],
+                         [('a: TestB', 2), ('b: TestC', 1), ('a: TestA', 1)])
+        self.assertAlmostEqual(took[0][0], 8.0)
+        # since the group before it began, not since its last line
+        self.assertAlmostEqual(took[1][0], 2.0)
+
+    def test_main_lists_the_slowest_and_where_a_stopped_run_was(self):
+        engine = os.path.abspath(__file__)
+        out = io.StringIO()
+
+        def fake(e, t):
+            lcs_tests.LINE_TIMES[:] = [(2.0, 'PASS:  a: TestA [1/1]\n'), (30.0, 'PASS:  a: TestSlow [1/1]\n')]
+            return None, 'PASS:  a: TestA [1/1]\nPASS:  a: TestSlow [1/1]\n', ''
+        with mock.patch.object(lcs_tests, 'run', fake), mock.patch('sys.stdout', out):
+            self.assertEqual(lcs_tests.main([engine]), 1)
+        text = out.getvalue()
+        self.assertIn('28.0  a: TestSlow\n', text)
+        self.assertIn('the last test to report was a: TestSlow', text)
 
 
 class Why(unittest.TestCase):

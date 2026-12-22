@@ -186,8 +186,9 @@ def problems(run, appearance):
     if not run['started']:
         out.append('%s: the tour never started' % appearance)
     elif not run['done']:
-        out.append('%s: the tour did not get to its end (last step: %s)'
-                   % (appearance, run['steps'][-1][0] if run['steps'] else 'none'))
+        out.append('%s: the tour did not get to its end (last step: %s)%s'
+                   % (appearance, run['steps'][-1][0] if run['steps'] else 'none',
+                      '; ' + run['ended'] if run.get('ended') else ''))
     for name, ok, error in run['steps']:
         if not ok:
             out.append('%s: step %s failed: %s' % (appearance, name, error))
@@ -291,7 +292,9 @@ def run_ide(ide, package, env, log, out_dir, timeout):
                     text = f.read()
                 if '\nDONE' in '\n' + text:
                     break
-        if proc.poll() is None:
+        took = time.time() - (end - timeout)
+        status = proc.poll()
+        if status is None:
             if os.name == 'posix':
                 os.killpg(proc.pid, signal.SIGKILL)
             else:
@@ -300,7 +303,33 @@ def run_ide(ide, package, env, log, out_dir, timeout):
     if os.path.isfile(log):
         with open(log, encoding='utf-8', errors='replace') as f:
             text = f.read()
-    return parse_log(text)
+    run = parse_log(text)
+    run['ended'] = how_it_ended(status, took, timeout, os.path.join(out_dir, 'ide.log'))
+    return run
+
+
+def how_it_ended(status, took, timeout, ide_log):
+    """For a tour that did not get to its end: whether the IDE went away by
+    itself (and with what exit status: a negative one is the signal that
+    ended it) or was still there at the time limit, and the last of what it
+    printed. Where the pictures cannot be fetched this is all there is."""
+    if status is None:
+        what = 'the IDE was still running after %d s' % took
+        if took >= timeout:
+            what += ' (the time limit)'
+    elif status < 0:
+        what = 'the IDE was ended by signal %d after %d s' % (-status, took)
+    else:
+        what = 'the IDE ended with exit status %d after %d s' % (status, took)
+    tail = []
+    try:
+        with open(ide_log, encoding='utf-8', errors='replace') as f:
+            tail = [line.strip() for line in f.read().splitlines() if line.strip()][-3:]
+    except OSError:
+        pass
+    if tail:
+        what += '; it last printed: ' + ' / '.join(line[:200] for line in tail)
+    return what
 
 
 def shot_name(file):

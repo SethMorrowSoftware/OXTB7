@@ -60,5 +60,17 @@ class TheTests(unittest.TestCase):
         self.assertGreater(some, 0)
 
 
+
+class HowItEnded(unittest.TestCase):
+    """A test that does not finish says whether its engine crashed, quit or
+    was stopped for its time: on a machine nobody can sit at, that is the
+    first thing to know."""
+
+    def test_each_end(self):
+        self.assertEqual(ide_checks.how_it_ended(None), 'the engine was still running at the time limit')
+        self.assertEqual(ide_checks.how_it_ended(-11), 'the engine was ended by signal 11')
+        self.assertEqual(ide_checks.how_it_ended(0), 'the engine ended with exit status 0')
+        self.assertEqual(ide_checks.how_it_ended(3), 'the engine ended with exit status 3')
+
 if __name__ == '__main__':
     unittest.main()

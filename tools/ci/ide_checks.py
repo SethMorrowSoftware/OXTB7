@@ -113,6 +113,16 @@ def judge(lines, platform):
     return failed, skips
 
 
+def how_it_ended(status):
+    """How the engine that ran a test went away: None is the time limit, a
+    negative status the signal that ended it (a crash is -11 or -10)"""
+    if status is None:
+        return 'the engine was still running at the time limit'
+    if status < 0:
+        return 'the engine was ended by signal %d' % -status
+    return 'the engine ended with exit status %d' % status
+
+
 def ide_tests(engine, package, work):
     ok = True
     for script in sorted(glob.glob(os.path.join(TESTS, '*.livecodescript'))):
@@ -121,10 +131,11 @@ def ide_tests(engine, package, work):
         try:
             # with "/" on Windows too, as the engine writes a path: the
             # tests take the package's folder from it (item 1 to -2 by "/")
-            run(engine, script, {'OXTB7_TOOLSET': os.path.join(package, 'Toolset').replace(os.sep, '/'),
-                                 'OXTB7_TEST_OUT': out}, 120)
+            proc = run(engine, script, {'OXTB7_TOOLSET': os.path.join(package, 'Toolset').replace(os.sep, '/'),
+                                        'OXTB7_TEST_OUT': out}, 120)
+            ended = how_it_ended(proc.returncode)
         except subprocess.TimeoutExpired:
-            pass
+            ended = how_it_ended(None)
         lines = []
         if os.path.isfile(out):
             with open(out, encoding='utf-8', errors='replace') as f:
@@ -136,8 +147,8 @@ def ide_tests(engine, package, work):
             for line in failed:
                 print('::error title=%s::%s' % (name, line))
             if 'DONE' not in lines:
-                print('::error title=%s::the test did not finish; its last line was: %s'
-                      % (name, lines[-1] if lines else '(none)'))
+                print('::error title=%s::the test did not finish (%s); its last line was: %s'
+                      % (name, ended, lines[-1] if lines else '(none)'))
         elif skipped:
             print('%s: %d passed, %d skipped' % (name, len(lines) - 1 - len(skipped), len(skipped)))
             for line in skipped:

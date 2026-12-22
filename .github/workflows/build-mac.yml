@@ -85,11 +85,14 @@ jobs:
       # failing the build
       - name: LiveCode Script tests
         continue-on-error: true
-        timeout-minutes: 20
+        timeout-minutes: 50
+        # The suite takes longer here than the runner's own 15 minutes (it
+        # was stopped after 268 tests): 40, and lcs_tests.py lists the
+        # slowest tests, so that the time can be found and brought down.
         run: >
           python3 tools/ci/lcs_tests.py
           mac-bin/Standalone-Community.app/Contents/MacOS/Standalone-Community
-          --log lcs-tests.log
+          --log lcs-tests.log --timeout 2400
 
       - name: Upload the LiveCode Script tests' log
         if: always()

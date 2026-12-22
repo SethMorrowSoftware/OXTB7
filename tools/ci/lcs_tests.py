@@ -30,6 +30,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.normpath(os.path.join(HERE, '..', '..'))
@@ -39,6 +41,10 @@ BASELINE = os.path.join(HERE, 'lcs-tests-baseline.txt')
 TAP_LOG = '_test_suite.log'
 # how many of a failed test's lines are printed
 WHY_LINES = 12
+# how many of the slowest groups of tests are listed
+SLOWEST = 12
+# results less than this many seconds apart came in one block
+GROUP_GAP = 0.2
 RUNNER = '_testrunner.livecodescript'
 # The runner asks tput for its colours and prints whatever comes back, an
 # error included: with no TERM (as on a CI runner) every result line read
@@ -133,6 +139,62 @@ def compare(results, known):
     return new, fixed
 
 
+# When each line of the runner's last run came, in seconds from its start:
+# [(seconds, line)].
+LINE_TIMES = []
+
+
+def run_timed(cmd, cwd, env, timeout):
+    """Runs the runner and notes when each of its lines comes (LINE_TIMES);
+    (exit status, output), the status None when it ran out of time. The
+    runner is then killed, and what it had printed is still returned: on
+    macOS, where the suite did not finish in its time, that is the only
+    account of which test it was in."""
+    del LINE_TIMES[:]
+    start = time.time()
+    proc = subprocess.Popen(cmd, cwd=cwd, env=env, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT)
+    chunks = []
+
+    def read():
+        for raw in iter(proc.stdout.readline, b''):
+            chunks.append(raw)
+            LINE_TIMES.append((time.time() - start, raw.decode('utf-8', 'replace')))
+    reader = threading.Thread(target=read, daemon=True)
+    reader.start()
+    try:
+        status = proc.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait()
+        status = None
+    reader.join(10)
+    return status, b''.join(chunks).decode('utf-8', 'replace')
+
+
+def durations(line_times):
+    """[(seconds, "<file>: <test>", how many tests)], longest first. The
+    runner's output comes through a pipe a block at a time, so results come
+    in groups: a group's time is the time since the group before it (or the
+    start), and it is named by its first test."""
+    groups, seen, last, at_before = [], set(), 0.0, None
+    for at, line in line_times:
+        m = RESULT.match(ANSI.sub('', line).strip())
+        if not m:
+            continue
+        name = '%s: %s' % (m.group(2), m.group(3))
+        if name in seen:
+            continue
+        seen.add(name)
+        if at_before is not None and at - at_before < GROUP_GAP:
+            groups[-1][2] += 1
+        else:
+            groups.append([at - last, name, 1])
+            last = at
+        at_before = at
+    return sorted((tuple(g) for g in groups), key=lambda g: -g[0])
+
+
 def run(engine, timeout):
     """Runs the tests in a copy of tests/lcs; (status, output, the
     runner's log of every assertion), status None when the runner ran out
@@ -145,12 +207,8 @@ def run(engine, timeout):
         for var in ('DISPLAY', 'WAYLAND_DISPLAY'):
             env.pop(var, None)
         env['TERM'] = RUNNER_TERM
-        try:
-            p = subprocess.run([os.path.abspath(engine), '-ui', RUNNER, 'run'], cwd=folder, env=env,
-                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=timeout)
-            return p.returncode, p.stdout.decode('utf-8', 'replace'), read_tap(folder)
-        except subprocess.TimeoutExpired as e:
-            return None, (e.stdout or b'').decode('utf-8', 'replace'), read_tap(folder)
+        status, output = run_timed([os.path.abspath(engine), '-ui', RUNNER, 'run'], folder, env, timeout)
+        return status, output, read_tap(folder)
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
@@ -188,10 +246,19 @@ def main(argv=None):
                                    ' (in the baseline)' if name in known else ''))
             for line in why(tap, name)[:WHY_LINES]:
                 print('        | ' + line)
+    slow = durations(LINE_TIMES)[:SLOWEST]
+    if slow:
+        print('Where the time went (seconds, then the first of the tests whose results came together):')
+        for seconds, name, count in slow:
+            print('  %6.1f  %s%s' % (seconds, name, ' and %d more' % (count - 1) if count > 1 else ''))
     new, fixed = compare(results, known)
     ok = True
     if status is None:
         print('error: the runner ran out of time (%d s)' % args.timeout)
+        if results:
+            print('  the last test to report was %s; the runner\'s last lines were:' % results[-1][1])
+        for line in ANSI.sub('', output).splitlines()[-6:]:
+            print('  | ' + line)
         ok = False
     elif not summary:
         print('error: the runner stopped without its summary (exit status %s)' % status)
