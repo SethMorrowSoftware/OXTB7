@@ -28,7 +28,14 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 
 #if defined(_LINUX_DESKTOP) || defined(_LINUX_SERVER) || defined(_DARWIN_SERVER)
 #include <time.h>
-#if defined(__GLIBC__) && defined(__TIMESIZE) && __TIMESIZE == 32 && __GLIBC_PREREQ(2, 34)
+// (Nested, because where there is no glibc there is no __GLIBC_PREREQ to
+//   ask, and the preprocessor reads the whole of one line.)
+#if defined(__GLIBC__) && defined(__TIMESIZE)
+#if __TIMESIZE == 32 && __GLIBC_PREREQ(2, 34)
+#define OXTB7_GLIBC_TIME64 1
+#endif
+#endif
+#ifdef OXTB7_GLIBC_TIME64
 // OXTB7: where time_t has 32 bits (x86, arm) it holds only 1901 to 2038,
 //   and a date outside those years came back as one of the two ends. glibc
 //   2.34 and later has the conversions with 64 bits under these names on
