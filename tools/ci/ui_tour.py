@@ -50,6 +50,7 @@ baseline no longer found is printed, to be taken out of it. Only the Python 3 st
 import argparse
 import base64
 import contextlib
+import glob
 import html
 import os
 import re
@@ -393,10 +394,13 @@ def pictures_of(new, runs, out):
             continue
         for appearance, run in runs.items():
             name = '%s/%s' % (appearance, parts[2])
-            path = os.path.join(out, appearance, 'shots', parts[2] + '.png')
-            if finding in findings(run) and name not in seen and os.path.isfile(path):
+            # NN-<window>.png, NN the picture's place in the tour
+            paths = [p for p in sorted(glob.glob(os.path.join(out, appearance, 'shots', '*-%s.png'
+                                                              % glob.escape(parts[2]))))
+                     if re.fullmatch(r'\d+-' + re.escape(parts[2]) + r'\.png', os.path.basename(p))]
+            if finding in findings(run) and name not in seen and paths:
                 seen.add(name)
-                pictures.append((name, path))
+                pictures.append((name, paths[0]))
     return pictures
 
 

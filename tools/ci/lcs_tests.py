@@ -191,7 +191,9 @@ def main(argv=None):
     new, fixed = compare(results, known)
     ok = True
     if status is None:
-        print('error: the runner ran out of time (%d s)' % args.timeout)
+        print('error: the runner ran out of time (%d s); its last lines were:' % args.timeout)
+        for line in ANSI.sub('', output).splitlines()[-6:]:
+            print('  | ' + line)
         ok = False
     elif not summary:
         print('error: the runner stopped without its summary (exit status %s)' % status)

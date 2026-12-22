@@ -118,11 +118,14 @@ def ide_tests(engine, package, work):
     for script in sorted(glob.glob(os.path.join(TESTS, '*.livecodescript'))):
         name = os.path.basename(script)
         out = os.path.join(work, name + '.txt')
+        ended = 'ran out of time'
         try:
             # with "/" on Windows too, as the engine writes a path: the
             # tests take the package's folder from it (item 1 to -2 by "/")
-            run(engine, script, {'OXTB7_TOOLSET': os.path.join(package, 'Toolset').replace(os.sep, '/'),
+            proc = run(engine, script, {'OXTB7_TOOLSET': os.path.join(package, 'Toolset').replace(os.sep, '/'),
                                  'OXTB7_TEST_OUT': out}, 120)
+            # under 0: the signal that stopped the engine (-11, a crash)
+            ended = 'the engine ended with %d' % proc.returncode
         except subprocess.TimeoutExpired:
             pass
         lines = []
@@ -136,8 +139,8 @@ def ide_tests(engine, package, work):
             for line in failed:
                 print('::error title=%s::%s' % (name, line))
             if 'DONE' not in lines:
-                print('::error title=%s::the test did not finish; its last line was: %s'
-                      % (name, lines[-1] if lines else '(none)'))
+                print('::error title=%s::the test did not finish (%s); its last line was: %s'
+                      % (name, ended, lines[-1] if lines else '(none)'))
         elif skipped:
             print('%s: %d passed, %d skipped' % (name, len(lines) - 1 - len(skipped), len(skipped)))
             for line in skipped:

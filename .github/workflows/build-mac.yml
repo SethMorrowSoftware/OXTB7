@@ -122,6 +122,20 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      # What macOS wrote of an engine that crashed in the steps above, where
+      # the log can be read: the start of each report, with the thread that
+      # crashed
+      - name: Crash reports
+        if: always()
+        run: |
+          shopt -s nullglob
+          for report in ~/Library/Logs/DiagnosticReports/*; do
+            echo "::group::$report"
+            head -c 20000 "$report"
+            echo
+            echo "::endgroup::"
+          done
+
       # ditto keeps the bundles' links, executable bits and metadata.
       - name: Pack the IDE
         run: ditto -c -k --sequesterRsrc --keepParent OXTB7-mac/oxtb7.app OXTB7-mac.zip

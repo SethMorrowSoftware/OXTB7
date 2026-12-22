@@ -161,11 +161,12 @@ class PicturesTest(unittest.TestCase):
         try:
             for appearance in ('light', 'dark'):
                 os.makedirs(os.path.join(out, appearance, 'shots'))
-            with open(os.path.join(out, 'light', 'shots', 'about.png'), 'wb') as f:
-                f.write(b'\x89PNG light')
+            for name in ('07-about.png', '08-about-legal.png'):
+                with open(os.path.join(out, 'light', 'shots', name), 'wb') as f:
+                    f.write(b'\x89PNG light')
             # no dark picture of it: only what was pictured is printed
             pictures = ui_tour.pictures_of(found, {'light': run, 'dark': run}, out)
-            self.assertEqual(pictures, [('light/about', os.path.join(out, 'light', 'shots', 'about.png'))])
+            self.assertEqual(pictures, [('light/about', os.path.join(out, 'light', 'shots', '07-about.png'))])
             self.assertEqual(ui_tour.pictures_of(fits[:1], {'light': {'fit': [], 'read': [], 'icon': [], 'ink': [],
                                                                       'brand': []}}, out), [])
         finally:
