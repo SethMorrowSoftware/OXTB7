@@ -1,0 +1,16 @@
+on reColorObjectList
+   local tLineName
+   lock screen
+   repeat with x = 1 to 50
+      put "line" & x into tLineName
+      
+      set the textColor of field "type" of group tLineName of me to ideColorGet("text_muted")
+      set the textColor of field "name" of group tLineName of me to ideColorGet("text")
+      
+      set the backgroundColor of graphic "script_lines_bg" of group tLineName of me to ideColorGet("pb_script_lines")
+      set the textColor of field "script_lines" of group tLineName of me to ideColorGet("pb_script_lines_text")
+      set the backgroundColor of graphic "behavior_script_lines_bg" of group tLineName of me to ideColorGet("pb_behavior_script_lines")
+      set the textColor of field "script_lines" of group tLineName of me to ideColorGet("pb_behavior_script_lines_text")
+   end repeat
+   unlock screen
+end reColorObjectList

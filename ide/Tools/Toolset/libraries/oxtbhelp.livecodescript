@@ -740,6 +740,14 @@ command oxtbDictionaryBars pDark
    end repeat
 end oxtbDictionaryBars
 
+-- Sent by oxtbDictionarySetup, to run once the Dictionary has opened
+command oxtbDictionaryBarsOnceOpen
+   if there is not a stack kDictionary then exit oxtbDictionaryBarsOnceOpen
+   try
+      oxtbDictionaryBars oxtbDictionaryDark()
+   end try
+end oxtbDictionaryBarsOnceOpen
+
 -- LiveCode's user notes, under each entry: a bar ("User contributed
 -- notes", About notes, Add Note) and the notes RunRev's servers kept, which
 -- are gone. The viewer (group "Comment Viewer", copied from card
@@ -761,6 +769,13 @@ command oxtbDictionarySetup
    try
       oxtbDictionaryBars oxtbDictionaryDark()
    end try
+   -- the data grid makes its columns' headers anew as the window opens,
+   -- after this, each with the ink it was saved with: the column the list
+   -- is sorted by showed its light gradient in a dark IDE. Once the window
+   -- is open they are there, and are drawn as the header is
+   if "oxtbDictionaryBarsOnceOpen" is not in the pendingMessages then
+      send "oxtbDictionaryBarsOnceOpen" to me in 0 milliseconds
+   end if
    repeat for each item tCard in kDictionaryNotesCards
       try
          if there is a group "Comment Viewer" of card tCard of stack kDictionary then

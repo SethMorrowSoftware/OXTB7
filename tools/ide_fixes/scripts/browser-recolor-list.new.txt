@@ -1,0 +1,14 @@
+on reColorObjectList
+   local tL
+   repeat with x = 1 to 50
+      put the long id of group ("line" & x) of me into tL
+      set the textColor of fld "type" of tL to ideColorGet("text_muted")
+      set the textColor of fld "name" of tL to ideColorGet("text")
+      set the backColor of grc "script_lines_bg" of tL to ideColorGet("pb_script_lines")
+      set the textColor of fld "script_lines" of tL to ideColorGet("pb_script_lines_text")
+      set the backColor of grc "behavior_script_lines_bg" of tL to ideColorGet("pb_behavior_script_lines")
+      set the foreColor of grc "bottom_border" of tL to ideColorGet("border_muted")
+      set the foreColor of grc "left_border_1" of tL to ideColorGet("border")
+      set the foreColor of grc "left_border_2" of tL to ideColorGet("border_hilite")
+   end repeat
+end reColorObjectList

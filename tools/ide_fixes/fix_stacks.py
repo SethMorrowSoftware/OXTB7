@@ -34,6 +34,26 @@ The bugs, all from OXT Lite 7 (7.4.1) by Tom Perry, imported in 3464cd7:
     Home is Helvetica 12 again, as in LiveCode. Two spaces after the font's
     name keep the script's length. Windows and macOS are unchanged.
 
+  - Project Browser, in a dark IDE: each row's lines (the two down its
+    left edge and the one under it) stayed the light greys the stack was
+    saved with, so every row was boxed in white. The browser colours its
+    rows as it opens (reColorObjectList, sent by reColorStack), but only
+    their words and the pills of their script lines; a row's own reColor,
+    which names its lines, is sent by nothing, and asks for colours the
+    light table of ideColorGet does not have. reColorObjectList colours
+    the three lines too, from colours both tables have ("border",
+    "border_hilite" and "border_muted"): the light ones are the greys the
+    rows were saved with, so a light IDE draws them as before. For the
+    room, it names each row once, shortens "graphic", "field" and
+    "backgroundColor", leaves out the lock of the screen its one caller
+    holds already, and sets the script lines' words once (it set them
+    twice, to two colours that are the same in both tables).
+  - Application Browser, in a dark IDE: the names of its stacks, cards and
+    controls are links, which Lite 7 drew in a bright blue
+    ("0,180,255") while the words beside them are white; in a light IDE
+    names and words are both black. They are white ("#FFFFFF", with two
+    spaces after it for the length) in a dark IDE, as the words are.
+
 And one addition, the way OXT-Beyond's dialogs took it (its #756):
 
   - Answer and Ask dialogs: their preOpenStack set the dialog's text size
@@ -70,11 +90,18 @@ REGIONS = {
     'palettes/revaskdialog.rev': [
         ('ask-dialog-open.old.txt', 'ask-dialog-open.new.txt'),
     ],
+    'palettes/revProjectBrowser.livecode': [
+        ('browser-recolor-list.old.txt', 'browser-recolor-list.new.txt'),
+    ],
 }
 
 
 # stack file (relative to Toolset) -> [(old, new, count)]: same-length text
 EDITS = {
+    'palettes/revapplicationoverview.rev': [
+        (b'Color of me to "0,180,255"\n', b'Color of me to "#FFFFFF"  \n', 3),
+        (b'Color of this stack to "0,180,255"\n', b'Color of this stack to "#FFFFFF"  \n', 3),
+    ],
     'home.rev': [
         (b'set the textFont of stack "Home" to "DejaVu Sans"\n'
          b'         set the textSize of stack "Home" to 10\n',

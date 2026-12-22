@@ -263,6 +263,16 @@ command checkTheDictionary pDark
       check "light: its alternate rows are the library's, as it was saved", the dgProps["alternate row color"] of tGrid is empty
    end if
    checkTheDictionaryBars pDark
+   -- the data grid makes its columns' headers anew as the window opens,
+   -- after the setup: the bars are drawn again once it has opened
+   check "the setup asks for the bars again once the Dictionary is open", "oxtbDictionaryBarsOnceOpen" is in the pendingMessages
+   set the ink of graphic "Background" of group "Keyword" of group "dgHeader" of tGrid to "blendSrcOver"
+   try
+      dispatch "oxtbDictionaryBarsOnceOpen" to stack "oxtbHelp"
+   catch tError
+   end try
+   check "which runs without an error", tError is empty
+   checkTheDictionaryBars pDark
 end checkTheDictionary
 
 -- its toolbar, footer and list header: inverted while the IDE is dark
