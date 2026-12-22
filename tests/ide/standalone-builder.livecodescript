@@ -90,13 +90,26 @@ command checkShellWords
          "x'; touch '" & tMarker & "'; echo '" & return & \
          "$(touch " & tMarker & ")" & return & "`touch " & tMarker & "`" & return & \
          "a  b" & quote & "c" & return & "it's" && quote & "quoted" & quote & "'' too"
-      put shell("printf '%s' " & revShellWord(tName)) into tGot
-      check "sh reads" && tName && "as one word, unchanged", tGot, tName
-      check "and runs nothing in" && tName, there is a file tMarker, false
-      delete file tMarker
+      -- where shell() runs sh. On Windows it runs cmd.exe, which reads
+      -- quotes its own way, and the builder's sh commands (cp, chmod,
+      -- plutil) are not run there
+      if the platform is not "Win32" then
+         put shell("printf '%s' " & revShellWord(tName)) into tGot
+         check "sh reads" && tName && "as one word, unchanged", tGot, tName
+         check "and runs nothing in" && tName, there is a file tMarker, false
+         delete file tMarker
+      end if
+      -- on every platform: one word in single quotes, none left open in it
+      put revShellWord(tName) into tGot
+      replace "'\''" with empty in tGot
+      check tName && "is in single quotes, each of its own closed", char 1 of tGot is "'" and char -1 of tGot is "'" \
+            and "'" is not in char 2 to -2 of tGot, true
    end repeat
    -- an empty one is still a word
-   check "an empty name is one empty word", shell("printf '[%s]' " & revShellWord(empty)), "[]"
+   if the platform is not "Win32" then
+      check "an empty name is one empty word", shell("printf '[%s]' " & revShellWord(empty)), "[]"
+   end if
+   check "an empty name is two quotes", revShellWord(empty), "''"
    -- and a plain one is quoted as before
    check "a plain name is quoted as before", revShellWord("/home/me/My App/lib"), "'/home/me/My App/lib'"
 end checkShellWords

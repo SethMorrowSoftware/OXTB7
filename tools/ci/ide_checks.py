@@ -102,7 +102,9 @@ def ide_tests(engine, package, work):
         name = os.path.basename(script)
         out = os.path.join(work, name + '.txt')
         try:
-            run(engine, script, {'OXTB7_TOOLSET': os.path.join(package, 'Toolset'),
+            # with "/" on Windows too, as the engine writes a path: the
+            # tests take the package's folder from it (item 1 to -2 by "/")
+            run(engine, script, {'OXTB7_TOOLSET': os.path.join(package, 'Toolset').replace(os.sep, '/'),
                                  'OXTB7_TEST_OUT': out}, 120)
         except subprocess.TimeoutExpired:
             pass
