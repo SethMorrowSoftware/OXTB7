@@ -2522,8 +2522,11 @@ public:
                 t_password = getpwuid(getuid());
             else
             {
+                // OXTB7 (from OXT-Beyond): the name ends before the slash.
+                // The range was one too long, so "~name/folder" looked up
+                // the user "name/" and never resolved.
                 MCAutoStringRef t_username;
-                if (!MCStringCopySubstring(p_path, MCRangeMake(1, t_user_end), &t_username))
+                if (!MCStringCopySubstring(p_path, MCRangeMake(1, t_user_end - 1), &t_username))
                     return false;
 
                 MCAutoStringRefAsSysString t_username_sys;

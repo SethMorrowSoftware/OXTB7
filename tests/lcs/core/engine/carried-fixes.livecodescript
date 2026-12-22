@@ -245,3 +245,63 @@ on TestGifWithRestoreToPreviousHasNoStrayPixels
    end repeat
    delete stack "CarriedFixesGif"
 end TestGifWithRestoreToPreviousHasNoStrayPixels
+
+on TestSecondsBeforeNineteenSeventyConvert
+   -- A count of seconds before 1970 was rounded toward 0 on Linux, so every
+   -- time before 1970 came out one second late (-86400 was 0:00:01), and the
+   -- second before 1970 itself was taken for an error, because -1 is also
+   -- what the C library answers when it cannot convert. On Windows the C
+   -- runtime converts no year before 1970 at all, and such dates were left
+   -- as they were with "invalid date" in the result.
+   local tSeconds, tDate, tBack
+   repeat for each item tSeconds in "-1,-2,-59,-60,-3600,-86399,-86400,-86401,-100000000,-315619200,-2208988800,0,1,86400,951782400,2147483648"
+      put tSeconds into tDate
+      convert tDate from seconds to dateItems
+      TestAssert "seconds" && tSeconds && "make a date (" & tDate & ")", \
+            the number of items of tDate is 7 and the result is empty
+      put tDate into tBack
+      convert tBack from dateItems to seconds
+      TestAssert "seconds" && tSeconds && "come back from their date (" & tBack & ")", tBack is tSeconds
+   end repeat
+
+   -- No zone in use in 1969 is a part of a minute from universal time, so
+   -- the seconds of these are the same everywhere.
+   put -86400 into tDate
+   convert tDate from seconds to dateItems
+   TestAssert "a day before 1970 has no second over (" & tDate & ")", item 6 of tDate is 0
+   put -1 into tDate
+   convert tDate from seconds to dateItems
+   TestAssert "the second before 1970 is :59 of 1969 (" & tDate & ")", \
+         item 6 of tDate is 59 and item 1 of tDate is among the items of "1969,1970"
+   put -2 into tDate
+   convert tDate from seconds to dateItems
+   TestAssert "two seconds before 1970 is :58 (" & tDate & ")", item 6 of tDate is 58
+
+   -- Parts of a second go to the nearest second on both sides of 1970.
+   put -0.6 into tDate
+   convert tDate from seconds to dateItems
+   TestAssert "seconds -0.6 is the second before 1970 (" & tDate & ")", item 6 of tDate is 59
+   put 0.6 into tDate
+   convert tDate from seconds to dateItems
+   TestAssert "seconds 0.6 is the second after 1970 (" & tDate & ")", item 6 of tDate is 1
+
+   put "1/1/1960" into tDate
+   convert tDate to dateItems
+   TestAssert "a date in 1960 converts (" & tDate & ")", item 1 to 3 of tDate is "1960,1,1"
+   TestAssert "a date in 1960 is a date", "1/1/1960" is a date
+end TestSecondsBeforeNineteenSeventyConvert
+
+on TestHomeFolderOfANamedUserWithMoreAfterIt
+   -- On Linux "~name/folder" looked up a user called "name/", so a path
+   -- into another user's home folder never resolved, while "~name" alone
+   -- did. Every Unix has a root user.
+   if the platform is "Win32" then
+      TestSkip "home folder of a named user", "no ~name paths on Windows"
+      exit TestHomeFolderOfANamedUserWithMoreAfterIt
+   end if
+   TestAssert "~root is a folder", there is a folder "~root"
+   TestAssert "~root/ is the same folder", there is a folder "~root/"
+   TestAssert "~root/. is the same folder", there is a folder "~root/."
+   TestAssert "a user that does not exist has no folder", \
+         there is not a folder "~no-such-user-here/"
+end TestHomeFolderOfANamedUserWithMoreAfterIt
