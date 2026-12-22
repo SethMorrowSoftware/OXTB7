@@ -102,19 +102,16 @@ jobs:
         timeout-minutes: 30
         run: python3 tools/ci/ide_checks.py OXTB7-mac
 
-      # Pictures of every IDE window, light and dark (tools/ci/ui_tour.py).
-      # The look's findings on macOS are not in the baseline yet, so the
-      # step reports them without failing the build
-      # The light and dark runs are steps of their own: a run that stops
-      # the machine (a slider's 65535 tick marks did) leaves the other's
-      # times and log to say which
+      # Pictures of every IDE window, light and dark (tools/ci/ui_tour.py);
+      # a finding that is not in tools/ci/ui-tour-baseline.txt fails the
+      # build. The light and dark runs are steps of their own: a run that
+      # stops the machine (a slider's 65535 tick marks did) leaves the
+      # other's times and log to say which
       - name: IDE screenshots, light
-        continue-on-error: true
         timeout-minutes: 20
         run: python3 tools/ci/ui_tour.py OXTB7-mac --out ide-screenshots --appearance light --log-pictures 30 --title "IDE screenshots, macOS, light"
 
       - name: IDE screenshots, dark
-        continue-on-error: true
         timeout-minutes: 20
         run: python3 tools/ci/ui_tour.py OXTB7-mac --out ide-screenshots --dark-desktop --appearance dark --log-pictures 30 --title "IDE screenshots, macOS, dark"
 
