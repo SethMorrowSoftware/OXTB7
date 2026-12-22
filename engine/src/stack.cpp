@@ -585,6 +585,14 @@ MCStack::~MCStack()
 		MCmbstackptr = NULL;
 	if (MCstaticdefaultstackptr == this)
 		MCstaticdefaultstackptr = MCtopstackptr;
+	// OXTB7: with no top stack (an engine run without windows, -ui) that
+	// left no default stack at all once the default stack was deleted, and
+	// the next "set the defaultStack", or "quit", read through a null
+	// pointer and crashed (seen on macOS). The home stack is the default
+	// then, as it is when the engine starts.
+	if (MCstaticdefaultstackptr == NULL && MCdispatcher != NULL
+	        && MCdispatcher -> gethome() != NULL && MCdispatcher -> gethome() != this)
+		MCstaticdefaultstackptr = MCdispatcher -> gethome();
 	if (MCdefaultstackptr == this)
 		MCdefaultstackptr = MCstaticdefaultstackptr;
 	if (stackfiles != NULL)
@@ -2936,6 +2944,14 @@ Boolean MCStack::del()
 
 	if (MCstaticdefaultstackptr == this)
 		MCstaticdefaultstackptr = MCtopstackptr;
+	// OXTB7: with no top stack (an engine run without windows, -ui) that
+	// left no default stack at all once the default stack was deleted, and
+	// the next "set the defaultStack", or "quit", read through a null
+	// pointer and crashed (seen on macOS). The home stack is the default
+	// then, as it is when the engine starts.
+	if (MCstaticdefaultstackptr == NULL && MCdispatcher != NULL
+	        && MCdispatcher -> gethome() != NULL && MCdispatcher -> gethome() != this)
+		MCstaticdefaultstackptr = MCdispatcher -> gethome();
 	if (MCdefaultstackptr == this)
 		MCdefaultstackptr = MCstaticdefaultstackptr;
 

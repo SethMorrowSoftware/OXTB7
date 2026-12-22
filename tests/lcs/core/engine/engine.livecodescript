@@ -471,3 +471,21 @@ on TestTicks
    
    TestAssert "the ticks change with time", the ticks - tTime >= 2
 end TestTicks
+
+-- OXTB7: deleting the default stack, in an engine with no window on top
+-- (-ui), left no default stack: the next "set the defaultStack", or
+-- "quit", crashed the engine (seen on macOS). There is one after it.
+on TestDefaultStackAfterItIsDeleted
+   local tWas
+   put the defaultStack into tWas
+   create invisible stack "OxtbDefaultStackToDelete"
+   set the defaultStack to "OxtbDefaultStackToDelete"
+   delete stack "OxtbDefaultStackToDelete"
+   TestAssert "there is a default stack after the default stack is deleted", the defaultStack is not empty
+   TestAssert "and it is a stack that is there", there is a stack (the defaultStack)
+   create invisible stack "OxtbDefaultStackSecond"
+   set the defaultStack to "OxtbDefaultStackSecond"
+   TestAssert "the defaultStack can be set after it", the short name of the defaultStack is "OxtbDefaultStackSecond"
+   delete stack "OxtbDefaultStackSecond"
+   set the defaultStack to tWas
+end TestDefaultStackAfterItIsDeleted
