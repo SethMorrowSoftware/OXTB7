@@ -37,10 +37,11 @@ function outcome pFile
    try
       put the imageData of image "i" into tPixels
    catch tError
-      -- Not the size: where the header could not be read, it is whatever
-      -- the decoder had, which differs between platforms
+      -- With the size the image took and its number of frames: 0 where
+      -- the header could not be read (they were whatever the memory held)
+      put the frameCount of image "i" into tPixels
       delete image "i"
-      return "refused"
+      return "refused, size" && tOut & ", frames" && tPixels
    end try
    delete image "i"
    repeat with tPixel = 0 to min(3, (the number of bytes of tPixels div 4) - 1)

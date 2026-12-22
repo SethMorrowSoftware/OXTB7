@@ -31,9 +31,11 @@ engine) did with each, and what it does now:
 | `ends-early.xpm` | an XPM cut after its first line | crashed | not taken |
 
 "Refused": the image keeps the data but `the imageData` fails, as for any
-picture the engine cannot decode. The test leaves out a refused picture's
-size: where its header could not be read, the width and height are
-whatever the decoder had, which differs between platforms. "Not taken": the image does not take the
+picture the engine cannot decode. The test prints a refused picture's size
+and number of frames: where its header could not be read they are 0 (in
+7.4.5 they were whatever the memory held: `ends-in-a-table.jpg` was
+29541 by 25458 in one run, and the GIFs had hundreds of millions of
+frames). "Not taken": the image does not take the
 data at all.
 
 ## Found by fuzzing OXTB7

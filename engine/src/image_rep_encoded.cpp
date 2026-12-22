@@ -124,6 +124,16 @@ bool MCEncodedImageRep::CalculateGeometry(uindex_t &r_width, uindex_t &r_height)
 	bool t_success;
 	t_success = true;
 
+	// OXTB7: a size and a number of frames of 0 until the picture's header
+	//   gives them. This returns true whether or not the header could be
+	//   read (as it always has: an image whose picture cannot be read still
+	//   takes "its size"), and for a picture cut short in its header what
+	//   came back was whatever the memory held: an image of any size, and
+	//   a GIF "of 825 million frames", which then started to animate.
+	r_width = 0;
+	r_height = 0;
+	m_header_frame_count = 0;
+
 	IO_handle t_stream;
 	t_stream = nil;
 

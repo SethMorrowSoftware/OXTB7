@@ -140,6 +140,27 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      # The smoke scripts again under Valgrind's memcheck
+      # (tools/ci/memcheck_smoke.py), which reports a value used before
+      # anything was put in it; the damaged pictures and stacks are among
+      # them. On x86_64 only: one architecture shows such a fault, and
+      # memcheck under an emulated one takes many times as long.
+      - name: Smoke scripts under Valgrind
+        if: matrix.arch == 'x86_64'
+        timeout-minutes: 15
+        run: |
+          sudo apt-get install -y --no-install-recommends valgrind
+          python3 tools/ci/memcheck_smoke.py linux-x86_64-bin/server-community --reports memcheck-reports
+
+      - name: Upload Valgrind's reports
+        if: failure() && matrix.arch == 'x86_64'
+        uses: actions/upload-artifact@v7
+        with:
+          name: memcheck-reports-linux-x86_64
+          path: memcheck-reports
+          if-no-files-found: ignore
+          retention-days: 14
+
       # Secure sockets, each against a TLS server of the check's own: a
       # write goes while a read waits for the rest of a record
       # (tools/ci/tls_write_check.py), and a certificate for another host
