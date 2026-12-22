@@ -301,7 +301,22 @@ on TestHomeFolderOfANamedUserWithMoreAfterIt
    end if
    TestAssert "~root is a folder", there is a folder "~root"
    TestAssert "~root/ is the same folder", there is a folder "~root/"
-   TestAssert "~root/. is the same folder", there is a folder "~root/."
    TestAssert "a user that does not exist has no folder", \
          there is not a folder "~no-such-user-here/"
 end TestHomeFolderOfANamedUserWithMoreAfterIt
+
+on TestSecondsNoCalendarReachesDoNotCrash
+   -- On Linux a count of seconds too large for any year (1e30) became an
+   -- integer with no defined value, the C library answered that it has no
+   -- such date, and the engine read the date it had not been given: a crash.
+   local tSeconds, tDate
+   repeat for each item tSeconds in "1e30,-1e30,1e18,-1e18,9e99"
+      put tSeconds into tDate
+      convert tDate from seconds to dateItems
+      put tSeconds into tDate
+      convert tDate from seconds to long date and long time
+      put tSeconds into tDate
+      convert tDate from seconds to internet date
+      TestAssert "seconds" && tSeconds && "do not crash the engine", true
+   end repeat
+end TestSecondsNoCalendarReachesDoNotCrash

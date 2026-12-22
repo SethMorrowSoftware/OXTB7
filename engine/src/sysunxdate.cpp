@@ -28,11 +28,33 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 
 #if defined(_LINUX_DESKTOP) || defined(_LINUX_SERVER) || defined(_DARWIN_SERVER)
 #include <time.h>
+#if defined(__GLIBC__) && defined(__TIMESIZE) && __TIMESIZE == 32 && __GLIBC_PREREQ(2, 34)
+// OXTB7: where time_t has 32 bits (x86, arm) it holds only 1901 to 2038,
+//   and a date outside those years came back as one of the two ends. glibc
+//   2.34 and later has the conversions with 64 bits under these names on
+//   such machines (they are what _TIME_BITS=64 makes of mktime and the
+//   rest); that macro itself would change time_t and off_t in every header
+//   this file shares with the rest of the engine. A program linked with
+//   glibc 2.34 or later needs 2.34 to start in any case.
+extern "C"
+{
+	__time64_t __mktime64(struct tm *);
+	__time64_t __timegm64(struct tm *);
+	struct tm *__localtime64(const __time64_t *);
+	struct tm *__gmtime64(const __time64_t *);
+}
+#define sys_time_t __time64_t
+#define sys_localtime __localtime64
+#define sys_mktime __mktime64
+#define sys_gmtime __gmtime64
+#define sys_timegm __timegm64
+#else
 #define sys_time_t time_t
 #define sys_localtime localtime
 #define sys_mktime mktime
 #define sys_gmtime gmtime
 #define sys_timegm timegm
+#endif
 #elif defined(_ANDROID_MOBILE)
 #include <time64.h>
 #define sys_time_t time64_t
@@ -108,6 +130,8 @@ bool MCS_datetimetouniversal(MCDateTime& x_datetime)
 	
 	struct tm *tm_uni ;
 	tm_uni = sys_gmtime(&t);
+	if (tm_uni == NULL)
+		return false;
 	
 	tm_to_datetime(false, tm_uni, x_datetime) ;
 	return (true);
@@ -128,6 +152,8 @@ bool MCS_datetimetolocal(MCDateTime& x_datetime)
 	
 	struct tm *ltm;
 	ltm = sys_localtime(&t);						// Create a tm format structure from the time_t returned above
+	if (ltm == NULL)
+		return false;
 	tm_to_datetime(true, ltm, x_datetime); 		// And convert back to the datetime that Rev wants.
 	
 	return ( true ); 
@@ -154,12 +180,20 @@ bool MCS_secondstodatetime(double p_seconds, MCDateTime& r_datetime)
 	// OXTB7: to the nearest second, for seconds before 1970 too. The cast
 	//   alone rounds towards 0, so every time before 1970 came out one
 	//   second late (-86400 was 00:00:01 on 31 December 1969).
+	//   A count no calendar reaches (1e30, or not a number) is an error:
+	//   as an integer it has no defined value, and gmtime answers NULL
+	//   for a year it cannot hold, which crashed here.
+	if (!(fabs(p_seconds) < 1e15))
+		return false;
+
 	sys_time_t 
 	t = (sys_time_t)floor(p_seconds + 0.5);
 	
 	struct tm *tmp;
 	
 	tmp = sys_gmtime(&t);
+	if (tmp == NULL)
+		return false;
 	tm_to_datetime(false, tmp, r_datetime);
 	
 	return true;
