@@ -110,18 +110,26 @@ function smokeAbout
   put the lookAndFeel into tLook
   put "about" into tOut
   try
+    -- (a step for each part: on Windows the IDE has now and then not
+    -- come back from here, and the last step says from which part)
+    smokeStep "about: dark look"
     set the lookAndFeel to "Dark"
+    smokeStep "about: open"
     modeless stack "revAbout"
+    smokeStep "about: picture"
     smokeShot "revAbout", "about"
+    smokeStep "about: fields"
     repeat with i = 1 to the number of fields of card 1 of stack "revAbout"
       put the long id of field i of card 1 of stack "revAbout" into tField
       put tab & the short name of tField & "=" & the foregroundColor of tField & "=" & \
             the visible of tField & "=" & (the number of chars of the text of tField > 0) after tOut
     end repeat
+    smokeStep "about: close"
     close stack "revAbout"
   catch tError
     put tab & "error" && item 1 to 3 of line 1 of tError after tOut
   end try
+  smokeStep "about: look back"
   set the lookAndFeel to tLook
   return tOut & cr
 end smokeAbout
