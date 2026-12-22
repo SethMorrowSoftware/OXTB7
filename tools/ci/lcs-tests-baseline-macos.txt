@@ -15,3 +15,7 @@ core/files/files: TestSpecialFolderPath
 # movingControls 150 milliseconds later, with the engine run without a
 # window (-ui) on the build machine. Not looked into yet.
 core/interface/interface: TestMovingControls
+
+# macOS drops the part of a second of a count of seconds (0.6 is second 0),
+# as LiveCode 7 does there; Linux and Windows go to the nearest second.
+core/engine/carried-fixes: TestSecondsBeforeNineteenSeventyConvert
