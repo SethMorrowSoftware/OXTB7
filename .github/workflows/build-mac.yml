@@ -79,6 +79,49 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      # LiveCode 7's own engine tests (tests/lcs) and the IDE tests
+      # (tests/ide), as the Linux build runs them. What fails on macOS is
+      # not in the baselines yet, so the two steps report it without
+      # failing the build
+      - name: LiveCode Script tests
+        continue-on-error: true
+        timeout-minutes: 20
+        run: >
+          python3 tools/ci/lcs_tests.py
+          mac-bin/Standalone-Community.app/Contents/MacOS/Standalone-Community
+          --log lcs-tests.log
+
+      - name: Upload the LiveCode Script tests' log
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: lcs-tests-mac
+          path: lcs-tests.log
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Compile the IDE's scripts and run the IDE tests
+        continue-on-error: true
+        timeout-minutes: 30
+        run: python3 tools/ci/ide_checks.py OXTB7-mac
+
+      # Pictures of every IDE window, light and dark (tools/ci/ui_tour.py).
+      # The look's findings on macOS are not in the baseline yet, so the
+      # step reports them without failing the build
+      - name: IDE screenshots, light and dark
+        continue-on-error: true
+        timeout-minutes: 30
+        run: python3 tools/ci/ui_tour.py OXTB7-mac --out ide-screenshots --dark-desktop --title "IDE screenshots, macOS"
+
+      - name: Upload the IDE screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ide-screenshots-mac
+          path: ide-screenshots
+          if-no-files-found: ignore
+          retention-days: 14
+
       # ditto keeps the bundles' links, executable bits and metadata.
       - name: Pack the IDE
         run: ditto -c -k --sequesterRsrc --keepParent OXTB7-mac/oxtb7.app OXTB7-mac.zip

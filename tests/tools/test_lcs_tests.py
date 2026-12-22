@@ -170,15 +170,42 @@ class RunTest(unittest.TestCase):
 
 class WorkflowTest(unittest.TestCase):
 
-    def test_build_linux_runs_them_on_x86_64(self):
+    def test_build_linux_runs_them_and_x86_64_must_pass(self):
         with open(os.path.join(ROOT, '.github', 'workflows', 'build-linux.yml'), encoding='utf-8') as f:
             text = f.read()
         step = text[text.index('- name: LiveCode Script tests\n'):]
         step = step[:step.index('\n\n')]
-        self.assertIn("if: matrix.arch == 'x86_64'", step)
+        # not under qemu; and only x86_64, whose failures the baseline
+        # has, fails the build
+        self.assertIn("if: matrix.arch != 'arm'", step)
+        self.assertIn("continue-on-error: ${{ matrix.arch != 'x86_64' }}", step)
         self.assertIn('python3 tools/ci/lcs_tests.py linux-${{ matrix.arch }}-bin/standalone-community', step)
         # after the build, before the package that is uploaded
         self.assertLess(text.index('- name: Build\n'), text.index('- name: LiveCode Script tests\n'))
+
+    def test_the_windows_and_mac_builds_run_them_and_the_ide_tests(self):
+        for name, engine, package in (
+                ('build-windows.yml', 'win-${{ matrix.arch }}-bin/standalone-community.exe',
+                 'OXTB7-windows-${{ matrix.arch }}'),
+                ('build-mac.yml', 'mac-bin/Standalone-Community.app/Contents/MacOS/Standalone-Community',
+                 'OXTB7-mac')):
+            with open(os.path.join(ROOT, '.github', 'workflows', name), encoding='utf-8') as f:
+                text = f.read()
+            step = text[text.index('- name: LiveCode Script tests\n'):]
+            step = step[:step.index('\n\n')]
+            self.assertIn('tools/ci/lcs_tests.py', step, name)
+            self.assertIn(engine, ' '.join(step.split()), name)
+            step = text[text.index("- name: Compile the IDE's scripts and run the IDE tests\n"):]
+            step = step[:step.index('\n\n')]
+            self.assertIn('tools/ci/ide_checks.py %s' % package, step, name)
+            # after the package is made, before it is packed
+            self.assertLess(text.index('tools/package.py'), text.index('tools/ci/ide_checks.py'), name)
+
+    def test_the_mac_build_pictures_the_ide(self):
+        with open(os.path.join(ROOT, '.github', 'workflows', 'build-mac.yml'), encoding='utf-8') as f:
+            text = f.read()
+        self.assertIn('tools/ci/ui_tour.py OXTB7-mac --out ide-screenshots --dark-desktop', text)
+        self.assertIn('name: ide-screenshots-mac', text)
 
 
 if __name__ == '__main__':

@@ -121,15 +121,19 @@ jobs:
 
       # LiveCode 7's own engine tests (tests/lcs, about 320 test handlers in
       # under a minute), with the standalone engine and -ui, against
-      # tools/ci/lcs-tests-baseline.txt. On x86_64, where they were first
-      # run and the baseline was made.
+      # tools/ci/lcs-tests-baseline.txt. The baseline was made on x86_64,
+      # where a failure not in it fails the build; on arm64 and 32-bit
+      # x86 the step reports what fails without failing the build, until
+      # the baseline has their failures. (Not on 32-bit ARM, whose engine
+      # runs under qemu, started again for each test file.)
       - name: LiveCode Script tests
-        if: matrix.arch == 'x86_64'
+        if: matrix.arch != 'arm'
+        continue-on-error: ${{ matrix.arch != 'x86_64' }}
         timeout-minutes: 20
         run: python3 tools/ci/lcs_tests.py linux-${{ matrix.arch }}-bin/standalone-community --log lcs-tests.log
 
       - name: Upload the LiveCode Script tests' log
-        if: failure() && matrix.arch == 'x86_64'
+        if: always() && matrix.arch != 'arm'
         uses: actions/upload-artifact@v7
         with:
           name: lcs-tests-linux-${{ matrix.arch }}

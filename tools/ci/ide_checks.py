@@ -4,7 +4,8 @@
     python3 tools/ci/ide_checks.py OXTB7-linux-x86_64
 
 <package> is a folder made by tools/package.py, with the IDE engine
-(oxtb7) and its Toolset and Plugins. The engine runs each check with -ui,
+(oxtb7) and its Toolset and Plugins (on macOS they are inside its
+oxtb7.app). The engine runs each check with -ui,
 without the IDE, so no window opens and no display is needed.
 
 1. Every script of the Toolset and Plugins is compiled
@@ -44,7 +45,18 @@ def find_engine(package):
         path = os.path.join(package, name)
         if os.path.isfile(path):
             return path
-    raise SystemExit('no IDE engine (%s) in %s' % (' or '.join(ENGINE_NAMES), package))
+    # macOS: the engine is inside the app (tools/package.py)
+    path = os.path.join(package, 'oxtb7.app', 'Contents', 'MacOS', 'oxtb7')
+    if os.path.isfile(path):
+        return path
+    raise SystemExit('no IDE engine (%s, or oxtb7.app) in %s' % (' or '.join(ENGINE_NAMES), package))
+
+
+def tools_folder(package):
+    """The folder that holds the package's Toolset and Plugins: the
+    package itself, or on macOS the app's Contents/Tools"""
+    inside = os.path.join(package, 'oxtb7.app', 'Contents', 'Tools')
+    return inside if os.path.isdir(inside) else package
 
 
 def read_baseline(path=BASELINE):
@@ -168,6 +180,7 @@ def main(argv):
         return 2
     package = os.path.abspath(argv[0])
     engine = find_engine(package)
+    package = tools_folder(package)
     with tempfile.TemporaryDirectory() as work:
         compiled = compile_check(engine, package, work)
         tested = ide_tests(engine, package, work)
