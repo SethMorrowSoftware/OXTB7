@@ -546,6 +546,94 @@ pid_t waitedpid;
 volatile sig_atomic_t MC_in_signal_handler = 0;
 #endif
 
+// How the engine ends after a crash: a SIGSEGV, SIGBUS or SIGILL, or a
+// SIGABRT with no UI (abort(), which the C library calls when it finds the
+// heap damaged). The handler used to call exit(), which runs the C++
+// destructors and the atexit handlers. They free memory, and after a crash
+// in malloc or free the heap's lock is still held: the free waited for it
+// forever, so a crashed engine with no UI hung instead of ending, and
+// whatever ran it (a test runner, a build, a CGI host) waited with it.
+// _exit() runs none of them, which a crash cannot trust anyway. What exit()
+// did that a person or a script could see is kept: the output the engine
+// had buffered (stdout, files open for writing) is written first, and the
+// exit status is the same. (From OXT-Beyond.)
+static void exit_after_crash(int p_status)
+{
+    fflush(NULL);
+    _exit(p_status);
+}
+
+// Writes "<engine> exiting on signal <n>", as the handler always has,
+// without taking memory when it can: converting the engine's path to the
+// system's text allocates, and would wait for the heap's lock as exit() did
+// (see exit_after_crash). A path in ASCII is the same in every encoding
+// these systems use, so it is copied as it is; any other is converted as
+// before.
+static void print_crash_message(int p_signal)
+{
+    char t_ascii[1024];
+    uindex_t t_length = 0;
+    bool t_is_ascii = false;
+    if (MCcmd == nil)
+    {
+        fprintf(stderr, "(engine closed) exiting on signal %d\n", p_signal);
+        return;
+    }
+    t_length = MCStringGetLength(MCcmd);
+    t_is_ascii = t_length < sizeof(t_ascii);
+    for (uindex_t i = 0; t_is_ascii && i < t_length; i++)
+    {
+        unichar_t t_char = MCStringGetCharAtIndex(MCcmd, i);
+        if (t_char == 0 || t_char >= 0x80)
+            t_is_ascii = false;
+        else
+            t_ascii[i] = char(t_char);
+    }
+
+    if (t_is_ascii)
+    {
+        t_ascii[t_length] = '\0';
+        fprintf(stderr, "%s exiting on signal %d\n", t_ascii, p_signal);
+        return;
+    }
+
+    MCAutoStringRefAsSysString t_cmd;
+    /* UNCHECKED */ t_cmd.Lock(MCcmd);
+    fprintf(stderr, "%s exiting on signal %d\n", *t_cmd, p_signal);
+}
+
+// KillAll (MCS_killall) for a crash. The processes the engine opened are
+// killed and waited for, last first, as KillAll does it, but their names are
+// not released: that frees memory, and would wait for the heap's lock as
+// exit() did (see exit_after_crash). Once the engine has quit, the table is
+// gone and there is nothing to kill.
+//
+// Only a process id the engine got from fork() is killed: one above 0. To
+// kill(), 0 is the engine's whole process group, -1 is every process the
+// user may signal and any other negative number a process group, none of
+// which was ever the engine's to end.
+static void kill_processes_after_crash(void)
+{
+    struct sigaction action;
+    memset((char *)&action, 0, sizeof(action));
+    action.sa_handler = (void (*)(int))SIG_IGN;
+    sigaction(SIGCHLD, &action, NULL);
+
+    if (MCengineclosing || MCprocesses == NULL)
+        return;
+
+    for (uindex_t i = MCnprocesses; i > 0; i--)
+    {
+        Streamnode &t_process = MCprocesses[i - 1];
+        if (t_process.pid > 0
+                && (t_process.ihandle != NULL || t_process.ohandle != NULL))
+        {
+            kill(t_process.pid, SIGKILL);
+            waitpid(t_process.pid, NULL, 0);
+        }
+    }
+}
+
 static void handle_signal(int sig)
 {
     // While in here, GDK calls must be deferred - they are not
@@ -566,35 +654,59 @@ static void handle_signal(int sig)
         MCsiguser2++;
         break;
     case SIGTERM:
-        switch (MCdefaultstackptr->getcard()->message(MCM_shut_down_request))
-        {
-        case ES_NORMAL:
+        // A TERM that comes while the engine is already ending (X_close has
+        // started) changes nothing: the engine goes on ending. The handler
+        // used to send shutDownRequest to the default stack here whatever
+        // state the engine was in, and once the stacks were gone that was a
+        // crash inside the handler. A desktop logging out sends a TERM to a
+        // program that is quitting in just this way. (From OXT-Beyond.)
+        if (MCengineclosing)
             return;
-        case ES_NOT_HANDLED:
-            if (handler.getpass())
+        // Before there is a default stack (the engine is starting) there
+        // is nothing to ask: the TERM ends the engine, below
+        if (MCdefaultstackptr != NULL)
+        {
+            switch (MCdefaultstackptr->getcard()->message(MCM_shut_down_request))
             {
-                MCdefaultstackptr->getcard()->message(MCM_shut_down);
-                MCquit = True; //set MC quit flag, to invoke quitting
+            case ES_NORMAL:
                 return;
+            case ES_NOT_HANDLED:
+                if (handler.getpass())
+                {
+                    MCdefaultstackptr->getcard()->message(MCM_shut_down);
+                    MCquit = True; //set MC quit flag, to invoke quitting
+                    return;
+                }
+            default:
+                break;
             }
-        default:
-            break;
+        }
+        {
+            // A TERM that shutDownRequest does not take ends the engine as
+            // it always has: the heap is whole, so exit() may run
+            MCAutoStringRefAsSysString t_cmd;
+            /* UNCHECKED */ t_cmd.Lock(MCcmd);
+            fprintf(stderr, "%s exiting on signal %d\n", *t_cmd, sig);
+            MCS_killall();
+#if defined(__HAIKU__)
+            // On Haiku, use abort() so the debug server generates a crash report
+            abort();
+#else
+            exit(-1);
+#endif
         }
     case SIGILL:
     case SIGBUS:
     case SIGSEGV:
-    {
-        MCAutoStringRefAsSysString t_cmd;
-        /* UNCHECKED */ t_cmd.Lock(MCcmd);
-        fprintf(stderr, "%s exiting on signal %d\n", *t_cmd, sig);
-        MCS_killall();
+        print_crash_message(sig);
+        kill_processes_after_crash();
 #if defined(__HAIKU__)
         // On Haiku, use abort() so the debug server generates a crash report
         abort();
 #else
-        exit(-1);
+        exit_after_crash(-1);
 #endif
-    }
+        break;
     case SIGHUP:
     case SIGINT:
     case SIGQUIT:
@@ -605,7 +717,13 @@ static void handle_signal(int sig)
             fprintf(stderr,"\n\nGot SIGABRT\n");
 #endif
         if (MCnoui)
+        {
+            // An abort is a crash (exit_after_crash); a HUP, INT or QUIT
+            // is a request to end, and ends as it always has
+            if (sig == SIGABRT)
+                exit_after_crash(1);
             exit(1);
+        }
         MCabortscript = True;
         break;
     case SIGFPE:
@@ -3520,11 +3638,20 @@ public:
         action.sa_handler = (void (*)(int))SIG_IGN;
 
         sigaction(SIGCHLD, &action, NULL);
-        while (MCnprocesses--)
+        // The count ends at 0. It was counted down with
+        // "while (MCnprocesses--)", which leaves an unsigned count at 65535
+        // once the last process is done, and the engine goes on after this
+        // (it is called as the engine quits, and by a signal's handler): a
+        // second call then read 65535 entries that are not there, and sent
+        // SIGKILL to whatever it read there as a process id. A process id
+        // that is not above 0 is not killed either: -1 would be every
+        // process the user may signal. (From OXT-Beyond.)
+        while (MCnprocesses > 0)
         {
+            MCnprocesses--;
             MCNameDelete(MCprocesses[MCnprocesses] . name);
             MCprocesses[MCnprocesses] . name = nil;
-            if (MCprocesses[MCnprocesses].pid != 0
+            if (MCprocesses[MCnprocesses].pid > 0
                     && (MCprocesses[MCnprocesses].ihandle != NULL
                         || MCprocesses[MCnprocesses].ohandle != NULL))
             {

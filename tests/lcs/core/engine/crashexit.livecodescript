@@ -1,0 +1,317 @@
+script "CoreEngineCrashExit"
+/*
+Copyright (C) 2026 OXT-Beyond contributors.
+
+This file is part of OXT-Beyond.
+
+OXT-Beyond is free software; you can redistribute it and/or modify it under
+the terms of the GNU General Public License v3 as published by the Free
+Software Foundation.
+
+OXT-Beyond is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or
+FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+for more details.
+
+You should have received a copy of the GNU General Public License
+along with OXT-Beyond.  If not see <http://www.gnu.org/licenses/>.  */
+
+/*
+How a Linux engine with no UI ends on a signal (handle_signal, dsklnx.cpp).
+The tests and the fixes they hold come from OXT-Beyond.
+
+A crash (SIGSEGV, SIGBUS, SIGILL, or SIGABRT, which abort() raises) used to
+end the engine with exit(), which runs the C++ destructors and the atexit
+handlers. After a crash in malloc or free they wait forever for the heap's
+lock the crash left held, so the engine hung instead of ending, and
+whatever ran it waited with it. A crash now ends it with _exit(), which
+runs none of them. A request to end (SIGINT, SIGTERM) ends it as it always
+has.
+
+What a person or a script can see is the same either way: the message, the
+exit status, and the output the engine had buffered, which is still
+written. TestCrashEndsAsBefore holds that; it passes with an engine from
+before the change too. TestCrashRunsNoExitHandlers holds which exit
+handlers run, with tests/lcs/inputFiles/crash-exit/exit_handler_marker.c
+built here with the C compiler and preloaded: it writes a line when they
+run.
+
+_crashexit.livecodescript runs in an engine of its own, with -ui, and has
+the shell send that engine the signal.
+
+A crash that comes after the engine has quit (while it ends) kills nothing
+and is reported as any other: TestCrashAfterQuitKillsNothing. The engine
+kills the processes a script opened as it quits (KillAll), which left its
+count of them at 65535, not 0. The crash handler called KillAll again, which
+walked 65535 entries that were not there: 7.4.5 crashed a second time
+inside its handler (status 139), and whatever it read there as a process id
+before that it would have sent SIGKILL. _crashafterquit.livecodescript
+opens a process and quits, and tests/lcs/inputFiles/crash-exit/
+kill_recorder.c, preloaded, crashes the engine as it ends, writes every
+kill() the engine asks for and sends none but those for the engine's own
+children.
+
+A SIGTERM that comes while the engine is already ending (a desktop logging
+out sends one to a program that is quitting) crashed 7.4.5 the same way:
+TestTermWhileQuittingEndsQuietly.
+*/
+
+-- Why these tests cannot run here, or empty when they can. They start an
+-- engine of their own with -ui and have the shell send it a signal.
+private function _WhyNot
+   if the platform is not "Linux" then
+      return "the signal handler tested is the Linux engine's"
+   end if
+   if the environment is "server" then
+      return "the test runs a stack with -ui, which the server engine does not"
+   end if
+   if shell("command -v timeout") is empty then
+      return "the test needs timeout (coreutils) to stop an engine that hangs"
+   end if
+   return empty
+end _WhyNot
+
+-- The path of a file in tests/lcs/inputFiles
+private function _InputFile pName
+   local tPath
+   put the effective filename of me into tPath
+   set the itemDelimiter to slash
+   -- <tests/lcs>/core/engine/crashexit.livecodescript
+   delete item -3 to -1 of tPath
+   return tPath & "/inputFiles/" & pName
+end _InputFile
+
+-- Runs _crashexit.livecodescript in an engine of its own, with -ui, which
+-- has the shell send it pSignal (SEGV, ABRT, INT or TERM), with pPreload,
+-- if any, preloaded. Returns the engine's exit status on line 1 and then
+-- what it wrote to stdout and stderr. An engine that has not ended after
+-- a minute is stopped: its status is then timeout's, 124 (or 137).
+private function _RunSignal pSignal, pPreload
+   local tEnginePath, tStack, tCommand, tOutput, tStatus
+   set the itemDelimiter to ":"
+   -- The address is <host>:<engine path>
+   put item 2 to -1 of the address into tEnginePath
+   put the effective filename of me into tStack
+   set the itemDelimiter to slash
+   put "_crashexit.livecodescript" into item -1 of tStack
+
+   put "timeout -k 5 60" into tCommand
+   if pPreload is not empty then
+      put " env LD_PRELOAD=" & quote & pPreload & quote after tCommand
+   end if
+   put format(" \"%s\" -ui \"%s\" %s", tEnginePath, tStack, pSignal) after tCommand
+   put shell(tCommand) into tOutput
+   put the result into tStatus
+   if tStatus is empty then
+      put 0 into tStatus
+   end if
+   TestDiagnostic "SIG" & pSignal & ": status" && tStatus & "," && \
+         "output:" && tOutput
+   return tStatus & return & tOutput
+end _RunSignal
+
+-- Builds exit_handler_marker.c into a library in the temporary folder:
+-- its path, or empty when there is no C compiler to build it with.
+private function _BuildMarker
+   local tSource, tLibrary, tOutput
+   put _InputFile("crash-exit/exit_handler_marker.c") into tSource
+   put specialFolderPath("temporary") & "/oxt-exit-handler-marker-" & \
+         the processID & ".so" into tLibrary
+   if shell("command -v cc") is empty then
+      return empty
+   end if
+   put shell(format("cc -shared -fPIC -o \"%s\" \"%s\"", tLibrary, tSource)) into tOutput
+   if the result is not empty or there is not a file tLibrary then
+      TestDiagnostic "cc could not build the marker:" && tOutput
+      return empty
+   end if
+   return tLibrary
+end _BuildMarker
+
+on TestCrashEndsAsBefore
+   if _WhyNot() is not empty then
+      TestSkip "TestCrashEndsAsBefore", _WhyNot()
+      exit TestCrashEndsAsBefore
+   end if
+
+   local tResult
+   put _RunSignal("SEGV") into tResult
+   TestAssert "SIGSEGV: the engine ends with status 255", line 1 of tResult is 255
+   TestAssert "SIGSEGV: it says why on stderr", \
+         tResult contains "exiting on signal 11"
+   TestAssert "SIGSEGV: the output it had buffered is written", \
+         tResult contains "written before the signal"
+   TestAssert "SIGSEGV: nothing runs after the signal", \
+         "went on after the signal" is not in tResult
+
+   put _RunSignal("ABRT") into tResult
+   TestAssert "SIGABRT: the engine ends with status 1", line 1 of tResult is 1
+   TestAssert "SIGABRT: it says so on stderr", tResult contains "Got SIGIOT"
+   TestAssert "SIGABRT: the output it had buffered is written", \
+         tResult contains "written before the signal"
+   TestAssert "SIGABRT: nothing runs after the signal", \
+         "went on after the signal" is not in tResult
+end TestCrashEndsAsBefore
+
+on TestCrashRunsNoExitHandlers
+   if _WhyNot() is not empty then
+      TestSkip "TestCrashRunsNoExitHandlers", _WhyNot()
+      exit TestCrashRunsNoExitHandlers
+   end if
+
+   local tMarker
+   put _BuildMarker() into tMarker
+   if tMarker is empty then
+      TestSkip "the exit handlers after a crash", \
+            "there is no C compiler (cc) to build the marker with"
+      exit TestCrashRunsNoExitHandlers
+   end if
+
+   local tResult
+   -- A crash: the exit handlers do not run
+   put _RunSignal("SEGV", tMarker) into tResult
+   TestAssert "SIGSEGV: the engine ends with status 255", line 1 of tResult is 255
+   TestAssert "SIGSEGV: no exit handler runs", \
+         "exit handlers ran" is not in tResult
+   TestAssert "SIGSEGV: the output it had buffered is still written", \
+         tResult contains "written before the signal"
+
+   put _RunSignal("ABRT", tMarker) into tResult
+   TestAssert "SIGABRT: the engine ends with status 1", line 1 of tResult is 1
+   TestAssert "SIGABRT: no exit handler runs", \
+         "exit handlers ran" is not in tResult
+   TestAssert "SIGABRT: the output it had buffered is still written", \
+         tResult contains "written before the signal"
+
+   -- A request to end: they run, as they always have
+   put _RunSignal("INT", tMarker) into tResult
+   TestAssert "SIGINT: the engine ends with status 1", line 1 of tResult is 1
+   TestAssert "SIGINT: the exit handlers run", tResult contains "exit handlers ran"
+
+   put _RunSignal("TERM", tMarker) into tResult
+   TestAssert "SIGTERM: the engine ends with status 255", line 1 of tResult is 255
+   TestAssert "SIGTERM: it says why on stderr", \
+         tResult contains "exiting on signal 15"
+   TestAssert "SIGTERM: the exit handlers run", tResult contains "exit handlers ran"
+
+   delete file tMarker
+end TestCrashRunsNoExitHandlers
+
+-- Builds kill_recorder.c into a library in the temporary folder: its path,
+-- or empty when there is no C compiler to build it with.
+private function _BuildKillRecorder
+   local tSource, tLibrary, tOutput
+   put _InputFile("crash-exit/kill_recorder.c") into tSource
+   put specialFolderPath("temporary") & "/oxt-kill-recorder-" & \
+         the processID & ".so" into tLibrary
+   if shell("command -v cc") is empty then
+      return empty
+   end if
+   put shell(format("cc -shared -fPIC -o \"%s\" \"%s\" -ldl", tLibrary, tSource)) into tOutput
+   if the result is not empty or there is not a file tLibrary then
+      TestDiagnostic "cc could not build the kill recorder:" && tOutput
+      return empty
+   end if
+   return tLibrary
+end _BuildKillRecorder
+
+-- Runs _crashafterquit.livecodescript in an engine of its own, with -ui
+-- and the kill recorder pRecorder preloaded in pMode ("term" for a SIGTERM
+-- as the engine ends, empty for a crash there). Returns an array: the
+-- engine's exit "status", its "output", the "child" the script opened,
+-- how many "kills" the engine asked for and the "others" among them that
+-- were not for that child.
+private function _RunAfterQuit pRecorder, pMode
+   local tEnginePath, tStack, tOutput, tResult, tLine
+   set the itemDelimiter to ":"
+   put item 2 to -1 of the address into tEnginePath
+   put the effective filename of me into tStack
+   set the itemDelimiter to slash
+   put "_crashafterquit.livecodescript" into item -1 of tStack
+   put shell(format("timeout -k 5 60 env OXT_KILL_RECORDER=%s LD_PRELOAD=\"%s\" \"%s\" -ui \"%s\"", \
+         pMode, pRecorder, tEnginePath, tStack)) into tOutput
+   put the result into tResult["status"]
+   if tResult["status"] is empty then
+      put 0 into tResult["status"]
+   end if
+   TestDiagnostic "after quit (" & pMode & "): status" && tResult["status"] & "," && \
+         "output:" && tOutput
+   put tOutput into tResult["output"]
+   put 0 into tResult["kills"]
+   repeat for each line tLine in tOutput
+      if word 1 of tLine is "CHILD" then
+         put word 2 of tLine into tResult["child"]
+      end if
+   end repeat
+   repeat for each line tLine in tOutput
+      if word 1 of tLine is "KILL" then
+         add 1 to tResult["kills"]
+         if word 2 of tLine is not tResult["child"] then
+            put word 2 of tLine & space after tResult["others"]
+         end if
+      end if
+   end repeat
+   return tResult
+end _RunAfterQuit
+
+on TestCrashAfterQuitKillsNothing
+   if _WhyNot() is not empty then
+      TestSkip "TestCrashAfterQuitKillsNothing", _WhyNot()
+      exit TestCrashAfterQuitKillsNothing
+   end if
+
+   local tRecorder
+   put _BuildKillRecorder() into tRecorder
+   if tRecorder is empty then
+      TestSkip "a crash after the engine has quit", \
+            "there is no C compiler (cc) to build the kill recorder with"
+      exit TestCrashAfterQuitKillsNothing
+   end if
+
+   local tResult
+   put _RunAfterQuit(tRecorder, empty) into tResult
+   delete file tRecorder
+
+   TestAssert "the script's process was opened", \
+         tResult["child"] is an integer and tResult["child"] > 0
+   TestAssert "the engine crashed after it had quit", tResult["output"] contains "CRASH NOW"
+   TestAssert "the crash is reported as any other", \
+         tResult["output"] contains "exiting on signal 11"
+   TestAssert "the engine ends with a crash's status, 255", tResult["status"] is 255
+   TestAssert "nothing but the script's process was sent a signal (" & tResult["others"] & ")", \
+         tResult["others"] is empty
+   TestAssert "and that process once, as the engine quit", tResult["kills"] is 1
+end TestCrashAfterQuitKillsNothing
+
+-- A SIGTERM that comes while the engine is already ending changes nothing:
+-- the engine ends as the script's quit said. Its handler used to send
+-- shutDownRequest to the default stack then, which was gone, and crashed.
+on TestTermWhileQuittingEndsQuietly
+   if _WhyNot() is not empty then
+      TestSkip "TestTermWhileQuittingEndsQuietly", _WhyNot()
+      exit TestTermWhileQuittingEndsQuietly
+   end if
+
+   local tRecorder
+   put _BuildKillRecorder() into tRecorder
+   if tRecorder is empty then
+      TestSkip "a SIGTERM while the engine quits", \
+            "there is no C compiler (cc) to build the kill recorder with"
+      exit TestTermWhileQuittingEndsQuietly
+   end if
+
+   local tResult
+   put _RunAfterQuit(tRecorder, "term") into tResult
+   delete file tRecorder
+
+   TestAssert "the script's process was opened", \
+         tResult["child"] is an integer and tResult["child"] > 0
+   TestAssert "the SIGTERM came after the engine had quit", \
+         tResult["output"] contains "TERM NOW"
+   TestAssert "the engine ends with the status the script quit with, 0", \
+         tResult["status"] is 0
+   TestAssert "it did not crash", "exiting on signal" is not in tResult["output"]
+   TestAssert "nothing but the script's process was sent a signal (" & tResult["others"] & ")", \
+         tResult["others"] is empty
+   TestAssert "and that process once, as the engine quit", tResult["kills"] is 1
+end TestTermWhileQuittingEndsQuietly
