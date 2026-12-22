@@ -986,8 +986,9 @@ def main(argv):
         print('IDE smoke test failed:\n  ' + '\n  '.join(problems))
         print('--- report\n' + report + '\n--- toolbar report\n' + toolbar_report + '\n--- log\n' + log)
         return 1
-    print('IDE smoke test passed: version %s, externals %s; the toolbar, the About box and the text look right'
-          % (report.splitlines()[0].strip(), ', '.join(declared_externals(package))))
+    print('IDE smoke test passed: version %s, externals %s; the toolbar, the About box and the text look right%s'
+          % (report.splitlines()[0].strip(), ', '.join(declared_externals(package)),
+             ' (started under %s)' % find_cdb(ide) if find_cdb(ide) else ''))
     return 0
 
 

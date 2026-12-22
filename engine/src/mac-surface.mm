@@ -95,7 +95,6 @@ bool MCMacPlatformSurface::LockGraphics(MCGIntegerRectangle p_region, MCGContext
         MCGContextRef t_gcontext;
 		if (MCGContextCreateWithRaster(t_raster, t_gcontext))
 		{
-			NSLog(@"LockGraphics: success region=[%d,%d %dx%d]", p_region.origin.x, p_region.origin.y, p_region.size.width, p_region.size.height);
             MCGFloat t_scale;
             t_scale = GetBackingScaleFactor();
             
@@ -144,11 +143,11 @@ bool MCMacPlatformSurface::LockPixels(MCGIntegerRectangle p_region, MCGRaster& r
     MCGFloat t_scale;
     t_scale = GetBackingScaleFactor();
     
-    NSLog(@"LockPixels: p_region=[%d,%d %dx%d] m_update_rgn bounds=[%d,%d %dx%d] scale=%f pixels=%p",
-          p_region.origin.x, p_region.origin.y, p_region.size.width, p_region.size.height,
-          t_bounds.origin.x, t_bounds.origin.y, t_bounds.size.width, t_bounds.size.height,
-          (double)t_scale, m_raster.pixels);
-    
+    // OXTB7: the lines this wrote to the system log each time a window was
+    //   drawn (here, in LockGraphics, in Unlock, in the view's drawRect and
+    //   in MCDispatch::wredraw: five lines a redraw) are gone. NSLog is slow,
+    //   and a window that animates wrote hundreds of lines a second. What
+    //   is logged still is what goes wrong.
     if (m_raster . pixels == nil)
     {
         void *t_bits;
@@ -170,10 +169,7 @@ bool MCMacPlatformSurface::LockPixels(MCGIntegerRectangle p_region, MCGRaster& r
 	t_actual_area = MCGIntegerRectangleIntersection(p_region, t_bounds);
 	
 	if (MCGIntegerRectangleIsEmpty(t_actual_area))
-	{
-		NSLog(@"LockPixels: intersection is EMPTY");
 		return false;
-	}
 	
     r_raster . width = t_actual_area . size . width * t_scale;
     r_raster . height = t_actual_area . size . height * t_scale;
@@ -302,7 +298,6 @@ void MCMacPlatformSurface::Unlock(void)
     //  This way, we only blit to screen once, after all individual tiles have been rendered.
     if (m_raster . pixels != nil)
     {
-		NSLog(@"Unlock: blitting raster %dx%d to cg_context=%p", m_raster.width, m_raster.height, m_cg_context);
         // COCOA-TODO: Getting the height to flip round is dependent on a friend.
         int t_surface_height;
         t_surface_height = m_window -> m_content . height;

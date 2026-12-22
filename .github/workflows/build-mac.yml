@@ -125,6 +125,14 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      # What macOS wrote down of every engine that crashed in the steps
+      # above (tools/ci/mac_diagnose.py): what ended it, and the stack of
+      # the thread that crashed
+      - name: Crash reports of the engines
+        if: always()
+        continue-on-error: true
+        run: python3 tools/ci/mac_diagnose.py crashes --minutes 180
+
       # ditto keeps the bundles' links, executable bits and metadata.
       - name: Pack the IDE
         run: ditto -c -k --sequesterRsrc --keepParent OXTB7-mac/oxtb7.app OXTB7-mac.zip

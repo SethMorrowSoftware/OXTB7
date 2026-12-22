@@ -394,7 +394,6 @@ static bool s_lock_responder_change = false;
         // MW-2014-04-23: [[ Bug 12270 ]] The user has started moving the window
         //   so set us as reshape by user.
         m_user_reshape = true;
-        NSLog(@"windowWillMove: m_user_reshape=true");
         
         // MW-2014-08-14: [[ Bug 13016 ]] Ask our NSApp to start sending us windowMoved
         //   messages.
@@ -406,12 +405,10 @@ static bool s_lock_responder_change = false;
 {
 	// IM-2014-10-29: [[ Bug 13814 ]] Make sure we unset the user reshape flag once dragging is finished.
 	m_user_reshape = false;
-	NSLog(@"windowMoveFinished: m_user_reshape=false");
 }
 
 - (void)windowDidMove:(NSNotification *)notification
 {
-	NSLog(@"windowDidMove");
 	m_window -> ProcessDidMove();
 }
 
@@ -1537,7 +1534,6 @@ static void map_key_event(NSEvent *event, MCPlatformKeyCode& r_key_code, codepoi
 
 	CGContextRef t_graphics;
 	t_graphics = (CGContextRef)[[NSGraphicsContext currentContext] graphicsPort];
-	NSLog(@"drawRect: dirtyRect=%@ graphics=%p", NSStringFromRect(dirtyRect), t_graphics);
 	
 	const NSRect *t_update_rects;
 	NSInteger t_update_rect_count;
@@ -1933,7 +1929,6 @@ void MCMacPlatformWindow::DoSynchronize(void)
     //   is moving / resizing otherwise bad things happen.
 	if (m_changes . content_changed && ![m_delegate inUserReshape])
 	{
-		NSLog(@"DoSynchronize: content_changed, setting frame to content [%d,%d %dx%d]", m_content.x, m_content.y, m_content.width, m_content.height);
 		NSRect t_cocoa_content;
 		MCMacPlatformMapScreenMCRectangleToNSRect(m_content, t_cocoa_content);
 		

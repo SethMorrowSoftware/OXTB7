@@ -27,6 +27,7 @@ import argparse
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -144,30 +145,91 @@ def compare(results, known):
 LINE_TIMES = []
 
 
-def run_timed(cmd, cwd, env, timeout):
+# A test whose engine does not come back holds the whole run: the runner
+# waits for it in shell(). When the runner has printed nothing for this many
+# seconds, the engines it started are ended (on macOS after a look at where
+# they are), the runner counts that test as failed and goes on to the next,
+# and the run still ends with every other test's result and the reasons.
+STALL = 300
+# what was done about stalls in the last run, to print
+STALLS = []
+
+
+def descendants(pid):
+    """The processes started by pid, and by those, nearest first (pgrep
+    -P); [] where there is no pgrep"""
+    found, todo = [], [pid]
+    while todo:
+        try:
+            got = subprocess.run(['pgrep', '-P', str(todo.pop(0))], capture_output=True, text=True, timeout=20)
+        except (OSError, subprocess.TimeoutExpired):
+            return found
+        kids = [int(k) for k in got.stdout.split() if k.isdigit()]
+        found += kids
+        todo += kids
+    return found
+
+
+def end_stalled(pid, engine_name):
+    """Ends what the runner (pid) is waiting for; what was done, in words"""
+    kids = descendants(pid)
+    if not kids:
+        return 'nothing had come from the runner for %d s, and it had started no process' % STALL
+    where = ''
+    if sys.platform == 'darwin':
+        import io
+        import contextlib
+        import mac_diagnose
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said):
+            mac_diagnose.sample(engine_name)
+        where = '\n' + said.getvalue().rstrip()
+    for kid in reversed(kids):
+        try:
+            os.kill(kid, signal.SIGKILL)
+        except OSError:
+            pass
+    return ('nothing had come from the runner for %d s: ended the %d process%s it was waiting for%s'
+            % (STALL, len(kids), '' if len(kids) == 1 else 'es', where))
+
+
+def run_timed(cmd, cwd, env, timeout, stall=None):
     """Runs the runner and notes when each of its lines comes (LINE_TIMES);
     (exit status, output), the status None when it ran out of time. The
     runner is then killed, and what it had printed is still returned: on
     macOS, where the suite did not finish in its time, that is the only
-    account of which test it was in."""
+    account of which test it was in. A test that holds the runner for
+    longer than stall seconds is ended (end_stalled; not on Windows)."""
+    stall = STALL if stall is None else stall
     del LINE_TIMES[:]
+    del STALLS[:]
     start = time.time()
     proc = subprocess.Popen(cmd, cwd=cwd, env=env, stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT)
     chunks = []
+    heard = [start]
 
     def read():
         for raw in iter(proc.stdout.readline, b''):
             chunks.append(raw)
-            LINE_TIMES.append((time.time() - start, raw.decode('utf-8', 'replace')))
+            heard[0] = time.time()
+            LINE_TIMES.append((heard[0] - start, raw.decode('utf-8', 'replace')))
     reader = threading.Thread(target=read, daemon=True)
     reader.start()
-    try:
-        status = proc.wait(timeout=timeout)
-    except subprocess.TimeoutExpired:
-        proc.kill()
-        proc.wait()
-        status = None
+    status = None
+    while True:
+        try:
+            status = proc.wait(timeout=min(5, max(0.1, start + timeout - time.time())))
+            break
+        except subprocess.TimeoutExpired:
+            pass
+        if time.time() - start >= timeout:
+            proc.kill()
+            proc.wait()
+            break
+        if os.name == 'posix' and time.time() - heard[0] >= stall:
+            STALLS.append('after %d s: %s' % (time.time() - start, end_stalled(proc.pid, os.path.basename(cmd[0]))))
+            heard[0] = time.time()
     reader.join(10)
     return status, b''.join(chunks).decode('utf-8', 'replace')
 
@@ -253,6 +315,9 @@ def main(argv=None):
             print('  %6.1f  %s%s' % (seconds, name, ' and %d more' % (count - 1) if count > 1 else ''))
     new, fixed = compare(results, known)
     ok = True
+    for stall in STALLS:
+        print('error: a test did not come back; ' + stall)
+        ok = False
     if status is None:
         print('error: the runner ran out of time (%d s)' % args.timeout)
         if results:

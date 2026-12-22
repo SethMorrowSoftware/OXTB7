@@ -294,6 +294,16 @@ def run_ide(ide, package, env, log, out_dir, timeout):
                     break
         took = time.time() - (end - timeout)
         status = proc.poll()
+        where = ''
+        if status is None and sys.platform == 'darwin' and '\nDONE' not in '\n' + text:
+            # still there with the tour not at its end: where it is
+            # (mac_diagnose.sample), before it is ended
+            import io
+            import mac_diagnose
+            said = io.StringIO()
+            with contextlib.redirect_stdout(said):
+                mac_diagnose.sample(os.path.basename(ide))
+            where = said.getvalue().rstrip()
         if status is None:
             if os.name == 'posix':
                 os.killpg(proc.pid, signal.SIGKILL)
@@ -305,6 +315,8 @@ def run_ide(ide, package, env, log, out_dir, timeout):
             text = f.read()
     run = parse_log(text)
     run['ended'] = how_it_ended(status, took, timeout, os.path.join(out_dir, 'ide.log'))
+    if where:
+        print('%s\n' % where)
     return run
 
 

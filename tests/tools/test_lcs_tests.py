@@ -6,6 +6,7 @@ baseline, what fails the check, and that build-linux.yml runs it.
 
 import io
 import os
+import time
 import re
 import sys
 import tempfile
@@ -228,6 +229,36 @@ class Timed(unittest.TestCase):
             ROOT, dict(os.environ), 3)
         self.assertIsNone(status)
         self.assertIn('TestA', out)
+
+    @unittest.skipUnless(os.name == 'posix', 'processes are found with pgrep')
+    def test_a_test_that_holds_the_runner_is_ended_and_the_run_goes_on(self):
+        # a "runner" that waits for a child that never ends, then reports
+        runner = ('import subprocess, sys\n'
+                  'print("PASS:  a: TestA [1/1]", flush=True)\n'
+                  'code = subprocess.call([sys.executable, "-c", "import time; time.sleep(600)"])\n'
+                  'print("FAIL:  a: TestHeld [0/1]", flush=True)\n'
+                  'print("status", code, flush=True)\n')
+        began = time.time()
+        status, out = lcs_tests.run_timed([sys.executable, '-c', runner], ROOT, dict(os.environ), 120, stall=3)
+        self.assertLess(time.time() - began, 60)
+        self.assertEqual(status, 0)
+        # the runner saw its child end by a signal and went on
+        self.assertIn('FAIL:  a: TestHeld', out)
+        self.assertIn('status -9', out)
+        self.assertEqual(len(lcs_tests.STALLS), 1)
+        self.assertIn('ended the 1 process it was waiting for', lcs_tests.STALLS[0])
+
+    def test_main_fails_a_run_with_a_test_that_did_not_come_back(self):
+        engine = os.path.abspath(__file__)
+        out = io.StringIO()
+
+        def fake(e, t):
+            lcs_tests.STALLS[:] = ['after 400 s: ended the 1 process it was waiting for']
+            return 0, 'PASS:  a: TestA [1/1]\nALL 1 TESTS PASSED\n', ''
+        with mock.patch.object(lcs_tests, 'run', fake), mock.patch('sys.stdout', out):
+            self.assertEqual(lcs_tests.main([engine]), 1)
+        self.assertIn('a test did not come back; after 400 s', out.getvalue())
+        lcs_tests.STALLS[:] = []
 
     def test_results_that_come_together_are_one_group(self):
         lines = [(1.0, 'PASS:  a: TestA [1/1]\n'), (1.5, 'noise\n'),
