@@ -300,9 +300,21 @@ command checkTheAndroidPane
    check "Android: it is beside the box, as the Status Bar Icon's label is beside its own", \
          item 3 of the rect of tLabel & comma & item 2 of the rect of tLabel, \
          item 3 of the rect of tLike & comma & item 2 of the rect of tField - 1
-   check "Android: it is right-aligned and locked, as that label is", \
-         the textAlign of tLabel && the lockText of tLabel && the dontWrap of tLabel && the traversalOn of tLabel, \
-         the textAlign of tLike && the lockText of tLike && the dontWrap of tLike && the traversalOn of tLike
+   -- (when it is not, the answer names every property the two differ in:
+   -- where the test's output is all there is to go by, that says which
+   -- part of the copy did not take)
+   local tGot, tWanted, tMine, tIts, tKey
+   put the textAlign of tLabel && the lockText of tLabel && the dontWrap of tLabel && the traversalOn of tLabel into tGot
+   put the textAlign of tLike && the lockText of tLike && the dontWrap of tLike && the traversalOn of tLike into tWanted
+   if tGot is not tWanted then
+      put the properties of tLabel into tMine
+      put the properties of tLike into tIts
+      put "; they differ in" after tGot
+      repeat for each key tKey in tIts
+         if tMine[tKey] is not tIts[tKey] then put space & tKey & "=" & tMine[tKey] & "/" & tIts[tKey] after tGot
+      end repeat
+   end if
+   check "Android: it is right-aligned and locked, as that label is", tGot, tWanted
    check "Android: it fits", oxtbFitNeeds(tLabel), 0
    check "Android: and its words are in the window", item 1 of the formattedRect of word 1 to -1 of tLabel >= 0, true
    dispatch "oxtbFitLabels" to stack "revfrontscriptlibrary" with tCard
@@ -348,8 +360,13 @@ command checkTheMessageBox
       check "Message Box: " & tMode & "'s box is in the window", \
             item 3 of the rect of tBox <= the width of stack "Message Box", true
       if word 1 of the owner of tBox is "group" then
-         checkMeasured "Message Box: " & tMode & "'s box's group shows all of it", \
-               item 3 of the rect of the owner of tBox >= item 3 of the rect of tBox, true
+         -- (when it does not, the answer carries the two rects and the
+         -- width the box's words need)
+         local tShown
+         put item 3 of the rect of the owner of tBox >= item 3 of the rect of tBox into tShown
+         if not tShown then put "; group" && the rect of the owner of tBox & ", box" && the rect of tBox & \
+               ", its words need" && the formattedWidth of tBox & ", window" && the width of stack "Message Box" after tShown
+         checkMeasured "Message Box: " & tMode & "'s box's group shows all of it", tShown, true
       end if
       set the itemDelimiter to "|"
    end repeat

@@ -400,3 +400,54 @@ on TestStyledRunsKeepTheirFontsThroughASave
    delete stack "FontTableSaved"
    delete file tFile
 end TestStyledRunsKeepTheirFontsThroughASave
+
+-- A stack file whose styled run is longer than the paragraph's text (the
+-- text made shorter by hand, the runs left as they were: the About box's
+-- own file was so) opens with its runs kept inside the text. 7.4.5 read
+-- past the end of the string: the htmlText here was 967 characters of
+-- whatever lay after it, and laying such a field out could crash or hang.
+on TestAStyledRunPastItsTextIsKeptInside
+   local tFile, tData, tOld, tText, tAt, tHtml, tWas
+   put the defaultStack into tWas
+   put specialFolderPath("temporary") & "/oxtb7-run-past-text-" & the milliseconds & ".livecode" into tFile
+   repeat 12
+      put "abcdefghi " after tText
+   end repeat
+   create stack "RunPastText"
+   set the defaultStack to "RunPastText"
+   create field "Styled"
+   put tText into field "Styled"
+   set the textStyle of char 1 to 50 of field "Styled" to "bold"
+   set the textStyle of char 81 to 120 of field "Styled" to "italic"
+   save stack "RunPastText" as tFile
+   delete stack "RunPastText"
+   set the defaultStack to tWas
+
+   -- the text as the file holds it: its length in a byte, then its bytes.
+   -- Two characters are put where the hundred and twenty were, and the
+   -- three runs (50, 30 and 40 characters) are left as they are.
+   put URL ("binfile:" & tFile) into tData
+   put numToByte(120) & tText into tOld
+   put byteOffset(tOld, tData) into tAt
+   TestAssert "the saved file holds the text", tAt > 0
+   if tAt is 0 then
+      delete file tFile
+      exit TestAStyledRunPastItsTextIsKeptInside
+   end if
+   put numToByte(2) & "ab" into byte tAt to tAt + 120 of tData
+   put tData into URL ("binfile:" & tFile)
+
+   lock messages
+   go invisible stack tFile
+   unlock messages
+   TestAssert "the changed file opens", there is a stack "RunPastText"
+   TestAssert "its text is the two characters", the text of field "Styled" of stack "RunPastText" is "ab"
+   put the htmlText of field "Styled" of stack "RunPastText" into tHtml
+   TestAssert "its htmlText is those two, in the first run's style (" & the number of chars in tHtml && "characters)", \
+         tHtml is "<p><b>ab</b></p>"
+   TestAssert "the two are bold, not the last run's italic", \
+         the textStyle of char 1 to 2 of field "Styled" of stack "RunPastText" is "bold"
+   TestAssert "the field's lines can be measured", the formattedHeight of field "Styled" of stack "RunPastText" > 0
+   delete stack "RunPastText"
+   delete file tFile
+end TestAStyledRunPastItsTextIsKeptInside

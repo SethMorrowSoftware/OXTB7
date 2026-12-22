@@ -769,5 +769,50 @@ class Lldb(unittest.TestCase):
         ui_tour._lldb[:] = []
         self.assertEqual(ui_tour.find_lldb(), '')
 
+@unittest.skipUnless(os.name == 'posix', 'signals')
+class StopForStacks(unittest.TestCase):
+    """At the time limit the IDE under lldb is sent SIGABRT, so that lldb
+    writes its stacks and goes"""
+
+    def start(self, child_code):
+        import subprocess
+        # a parent that starts a child, says its pid and goes when it does
+        parent = ('import subprocess, sys\n'
+                  'c = subprocess.Popen([sys.executable, "-c", %r])\n'
+                  'print(c.pid, flush=True)\n'
+                  'c.wait()\n' % child_code)
+        proc = subprocess.Popen([sys.executable, '-c', parent], stdout=subprocess.PIPE, text=True)
+        return proc, int(proc.stdout.readline())
+
+    def test_the_child_is_ended_and_the_parent_goes(self):
+        proc, child = self.start('import time; time.sleep(60)')
+        try:
+            self.assertTrue(ui_tour.stop_for_stacks(proc, [child], wait=20))
+            self.assertIsNotNone(proc.poll())
+        finally:
+            proc.stdout.close()
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait()
+
+    def test_a_parent_that_stays_is_reported(self):
+        import signal
+        proc, child = self.start('import signal, time; signal.signal(signal.SIGABRT, signal.SIG_IGN); time.sleep(60)')
+        try:
+            import time
+            time.sleep(1)  # (the child has to have set its handler)
+            self.assertFalse(ui_tour.stop_for_stacks(proc, [child], wait=2))
+        finally:
+            os.kill(child, signal.SIGKILL)
+            proc.wait()
+            proc.stdout.close()
+
+    def test_a_process_already_gone_is_no_error(self):
+        proc, child = self.start('pass')
+        proc.wait()
+        proc.stdout.close()
+        self.assertTrue(ui_tour.stop_for_stacks(proc, [child], wait=2))
+
+
 if __name__ == '__main__':
     unittest.main()

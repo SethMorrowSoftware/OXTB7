@@ -311,6 +311,21 @@ def lldb_command(lldb, ide, script):
             '-k', 'thread backtrace all', '-k', 'kill', '-k', 'quit', '--', ide, script]
 
 
+def stop_for_stacks(proc, pids, wait=120):
+    """Sends SIGABRT to the processes lldb started (the IDE) and waits for
+    lldb to write the stacks and go; whether it went in that time"""
+    for pid in pids:
+        try:
+            os.kill(pid, signal.SIGABRT)
+        except OSError:
+            pass
+    try:
+        proc.wait(timeout=wait)
+    except subprocess.TimeoutExpired:
+        return False
+    return True
+
+
 def lldb_outcome(text):
     """From what lldb printed: (the IDE's exit status, or -11 for a stop
     lldb reported, or None when it says neither; the stop and the stacks)"""
@@ -345,7 +360,14 @@ def run_ide(ide, package, env, log, out_dir, timeout):
         took = time.time() - (end - timeout)
         status = proc.poll()
         where = ''
-        if status is None and sys.platform == 'darwin' and '\nDONE' not in '\n' + text:
+        if status is None and lldb and '\nDONE' not in '\n' + text:
+            # still there with the tour not at its end, under lldb (which
+            # `sample` cannot look into: it timed out on such an IDE): the
+            # IDE is sent SIGABRT, lldb stops on it and writes every
+            # thread's stack, as it does for a crash, then ends the IDE
+            import lcs_tests
+            stop_for_stacks(proc, lcs_tests.descendants(proc.pid))
+        elif status is None and sys.platform == 'darwin' and '\nDONE' not in '\n' + text:
             # still there with the tour not at its end: where it is
             # (mac_diagnose.sample), before it is ended
             import io
@@ -354,7 +376,10 @@ def run_ide(ide, package, env, log, out_dir, timeout):
             with contextlib.redirect_stdout(said):
                 mac_diagnose.sample(os.path.basename(ide))
             where = said.getvalue().rstrip()
-        if status is None:
+        if proc.poll() is not None and status is None:
+            # (lldb ended it after the stop above: nothing is left to end)
+            pass
+        elif status is None:
             if os.name == 'posix':
                 # (under lldb the IDE is not in lldb's process group)
                 import lcs_tests
