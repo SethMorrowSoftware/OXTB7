@@ -112,6 +112,28 @@ command checkControls
          & makeField("Autofocus", "Camera Autofocus", 20, 78, 140, 102, "right") into tLines
    put lookOf(line 1 of tLines) & lookOf(line 2 of tLines) into tLines
    check "labels whose fields overlap and words do not are not found", tourOverlapsIn(tLines), empty
+   -- a ball a sample threw over a button's words: the ink there is the
+   -- ball's, so the button's is not measured (macOS, the Balls sample)
+   local tPush, tBall
+   create button "Create Balls"
+   put it into tPush
+   set the rect of tPush to 210, 200, 390, 250
+   create graphic "Ball"
+   put it into tBall
+   set the style of tBall to "oval"
+   set the opaque of tBall to true
+   set the rect of tBall to 250, 190, 350, 290
+   check "a shape in front of a button's words is drawn over them", tourDrawnOver(tPush, tourWordsRect(tPush)), true
+   set the rect of tBall to 10, 250, 40, 280
+   check "one beside them is not", tourDrawnOver(tPush, tourWordsRect(tPush)), false
+   set the rect of tBall to 250, 190, 350, 290
+   set the visible of tBall to false
+   check "a hidden one is not", tourDrawnOver(tPush, tourWordsRect(tPush)), false
+   set the visible of tBall to true
+   set the layer of tBall to 1
+   check "nor one behind the button", tourDrawnOver(tPush, tourWordsRect(tPush)), false
+   delete tBall
+   delete tPush
    -- a right-aligned label past the window's left edge
    put makeField("URL", "Custom URL Scheme", -40, 120, 60, 141, "right") into tLabel
    checkMeasured "words before the window's left edge start past it", item 1 of tourWordsRect(tLabel) < -1, true
