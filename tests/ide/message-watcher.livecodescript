@@ -117,8 +117,8 @@ command checkTypeField
    set the width of stack tWatcher to the width of stack tWatcher + 60
    unlock messages
    dispatch "resizeStack" to tCard
-   check "larger words reach past the field's old place", labelWords(tLabel) > the right of tLabel - 10, true
-   check "the field starts 4 pixels after them", the left of tField, labelWords(tLabel) + 4
+   checkMeasured "larger words reach past the field's old place", labelWords(tLabel) > the right of tLabel - 10, true
+   checkMeasured "the field starts 4 pixels after them", the left of tField, labelWords(tLabel) + 4
    check "and ends 8 pixels from the wider window's edge", the right of tField, the width of tCard - 8
 
    lock messages
@@ -137,6 +137,25 @@ end checkTypeField
 function labelWords pLabel
    return the left of pLabel + the formattedWidth of pLabel - the rightMargin of pLabel
 end labelWords
+
+-- with -ui the engine on Windows loads no fonts: every word measures 0
+-- wide, so a check of where words end has nothing to check there. Such
+-- a check says SKIP, which tools/ci/ide_checks.py takes on Windows only.
+function textIsMeasured
+   return measureText("Words to measure", me) > 0
+end textIsMeasured
+
+command skip pName
+   put "SKIP" && pName & ": this engine measures no text with -ui" & return after sOut
+end skip
+
+command checkMeasured pName, pGot, pWanted
+   if textIsMeasured() then
+      check pName, pGot, pWanted
+   else
+      skip pName
+   end if
+end checkMeasured
 
 command check pName, pGot, pWanted
    if pGot is pWanted then

@@ -1,0 +1,7 @@
+# LiveCode Script tests that fail with the 32-bit Linux engine only
+# (tools/ci/lcs_tests.py --platform linux-x86), written as the baseline is.
+
+# A date after 19 January 2038 does not fit the 32-bit time_t that this
+# engine converts dates with (sysunxdate.cpp), as in LiveCode 7: with the
+# centuryCutOff at 80, "1/1/79" is 2079, which convert leaves unconverted.
+core/engine/localproperties: TestCenturyCutOff

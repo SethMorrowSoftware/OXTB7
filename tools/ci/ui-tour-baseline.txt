@@ -95,8 +95,8 @@ FIT	linux	plugins-regexbuilder	field "TT" (9)
 # INK is under 90 of 255 apart in lightness, as a READ is): the Project
 # Browser's count of a script's lines, white on a pale blue when it is 0;
 # the Inspector's Geometry diagram's grey labels on its grey; the About
-# box's grey version line; the Dictionary's sorted column's label on its
-# gradient; the Script Editor's line numbers and the Application Browser's
+# box's grey version line; the Script Editor's line numbers and the
+# Application Browser's
 # hint, grey on grey; and the Mobile Template sample's title. (Its Update
 # and Reset buttons, whose words the sample sets black, were black on the
 # dark face a dark desktop theme gives them; they take the theme's light
@@ -119,8 +119,6 @@ INK	linux	image-inspector-geometry	field "Bottom object" (2)
 INK	linux	image-inspector-geometry	field "Top object" (4)
 INK	linux	image-inspector-geometry	field "Left object" (5)
 INK	linux	about	field "Version" (5)
-INK	linux	dictionary	field "HeaderLabel" (117)
-INK	linux	dictionary-entry	field "HeaderLabel" (117)
 INK	linux	script-editor	field "Numbers" (4)
 INK	linux	application-browser	field "select a card" (3)
 INK	linux	samples-mobiletemplate	field "title" (1)

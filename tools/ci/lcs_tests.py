@@ -2,7 +2,7 @@
 """Run LiveCode 7's own engine tests (tests/lcs) with an engine of a build
 and compare the failures with a baseline.
 
-    python3 tools/ci/lcs_tests.py <engine> [--baseline FILE] [--log FILE]
+    python3 tools/ci/lcs_tests.py <engine> [--baseline FILE] [--platform NAME] [--log FILE]
 
 <engine> is the standalone engine of a build (standalone-community in
 linux-<arch>-bin), which runs tests/lcs/_testrunner.livecodescript with -ui,
@@ -35,6 +35,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.normpath(os.path.join(HERE, '..', '..'))
 TESTS = os.path.join(REPO, 'tests', 'lcs')
 BASELINE = os.path.join(HERE, 'lcs-tests-baseline.txt')
+# the runner's log of every assertion, written where it runs
+TAP_LOG = '_test_suite.log'
+# how many of a failed test's lines are printed
+WHY_LINES = 12
 RUNNER = '_testrunner.livecodescript'
 # The runner asks tput for its colours and prints whatever comes back, an
 # error included: with no TERM (as on a CI runner) every result line read
@@ -87,6 +91,38 @@ def parse(output):
     return results, summary
 
 
+def platform_baseline(baseline, platform):
+    """The file of what fails on one build only (a 32-bit engine's dates
+    after 2038), or None: lcs-tests-baseline-<platform>.txt beside the
+    baseline"""
+    if not platform:
+        return None
+    path = '%s-%s.txt' % (os.path.splitext(baseline)[0], platform)
+    return path if os.path.isfile(path) else None
+
+
+def read_tap(folder):
+    """The runner's own log (_test_suite.log): each test's assertions"""
+    try:
+        with open(os.path.join(folder, TAP_LOG), encoding='utf-8', errors='replace') as f:
+            return f.read()
+    except OSError:
+        return ''
+
+
+def why(tap, name):
+    """The lines of the runner's log that say why test "<file>: <test>"
+    failed: its assertions that are not ok, and what it wrote beside them"""
+    head = '### %s %s' % tuple(name.split(': ', 1))
+    found, inside = [], False
+    for line in tap.splitlines():
+        if line.startswith('### '):
+            inside = line.strip() == head
+        elif inside and line.strip() and not line.startswith('ok'):
+            found.append(line.rstrip())
+    return found
+
+
 def compare(results, known):
     """(new failures, baseline entries that passed)"""
     failed = [n for o, n in results if o in ('FAIL', 'XPASS')]
@@ -98,8 +134,9 @@ def compare(results, known):
 
 
 def run(engine, timeout):
-    """Runs the tests in a copy of tests/lcs; (status, output), status None
-    when the runner ran out of time."""
+    """Runs the tests in a copy of tests/lcs; (status, output, the
+    runner's log of every assertion), status None when the runner ran out
+    of time."""
     work = tempfile.mkdtemp(prefix='oxtb7-lcs-')
     try:
         folder = os.path.join(work, 'lcs')
@@ -111,9 +148,9 @@ def run(engine, timeout):
         try:
             p = subprocess.run([os.path.abspath(engine), '-ui', RUNNER, 'run'], cwd=folder, env=env,
                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=timeout)
-            return p.returncode, p.stdout.decode('utf-8', 'replace')
+            return p.returncode, p.stdout.decode('utf-8', 'replace'), read_tap(folder)
         except subprocess.TimeoutExpired as e:
-            return None, (e.stdout or b'').decode('utf-8', 'replace')
+            return None, (e.stdout or b'').decode('utf-8', 'replace'), read_tap(folder)
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
@@ -122,6 +159,8 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     ap.add_argument('engine', help='the standalone engine of a build')
     ap.add_argument('--baseline', default=BASELINE)
+    ap.add_argument('--platform', help='a build\'s name, as linux-x86: the tests of '
+                    'lcs-tests-baseline-<name>.txt, beside the baseline, are known too')
     ap.add_argument('--log', help='write the runner\'s whole output here')
     ap.add_argument('--timeout', type=int, default=900, help='seconds (default: %(default)s)')
     args = ap.parse_args(argv)
@@ -129,10 +168,14 @@ def main(argv=None):
         print('no engine: %s' % args.engine)
         return 2
     known = read_baseline(args.baseline)
-    status, output = run(args.engine, args.timeout)
+    also = platform_baseline(args.baseline, args.platform)
+    if also:
+        known.update(read_baseline(also))
+    status, output, tap = run(args.engine, args.timeout)
     if args.log:
         with open(args.log, 'w', encoding='utf-8') as f:
             f.write(ANSI.sub('', output))
+            f.write('\n' + tap)
     results, summary = parse(output)
     counts = {}
     for outcome, name in results:
@@ -143,6 +186,8 @@ def main(argv=None):
         if outcome in ('FAIL', 'XPASS'):
             print('  %-5s %s%s' % (outcome, name,
                                    ' (in the baseline)' if name in known else ''))
+            for line in why(tap, name)[:WHY_LINES]:
+                print('        | ' + line)
     new, fixed = compare(results, known)
     ok = True
     if status is None:

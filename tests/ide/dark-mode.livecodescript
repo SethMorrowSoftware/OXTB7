@@ -263,6 +263,7 @@ command checkTheDictionary pDark
       check "light: its alternate rows are the library's, as it was saved", the dgProps["alternate row color"] of tGrid is empty
    end if
    checkTheDictionaryBars pDark
+   checkTheDictionarySortedHeader pDark
 end checkTheDictionary
 
 -- its toolbar, footer and list header: inverted while the IDE is dark
@@ -280,10 +281,37 @@ command checkTheDictionaryBars pDark
    check tWhat & "the Dictionary's toolbar is drawn with " & tInk, the ink of image "toolbar-backing" of tCard is tInk
    check tWhat & "its footer", the ink of image "Footbar" of tCard is tInk
    check tWhat & "its list's header", the ink of graphic "dgBackground" of group "dgHeaderMask" of tGrid is tInk
-   check tWhat & "the sorted column's header", the ink of graphic "Background" of group "Keyword" of group "dgHeader" of tGrid is tInk
-   check tWhat & "another column's", the ink of graphic "Background" of group "Syntax" of group "dgHeader" of tGrid is tInk
+   -- a column's own gradient is coloured, not inverted (below)
+   check tWhat & "the sorted column's header is drawn as it is", the ink of graphic "Background" of group "Keyword" of group "dgHeader" of tGrid is "srcCopy"
+   check tWhat & "another column's", the ink of graphic "Background" of group "Syntax" of group "dgHeader" of tGrid is "srcCopy"
    check tWhat & "the header's words are not changed", the ink of field "HeaderLabel" of group "Keyword" of group "dgHeader" of tGrid is "srcCopy"
 end checkTheDictionaryBars
+
+-- The gradient under the label of the column the list is sorted by: the
+-- grid's own, which it gives each column's header whenever it makes one
+-- (as the window opens, after a search). A pale blue as saved; a dark
+-- blue while the IDE is dark, so the white label reads on it; and one
+-- that is neither is left alone
+command checkTheDictionarySortedHeader pDark
+   local tGrid, tWanted, tError
+   put the long id of group "Grid" of card "Index" of stack "revDictionary" into tGrid
+   if pDark then
+      put "62,78,98" & return & "42,54,70" into tWanted
+   else
+      put "194,207,221" & return & "125,147,148" into tWanted
+   end if
+   check "the sorted column's gradient is the grid's for this look", the dgProps["header background hilite color"] of tGrid is tWanted
+   -- someone's own gradient is kept
+   lock messages
+   set the dgProps["header background hilite color"] of tGrid to "1,2,3" & return & "4,5,6"
+   try
+      dispatch "oxtbDictionarySetup" to stack "oxtbHelp"
+   catch tError
+   end try
+   check "a gradient that is not the Dictionary's is left", the dgProps["header background hilite color"] of tGrid is "1,2,3" & return & "4,5,6"
+   set the dgProps["header background hilite color"] of tGrid to tWanted
+   unlock messages
+end checkTheDictionarySortedHeader
 
 -- LiveCode's user notes under each Dictionary entry, kept on RunRev's
 -- servers, which are gone: their viewer is hidden as the Dictionary opens

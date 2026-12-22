@@ -168,12 +168,14 @@ class IdeStacks(unittest.TestCase):
         with open(path, 'rb') as f:
             data = f.read()
         # byte for byte the file of the LiveCode Community 7.1.4 import
-        # (172b1e75), with tools/branding/patch_stacks.py's changes taken
-        # back out (each the same length as what it replaced)
+        # (172b1e75), with tools/branding/patch_stacks.py's and
+        # tools/ide_fixes/fix_stacks.py's changes taken back out (each the
+        # same length as what it replaced)
         import hashlib
         sys.path.insert(0, os.path.join(ROOT, 'tools', 'branding'))
         import patch_stacks
-        for old, new, count in patch_stacks.changes_for('palettes/revProjectBrowser.livecode', data):
+        name = 'palettes/revProjectBrowser.livecode'
+        for old, new, count in patch_stacks.changes_for(name, data) + fix_stacks.changes_for(name):
             self.assertEqual(data.count(new), count)
             data = data.replace(new, old)
         self.assertEqual(hashlib.sha1(data).hexdigest(), '4194ae0f94b13fe3d3c337dbba014b14d3764565')
@@ -207,6 +209,53 @@ class IdeChecks(unittest.TestCase):
     def test_the_linux_build_runs_the_checks(self):
         self.assertIn('python3 tools/ci/ide_checks.py OXTB7-linux-${{ matrix.arch }}',
                       read('.github', 'workflows', 'build-linux.yml'))
+
+
+
+class DarkBrowsers(unittest.TestCase):
+    """The Project Browser's rows and the Application Browser's names in a
+    dark IDE"""
+
+    def test_the_project_browser_colours_its_rows_lines(self):
+        old = read('tools', 'ide_fixes', 'scripts', 'browser-recolor-list.old.txt')
+        new = read('tools', 'ide_fixes', 'scripts', 'browser-recolor-list.new.txt')
+        for line, colour in (('bottom_border', 'border_muted'), ('left_border_1', 'border'),
+                             ('left_border_2', 'border_hilite')):
+            self.assertNotIn(line, old)
+            self.assertRegex(new, r'set the foreColor of grc "%s" of tL to ideColorGet\("%s"\)' % (line, colour))
+        # what it coloured before, it colours still
+        for tag in ('text_muted', 'text', 'pb_script_lines', 'pb_script_lines_text', 'pb_behavior_script_lines'):
+            self.assertIn('ideColorGet("%s")' % tag, old)
+            self.assertIn('ideColorGet("%s")' % tag, new)
+        with open(os.path.join(TOOLSET, 'palettes', 'revProjectBrowser.livecode'), 'rb') as f:
+            data = f.read()
+        self.assertEqual(data.count(b'on reColorObjectList'), 1)
+        self.assertIn(b'ideColorGet("border_hilite")\n   end repeat\n', data)
+
+    def test_the_colours_it_asks_for_are_in_both_tables(self):
+        # a tag one table lacks is an empty colour there: the light greys
+        # are the ones the rows were saved with
+        with open(os.path.join(TOOLSET, 'palettes', 'revCore.livecode'), 'rb') as f:
+            core = f.read().decode('latin-1')
+        table = handler(core, 'ideColorGet')
+        light, dark = table.split('\n   else\n', 1)
+        for tag, in_light, in_dark in (('border', '225,225,225', '65,65,65'),
+                                       ('border_hilite', '255,255,255', '90,90,90'),
+                                       ('border_muted', '234,234,234', '55,55,55')):
+            for part, colour in ((light, in_light), (dark, in_dark)):
+                m = re.search(r'case "%s"\n(?:\s*case [^\n]*\n)*\s*return "([0-9,]+)"' % tag, part)
+                self.assertIsNotNone(m, tag)
+                self.assertEqual(m.group(1), colour, tag)
+
+    def test_the_application_browser_names_are_white_in_a_dark_ide(self):
+        with open(os.path.join(TOOLSET, 'palettes', 'revapplicationoverview.rev'), 'rb') as f:
+            data = f.read()
+        self.assertNotIn(b'0,180,255', data)
+        self.assertEqual(data.count(b'Color of me to "#FFFFFF"  \n'), 3)
+        self.assertEqual(data.count(b'Color of this stack to "#FFFFFF"  \n'), 3)
+        # a light IDE's are black, as they were
+        self.assertEqual(data.count(b'Color of me to "0,0,0"\n'), 3)
+        self.assertEqual(data.count(b'Color of this stack to "0,0,0"\n'), 3)
 
 
 if __name__ == '__main__':

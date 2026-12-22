@@ -149,6 +149,52 @@ class FindingsTest(unittest.TestCase):
         self.assertEqual(ui_tour.compare(found, found, 'linux'), ([], []))
 
 
+class PicturesTest(unittest.TestCase):
+    """--log-pictures: a window with a finding not in the baseline, in the
+    log, where the log is all that can be read"""
+
+    def test_the_pictures_are_of_the_new_findings_windows_once_each(self):
+        run = ui_tour.parse_log(LOG)
+        found = ui_tour.findings(run)
+        fits = [f for f in found if not f.startswith('BRAND')]
+        out = tempfile.mkdtemp()
+        try:
+            for appearance in ('light', 'dark'):
+                os.makedirs(os.path.join(out, appearance, 'shots'))
+            with open(os.path.join(out, 'light', 'shots', 'about.png'), 'wb') as f:
+                f.write(b'\x89PNG light')
+            # no dark picture of it: only what was pictured is printed
+            pictures = ui_tour.pictures_of(found, {'light': run, 'dark': run}, out)
+            self.assertEqual(pictures, [('light/about', os.path.join(out, 'light', 'shots', 'about.png'))])
+            self.assertEqual(ui_tour.pictures_of(fits[:1], {'light': {'fit': [], 'read': [], 'icon': [], 'ink': [],
+                                                                      'brand': []}}, out), [])
+        finally:
+            shutil.rmtree(out)
+
+    def test_a_picture_comes_back_from_its_lines(self):
+        import base64
+        import contextlib
+        import io
+        data = bytes(range(256)) * 40
+        out = tempfile.mkdtemp()
+        try:
+            path = os.path.join(out, 'p.png')
+            with open(path, 'wb') as f:
+                f.write(data)
+            text = io.StringIO()
+            with contextlib.redirect_stdout(text):
+                ui_tour.print_picture('dark/about', path)
+        finally:
+            shutil.rmtree(out)
+        lines = text.getvalue().splitlines()
+        self.assertEqual(lines[0], '::group::picture dark/about')
+        self.assertEqual(lines[-2:], ['PICTURE dark/about END', '::endgroup::'])
+        parts = [line.split(' ') for line in lines[1:-2]]
+        self.assertEqual([int(p[2]) for p in parts], list(range(len(parts))))
+        self.assertGreater(len(parts), 1)
+        self.assertEqual(base64.b64decode(''.join(p[3] for p in parts)), data)
+
+
 class PageTest(unittest.TestCase):
 
     def setUp(self):
@@ -537,13 +583,19 @@ class TourScriptTest(unittest.TestCase):
         self.assertIn('Global Variables,pendingMessages,frontScripts,backScripts', box)
         self.assertIn('send "mouseUp" to button tCard of tGroup', box)
 
+    def test_the_message_box_is_closed_before_the_menu_opens_it(self):
+        # the menu item closes a box that is open and in front
+        box = self.handler('tour_message_box')
+        self.assertLess(box.index('if the mode of stack "Message Box" is not 0 then\n      close stack "Message Box"'),
+                        box.index('send "menuPick"'))
+
     def test_the_message_box_is_pictured_with_a_line_and_its_result(self):
         box = self.handler('tour_message_box')
         # typed before the first picture and the Multiple Lines one, and
         # taken away before the box closes
         self.assertLess(box.index('tourMessageWords true'), box.index('tourShot "Message Box", "message-box"'))
         self.assertIn('if tCard is "Multiple Lines" then tourMessageWords true', box)
-        self.assertLess(box.index('tourMessageWords false'), box.index('close stack "Message Box"'))
+        self.assertLess(box.index('tourMessageWords false'), box.rindex('close stack "Message Box"'))
         words = self.handler('tourMessageWords')
         self.assertIn('repeat for each item tCard in "Single Line,Multiple Lines"', words)
         # without its handlers, as a script would not type

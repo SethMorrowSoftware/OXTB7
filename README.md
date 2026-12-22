@@ -18,22 +18,30 @@ IDE that keeps running the stacks people already have.
 
 ## Status
 
-OXTB7 is at the start of its work. This repository holds the source as it
-was handed over; there is no OXTB7 release yet. The work ahead:
+OXTB7 is released: the newest version for every platform is on
+[OXTB7's site](https://sethmorrowsoftware.github.io/OXTB7/), and
+[CHANGELOG.md](CHANGELOG.md) says what each release changed. It runs on
+Windows, macOS (Apple Silicon and Intel), Linux (x86_64, 32-bit x86, ARM64
+and 32-bit ARM, with a SteamOS runtime), FreeBSD and Haiku.
 
-- Reproducible builds and continuous integration on Windows, macOS and
-  Linux.
-- A test suite, including a corpus of existing stacks that must keep
-  opening and running exactly as before.
-- Security and crash fixes, many of them carried over from
-  [OXT-Beyond](https://github.com/SethMorrowSoftware/OpenXTalk-Beyond),
-  and current versions of the third-party libraries (OpenSSL 3.5 and Curl 8
-  since 7.4.2).
-- Quality-of-life fixes in the IDE, and the OXTB7 branding.
-- Installers and portable packages for each platform.
+What every change is held to:
+
+- **Builds anyone can repeat.** Each pull request builds every platform
+  from this repository (`.github/workflows/`), with third-party libraries
+  built from their official sources against pinned checksums (OpenSSL 3.5
+  and Curl 8 since 7.4.2).
+- **Tests.** LiveCode 7's own engine tests (`tests/lcs`), the IDE tests
+  (`tests/ide`), damaged stacks and pictures that must be refused
+  (`tests/smoke`), and the tools' unit tests (`tests/tools`).
+- **Pictures.** Every IDE window is opened and pictured in a light and a
+  dark desktop (`tools/ci/ui_tour.py`); a picture with an old product
+  name, cut-off words or words that do not read fails the build.
+- **Security and crash fixes**, many of them carried over from
+  [OXT-Beyond](https://github.com/SethMorrowSoftware/OpenXTalk-Beyond).
 
 Compatibility comes first: a change that would alter what an existing
-script or stack does is kept out, or made opt-in.
+script or stack does is kept out, or made opt-in. Each release's notes
+list, under Compatibility, anything a stack could see differently.
 
 ## Where OXTB7 comes from
 
@@ -102,7 +110,9 @@ with `OXTB7_STUB_LOG=1` set.
 ## Community
 
 Questions and discussion: the [OpenXTalk forums](https://openxtalk.org/forum/).
-Bug reports and pull requests are welcome here.
+Bug reports and pull requests are welcome here: see
+[CONTRIBUTING.md](CONTRIBUTING.md), and [SECURITY.md](SECURITY.md) for a
+problem that should not be public yet.
 
 ## Licence
 

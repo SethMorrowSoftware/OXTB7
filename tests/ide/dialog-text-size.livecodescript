@@ -49,7 +49,8 @@ command openDialog pStack, pSize, pPrompt
    dispatch "preOpenStack" to this card of stack pStack
 end openDialog
 
--- every size and place that the dialog's preOpenStack sets
+-- every size and place that the dialog's preOpenStack sets, of what
+-- is on the card
 function snapshot pStack
    local tOut
    put "stack" && the textSize of stack pStack && the width of stack pStack \
@@ -59,6 +60,10 @@ function snapshot pStack
             && the rect of field i of stack pStack & return after tOut
    end repeat
    repeat with i = 3 to the number of buttons of stack pStack
+      -- a button the dialog has no use for is parked left of the card.
+      -- Its height is set about its middle, so where it is odd (21 on
+      -- Windows) a size and back leaves it a pixel up, where nobody sees.
+      if the right of button i of stack pStack < 0 then next repeat
       put "button" && i && the textSize of button i of stack pStack \
             && the rect of button i of stack pStack & return after tOut
    end repeat
