@@ -65,7 +65,17 @@ bool MCEncodedImageRep::LoadImageFrames(MCBitmapFrame *&r_frames, uindex_t &r_fr
 	{
 		t_format = t_loader->GetFormat();
 		t_success = t_loader->TakeFrames(t_frames, t_count);
-			}
+	}
+	
+	// OXTB7: a picture with no frames at all (a GIF that ends before its
+	//   first image) is not a picture. This went on to read the first
+	//   frame's size from a list that was not there (a crash).
+	if (t_success && (t_frames == nil || t_count == 0))
+	{
+		MCImageFreeFrames(t_frames, t_count);
+		t_frames = nil;
+		t_success = false;
+	}
 	
 	if (t_loader != nil)
 		delete t_loader;
@@ -113,6 +123,16 @@ bool MCEncodedImageRep::CalculateGeometry(uindex_t &r_width, uindex_t &r_height)
 {
 	bool t_success;
 	t_success = true;
+
+	// OXTB7: a size and a number of frames of 0 until the picture's header
+	//   gives them. This returns true whether or not the header could be
+	//   read (as it always has: an image whose picture cannot be read still
+	//   takes "its size"), and for a picture cut short in its header what
+	//   came back was whatever the memory held: an image of any size, and
+	//   a GIF "of 825 million frames", which then started to animate.
+	r_width = 0;
+	r_height = 0;
+	m_header_frame_count = 0;
 
 	IO_handle t_stream;
 	t_stream = nil;

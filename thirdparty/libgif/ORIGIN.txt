@@ -1,3 +1,6 @@
 Files in this folder are based on giflib-5.0.0
 
 Original source archives are available from <http://giflib.sourceforge.net/>
+
+One local change, marked "OXTB7" in src/dgif_lib.c: DGifSlurp keeps an
+extension block only when the extension has data, as giflib does since 5.1.

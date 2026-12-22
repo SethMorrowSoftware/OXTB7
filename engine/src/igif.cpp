@@ -122,6 +122,11 @@ static uint32_t gif_color_to_pixel(GifColorType& p_color)
 
 static void gif_draw_image_into_canvas(MCImageBitmap *p_canvas, GifByteType *p_raster, int32_t p_left, int32_t p_top, int32_t p_width, int32_t p_height, ColorMapObject *p_colors, int32_t p_transparency, bool t_overlay)
 {
+	// OXTB7 (from OXT-Beyond): a frame whose pixels or colours a damaged GIF
+	//   left out has nothing to draw (reading them was a crash).
+	if (p_raster == nil || p_colors == nil)
+		return;
+
 	// If the bounds are outside of the target, ignore.
 	if (p_left < 0 || p_top < 0 || (p_left + p_width) > p_canvas -> width || (p_top + p_height) > p_canvas -> height)
 		return;
@@ -186,6 +191,14 @@ static void gif_paste_image(MCImageBitmap *p_dst, MCImageBitmap *p_src, int32_t 
 	if (p_x_offset < 0 || p_y_offset < 0 ||
 		p_x_offset + p_src->width > p_dst->width ||
 		p_y_offset + p_src->width > p_dst->width)
+		return;
+
+	// OXTB7: and never past the canvas's last row. The test above compares
+	//   the width where it means the height (and is kept as it is, so that
+	//   every GIF that was restored, or was not, still is); on a canvas
+	//   taller than it is wide it let a frame be pasted past the end of the
+	//   canvas's memory.
+	if (p_y_offset + p_src->height > p_dst->height)
 		return;
 
 	uint8_t *t_src_ptr = (uint8_t*)p_src->data;
@@ -297,7 +310,7 @@ bool MCGIFImageLoader::LoadFrames(MCBitmapFrame *&r_frames, uint32_t &r_count)
 	// restoration info
 	MCImageBitmap *t_restore_image = nil;
 	int t_disposal_mode = DISPOSAL_UNSPECIFIED;
-	MCRectangle t_disposal_region;
+	MCRectangle t_disposal_region = { 0, 0, 0, 0 };
 
 	// The list of frames.
 	MCBitmapFrame *t_frames = nil;
@@ -314,6 +327,14 @@ bool MCGIFImageLoader::LoadFrames(MCBitmapFrame *&r_frames, uint32_t &r_count)
 
 		// create the canvas image
 		t_success = MCImageBitmapCreate(t_width, t_height, t_canvas);
+
+		// OXTB7 (from OXT-Beyond): start from a clear canvas.
+		//   MCImageBitmapCreate leaves the pixels as the allocator gave
+		//   them, and whatever the first frame did not cover (or a
+		//   "restore to previous" put back) showed them: stray pixels that
+		//   differed from one load of the same GIF to the next.
+		if (t_success)
+			MCImageBitmapClear(t_canvas);
 	}
 
 	// The current frame count. The number of frames is the same as the
@@ -396,7 +417,13 @@ bool MCGIFImageLoader::LoadFrames(MCBitmapFrame *&r_frames, uint32_t &r_count)
 					t_restore_image = nil;
 				}
 			}
-			if (t_restore_image == nil)
+			// OXTB7: only for a frame that lies on the canvas. One that
+			//   does not is not drawn, and copying its rectangle read
+			//   past the canvas's memory.
+			if (t_restore_image == nil &&
+				t_image_region.x >= 0 && t_image_region.y >= 0 &&
+				t_image_region.x + t_image_region.width <= t_width &&
+				t_image_region.y + t_image_region.height <= t_height)
 				t_success = MCImageCopyBitmapRegion(t_canvas, t_image_region, t_restore_image);
 		}
 		
