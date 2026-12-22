@@ -126,6 +126,26 @@ class MainTest(unittest.TestCase):
     def test_out_of_time_fails(self):
         self.assertEqual(self.main(None, output(['PASS:  a: TestA [1/1]'])), 1)
 
+    def test_out_of_time_says_where_the_engine_was(self):
+        said = []
+        text = output(['PASS:  a: TestA [1/1]']) + '\n' + lcs_tests.WHERE + '\n  12 MCS_read  (in oxtb7)'
+        with mock.patch.object(lcs_tests, 'run', lambda engine, timeout: (None, text, '')), \
+                mock.patch('builtins.print', lambda *a, **k: said.append(' '.join(str(x) for x in a))):
+            self.assertEqual(lcs_tests.main([os.path.abspath(__file__)]), 1)
+        self.assertIn('the engine, shortly before, was in:', said)
+        self.assertIn('  |   12 MCS_read  (in oxtb7)', said)
+
+    def test_a_sample_gives_its_first_thread(self):
+        report = '\n'.join(['Analysis of sampling oxtb7', '', 'Call graph:',
+                            '    812 Thread_1   DispatchQueue_1: com.apple.main-thread',
+                            '    + 812 start  (in dyld)',
+                            '    +   812 MCS_read  (in oxtb7)',
+                            '    812 Thread_2',
+                            '    + 812 other  (in oxtb7)', '', 'Total number in stack'])
+        self.assertEqual(lcs_tests.sample_calls(report),
+                         ['    812 Thread_1   DispatchQueue_1: com.apple.main-thread',
+                          '    + 812 start  (in dyld)', '    +   812 MCS_read  (in oxtb7)'])
+
     def test_nothing_ran_fails(self):
         self.assertEqual(self.main(0, output([], 'All 0 tests passed')), 1)
 

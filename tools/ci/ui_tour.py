@@ -67,6 +67,7 @@ SCRIPT = os.path.join(HERE, 'ui-tour.livecodescript')
 BASELINE = os.path.join(HERE, 'ui-tour-baseline.txt')
 sys.path.insert(0, HERE)
 import ide_smoke  # noqa: E402
+import lcs_tests  # noqa: E402
 
 APPEARANCES = ('light', 'dark')
 
@@ -187,8 +188,15 @@ def problems(run, appearance):
     if not run['started']:
         out.append('%s: the tour never started' % appearance)
     elif not run['done']:
-        out.append('%s: the tour did not get to its end (last step: %s)'
-                   % (appearance, run['steps'][-1][0] if run['steps'] else 'none'))
+        more = ''
+        if run['shots']:
+            more += ', last picture: %s' % shot_name(run['shots'][-1][0])
+        if run.get('ended'):
+            more += '; %s' % run['ended']
+        out.append('%s: the tour did not get to its end (last step: %s%s)'
+                   % (appearance, run['steps'][-1][0] if run['steps'] else 'none', more))
+        for line in run.get('where') or []:
+            out.append('%s:   | %s' % (appearance, line))
     for name, ok, error in run['steps']:
         if not ok:
             out.append('%s: step %s failed: %s' % (appearance, name, error))
@@ -292,6 +300,12 @@ def run_ide(ide, package, env, log, out_dir, timeout):
                     text = f.read()
                 if '\nDONE' in '\n' + text:
                     break
+        ended, where = '', []
+        if proc.poll() is not None:
+            ended = 'the IDE ended with %s' % proc.returncode
+        elif '\nDONE' not in '\n' + text:
+            ended = 'the IDE was still running after %d s' % timeout
+            where = where_it_is(proc.pid)
         if proc.poll() is None:
             if os.name == 'posix':
                 os.killpg(proc.pid, signal.SIGKILL)
@@ -301,7 +315,23 @@ def run_ide(ide, package, env, log, out_dir, timeout):
     if os.path.isfile(log):
         with open(log, encoding='utf-8', errors='replace') as f:
             text = f.read()
-    return parse_log(text)
+    run = parse_log(text)
+    if not run['done']:
+        run['ended'], run['where'] = ended, where
+    return run
+
+
+def where_it_is(pid):
+    """On macOS, what an IDE that is still running is doing: its main
+    thread's calls, as `sample` reads them (lcs_tests.sample_calls)"""
+    if sys.platform != 'darwin':
+        return []
+    try:
+        out = subprocess.run(['sample', str(pid), '1', '-mayDie'], capture_output=True,
+                             text=True, timeout=30).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return lcs_tests.sample_calls(out)
 
 
 def shot_name(file):

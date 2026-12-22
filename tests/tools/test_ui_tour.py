@@ -69,6 +69,16 @@ class ParseLogTest(unittest.TestCase):
         self.assertEqual(run['ink'], [('about', 'field "Words" (5)', 'its words are 0 from what they are drawn on')])
         self.assertEqual(run['info'], ['the IDE has started'])
 
+    def test_a_run_cut_short_says_how_and_where(self):
+        run = ui_tour.parse_log('STARTED\nSTEP toolbar ok\n')
+        run['shots'] = [('03-plugins-revexample.png', 'revExample', 'Example')]
+        run['ended'] = 'the IDE was still running after 600 s'
+        run['where'] = ['812 MCS_read  (in oxtb7)']
+        self.assertEqual(ui_tour.problems(run, 'light'),
+                         ['light: the tour did not get to its end (last step: toolbar, last picture: '
+                          'plugins-revexample; the IDE was still running after 600 s)',
+                          'light:   | 812 MCS_read  (in oxtb7)'])
+
     def test_a_windows_log_reads_the_same(self):
         self.assertEqual(ui_tour.parse_log(LOG.replace('\n', '\r\n')), ui_tour.parse_log(LOG))
 
