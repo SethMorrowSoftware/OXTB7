@@ -2,18 +2,33 @@ whole.png: 3x2 200,10,20 10,200,30 10,200,30 10,200,30
 whole.jpg: 16x16 254,0,0 254,0,0 254,0,0 254,0,0
 whole.gif: 16x16 255,0,0 255,0,0 255,0,0 255,0,0
 whole.bmp: 3x2 200,10,20 10,200,30 10,200,30 10,200,30
-ends-in-a-table.jpg: refused
-ends-in-its-profile.jpg: refused
-ends-in-its-pixels.jpg: refused
-long-ends-in-its-pixels.jpg: refused
+ends-in-a-table.jpg: refused, size 0x0, frames 0
+ends-in-its-profile.jpg: refused, size 0x0, frames 0
+ends-in-its-pixels.jpg: refused, size 64x16, frames 0
+long-ends-in-its-pixels.jpg: refused, size 160x160, frames 0
 too-many-colours.bmp: not taken
 300-colours.bmp: 2x2 200,10,20 30,180,40 50,60,170 250,250,5
 pixels-past-its-colours.bmp: 2x2 255,0,0 0,0,255 0,0,0 0,0,0
 rle-without-colours.bmp: 2x2 0,0,0 0,0,0 0,0,0 0,0,0
 very-wide.bmp: 4x2 0,0,0 0,0,0 0,0,0 0,0,0
 very-tall.bmp: not taken
-last-block-too-long.gif: refused
-ends-in-an-extension.gif: refused
-ends-after-its-pixels.gif: refused
+last-block-too-long.gif: refused, size 1x1, frames 0
+ends-in-an-extension.gif: refused, size 1x1, frames 0
+ends-after-its-pixels.gif: refused, size 1x1, frames 0
 ends-early.xbm: not taken
 ends-early.xpm: not taken
+whole.xpm: 3x2 255,0,0 0,0,255 255,0,0 0,0,255
+whole.ppm: 2x1 200,10,20 10,200,30
+cut-in-its-first-line.xpm: not taken
+old-style-without-a-name.xpm: not taken
+negative-width.xpm: not taken
+negative-colours.xpm: not taken
+24-bit-very-wide.bmp: not taken
+1-bit-very-tall.bmp: not taken
+rle-height-minus-one.bmp: not taken
+rle-negative-width.bmp: not taken
+rle-very-tall-odd-depth.bmp: not taken
+extension-without-data.gif: refused, size 1x1, frames 0
+no-pictures.gif: refused, size 17x33040, frames 0
+greatest-value-0.ppm: not taken
+greatest-value-0.pgm: not taken

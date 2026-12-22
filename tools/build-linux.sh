@@ -12,8 +12,14 @@
 # tools/package.py makes the IDE folder you run from them.
 #
 # Usage: tools/build-linux.sh [--arch x86_64|x86|arm64|arm|riscv64]
-#                             [--debug] [--jobs N] [--skip-fetch] [targets...]
+#                             [--debug] [--jobs N] [--skip-fetch] [--asan]
+#                             [targets...]
 # With no targets, everything is built ("all").
+#
+# --asan builds with AddressSanitizer into build-linux-<arch>/livecode/out-asan
+# (the standalone and server engines, unless targets are given), beside the
+# ordinary build and without touching linux-<arch>-bin: tools/ci/asan_tests.py
+# runs the tests with those engines.
 #
 # Packages needed on Debian or Ubuntu:
 #   build-essential python3 perl bison flex pkg-config
@@ -35,6 +41,7 @@ esac
 BUILDTYPE=Release
 JOBS="$(nproc 2>/dev/null || echo 2)"
 FETCH=1
+ASAN=0
 TARGETS=()
 
 while [ $# -gt 0 ]; do
@@ -43,12 +50,15 @@ while [ $# -gt 0 ]; do
         --debug) BUILDTYPE=Debug; shift ;;
         --jobs) JOBS="$2"; shift 2 ;;
         --skip-fetch) FETCH=0; shift ;;
+        --asan) ASAN=1; shift ;;
         -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
         -*) echo "unknown option: $1" >&2; exit 2 ;;
         *) TARGETS+=("$1"); shift ;;
     esac
 done
-[ ${#TARGETS[@]} -gt 0 ] || TARGETS=(all)
+if [ ${#TARGETS[@]} -eq 0 ]; then
+    if [ "$ASAN" = 1 ]; then TARGETS=(standalone-community server-community); else TARGETS=(all); fi
+fi
 
 # 32-bit x86 on a 64-bit x86 machine: build with -m32 against the i386
 # libraries (Debian/Ubuntu: dpkg --add-architecture i386, gcc-multilib,
@@ -82,6 +92,17 @@ echo "== Generating makefiles"
 ./config.sh --platform "linux-$ARCH"
 
 echo "== Building ${TARGETS[*]}"
+if [ "$ASAN" = 1 ]; then
+    # asan-instrument-allocas=0: the engine's alloca use trips gcc's
+    # instrumentation of it. detect_leaks=0: the build's own helper programs
+    # are sanitized too and leak as they exit.
+    SANITIZE="-fsanitize=address -fno-omit-frame-pointer --param asan-instrument-allocas=0 -g"
+    ASAN_OPTIONS=detect_leaks=0 make -C "build-linux-$ARCH/livecode" BUILDTYPE="$BUILDTYPE" \
+        builddir_name=out-asan -j"$JOBS" CFLAGS="$SANITIZE" CXXFLAGS="$SANITIZE" \
+        LDFLAGS=-fsanitize=address LDFLAGS.host=-fsanitize=address "${TARGETS[@]}"
+    echo "== Done: build-linux-$ARCH/livecode/out-asan/$BUILDTYPE"
+    exit 0
+fi
 make -C "build-linux-$ARCH/livecode" BUILDTYPE="$BUILDTYPE" -j"$JOBS" "${TARGETS[@]}"
 
 echo "== Done: linux-$ARCH-bin"

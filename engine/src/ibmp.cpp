@@ -1557,7 +1557,11 @@ bool MCNetPBMImageLoader::LoadHeader(uint32_t &r_width, uint32_t &r_height, uint
 		MCU_stoui4(MCString((const char*)t_token, t_token_size), m_max_value);
 
 	if (t_success)
-		t_success = t_width > 0 && t_height > 0 && m_max_value < 65536;
+		// OXTB7: the greatest value is at least 1 (the NetPBM formats say
+		//   so). Every sample is divided by it, so a file that gave 0 ended
+		//   the engine with a division by zero (it hung in its own crash
+		//   handling on Linux).
+		t_success = t_width > 0 && t_height > 0 && m_max_value > 0 && m_max_value < 65536;
 
 	if (t_success)
 	{
@@ -2305,6 +2309,14 @@ bool xpm_read_v3_header(IO_handle p_stream, uindex_t &r_width, uindex_t &r_heigh
 	if (t_success) /* TODO - this will fail if the x, y hotspot or any extension is specified */
 		t_success = 4 == sscanf(t_line, "\"%d %d %d %d\",", &t_width, &t_height, &t_color_count, &t_chars_per_pixel);
 
+	/* A negative number here would be taken as a huge unsigned one below: a
+	 * colour table or a picture of many gigabytes, which the engine could
+	 * spend seconds zeroing, or be killed for, before failing to read it.
+	 * Such a picture never loaded, so refusing it here gives the same
+	 * result sooner. (From OXT-Beyond.) */
+	if (t_success)
+		t_success = t_width >= 0 && t_height >= 0 && t_color_count >= 0 && t_chars_per_pixel >= 0;
+
 	if (t_success)
 		t_success = MCMemoryNewArray(t_color_count, t_colors) &&
 		MCMemoryNewArray(t_color_count, t_color_chars);
@@ -2441,7 +2453,9 @@ static bool xpm_read_v1_header(IO_handle p_stream, char x_line[XPM_MAX_LINE], ui
 
 			t_success = t_name != nil && t_width != 0 && t_height != 0;
 
-			if (MCCStringFirstIndexOf(x_line, t_name, t_colors_index))
+			// (t_success: without a name there is nothing to look for, and
+			// looking for nil crashed. From LiveCode 8, by way of OXT-Beyond.)
+			if (t_success && MCCStringFirstIndexOf(x_line, t_name, t_colors_index))
 			{
 				t_colors_index += MCCStringLength(t_name);
 				// may be a monochrome table, in which case we keep looking
@@ -2453,7 +2467,8 @@ static bool xpm_read_v1_header(IO_handle p_stream, char x_line[XPM_MAX_LINE], ui
 			}
 		}
 
-		t_success = IO_NORMAL == IO_fgets(x_line, XPM_MAX_LINE, p_stream);
+		if (t_success)
+			t_success = IO_NORMAL == IO_fgets(x_line, XPM_MAX_LINE, p_stream);
 	}
 
 	if (t_success)

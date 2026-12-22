@@ -951,6 +951,16 @@ static void handle_signal(int sig)
             MCsiguser2++;
             break;
         case SIGTERM:
+            // A TERM that comes while the engine is already ending (X_close
+            // has started) changes nothing: the engine goes on ending. The
+            // handler used to send shutDownRequest to the default stack
+            // whatever state the engine was in, and once the stacks were
+            // gone that was a crash inside the handler. (From OXT-Beyond.)
+            if (MCengineclosing)
+                return;
+            // Before there is a default stack (the engine is starting)
+            // there is nothing to ask: the TERM ends the engine, below
+            if (MCdefaultstackptr != nil)
             switch (MCdefaultstackptr->getcard()->message(MCM_shut_down_request))
 		{
             case ES_NORMAL:
@@ -7590,11 +7600,26 @@ struct MCMacDesktop: public MCSystemInterface, public MCMacSystemService
         memset((char *)&action, 0, sizeof(action));
         action.sa_handler = (void (*)(int))SIG_IGN;
         sigaction(SIGCHLD, &action, NULL);
-        while (MCnprocesses--)
+        // Once the engine has started to end (X_close), the table of
+        // processes has been killed once and deleted: a crash or a TERM
+        // that comes then has nothing of the engine's left to kill, and
+        // must not read the table again (see below, and dsklnx.cpp).
+        if (MCengineclosing && MCnprocesses == 0)
+            return;
+        // The count ends at 0. It was counted down with
+        // "while (MCnprocesses--)", which leaves an unsigned count at 65535
+        // once the last process is done, and the engine goes on after this
+        // (it is called as the engine quits, and by a signal's handler): a
+        // second call then read 65535 entries that are not there, and sent
+        // SIGKILL to whatever it read there as a process id. A process id
+        // that is not above 0 is not killed either: to kill(), -1 is every
+        // process the user may signal. (From OXT-Beyond.)
+        while (MCnprocesses > 0)
         {
+            MCnprocesses--;
             MCNameDelete(MCprocesses[MCnprocesses] . name);
             MCprocesses[MCnprocesses] . name = nil;
-            if (MCprocesses[MCnprocesses].pid != 0
+            if (MCprocesses[MCnprocesses].pid > 0
 		        && (MCprocesses[MCnprocesses].ihandle != NULL
 		            || MCprocesses[MCnprocesses].ohandle != NULL))
             {

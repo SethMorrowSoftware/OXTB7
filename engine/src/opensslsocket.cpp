@@ -1671,13 +1671,24 @@ void MCSocket::readsome()
 				if ((l = read(rbuffer + nread, l, secure)) <= 0 || l == SOCKET_ERROR )
 				{
 					int wsaerr = WSAGetLastError();
-					if (!doread && errno != EAGAIN && wsaerr != WSAEWOULDBLOCK && wsaerr != WSAENOTCONN && errno != EINTR)
+					// See the other platforms' test below.
+					if ((sslstate & SSTATE_FATALERROR) ||
+					    (!doread && errno != EAGAIN && wsaerr != WSAEWOULDBLOCK && wsaerr != WSAENOTCONN && errno != EINTR))
 					{
 #else
 				// MM-2014-02-12: [[ SecureSocket ]] If a scoket is secured, all data read should be assumed to be encrypted.
 				if ((l = read(rbuffer + nread, l, secure)) <= 0)
 				{
-					if (!doread && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)
+					// A read the script asked for (doread) may find nothing
+					// yet, and that is no error; but a handshake that failed
+					// in it is (SSTATE_FATALERROR). It was taken for "nothing
+					// yet", so with a `read ... with message` waiting when
+					// the handshake finished, a certificate for another host
+					// was accepted and the next read delivered the server's
+					// data. LiveCode had the same hole. (From OXT-Beyond;
+					// tools/ci/tls_host_check.py holds it.)
+					if ((sslstate & SSTATE_FATALERROR) ||
+					    (!doread && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR))
 					{
 #endif
 						if (errno != 0)
@@ -1958,14 +1969,33 @@ int4 MCSocket::write(const char *buffer, uint4 towrite, Boolean securewrite)
 	int4 rc = 0;
 	if (securewrite)
 	{
+		// A connection whose handshake failed (the peer's certificate or
+		// its host name was refused) carries nothing more, whoever asks.
+		// See MCSocket::readsome.
+		if (sslstate & SSTATE_FATALERROR)
+		{
+			errno = EPIPE;
+			return -1;
+		}
 		sslstate &= ~SSTATE_RETRYWRITE;
+		// Hold a write back only while the handshake has not finished. A
+		// read that ended with SSL_ERROR_WANT_READ (the SSTATE_RETRYREAD
+		// flag) is no reason to: OpenSSL lets SSL_write run while an
+		// SSL_read waits for the rest of a record, and the flag is cleared
+		// only by the next read, which comes only when the peer sends more.
+		// LiveCode waited here too, so when a server sent a record with no
+		// data for the script after the handshake (TLS 1.3 session tickets,
+		// which Go servers such as Caddy send with their side of the
+		// handshake), and the engine read it before writing the request
+		// queued behind the handshake, the request was never sent: the
+		// server waited for it and libURL timed out ("socket timeout").
+		// (From OXT-Beyond; tools/ci/tls_write_check.py holds it.)
 #if defined(_WINDOWS_DESKTOP) || defined(_WINDOWS_SERVER)
 
-		if (sslstate & SSTATE_RETRYCONNECT ||
-		        sslstate & SSTATE_RETRYREAD)
+		if (sslstate & SSTATE_RETRYCONNECT)
 		{
 #else
-		if (sslstate & SSLRETRYFLAGS)
+		if (sslstate & (SSTATE_RETRYCONNECT | SSTATE_RETRYACCEPT))
 		{
 #endif
 			if (sslstate & SSTATE_RETRYCONNECT)
@@ -2024,6 +2054,13 @@ int4 MCSocket::read(char *buffer, uint4 toread, Boolean secureread)
 	int4 rc = 0;
 	if (secureread)
 	{
+		// As in MCSocket::write, nothing is read from a connection whose
+		// handshake failed.
+		if (sslstate & SSTATE_FATALERROR)
+		{
+			errno = EPIPE;
+			return -1;
+		}
 		sslstate &= ~SSTATE_RETRYREAD;
 #if defined(_WINDOWS_DESKTOP) || defined(_WINDOWS_SERVER)
 
@@ -2204,6 +2241,7 @@ Boolean MCSocket::sslconnect()
             // MM-2015-06-04: [[ MobileSockets ]] On the mobile platforms we verify the certificate ourselves rather than using OpenSSL
             if (!MCSSLVerifyCertificate(_ssl_conn, *t_hostname, sslerror))
             {
+                sslstate |= SSTATE_FATALERROR;
                 errno = EPIPE;
                 return False;
             }
@@ -2215,6 +2253,10 @@ Boolean MCSocket::sslconnect()
                 MCAutoStringRef t_message;
                 /* UNCHECKED */ MCStringCreateWithCString(X509_verify_cert_error_string(rc), &t_message);
                 sslerror = MCValueRetain(*t_message);
+                // SSL_connect has finished, so the connection would carry
+                // data if anything read or wrote it again; the flag makes
+                // the refusal final (MCSocket::readsome).
+                sslstate |= SSTATE_FATALERROR;
                 errno = EPIPE;
                 return False;
             }
@@ -2229,6 +2271,7 @@ Boolean MCSocket::sslconnect()
 	errno = SSL_get_error(_ssl_conn, rc);
 	if ((errno != SSL_ERROR_WANT_READ) && (errno != SSL_ERROR_WANT_WRITE))
 	{
+		sslstate |= SSTATE_FATALERROR;
 		return False;
 	}
 	else
@@ -2393,6 +2436,7 @@ Boolean MCSocket::sslaccept()
             // MM-2015-06-04: [[ MobileSockets ]] On the mobile platforms we verify the certificate ourselves rather than using OpenSSL
             if (!MCSSLVerifyCertificate(_ssl_conn, *t_hostname, sslerror))
             {
+                sslstate |= SSTATE_FATALERROR;
                 errno = EPIPE;
                 return False;
             }
@@ -2402,7 +2446,11 @@ Boolean MCSocket::sslaccept()
 			rc = post_connection_check(_ssl_conn, *t_host);
 
 			if (rc != X509_V_OK)
+			{
+				sslstate |= SSTATE_FATALERROR;
+				errno = EPIPE;
 				return False;
+			}
 #endif
 		}
 
@@ -2414,6 +2462,7 @@ Boolean MCSocket::sslaccept()
 	errno = SSL_get_error(_ssl_conn, rc);
 	if ((errno != SSL_ERROR_WANT_READ) && (errno != SSL_ERROR_WANT_WRITE))
 	{
+		sslstate |= SSTATE_FATALERROR;
 		return False;
 	}
 	else

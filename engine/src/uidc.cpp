@@ -1625,7 +1625,10 @@ Boolean MCUIDC::lookupcolor(MCStringRef s, MCColor *color)
 	char *tptr = sptr;
 	while (*tptr)
 		if (isspace((uint1)*tptr))
-			strcpy(tptr, tptr + 1);
+			// OXTB7 (from OXT-Beyond): the two overlap, which strcpy does
+			// not allow (what it then copies is not defined); memmove
+			// moves the rest, its end included, one place down.
+			memmove(tptr, tptr + 1, strlen(tptr));
 		else
 			tptr++;
 	uint2 high = ELEMENTS(color_table);

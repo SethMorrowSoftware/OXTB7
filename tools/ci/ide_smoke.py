@@ -110,18 +110,26 @@ function smokeAbout
   put the lookAndFeel into tLook
   put "about" into tOut
   try
+    -- (a step for each part: on Windows the IDE has now and then not
+    -- come back from here, and the last step says from which part)
+    smokeStep "about: dark look"
     set the lookAndFeel to "Dark"
+    smokeStep "about: open"
     modeless stack "revAbout"
+    smokeStep "about: picture"
     smokeShot "revAbout", "about"
+    smokeStep "about: fields"
     repeat with i = 1 to the number of fields of card 1 of stack "revAbout"
       put the long id of field i of card 1 of stack "revAbout" into tField
       put tab & the short name of tField & "=" & the foregroundColor of tField & "=" & \
             the visible of tField & "=" & (the number of chars of the text of tField > 0) after tOut
     end repeat
+    smokeStep "about: close"
     close stack "revAbout"
   catch tError
     put tab & "error" && item 1 to 3 of line 1 of tError after tOut
   end try
+  smokeStep "about: look back"
   set the lookAndFeel to tLook
   return tOut & cr
 end smokeAbout
@@ -869,7 +877,10 @@ def main(argv):
     if sys.platform.startswith('linux') or (dark_wanted and sys.platform in ('darwin', 'win32')):
         dark_env = dict(env, OXTB7_SMOKE_DARK='1',
                         OXTB7_SMOKE_OUT=place('report-dark.txt'),
-                        OXTB7_SMOKE_TOOLBAR=place('dark.txt'))
+                        OXTB7_SMOKE_TOOLBAR=place('dark.txt'),
+                        # its own list of steps, so that a dark start that
+                        # writes no report says how far it got
+                        OXTB7_SMOKE_STEPS=place('steps-dark.txt'))
         if shots:
             dark_env['OXTB7_SMOKE_SHOTS'] = os.path.join(shots, 'dark-').replace('\\', '/')
         if sys.platform.startswith('linux'):
@@ -883,7 +894,8 @@ def main(argv):
             with open(dark_env['OXTB7_SMOKE_TOOLBAR'], encoding='utf-8', errors='replace') as f:
                 problems += check_dark(f.read())
         else:
-            problems.append('the IDE in a dark theme wrote no report (exit %s)' % dark_code)
+            problems.append('the IDE in a dark theme wrote no report (%s)'
+                            % describe_end(dark_code, read_steps(dark_env)))
             log += '\n--- log in a dark theme\n' + dark_log
     if problems:
         print('IDE smoke test failed:\n  ' + '\n  '.join(problems))
