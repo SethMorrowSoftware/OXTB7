@@ -53,7 +53,8 @@ CHECKSUMS = 'CHECKSUM.SHA256'
 PACKAGES = ['python3', 'xorg-vfbserver', 'gtk2', 'dejavu', 'xauth']
 
 # What goes into the machine, besides the package and the build folder
-REPO_FILES = ['tools/ci/check_build_output.py', 'tools/ci/ide_smoke.py', 'tests/smoke',
+REPO_FILES = ['tools/ci/check_build_output.py', 'tools/ci/server_cgi_check.py',
+              'tools/ci/ide_smoke.py', 'tests/smoke',
               # IDE stacks tests/smoke/damaged-stacks.lc opens
               'ide/Tools/Toolset/palettes/revprinterchooser.rev',
               'ide/Tools/Toolset/palettes/revrestore.livecode']

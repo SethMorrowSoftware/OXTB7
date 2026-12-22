@@ -71,6 +71,28 @@ class WiringTest(unittest.TestCase):
             with open(os.path.join(ROOT, 'tools', 'ci', name), encoding='utf-8') as f:
                 self.assertIn('server_cgi_check.check(', f.read(), name)
 
+    def test_the_freebsd_and_haiku_machines_are_given_the_check(self):
+        # they run check_build_output.py from a copy of the files named in
+        # REPO_FILES: without this one Haiku's server test stopped on the
+        # import
+        sys.path.insert(0, os.path.join(ROOT, 'tools', 'ci'))
+        import freebsd_vm
+        import haiku_vm
+        for vm in (freebsd_vm, haiku_vm):
+            self.assertIn('tools/ci/server_cgi_check.py', vm.REPO_FILES, vm.__name__)
+            self.assertIn('tests/smoke', vm.REPO_FILES, vm.__name__)
+
+    def test_everything_check_build_output_imports_from_its_folder_is_given_too(self):
+        import re
+        import freebsd_vm
+        import haiku_vm
+        with open(os.path.join(ROOT, 'tools', 'ci', 'check_build_output.py'), encoding='utf-8') as f:
+            text = f.read()
+        for name in re.findall(r'^\s*import (\w+)\s*$', text, re.M):
+            if os.path.isfile(os.path.join(ROOT, 'tools', 'ci', name + '.py')):
+                for vm in (freebsd_vm, haiku_vm):
+                    self.assertIn('tools/ci/%s.py' % name, vm.REPO_FILES, vm.__name__)
+
 
 if __name__ == '__main__':
     unittest.main()
