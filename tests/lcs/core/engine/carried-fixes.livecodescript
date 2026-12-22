@@ -149,3 +149,56 @@ on TestFormatOfWholeNumbersPast32Bits
    TestAssert "%hd of 3000000000", format("%hd", 3000000000) is "0"
    TestAssert "%c of 65", format("%c", 65) is "A"
 end TestFormatOfWholeNumbersPast32Bits
+
+on TestSearchForAControlCharacter
+   -- the search for a one-character needle read four bytes of it; run
+   -- under AddressSanitizer in CI, this must not read past the needle
+   local tText, tFile
+   put "ab" & numToCodepoint(960) & tab & "cd" & tab & numToCodepoint(960) into tText
+   TestAssert "offset of a tab in Unicode text", offset(tab, tText) is 4
+   TestAssert "the second tab", offset(tab, tText, 4) is 3
+   set the itemDelimiter to tab
+   TestAssert "items of Unicode text by tab", the number of items in tText is 3
+   TestAssert "the last item", codepointToNum(item -1 of tText) is 960
+   TestAssert "no bell in it", offset(numToCodepoint(7), tText) is 0
+   replace tab with "-" in tText
+   TestAssert "replace a tab in Unicode text", char 4 of tText is "-" and char 7 of tText is "-"
+
+   -- a text file's line endings are converted through the same search
+   put the temporary folder & "/oxtb7-carried-fixes.txt" into tFile
+   put "one" & numToChar(13) & numToChar(10) & "two" & numToChar(13) & numToChar(10) & "three" into url ("binfile:" & tFile)
+   open file tFile for text read
+   read from file tFile until EOF
+   close file tFile
+   delete file tFile
+   TestAssert "a text file read has its three lines", the number of lines in it is 3
+   TestAssert "the second line", line 2 of it is "two"
+end TestSearchForAControlCharacter
+
+on TestIsADateOfShortText
+   -- the date parser read past the end of a short text; the answers are
+   -- 7.4.5's
+   TestAssert "a lone minus is not a date", "-" is not a date
+   TestAssert "a lone plus is not a date", "+" is not a date
+   TestAssert "empty is not a date", empty is not a date
+   TestAssert "a slash is not a date", "/" is not a date
+   TestAssert "a word is not a date", "hello" is not a date
+   TestAssert "text past Latin-1 is not a date", numToCodepoint(960) is not a date
+   TestAssert "the short date 12/21/26 is a date", "12/21/26" is a date
+   TestAssert "a date between spaces is not a date", "  12/21/26  " is not a date
+   local tDate
+   put "12/21/26" into tDate
+   convert tDate to dateItems
+   TestAssert "the short date as dateItems", item 1 to 3 of tDate is "2026,12,21"
+end TestIsADateOfShortText
+
+on TestColourNameWithSpaces
+   -- the spaces of a colour's name were taken out with a copy onto itself
+   TestAssert "a name with a space is a colour", "light blue" is a color
+   TestAssert "a name with two spaces", "light  goldenrod yellow" is a color or "light goldenrod yellow" is a color
+   TestAssert "a name that is none", "light bluu" is not a color
+   create stack "CarriedFixesColour"
+   set the backColor of stack "CarriedFixesColour" to "Dark Olive Green"
+   TestAssert "set by a name with spaces", the backColor of stack "CarriedFixesColour" is "Dark Olive Green"
+   delete stack "CarriedFixesColour"
+end TestColourNameWithSpaces
