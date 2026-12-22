@@ -273,6 +273,8 @@ protected:
 	// IM-2014-01-07: [[ StackScale ]] the drawing scale of the stack
 	// IM-2014-01-16: [[ StackScale ]] Move stack scale factor to view abstraction
 	MCGFloat m_view_content_scale;
+	// OXTB7: the _oxtbDisplayScale (stackview.cpp); 1 unless the IDE sets it
+	MCGFloat m_view_display_scale;
 
 	// IM-2014-01-23: [[ HiDPI ]] The backing scale of the surface onto which this view is drawn
     
@@ -356,6 +358,11 @@ public:
 	
 	MCRectangle view_platform_getwindowrect() const;
 	MCRectangle view_platform_setgeom(const MCRectangle &p_rect);
+	// OXTB7: (Linux) a view rect and a least or greatest size of the stack's
+	// in the screen's pixels, kept exact at a display scale (lnxstack.cpp)
+	MCRectangle view_device_rect(const MCRectangle &p_view_rect);
+	uint32_t view_device_size(uint32_t p_size);
+	bool view_platform_stack_rect_from_device(MCRectangle &r_rect);
 
 	// Request an immediate update of the given region of the window.
 	// IM-2014-01-24: [[ HiDPI ]] The request region is specified in logical coordinates.
@@ -491,6 +498,11 @@ public:
 	// IM-2014-01-16: [[ StackScale ]] Move stack scale factor to view abstraction
 	MCGFloat view_get_content_scale() const;
 	void view_set_content_scale(MCGFloat p_scale);
+	// OXTB7: a scale under the scaleFactor (the _oxtbDisplayScale), and the
+	// two together, which the window is drawn at
+	MCGFloat view_get_display_scale() const;
+	void view_set_display_scale(MCGFloat p_scale);
+	MCGFloat view_get_effective_content_scale() const;
 
 	// IM_2014-01-24: [[ HiDPI ]] Return the view window rect in logical coords
 	MCRectangle view_getwindowrect() const;
@@ -1225,6 +1237,8 @@ public:
     void GetUnplacedGroupIds(MCExecContext& ctxt, uindex_t& r_count, uinteger_t*& r_ids);
     void GetIdeOverride(MCExecContext& ctxt, bool& r_value);
     void SetIdeOverride(MCExecContext& ctxt, bool p_value);
+    void GetOxtbDisplayScale(MCExecContext& ctxt, double& r_value);
+    void SetOxtbDisplayScale(MCExecContext& ctxt, double p_value);
 #endif
     
 private:

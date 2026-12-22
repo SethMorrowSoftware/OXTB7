@@ -382,9 +382,24 @@ MCRectangle MCLinuxWindowFromDevice(const MCRectangle &p_rect)
 // a window's least or greatest width or height; 32767 and more is no limit
 uint32_t MCLinuxWindowSizeToDevice(uint32_t p_size)
 {
+	return MCLinuxWindowSizeToDeviceAt(p_size, MCResGetPixelScale());
+}
+
+// OXTB7: the same at a scale of its own, and a rect at one: a stack whose
+// window is drawn at a display scale (_oxtbDisplayScale, stackview.cpp)
+// goes to the screen at that scale times the pixelScale, from its own
+// numbers, in one rounding (MCStack::view_device_rect, lnxstack.cpp)
+uint32_t MCLinuxWindowSizeToDeviceAt(uint32_t p_size, MCGFloat p_scale)
+{
 	if (p_size >= 32767)
 		return p_size;
-	return MCMin((uint32_t)32767, (uint32_t)lnx_scaled(p_size, MCResGetPixelScale()));
+	return MCMin((uint32_t)32767, (uint32_t)lnx_scaled(p_size, p_scale));
+}
+
+MCRectangle MCLinuxRectToDeviceAt(const MCRectangle &p_rect, MCGFloat p_scale)
+{
+	return MCU_make_rect(lnx_scaled(p_rect . x, p_scale), lnx_scaled(p_rect . y, p_scale),
+						 lnx_scaled(p_rect . width, p_scale), lnx_scaled(p_rect . height, p_scale));
 }
 
 // IM-2014-01-29: [[ HiDPI ]] Refactored to handle display info caching in MCUIDC superclass

@@ -2,7 +2,8 @@
 """Pictures of the IDE's own windows, light and dark, and a look at each.
 
     python3 tools/ci/ui_tour.py OXTB7-linux-x86_64 --out ide-screenshots
-        [--appearance light|dark|both] [--only STEPS] [--timeout SECONDS]
+        [--appearance light|dark|both] [--only STEPS] [--interface-size 125|150|175|200]
+        [--timeout SECONDS]
         [--dark-desktop] [--title TITLE]
 
 <package> is a folder made by tools/package.py. On Linux it needs a display
@@ -195,7 +196,7 @@ def problems(run, appearance):
     return out
 
 
-def tour_env(work, appearance, out_dir, only):
+def tour_env(work, appearance, out_dir, only, size=None):
     """The environment the IDE runs the tour in"""
     home = os.path.join(work, 'home-' + appearance)
     os.makedirs(home, exist_ok=True)
@@ -205,6 +206,7 @@ def tour_env(work, appearance, out_dir, only):
                OXTB7_TOUR_OUT=shots.replace('\\', '/'),
                OXTB7_TOUR_LOG=os.path.join(out_dir, 'tour.txt').replace('\\', '/'),
                OXTB7_TOUR_ONLY=only or '',
+               OXTB7_TOUR_SIZE=str(size or ''),
                OXTB7_TOUR_WORK=home.replace('\\', '/'))
     if appearance == 'dark' and sys.platform.startswith(ide_smoke.X11_PLATFORMS):
         gtkrc = os.path.join(work, 'dark-gtkrc')
@@ -259,12 +261,12 @@ def first_start(folder):
             os.rename(kept, folder)
 
 
-def run_tour(package, appearance, out_dir, only, timeout, work, dark_desktop=False):
+def run_tour(package, appearance, out_dir, only, timeout, work, dark_desktop=False, size=None):
     """Runs the tour once, from a first start; its lines, parsed"""
     if os.path.isdir(out_dir):
         shutil.rmtree(out_dir)
     os.makedirs(out_dir)
-    env = tour_env(work, appearance, out_dir, only)
+    env = tour_env(work, appearance, out_dir, only, size)
     log = env['OXTB7_TOUR_LOG']
     ide = ide_smoke.ide_paths(package)[0]
     with first_start(preferences_folder()):
@@ -420,6 +422,8 @@ def main(argv):
     parser.add_argument('--out', required=True)
     parser.add_argument('--appearance', choices=('light', 'dark', 'both'), default='both')
     parser.add_argument('--only', default='')
+    # (Linux: every window at that Interface size, as Preferences sets it)
+    parser.add_argument('--interface-size', type=int, choices=(125, 150, 175, 200))
     parser.add_argument('--timeout', type=int, default=600)
     parser.add_argument('--title', default='OXTB7 IDE windows')
     parser.add_argument('--log-pictures', type=int, default=0, metavar='N',
@@ -437,7 +441,8 @@ def main(argv):
     try:
         for appearance in appearances:
             runs[appearance] = run_tour(package, appearance, os.path.join(out, appearance),
-                                        args.only, args.timeout, work, args.dark_desktop)
+                                        args.only, args.timeout, work, args.dark_desktop,
+                                        args.interface_size)
     finally:
         shutil.rmtree(work, ignore_errors=True)
     trouble = []

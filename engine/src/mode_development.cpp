@@ -150,6 +150,7 @@ MCObjectPropertyTable MCObject::kModePropertyTable =
 MCPropertyInfo MCStack::kModeProperties[] =
 {
     DEFINE_RW_OBJ_PROPERTY(P_IDE_OVERRIDE, Bool, MCStack, IdeOverride)
+    DEFINE_RW_OBJ_PROPERTY(P_OXTB_DISPLAY_SCALE, Double, MCStack, OxtbDisplayScale)
     DEFINE_RO_OBJ_PROPERTY(P_REFERRING_STACK, String, MCStack, ReferringStack)
     DEFINE_RO_OBJ_LIST_PROPERTY(P_UNPLACED_GROUP_IDS, LinesOfLooseUInt, MCStack, UnplacedGroupIds)
 };
@@ -1734,6 +1735,27 @@ void MCStack::GetIdeOverride(MCExecContext& ctxt, bool& r_value)
 void MCStack::SetIdeOverride(MCExecContext& ctxt, bool p_value)
 {
     setextendedstate(p_value, ECS_IDE);
+}
+
+// OXTB7: the _oxtbDisplayScale of a stack (view_set_display_scale,
+// stackview.cpp): a scale under its scaleFactor, which the IDE gives the
+// stacks being made when Preferences > Appearance > Interface size is not
+// 100%, so that they are drawn at their own size while the IDE's windows
+// are drawn larger. The development engine's alone: a standalone has no
+// such property, and a stack never saves it.
+void MCStack::GetOxtbDisplayScale(MCExecContext& ctxt, double& r_value)
+{
+    r_value = view_get_display_scale();
+}
+
+void MCStack::SetOxtbDisplayScale(MCExecContext& ctxt, double p_value)
+{
+    if (p_value <= 0)
+    {
+        ctxt . LegacyThrow(EE_STACK_BADSCALEFACTOR);
+        return;
+    }
+    view_set_display_scale(p_value);
 }
 
 void MCObject::GetRevAvailableHandlers(MCExecContext& ctxt, uindex_t& r_count, MCStringRef*& r_handlers)

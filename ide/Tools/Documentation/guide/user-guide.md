@@ -309,12 +309,15 @@ preference back as it was when OXTB7 was new.
 
 On Linux, Preferences > Appearance > **Interface size** draws OXTB7
 larger, for a large screen or a dense one: 100% (as it is when new),
-125%, 150%, 175% or 200%. Every window grows at once, its words, its
-pictures and the Tools palette's tools with it, and so do the stacks you
-are making, as on a desktop set to a larger display scale. A stack's
-size, its text sizes and what it saves stay as they are, and an
-application you build is not affected. On Windows and macOS, the
-desktop's own display settings do this.
+125%, 150%, 175% or 200%. OXTB7's windows grow at once, their words,
+their pictures and the Tools palette's tools with them. The stacks you
+are making stay at their real size and place on the screen, so you see
+them as their users will. Their menus and tool tips are drawn at the
+Interface size. A stack's size, its text sizes and what it saves stay as
+they are, and an application you build is not affected. A larger size
+fits less on the screen, so an OXTB7 window that would open partly off
+it is moved onto it, and made smaller if it can be. On Windows and
+macOS, the desktop's own display settings do this.
 
 ## Making an application
 

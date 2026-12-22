@@ -86,7 +86,7 @@ constant kLabelStyles = "standard,default,rectangle,roundrect,shadow,transparent
 -- through (tourDescentDone)
 constant kDescent = "OXTB7 Tour Descent"
 
-local sOut, sLog, sOnly, sWork, sStarted, sCount, sWatchdog, sStep
+local sOut, sLog, sOnly, sWork, sStarted, sCount, sWatchdog, sStep, sSize
 -- the controls with words of the card looked at, a line each: owner,
 -- where its words are, name, and what of it is drawn (tourOverlapsIn)
 local sWorded
@@ -101,6 +101,7 @@ on openStack
       put $OXTB7_TOUR_LOG into sLog
       put $OXTB7_TOUR_ONLY into sOnly
       put $OXTB7_TOUR_WORK into sWork
+      put $OXTB7_TOUR_SIZE into sSize
       hide stack "oxtbUiTour"
       send "tourWhenStarted 0" to me in 1 second
    end if
@@ -131,6 +132,7 @@ on tourRun
    tourRecord "INFO screenRect" && the screenRect
    tourRecord "INFO openStacks" && tourJoin(the openStacks)
    tourCatchErrors
+   tourInterfaceSize
    repeat for each item tStep in kSteps
       if sOnly is not empty and tStep is not among the items of sOnly then next repeat
       put "tour_" & tStep into tHandler
@@ -153,6 +155,28 @@ on tourRun
    tourRecord "INFO openStacks at the end" && tourJoin(the openStacks)
    tourRecord "DONE"
 end tourRun
+
+-- With OXTB7_TOUR_SIZE (ui_tour.py --interface-size), every window
+-- pictured at that Interface size, chosen as its menu chooses it (a
+-- button of the tour's own stands for the menu); the interface-size step,
+-- which starts from 100%, is left out then
+command tourInterfaceSize
+   local tDefault
+   if sSize is empty then exit tourInterfaceSize
+   if not value("oxtbInterfaceSizable()", stack "oxtbToolbar") then
+      tourRecord "INFO interface size" && sSize & "%: not on this platform"
+      exit tourInterfaceSize
+   end if
+   if there is not a button "tourSizeMenu" of card 1 of stack "oxtbUiTour" then
+      put the defaultStack into tDefault
+      set the defaultStack to "oxtbUiTour"
+      create button "tourSizeMenu"
+      set the defaultStack to tDefault
+   end if
+   dispatch "oxtbPrefsSizePicked" to stack "oxtbToolbar" with sSize & "%", the long id of button "tourSizeMenu" of card 1 of stack "oxtbUiTour"
+   tourWait 3000
+   tourRecord "INFO interface size" && sSize & "%: pixelScale" && the pixelScale & ", screenRect" && the screenRect
+end tourInterfaceSize
 
 -- Errors in the IDE's scripts go to the log, not to the IDE's error
 -- dialog: a front script inserted last is the first to get errorDialog
@@ -554,6 +578,11 @@ end tour_preferences
 -- units once a size has been chosen. A problem throws, so the step fails.
 on tour_interface_size
    local tDevice, tBase, tMenu, tLine, tScreen, tProblems
+   local tRect, tMinW, tMinH, tResizable, tMin
+   if sSize is not empty then
+      tourRecord "INFO interface size: the whole tour is at" && sSize & "%"
+      exit tour_interface_size
+   end if
    if not value("oxtbInterfaceSizable()", stack "oxtbToolbar") then
       tourRecord "INFO interface size: not on this platform"
       exit tour_interface_size
@@ -590,6 +619,44 @@ on tour_interface_size
    end repeat
    -- the windows' own sizes, as the window system has them
    put tourWindowSizes() after tProblems
+   -- the user's stack at its own size: its window is its stack's rect at
+   -- the screen's own pixelScale, not the Interface size's, its
+   -- scaleFactor its own (oxtbInterfaceStackScale)
+   tourSample
+   go stack kSample
+   tourWait 800
+   if value("oxtbInterfaceKeepsStacks()", stack "oxtbToolbar") then
+      if the scaleFactor of stack kSample is not 1 then put "the user's stack's scaleFactor is" && the scaleFactor of stack kSample && "at 125%; " after tProblems
+      -- to the pixel, at a width 125% does not divide (401 was 320.8
+      -- pixels drawn, then a 400-pixel window), and as small as its own
+      -- minWidth and minHeight can be (they were the Interface size's)
+      put the rect of stack kSample into tRect
+      put the minWidth of stack kSample into tMinW
+      put the minHeight of stack kSample into tMinH
+      put the resizable of stack kSample into tResizable
+      set the resizable of stack kSample to true
+      set the minWidth of stack kSample to 401
+      set the minHeight of stack kSample to the height of stack kSample
+      set the width of stack kSample to 401
+      tourWait 800
+      put tourWindowSizes(kSample, tBase, 0) after tProblems
+      put tourMinSize(kSample) into tMin
+      if tMin is not empty and (item 1 of tMin is not round(401 * tBase) or item 2 of tMin is not round(the height of stack kSample * tBase)) then
+         put "the user's stack's least size is" && tMin && "for a minWidth and minHeight of 401," & the height of stack kSample && "at" && tBase & "; " after tProblems
+      end if
+      tourRecord "INFO interface size 125%:" && kSample && "least size" && tMin
+      -- 404 and 405 wide are both 324 view pixels at 0.8: the window
+      -- changes with the stack all the same
+      set the width of stack kSample to 404
+      tourWait 400
+      set the width of stack kSample to 405
+      tourWait 800
+      put tourWindowSizes(kSample, tBase, 0) after tProblems
+      set the minWidth of stack kSample to tMinW
+      set the minHeight of stack kSample to tMinH
+      set the rect of stack kSample to tRect
+      set the resizable of stack kSample to tResizable
+   end if
    send "menuPick" && quote & "100%" & quote to tMenu
    tourWait 2500
    if abs(the pixelScale - tBase) > 0.001 then put "the pixelScale is" && the pixelScale && "at 100% again, not" && tBase & "; " after tProblems
@@ -599,9 +666,15 @@ end tour_interface_size
 
 -- Each of OXTB7's windows whose size on the screen is not its stack's at
 -- the pixelScale, by more than a pixel or two: xdotool asks the window
--- system, so where there is none (a CI runner without it) nothing is said
-function tourWindowSizes
+-- system, so where there is none (a CI runner without it) nothing is said.
+-- With pStacks and pScale, those stacks' windows at that scale instead
+-- (a stack of the user's, at the screen's own), and with pTolerance, by
+-- no more than that many pixels (0: its size at the scale, rounded).
+function tourWindowSizes pStacks, pScale, pTolerance
    local tOut, tLines, tName, tW, tH, tProblems
+   if pStacks is empty then put "revMenubar,revTools,revPreferencesGUI" into pStacks
+   if pScale is empty then put the pixelScale into pScale
+   if pTolerance is empty then put 2 into pTolerance
    put shell("for w in $(xdotool search --onlyvisible --name . 2>/dev/null); do echo " & quote & "$(xdotool getwindowname $w)" & tab & "$(xdotool getwindowgeometry $w | tail -1)" & quote & "; done") into tLines
    repeat for each line tLine in tLines
       set the itemDelimiter to tab
@@ -612,17 +685,40 @@ function tourWindowSizes
       put item 1 of tW into tW
       set the itemDelimiter to comma
       if tW is not an integer or tH is not an integer then next repeat
-      repeat for each item tStack in "revMenubar,revTools,revPreferencesGUI"
+      repeat for each item tStack in pStacks
          if tStack is not among the lines of the openStacks then next repeat
-         if the title of stack tStack is not tName and not (the title of stack tStack is empty and the short name of stack tStack is tName) then next repeat
+         if the title of stack tStack is not tName and not (the title of stack tStack is empty and the short name of stack tStack is tName) and not (the short name of stack tStack & " *" is tName) then next repeat
          tourRecord "INFO interface size:" && tStack && "window" && tW & "x" & tH && "for" && the width of stack tStack & "x" & the height of stack tStack
-         if abs(tW - the width of stack tStack * the pixelScale) > 2 or abs(tH - the height of stack tStack * the pixelScale) > 2 then
-            put tStack & "'s window is" && tW & "x" & tH && "for a" && the width of stack tStack & "x" & the height of stack tStack && "stack at" && the pixelScale & "; " after tProblems
+         if pTolerance is 0 then
+            if tW is not round(the width of stack tStack * pScale) or tH is not round(the height of stack tStack * pScale) then
+               put tStack & "'s window is" && tW & "x" & tH && "for a" && the width of stack tStack & "x" & the height of stack tStack && "stack at" && pScale & "; " after tProblems
+            end if
+         else if abs(tW - the width of stack tStack * pScale) > pTolerance or abs(tH - the height of stack tStack * pScale) > pTolerance then
+            put tStack & "'s window is" && tW & "x" & tH && "for a" && the width of stack tStack & "x" & the height of stack tStack && "stack at" && pScale & "; " after tProblems
          end if
       end repeat
    end repeat
    return tProblems
 end tourWindowSizes
+
+-- the least size the window manager is given for pStack's window
+-- ("width,height", from xprop's WM_NORMAL_HINTS, whose lines begin with
+-- tabs), or empty where there is
+-- no xdotool or xprop to ask
+function tourMinSize pStack
+   local tLines, tTitle
+   put the title of stack pStack into tTitle
+   if tTitle is empty then put the short name of stack pStack into tTitle
+   put shell("for w in $(xdotool search --onlyvisible --name . 2>/dev/null); do echo " & quote & "$(xdotool getwindowname $w)" & tab & "$(xprop -id $w WM_NORMAL_HINTS 2>/dev/null | grep 'minimum size')" & quote & "; done") into tLines
+   repeat for each line tLine in tLines
+      set the itemDelimiter to tab
+      if item 1 of tLine is not tTitle and item 1 of tLine is not tTitle & " *" then next repeat
+      put item 2 to -1 of tLine into tLine
+      set the itemDelimiter to comma
+      if word -3 of tLine is an integer and word -1 of tLine is an integer then return word -3 of tLine & comma & word -1 of tLine
+   end repeat
+   return empty
+end tourMinSize
 
 -- Reset All Preferences to Defaults, as a click does. Last, as it resets
 -- what the steps before set (the tour's preferences are thrown away)
@@ -889,8 +985,30 @@ command tourShot pStack, pName
       tourRecord "INFO no picture of" && pStack & ":" && tourJoin(line 1 of tError)
    end try
    tourRecord "SHOT" && tFile & tab & pStack & tab & tTitle
+   if sSize is not empty then tourScreenShot pStack, tFile
    tourLook pStack, pName, tTitle
 end tourShot
+
+-- At an Interface size (tourInterfaceSize), the window too, as the screen
+-- shows it ("<number>-<name>-screen.png"): the card's picture above is
+-- drawn at the stack's own size, so it shows nothing of how the window is
+-- drawn at the size
+command tourScreenShot pStack, pFile
+   local tDefault, tImage
+   replace ".png" with "-screen.png" in pFile
+   tourRecord "INFO window" && pStack && the rect of stack pStack && "on" && the working screenRect
+   put the defaultStack into tDefault
+   try
+      set the defaultStack to "oxtbUiTour"
+      import snapshot from window (the windowID of stack pStack)
+      put the long id of last image of card 1 of stack "oxtbUiTour" into tImage
+      export tImage to file (sOut & "/" & pFile) as PNG
+      delete tImage
+   catch tError
+      tourRecord "INFO no screen picture of" && pStack & ":" && tourJoin(line 1 of tError)
+   end try
+   set the defaultStack to tDefault
+end tourScreenShot
 
 -- Looks through the controls a user sees on pStack's card
 command tourLook pStack, pShot, pTitle

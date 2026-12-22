@@ -322,7 +322,7 @@ command oxtbPrefsAppearance pCard
       set the script of tSizeMenu to "on menuPick pName" & cr & \
             "   dispatch " & quote & "oxtbPrefsSizePicked" & quote & " to stack " & quote & "oxtbToolbar" & quote & " with pName, the long id of me" & cr & \
             "end menuPick"
-      set the toolTip of tSizeMenu to "Draws every window larger: OXTB7's and the stacks you make. Your stacks' sizes do not change."
+      set the toolTip of tSizeMenu to "Draws OXTB7's windows larger. The stacks you make stay at their real size."
       clone field "Label Field" of tGroup
       put it into tSizeLabel
       set the name of tSizeLabel to kSizeLabel
@@ -374,10 +374,12 @@ end oxtbPrefsSizePicked
 -- at 100% (the default, as it always was), 125%, 150%, 175% or 200%, for
 -- a large screen or a dense one. It sets the pixelScale to the screen's
 -- own (its dpi / 96, which the engine chose at startup) times the size,
--- so every window is drawn larger: OXTB7's, with their words and
--- pictures and the Tools palette's tools, and the stacks being made. A
--- stack's rect, its textSizes and what it saves do not change, and a
--- standalone never reads the setting. Windows and macOS make a window
+-- so OXTB7's windows are drawn larger, with their words and pictures and
+-- the Tools palette's tools. The stacks being made are drawn at their own
+-- size, where they always were (oxtbInterfaceStackScale): a designer
+-- needs to see a stack's real size (LittleNemo, forum p27832). A stack's
+-- rect, its textSizes, its scaleFactor and what it saves do not change,
+-- and a standalone never reads the setting. Windows and macOS make a window
 -- larger through the desktop's own display settings, and their engines
 -- cannot set the pixelScale, so the menu is on Linux only. The back
 -- script library (revLoadLibrary) applies it as OXTB7 starts, before
@@ -408,9 +410,85 @@ command oxtbInterfaceSizeApply
    if not oxtbInterfaceSizable() then exit oxtbInterfaceSizeApply
    put oxtbInterfaceBaseScale() * oxtbInterfaceSize() / 100 into tScale
    if abs(the pixelScale - tScale) <= 0.0001 then exit oxtbInterfaceSizeApply
+   -- the stacks being made, at their own size at the new scale, before
+   -- the pixelScale opens every window again
+   repeat for each line tStack in the openStacks
+      oxtbInterfaceStackScale the long id of stack tStack
+   end repeat
    set the pixelScale to tScale
    oxtbInterfaceOnScreen
+   -- (and each of OXTB7's windows that opens later)
+   if oxtbInterfaceSize() is not 100 then oxtbInterfaceFitWatchLater
 end oxtbInterfaceSizeApply
+
+-- Whether the engine can keep a stack at its own size under a larger
+-- pixelScale: the _oxtbDisplayScale of a stack (engine/src/stackview.cpp),
+-- which an engine older than the Toolset (Check for Updates brings the
+-- Toolset alone) does not have. There, an unknown property is a custom
+-- property, which would be saved with a stack, so it is only read here,
+-- of this library, and never set; at another size every window grows,
+-- the stacks being made too, as in OXTB7 7.4.5.
+function oxtbInterfaceKeepsStacks
+   local tScale
+   put the _oxtbDisplayScale of me into tScale
+   return tScale is a number and tScale > 0
+end oxtbInterfaceKeepsStacks
+
+-- Whether pStack (a long id) is one of OXTB7's own windows, drawn at the
+-- Interface size, or a stack being made, drawn at its own size: OXTB7's
+-- are the stacks of the Toolset and the Plugins folders and their
+-- substacks, the stacks the IDE makes from them (an Inspector or a Script
+-- Editor opened again is a copy, "revPropertyPalette 1", with no file),
+-- named rev... or oxtb... as LiveCode's and OXTB7's are, the Message Box
+-- and Home, and a stack marked as the IDE's (its _ideoverride).
+function oxtbInterfaceIdeStack pStack
+   local tName, tFile, tToolset
+   put the short name of pStack into tName
+   if tName begins with "rev" or tName begins with "oxtb" then return true
+   if tName is among the items of "Home,Message Box,message box" then return true
+   try
+      if the _ideoverride of pStack then return true
+   end try
+   put the effective filename of pStack into tFile
+   if tFile is empty then return false
+   -- (the Toolset folder this library is in: .../Toolset/libraries/x)
+   put the filename of me into tToolset
+   set the itemDelimiter to slash
+   delete item -2 to -1 of tToolset
+   set the itemDelimiter to comma
+   if tFile begins with tToolset & slash then return true
+   if "/Plugins/" is in tFile then return true
+   return false
+end oxtbInterfaceIdeStack
+
+-- pStack (a long id) at the Interface size if it is OXTB7's, or at its
+-- own size if it is a stack being made: the inverse of the size as its
+-- _oxtbDisplayScale, under its own scaleFactor. At 100% every stack is at
+-- 1, as in an engine that has never set it. Sent for each stack as it
+-- opens (the front script's preOpenStack) and for each open one when a
+-- size is chosen. A stack being made is then drawn as at 100%, at its own
+-- place and size on the screen; the screenRect is still the IDE's, in
+-- pixels of the Interface size.
+command oxtbInterfaceStackScale pStack
+   local tScale
+   if not oxtbInterfaceSizable() or not oxtbInterfaceKeepsStacks() then exit oxtbInterfaceStackScale
+   if word 1 of pStack is not "stack" then
+      try
+         put the long id of the owner of pStack into pStack
+      catch tError
+         exit oxtbInterfaceStackScale
+      end try
+      if word 1 of pStack is not "stack" then exit oxtbInterfaceStackScale
+   end if
+   if oxtbInterfaceIdeStack(pStack) then
+      put 1 into tScale
+   else
+      put 100 / oxtbInterfaceSize() into tScale
+   end if
+   if abs(the _oxtbDisplayScale of pStack - tScale) > 0.0001 then
+      set the _oxtbDisplayScale of pStack to tScale
+   end if
+end oxtbInterfaceStackScale
 
 -- After a size is chosen, with OXTB7's windows open: the screen holds
 -- fewer of a window's pixels at a larger size, so the Tools palette is
@@ -421,7 +499,7 @@ end oxtbInterfaceSizeApply
 -- (a window that runs off the bottom of a screen too small for it is
 -- left to). The user's stacks are left where they are.
 private command oxtbInterfaceOnScreen
-   local tScreen, tRect, tDX, tDY, tToolset, tTop
+   local tScreen, tToolset
    if kToolsStack is among the lines of the openStacks then oxtbToolsModern
    put the working screenRect into tScreen
    -- (the Toolset folder this library is in: .../Toolset/libraries/x)
@@ -434,22 +512,103 @@ private command oxtbInterfaceOnScreen
       try
          if not the visible of stack tStack then next repeat
          if not (the effective filename of stack tStack begins with tToolset) then next repeat
-         put item 2 of tScreen + 24 into tTop
-         if tStack is not kToolbarStack and kToolbarStack is among the lines of the openStacks then
-            put max(tTop, the bottom of stack kToolbarStack + 24) into tTop
-         end if
-         put the rect of stack tStack into tRect
-         put min(0, item 3 of tScreen - item 3 of tRect) into tDX
-         put max(tDX, min(0, item 1 of tScreen - item 1 of tRect)) into tDX
-         put min(0, item 4 of tScreen - item 4 of tRect) into tDY
-         put max(tDY, min(0, tTop - item 2 of tRect)) into tDY
-         if tDX is not 0 or tDY is not 0 then
-            set the topLeft of stack tStack to item 1 of tRect + tDX, item 2 of tRect + tDY
-         end if
+         oxtbInterfaceKeepOn the long id of stack tStack, tScreen
       catch tError
       end try
    end repeat
 end oxtbInterfaceOnScreen
+
+-- pStack (a long id) moved onto tScreen (the working screenRect), as
+-- oxtbInterfaceOnScreen says. At a size other than 100%, a window larger
+-- than the screen that can be resized is first made as large as the
+-- screen holds (below the toolbar, as far as its minimum size allows),
+-- so its bottom and right are on the screen too: at 125% a 1280 by 800
+-- screen holds 983 by 615 of OXTB7's pixels, less than the Script
+-- Editor's or the Inspector's usual size. At 100% nothing is resized.
+private command oxtbInterfaceKeepOn pStack, pScreen
+   local tTop, tRect, tDX, tDY, tName
+   put the short name of pStack into tName
+   put item 2 of pScreen + 24 into tTop
+   if tName is not kToolbarStack and kToolbarStack is among the lines of the openStacks then
+      put max(tTop, the bottom of stack kToolbarStack + 24) into tTop
+   end if
+   if oxtbInterfaceSize() is not 100 and the resizable of pStack then
+      put the rect of pStack into tRect
+      if item 3 of tRect - item 1 of tRect > item 3 of pScreen - item 1 of pScreen then
+         set the width of pStack to max(the minWidth of pStack, item 3 of pScreen - item 1 of pScreen)
+      end if
+      if item 4 of tRect - item 2 of tRect > item 4 of pScreen - tTop then
+         set the height of pStack to max(the minHeight of pStack, item 4 of pScreen - tTop)
+      end if
+   end if
+   put the rect of pStack into tRect
+   put min(0, item 3 of pScreen - item 3 of tRect) into tDX
+   put max(tDX, min(0, item 1 of pScreen - item 1 of tRect)) into tDX
+   put min(0, item 4 of pScreen - item 4 of tRect) into tDY
+   put max(tDY, min(0, tTop - item 2 of tRect)) into tDY
+   if tDX is not 0 or tDY is not 0 then
+      set the topLeft of pStack to item 1 of tRect + tDX, item 2 of tRect + tDY
+   end if
+end oxtbInterfaceKeepOn
+
+-- OXTB7's windows as they open at a size other than 100%, onto the
+-- screen as oxtbInterfaceKeepOn moves them: an Inspector, a Script
+-- Editor, the Message Box or a dialog opened after the size was chosen
+-- opens where it opens at 100%, partly off a screen that now holds fewer
+-- of its pixels. Most of them open with no message a library sees (the
+-- engine sends an IDE stack's messages to no front script), so this looks
+-- at the open stacks twice a second, while the size is not 100%: a window
+-- not seen before, or whose size changed (the Inspector grows and shrinks
+-- with its pane), is moved onto the screen; one only moved is where the
+-- user put it. At 100% it does not run, and a stack being made is never
+-- moved.
+local sFitSeen, sFitWatching
+-- (pScreen: a screen's working rect other than this one's, for a test)
+command oxtbInterfaceFitWatch pScreen
+   local tScreen, tRect, tSeen, tStack
+   put false into sFitWatching
+   if not oxtbInterfaceSizable() or oxtbInterfaceSize() is 100 then
+      put empty into sFitSeen
+      exit oxtbInterfaceFitWatch
+   end if
+   put the working screenRect into tScreen
+   if pScreen is not empty then put pScreen into tScreen
+   repeat for each line tName in the openStacks
+      try
+         put the long id of stack tName into tStack
+         if the mode of tStack < 1 or the mode of tStack > 5 then next repeat
+         if not the visible of tStack then next repeat
+         if not oxtbInterfaceIdeStack(tStack) then next repeat
+         put the rect of tStack into tRect
+         if tStack is among the keys of sFitSeen then
+            put sFitSeen[tStack] into tSeen
+            if item 3 of tRect - item 1 of tRect is item 3 of tSeen - item 1 of tSeen and \
+                  item 4 of tRect - item 2 of tRect is item 4 of tSeen - item 2 of tSeen then
+               put tRect into sFitSeen[tStack]
+               next repeat
+            end if
+         end if
+         oxtbInterfaceKeepOn tStack, tScreen
+         put the rect of tStack into sFitSeen[tStack]
+      catch tError
+      end try
+   end repeat
+   -- (a window closed is forgotten, so it is placed again when it opens)
+   repeat for each key tStack in sFitSeen
+      try
+         if there is not a tStack or the mode of tStack is 0 then delete variable sFitSeen[tStack]
+      catch tError
+         delete variable sFitSeen[tStack]
+      end try
+   end repeat
+   if pScreen is empty then oxtbInterfaceFitWatchLater
+end oxtbInterfaceFitWatch
+
+private command oxtbInterfaceFitWatchLater
+   if sFitWatching is true then exit oxtbInterfaceFitWatchLater
+   put true into sFitWatching
+   send "oxtbInterfaceFitWatch" to me in 500 milliseconds
+end oxtbInterfaceFitWatchLater
 
 -- The Toolbar look menu's choice: pName as it shows it, pMenu the menu
 command oxtbPrefsLookPicked pName, pMenu

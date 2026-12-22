@@ -1701,6 +1701,10 @@ enum Properties {
     // Player: engine-drawn FPS overlay (Linux mplayer backend)
     P_SHOW_FPS,
 
+    // OXTB7: a stack's display scale, under its scaleFactor (DEVELOPMENT
+    // only; Preferences > Appearance > Interface size)
+    P_OXTB_DISPLAY_SCALE,
+
     __P_LAST,
 };
 

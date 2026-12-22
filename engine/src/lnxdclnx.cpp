@@ -948,12 +948,13 @@ Boolean MCScreenDC::handle(Boolean dispatch, Boolean anyevent, Boolean& abort, B
                 t_geom.max_height = t_stack->getmaxheight();
                 // OXTB7: the window's size is the screen's pixels; its
                 // stack's limits, the stack's (MCLinuxScaledWindows)
-                if (MCLinuxScaledWindows())
+                // (at a display scale, its scale too: view_device_size)
+                if (MCLinuxScaledWindows() || t_stack->view_get_display_scale() != 1.0)
                 {
-                    t_geom.min_width = MCLinuxWindowSizeToDevice(t_stack->getminwidth());
-                    t_geom.max_width = MCLinuxWindowSizeToDevice(t_stack->getmaxwidth());
-                    t_geom.min_height = MCLinuxWindowSizeToDevice(t_stack->getminheight());
-                    t_geom.max_height = MCLinuxWindowSizeToDevice(t_stack->getmaxheight());
+                    t_geom.min_width = t_stack->view_device_size(t_stack->getminwidth());
+                    t_geom.max_width = t_stack->view_device_size(t_stack->getmaxwidth());
+                    t_geom.min_height = t_stack->view_device_size(t_stack->getminheight());
+                    t_geom.max_height = t_stack->view_device_size(t_stack->getmaxheight());
                 }
 #if defined(__HAIKU__)
                 // Haiku's GDK interprets 0 as "size is 0" (not "no limit")

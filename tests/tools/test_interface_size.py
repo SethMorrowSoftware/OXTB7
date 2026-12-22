@@ -163,7 +163,12 @@ class ScaledWindows(unittest.TestCase):
     def test_a_moved_window_is_turned_both_ways(self):
         stack = code(read('engine', 'src', 'lnxstack.cpp'))
         setgeom = cpp_function(stack, 'MCRectangle MCStack::view_platform_setgeom(')
-        self.assertIn('MCLinuxWindowFromDevice(view_device_setgeom(MCLinuxWindowToDevice(p_rect),', setgeom)
+        # (view_device_rect is MCLinuxWindowToDevice but at a display scale:
+        # StacksKeepTheirSize)
+        self.assertIn('t_device = view_device_setgeom(view_device_rect(p_rect),', setgeom)
+        self.assertIn('return MCLinuxWindowFromDevice(t_device);', setgeom)
+        self.assertIn('t_device = MCLinuxWindowToDevice(p_view_rect);',
+                      cpp_function(stack, 'MCRectangle MCStack::view_device_rect('))
         self.assertIn('return view_device_setgeom(p_rect, minwidth, minheight, maxwidth, maxheight);', setgeom)
         frame = cpp_function(stack, 'MCRectangle MCStack::view_platform_getwindowrect(')
         self.assertIn('MCLinuxWindowFromDevice(view_device_getwindowrect())', frame)
@@ -181,7 +186,7 @@ class ScaledWindows(unittest.TestCase):
         self.assertIn('MCLinuxWindowToDevice(MCU_make_rect(x, y, 0, 0))',
                       cpp_function(dce, 'void MCScreenDC::platform_setmouse('))
         lnx = code(read('engine', 'src', 'lnxdclnx.cpp'))
-        self.assertIn('t_geom.max_width = MCLinuxWindowSizeToDevice(t_stack->getmaxwidth());', lnx)
+        self.assertIn('t_geom.max_width = t_stack->view_device_size(t_stack->getmaxwidth());', lnx)
 
     def test_the_bounding_rect_follows_only_while_it_is_the_engines(self):
         change = cpp_function(self.dc, 'void MCResPlatformHandleScaleChange(void)')
@@ -213,8 +218,10 @@ class TheMenu(unittest.TestCase):
         apply = handler(self.lib, 'oxtbInterfaceSizeApply')
         self.assertIn('if not oxtbInterfaceSizable() then exit oxtbInterfaceSizeApply', apply)
         self.assertIn('if abs(the pixelScale - tScale) <= 0.0001 then exit oxtbInterfaceSizeApply', apply)
-        self.assertLess(apply.index('exit oxtbInterfaceSizeApply\n   set the pixelScale'),
-                        apply.index('set the pixelScale to tScale'))
+        # (and before anything is set: the stacks' display scales, then the pixelScale)
+        exit_at = apply.index('if abs(the pixelScale - tScale) <= 0.0001 then exit oxtbInterfaceSizeApply')
+        self.assertLess(exit_at, apply.index('oxtbInterfaceStackScale'))
+        self.assertLess(exit_at, apply.index('set the pixelScale to tScale'))
 
     def test_the_screens_own_scale_is_kept_from_before_any_change(self):
         base = handler(self.lib, 'oxtbInterfaceBaseScale')
@@ -243,6 +250,210 @@ class TheMenu(unittest.TestCase):
     def test_the_engine_checks_are_there(self):
         for name in ('scaled-text.livecodescript', 'interface-size.livecodescript'):
             self.assertTrue(os.path.isfile(os.path.join(ROOT, 'tests', 'ide', name)), name)
+
+
+class ScaledRedraw(unittest.TestCase):
+    """A window redrawn in part at a pixelScale other than 1: the part that
+    changed is kept in the stack's pixels, and the window is the screen's.
+    It was handed to the window as it was, so at 125% a menu item's hilite
+    stayed lit and the Inspector kept strips of an old pane, or black
+    (LittleNemo, forum p27832, worst on a Raspberry Pi, whose desktop keeps
+    a window's pixels). tests/display/scaled-redraw.livecodescript reads
+    the window back from the screen; this holds the source to the fix."""
+
+    def setUp(self):
+        self.src = code(read('engine', 'src', 'lnxstack.cpp'))
+        self.update = cpp_function(self.src, 'void MCStack::view_platform_updatewindow(MCRegionRef p_region)')
+
+    def test_the_changed_part_is_scaled_to_the_screens_pixels(self):
+        self.assertIn('t_scale = view_getbackingscale();', self.update)
+        self.assertIn('MCGRegionCopyWithTransform((MCGRegionRef)p_region, '
+                      'MCGAffineTransformMakeScale(t_scale, t_scale), t_device_region)', self.update)
+        self.assertIn('view_device_updatewindow((MCRegionRef)t_device_region);', self.update)
+        self.assertIn('MCGRegionDestroy(t_device_region);', self.update)
+
+    def test_at_a_scale_of_1_it_goes_through_as_before(self):
+        self.assertRegex(self.update, r'if \(t_scale <= 0 \|\| t_scale == 1\.0 \|\| p_region == nil\)\s*'
+                                      r'\{\s*view_device_updatewindow\(p_region\);\s*return;')
+
+    def test_a_region_is_scaled_outwards(self):
+        # a part a fraction of a pixel wide on the screen is painted whole
+        utils = code(read('libgraphics', 'src', 'utils.cpp'))
+        bounds = cpp_function(utils, 'MCGIntegerRectangle MCGRectangleGetBounds(const MCGRectangle &p_rect)')
+        self.assertIn('t_left = floor(p_rect.origin.x);', bounds)
+        self.assertIn('t_right = ceil(p_rect.origin.x + p_rect.size.width);', bounds)
+
+    def test_the_window_check_is_there_and_runs_in_ci(self):
+        self.assertTrue(os.path.isfile(os.path.join(ROOT, 'tests', 'display', 'scaled-redraw.livecodescript')))
+        workflow = read('.github', 'workflows', 'build-linux.yml')
+        self.assertIn('python3 tools/ci/display_checks.py linux-${{ matrix.arch }}-bin/standalone-community',
+                      workflow)
+        step = workflow[workflow.index('- name: Engine checks in real windows'):]
+        step = step[:step.index('- name:', 10)]
+        self.assertIn('xvfb-run', step)
+        self.assertNotIn('if:', step)
+
+
+class StacksKeepTheirSize(unittest.TestCase):
+    """Interface size draws OXTB7's windows larger and leaves the stacks
+    being made at their real size (LittleNemo, forum p27832: "I need to
+    see real dimensions to design a user interface"). The engine has a
+    per-stack _oxtbDisplayScale under the scaleFactor, the development
+    engine's alone, and the IDE gives a stack being made the inverse of
+    the size."""
+
+    def setUp(self):
+        self.view = code(read('engine', 'src', 'stackview.cpp'))
+        self.dev = code(read('engine', 'src', 'mode_development.cpp'))
+        self.lib = read(LIB, 'oxtbtoolbar.livecodescript')
+
+    def test_the_view_draws_at_both_scales(self):
+        calc = cpp_function(self.view, 'void MCStack::view_calculate_viewports(')
+        self.assertIn('MCGAffineTransformMakeScale(view_get_effective_content_scale(), '
+                      'view_get_effective_content_scale())', calc)
+        eff = cpp_function(self.view, 'MCGFloat MCStack::view_get_effective_content_scale(void) const')
+        self.assertIn('return m_view_content_scale * m_view_display_scale;', eff)
+        self.assertIn('m_view_display_scale = 1.0;', self.view)
+
+    def test_a_window_is_its_stacks_rect_to_the_pixel(self):
+        # at a display scale the view rect's whole pixels are coarser than
+        # the stack's: a 401-wide stack at 125% was 320 view pixels and a
+        # 400-pixel window, so the window comes from the stack's own rect at
+        # the two scales in one (PR 48's review)
+        stack = code(read('engine', 'src', 'lnxstack.cpp'))
+        rect = cpp_function(stack, 'MCRectangle MCStack::view_device_rect(')
+        self.assertIn('if (view_get_display_scale() == 1.0 || view_getfullscreen())\n\t\treturn t_device;', rect)
+        self.assertIn('t_exact = MCLinuxRectToDeviceAt(m_view_adjusted_stack_rect, '
+                      't_scale * MCResGetPixelScale());', rect)
+        for edge in ('x', 'y', 'width', 'height'):
+            self.assertIn('if (p_view_rect . %s == t_expected . %s)\n\t\tt_device . %s = t_exact . %s;'
+                          % (edge, edge, edge, edge), rect)
+        # the view covers the whole window
+        calc = cpp_function(self.view, 'void MCStack::view_calculate_viewports(')
+        self.assertIn('if (m_view_display_scale != 1.0)\n\t\t\tt_view_rect = '
+                      'MCGRectangleGetIntegerBounds(t_scaled_rect);', calc)
+        # and a stack rect that changes changes the window, its view rect or not
+        upd = cpp_function(self.view, 'void MCStack::view_update_transform(')
+        self.assertRegex(upd, r'm_view_display_scale != 1\.0 && window != nil &&\s+'
+                              r'MCU_equal_rect\(t_old_view_rect, m_view_rect\) &&\s+'
+                              r'!MCU_equal_rect\(t_old_stack_rect, m_view_adjusted_stack_rect\)\)\s+'
+                              r'\{\s+setsizehints\(\);\s+view_setgeom\(m_view_rect\);')
+
+    def test_a_window_read_back_is_the_stacks_rect(self):
+        stack = code(read('engine', 'src', 'lnxstack.cpp'))
+        back = cpp_function(stack, 'bool MCStack::view_platform_stack_rect_from_device(')
+        self.assertIn('if (window == DNULL || view_get_display_scale() == 1.0 || view_getfullscreen())\n\t\treturn false;', back)
+        self.assertIn('r_rect = MCLinuxRectToDeviceAt(t_device, 1.0 / '
+                      '(view_get_effective_content_scale() * MCResGetPixelScale()));', back)
+        conf = cpp_function(self.view, 'void MCStack::view_configure(')
+        i = conf.index('if (view_platform_stack_rect_from_device(t_stack_rect))')
+        self.assertLess(i, conf.index('MCRectangleGetTransformedBounds(m_view_rect'))
+        self.assertIn('m_view_requested_stack_rect = m_view_adjusted_stack_rect = t_stack_rect;', conf)
+
+    def test_its_least_and_greatest_sizes_are_at_its_scale(self):
+        # at 150% a minWidth of 400 was a 600-pixel least width for a window
+        # 400 wide (PR 48's review)
+        stack = code(read('engine', 'src', 'lnxstack.cpp'))
+        size = cpp_function(stack, 'uint32_t MCStack::view_device_size(')
+        self.assertIn('return MCLinuxWindowSizeToDeviceAt(p_size, view_get_display_scale() * '
+                      'MCResGetPixelScale());', size)
+        hints = cpp_function(stack, 'void MCStack::setsizehints(')
+        self.assertIn('t_minrect = MCRectangleMake(0, 0, view_device_size(minwidth), '
+                      'view_device_size(minheight));', hints)
+        self.assertIn('t_maxrect = MCRectangleMake(0, 0, view_device_size(maxwidth), '
+                      'view_device_size(maxheight));', hints)
+        self.assertIn('t_device_rect = view_device_rect(view_getrect());', hints)
+        lnx = code(read('engine', 'src', 'lnxdclnx.cpp'))
+        self.assertIn('if (MCLinuxScaledWindows() || t_stack->view_get_display_scale() != 1.0)', lnx)
+        self.assertIn('t_geom.min_width = t_stack->view_device_size(t_stack->getminwidth());', lnx)
+        # at a display scale of 1, the pixelScale's alone, as before
+        dc = code(read('engine', 'src', 'lnxdc.cpp'))
+        self.assertIn('return MCLinuxWindowSizeToDeviceAt(p_size, MCResGetPixelScale());',
+                      cpp_function(dc, 'uint32_t MCLinuxWindowSizeToDevice('))
+        # and the tour sees it on the screen: a window to the pixel, and its least size
+        tour = read('tools', 'ci', 'ui-tour.livecodescript')
+        self.assertIn('put tourWindowSizes(kSample, tBase, 0) after tProblems', tour)
+        self.assertIn('put tourMinSize(kSample) into tMin', tour)
+
+    def test_the_scale_factor_reads_and_sets_its_own(self):
+        ifc = code(read('engine', 'src', 'exec-interface-stack.cpp'))
+        self.assertIn('r_scale = view_get_content_scale();',
+                      cpp_function(ifc, 'void MCStack::GetScaleFactor('))
+
+    def test_the_property_is_the_development_engines_alone(self):
+        lex = read('engine', 'src', 'lextable.cpp')
+        i = lex.index('{"_oxtbdisplayscale", TT_PROPERTY, P_OXTB_DISPLAY_SCALE}')
+        self.assertLess(lex.rindex('#ifdef MODE_DEVELOPMENT', 0, i), i)
+        self.assertGreater(lex.index('#endif', i), i)
+        self.assertIn('DEFINE_RW_OBJ_PROPERTY(P_OXTB_DISPLAY_SCALE, Double, MCStack, OxtbDisplayScale)', self.dev)
+        self.assertIn('view_set_display_scale(p_value);',
+                      cpp_function(self.dev, 'void MCStack::SetOxtbDisplayScale('))
+        # nothing saves it
+        for name in ('stack3.cpp', 'stack2.cpp', 'stack.cpp'):
+            self.assertNotIn('m_view_display_scale', code(read('engine', 'src', name)), name)
+
+    def test_an_older_engine_never_gets_a_custom_property(self):
+        keeps = handler(self.lib, 'oxtbInterfaceKeepsStacks')
+        self.assertIn('the _oxtbDisplayScale of me', keeps)
+        scale = handler(self.lib, 'oxtbInterfaceStackScale')
+        self.assertIn('not oxtbInterfaceKeepsStacks()', scale)
+        self.assertLess(scale.index('oxtbInterfaceKeepsStacks()'), scale.index('set the _oxtbDisplayScale'))
+        # set only in oxtbInterfaceStackScale
+        self.assertEqual(script_code(self.lib).count('set the _oxtbDisplayScale'), 1)
+
+    def test_a_stack_being_made_gets_the_inverse(self):
+        scale = handler(self.lib, 'oxtbInterfaceStackScale')
+        self.assertIn('put 100 / oxtbInterfaceSize() into tScale', scale)
+        self.assertIn('if oxtbInterfaceIdeStack(pStack) then', scale)
+
+    def test_each_stack_as_it_opens_and_each_open_one_when_a_size_is_chosen(self):
+        front = read(LIB, 'revfrontscriptlibrary.livecodescript')
+        self.assertIn('dispatch "oxtbInterfaceStackScale" to stack "oxtbToolbar" with the long id of the target',
+                      handler(front, 'preOpenStack'))
+        apply_ = handler(self.lib, 'oxtbInterfaceSizeApply')
+        self.assertLess(apply_.index('oxtbInterfaceStackScale the long id of stack tStack'),
+                        apply_.index('set the pixelScale to tScale'))
+
+
+class WindowsOnTheScreen(unittest.TestCase):
+    """At 125% a 1280 by 800 screen holds 983 by 615 of OXTB7's pixels, so
+    an Inspector, a Script Editor or the Message Box opened after the size
+    was chosen opened partly off it. While the size is not 100%, each of
+    OXTB7's windows is moved (and, if it can be, made smaller) onto the
+    screen as it opens. At 100% nothing runs."""
+
+    def setUp(self):
+        self.lib = read(LIB, 'oxtbtoolbar.livecodescript')
+
+    def test_it_runs_only_at_another_size(self):
+        watch = handler(self.lib, 'oxtbInterfaceFitWatch')
+        self.assertIn('if not oxtbInterfaceSizable() or oxtbInterfaceSize() is 100 then', watch)
+        self.assertLess(watch.index('oxtbInterfaceSize() is 100'), watch.index('oxtbInterfaceKeepOn'))
+        apply_ = handler(self.lib, 'oxtbInterfaceSizeApply')
+        self.assertIn('if oxtbInterfaceSize() is not 100 then oxtbInterfaceFitWatchLater', apply_)
+
+    def test_only_oxtb7s_open_windows_that_are_new_or_resized(self):
+        watch = handler(self.lib, 'oxtbInterfaceFitWatch')
+        self.assertIn('if not oxtbInterfaceIdeStack(tStack) then next repeat', watch)
+        self.assertIn('if the mode of tStack < 1 or the mode of tStack > 5 then next repeat', watch)
+        # a window the user only moved is left where it is
+        self.assertIn('if item 3 of tRect - item 1 of tRect is item 3 of tSeen - item 1 of tSeen and', watch)
+
+    def test_nothing_is_resized_at_100_percent(self):
+        keep = handler(self.lib, 'oxtbInterfaceKeepOn')
+        self.assertIn('if oxtbInterfaceSize() is not 100 and the resizable of pStack then', keep)
+        self.assertLess(keep.index('oxtbInterfaceSize() is not 100'), keep.index('set the width of pStack'))
+
+    def test_the_ide_test_and_the_tour_look(self):
+        ide = read('tests', 'ide', 'interface-size.livecodescript')
+        self.assertIn('checkWindowsFitTheScreen tLib, true', ide)
+        self.assertIn('checkWindowsFitTheScreen tLib, false', ide)
+        tour = read('tools', 'ci', 'ui-tour.livecodescript')
+        self.assertIn('put $OXTB7_TOUR_SIZE into sSize', tour)
+        self.assertIn('if sSize is not empty then tourScreenShot pStack, tFile', tour)
+        runner = read('tools', 'ci', 'ui_tour.py')
+        self.assertIn("OXTB7_TOUR_SIZE=str(size or '')", runner)
+        self.assertIn("parser.add_argument('--interface-size', type=int, choices=(125, 150, 175, 200))", runner)
 
 
 if __name__ == '__main__':
