@@ -629,7 +629,21 @@ static void DrawMacAMScrollControls(MCDC *dc, const MCWidgetInfo &winfo, const M
 	if (t_info . slider . info . kind == kThemeSlider)
 	{
 		if ((winfo.attributes & WTHEME_ATT_SHOWVALUE) != 0)
-			t_info . slider . count = (uint2)(fabs(sbinfo->endvalue - sbinfo->startvalue) / (sbinfo->pageinc - sbinfo->lineinc));
+		{
+			// OXTB7: a slider whose pageInc is its lineInc (the revSmartSave
+			// plugin's) asks for its length divided by nothing in tick
+			// marks. An Intel Mac made that number 0 and drew none; an
+			// Apple Silicon Mac made it 65535, and drawing them stopped
+			// the IDE for minutes, where it did not take the machine's
+			// memory. The count is made as Intel makes it, on both: none
+			// for a number that is not one or does not fit 32 bits.
+			double t_ticks;
+			t_ticks = fabs(sbinfo->endvalue - sbinfo->startvalue) / (sbinfo->pageinc - sbinfo->lineinc);
+			if (t_ticks != t_ticks || t_ticks >= 2147483648.0 || t_ticks <= -2147483649.0)
+				t_info . slider . count = 0;
+			else
+				t_info . slider . count = (uint2)(int32_t)t_ticks;
+		}
 		else
 			t_info . slider . count = 0;
 		dc -> drawtheme(THEME_DRAW_TYPE_SLIDER, &t_info);

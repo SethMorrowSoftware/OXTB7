@@ -80,11 +80,9 @@ jobs:
           retention-days: 14
 
       # LiveCode 7's own engine tests (tests/lcs) and the IDE tests
-      # (tests/ide), as the Linux build runs them. What fails on macOS is
-      # not in the baselines yet, so the two steps report it without
-      # failing the build
+      # (tests/ide), as the Linux build runs them; what macOS answers
+      # differently is in tools/ci/lcs-tests-baseline-macos.txt
       - name: LiveCode Script tests
-        continue-on-error: true
         timeout-minutes: 20
         run: >
           python3 tools/ci/lcs_tests.py
@@ -101,36 +99,24 @@ jobs:
           retention-days: 14
 
       - name: Compile the IDE's scripts and run the IDE tests
-        continue-on-error: true
         timeout-minutes: 30
         run: python3 tools/ci/ide_checks.py OXTB7-mac
 
       # Pictures of every IDE window, light and dark (tools/ci/ui_tour.py).
       # The look's findings on macOS are not in the baseline yet, so the
       # step reports them without failing the build
-      #
-      # The runner has been lost seconds after this tour ended, whenever
-      # both runs got to their end, and its log with it. The runs are
-      # steps of their own, each followed by a short wait, so that the
-      # steps' times say which one it does not outlive; the pictures are
-      # not printed to the log meanwhile
+      # The light and dark runs are steps of their own: a run that stops
+      # the machine (a slider's 65535 tick marks did) leaves the other's
+      # times and log to say which
       - name: IDE screenshots, light
         continue-on-error: true
         timeout-minutes: 20
-        run: python3 tools/ci/ui_tour.py OXTB7-mac --out ide-screenshots --appearance light --title "IDE screenshots, macOS, light"
-
-      - name: After the light screenshots
-        if: always()
-        run: sleep 45; ps -axo pid,ppid,etime,command | grep -i -E 'oxtb7|standalone|sample' | grep -v grep || true
+        run: python3 tools/ci/ui_tour.py OXTB7-mac --out ide-screenshots --appearance light --log-pictures 30 --title "IDE screenshots, macOS, light"
 
       - name: IDE screenshots, dark
         continue-on-error: true
         timeout-minutes: 20
-        run: python3 tools/ci/ui_tour.py OXTB7-mac --out ide-screenshots --dark-desktop --appearance dark --title "IDE screenshots, macOS, dark"
-
-      - name: After the dark screenshots
-        if: always()
-        run: sleep 45; ps -axo pid,ppid,etime,command | grep -i -E 'oxtb7|standalone|sample' | grep -v grep || true
+        run: python3 tools/ci/ui_tour.py OXTB7-mac --out ide-screenshots --dark-desktop --appearance dark --log-pictures 30 --title "IDE screenshots, macOS, dark"
 
       - name: Upload the IDE screenshots
         if: always()
