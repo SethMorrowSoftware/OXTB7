@@ -35,3 +35,26 @@ picture the engine cannot decode. The test leaves out a refused picture's
 size: where its header could not be read, the width and height are
 whatever the decoder had, which differs between platforms. "Not taken": the image does not take the
 data at all.
+
+## Found by fuzzing OXTB7
+
+The second set is OXTB7's own: what `tools/ci/fuzz_import.py` found in its
+first run on the 7.4.5 engine (December 2026), one file for each cause, as
+the fuzzer made it. `whole.xpm` and `whole.ppm` are undamaged. Fixed in
+`engine/src/ibmp.cpp`, `imagebitmap.cpp`, `igif.cpp`,
+`image_rep_encoded.cpp` and `thirdparty/libgif/src/dgif_lib.c`.
+
+| File | What it is | 7.4.5 | Now |
+| --- | --- | --- | --- |
+| `whole.xpm`, `whole.ppm` | whole pictures | loaded | loaded, the same pixels |
+| `cut-in-its-first-line.xpm` | the first 8 bytes of an XPM | crashed | not taken |
+| `old-style-without-a-name.xpm` | an XPM whose first line is not XPM 3's, with no `_format` line | crashed | not taken |
+| `negative-width.xpm`, `negative-colours.xpm` | XPMs whose header gives a negative width or number of colours | not taken | not taken |
+| `24-bit-very-wide.bmp` | a 24-bit BMP 536,870,915 pixels wide (more than 4 GiB of pixels) | crashed | not taken |
+| `1-bit-very-tall.bmp` | a 1-bit BMP 268,435,456 pixels high | crashed | not taken |
+| `rle-height-minus-one.bmp` | an RLE BMP with a height of -1 | crashed (abort) | not taken |
+| `rle-negative-width.bmp` | an RLE BMP with a negative width | crashed (abort) | not taken |
+| `rle-very-tall-odd-depth.bmp` | an RLE BMP 285,212,674 pixels high | crashed | not taken |
+| `extension-without-data.gif` | a GIF with an extension that has no data block | crashed | refused |
+| `no-pictures.gif` | a GIF that ends before its first picture | crashed | refused |
+| `greatest-value-0.ppm`, `.pgm` | NetPBM pictures whose greatest value is 0 | hung (a division by zero) | not taken |

@@ -205,3 +205,43 @@ on TestColourNameWithSpaces
    TestAssert "set by a name with spaces", the backColor of stack "CarriedFixesColour" is "Dark Olive Green"
    delete stack "CarriedFixesColour"
 end TestColourNameWithSpaces
+
+on TestGifWithRestoreToPreviousHasNoStrayPixels
+   -- The canvas an animated GIF's frames are drawn on was not cleared, so
+   -- a frame that "restores to previous" put back whatever the memory held
+   -- before. gif/restore-to-previous.gif is 16x12: a whole red frame, then
+   -- a green box of 6x6, then a blue one of 9x7, each restored to what was
+   -- there before it (nothing). The blocks made and freed first are of the
+   -- canvas's size and not clear, as memory a stack has used for a while is.
+   local tDirty, tHeap, tIndex, tPath, tFrame, tAlpha, tPixel, tOpaque
+   repeat 768
+      put numToByte(255) & numToByte(17) & numToByte(34) & numToByte(51) after tDirty
+   end repeat
+   repeat with tIndex = 1 to 400
+      put tDirty & tIndex into tHeap[tIndex]
+   end repeat
+   delete variable tHeap
+
+   put the effective filename of me into tPath
+   set the itemDelimiter to slash
+   delete item -3 to -1 of tPath
+   put tPath & "/inputFiles/gif/restore-to-previous.gif" into tPath
+   set the itemDelimiter to comma
+
+   create stack "CarriedFixesGif"
+   set the defaultStack to "CarriedFixesGif"
+   create image "P"
+   put url ("binfile:" & tPath) into image "P"
+   TestAssert "the GIF has three frames", the frameCount of image "P" is 3
+   repeat with tFrame = 1 to 3
+      set the currentFrame of image "P" to tFrame
+      put the alphaData of image "P" into tAlpha
+      put 0 into tOpaque
+      repeat with tPixel = 1 to the number of bytes of tAlpha
+         if byteToNum(byte tPixel of tAlpha) is not 0 then add 1 to tOpaque
+      end repeat
+      TestAssert "frame" && tFrame && "shows its own pixels and no others (" & tOpaque & ")", \
+            tOpaque is item tFrame of "192,36,63"
+   end repeat
+   delete stack "CarriedFixesGif"
+end TestGifWithRestoreToPreviousHasNoStrayPixels

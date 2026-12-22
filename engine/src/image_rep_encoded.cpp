@@ -65,7 +65,17 @@ bool MCEncodedImageRep::LoadImageFrames(MCBitmapFrame *&r_frames, uindex_t &r_fr
 	{
 		t_format = t_loader->GetFormat();
 		t_success = t_loader->TakeFrames(t_frames, t_count);
-			}
+	}
+	
+	// OXTB7: a picture with no frames at all (a GIF that ends before its
+	//   first image) is not a picture. This went on to read the first
+	//   frame's size from a list that was not there (a crash).
+	if (t_success && (t_frames == nil || t_count == 0))
+	{
+		MCImageFreeFrames(t_frames, t_count);
+		t_frames = nil;
+		t_success = false;
+	}
 	
 	if (t_loader != nil)
 		delete t_loader;

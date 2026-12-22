@@ -12,7 +12,11 @@ repeat for each item tFile in "whole.png,whole.jpg,whole.gif,whole.bmp," & \
       "ends-in-a-table.jpg,ends-in-its-profile.jpg,ends-in-its-pixels.jpg,long-ends-in-its-pixels.jpg," & \
       "too-many-colours.bmp,300-colours.bmp,pixels-past-its-colours.bmp,rle-without-colours.bmp," & \
       "very-wide.bmp,very-tall.bmp,last-block-too-long.gif,ends-in-an-extension.gif," & \
-      "ends-after-its-pixels.gif,ends-early.xbm,ends-early.xpm"
+      "ends-after-its-pixels.gif,ends-early.xbm,ends-early.xpm," & \
+      "whole.xpm,whole.ppm,cut-in-its-first-line.xpm,old-style-without-a-name.xpm," & \
+      "negative-width.xpm,negative-colours.xpm,24-bit-very-wide.bmp,1-bit-very-tall.bmp," & \
+      "rle-height-minus-one.bmp,rle-negative-width.bmp,rle-very-tall-odd-depth.bmp," & \
+      "extension-without-data.gif,no-pictures.gif,greatest-value-0.ppm,greatest-value-0.pgm"
    put tFile & ": " & outcome(tFile) & cr
 end repeat
 

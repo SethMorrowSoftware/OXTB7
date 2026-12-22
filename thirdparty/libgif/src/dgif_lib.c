@@ -1137,7 +1137,11 @@ DGifSlurp(GifFileType *GifFile)
               if (DGifGetExtension(GifFile,&ExtFunction,&ExtData) == GIF_ERROR)
                   return (GIF_ERROR);
 	      /* Create an extension block with our data */
-	      if (GifAddExtensionBlock(&GifFile->ExtensionBlockCount,
+	      /* OXTB7: only when the extension has data, as later giflib
+	         does. An extension with no data block leaves ExtData NULL,
+	         and this read through it (a crash on a damaged GIF). */
+	      if (ExtData != NULL &&
+		  GifAddExtensionBlock(&GifFile->ExtensionBlockCount,
 				       &GifFile->ExtensionBlocks, 
 				       ExtFunction, ExtData[0], &ExtData[1])
 		  == GIF_ERROR)

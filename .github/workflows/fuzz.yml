@@ -1,0 +1,141 @@
+# Fuzzing what the engine reads from files other people make
+# (tools/ci/fuzz_import.py): pictures and the engine's own stack files, each
+# damaged at random and opened by an engine of its own with no UI. A crash
+# or a hang there is one a damaged or hostile file can cause on a user's
+# machine. Its first run on the 7.4.5 engine (December 2026) found 27
+# pictures that crashed or hung it (tests/smoke/damaged-images).
+#
+# It builds nothing: it takes the engines of the newest Linux build of main
+# (its engines-linux-x86_64 artifact), or of the run whose ID is given.
+#
+#   - every night, for 20 minutes on four workers; a finding fails the run,
+#     and the file that caused it and its report are uploaded as
+#     fuzz-findings;
+#   - by hand (Run workflow), with a run ID, the minutes and a run seed, to
+#     fuzz longer or to make a night's cases again (the seed is in its log);
+#   - on a pull request that changes the fuzzer, for two minutes, to show
+#     that it still runs. The engine is then main's, built before the
+#     change, so what it finds there is reported as a warning.
+#
+# Safe: it reads the repository and another run's artifact (actions: read)
+# and uploads an artifact; nothing here publishes or holds a secret, and
+# nothing from a pull request runs with more than a read-only token.
+
+name: Fuzz file import
+
+on:
+  schedule:
+    - cron: '23 4 * * *'
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Linux build run ID whose x86_64 engine to fuzz (empty for main's newest)
+        required: false
+        default: ''
+      minutes:
+        description: Minutes each of the four workers fuzzes
+        required: false
+        default: '20'
+      seed:
+        description: Run seed (empty for a new one)
+        required: false
+        default: ''
+  pull_request:
+    branches: [ main ]
+    paths:
+      - .github/workflows/fuzz.yml
+      - tools/ci/fuzz_import.py
+      - tools/ci/fuzz-import-loader.livecodescript
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fuzz-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  fuzz:
+    name: Fuzz file import (Linux x86_64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Find the build
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          if [ -z "$RUN_ID" ]; then
+            RUN_ID=$(gh api "repos/$GH_REPO/actions/artifacts?name=engines-linux-x86_64&per_page=100" \
+              --jq '[.artifacts[] | select((.expired | not) and .workflow_run.head_branch == "main"
+                      and .workflow_run.head_repository_id == .workflow_run.repository_id)]
+                    | sort_by(.created_at) | last | .workflow_run.id // empty')
+          fi
+          if [ -z "$RUN_ID" ]; then
+            echo "::error::there is no engines-linux-x86_64 of main that has not expired"
+            exit 1
+          fi
+          case "$RUN_ID" in
+            *[!0-9]*) echo "::error::the run ID must be a number"; exit 1 ;;
+          esac
+          url="$GITHUB_SERVER_URL/$GH_REPO/actions/runs/$RUN_ID"
+          echo "Fuzzing the Linux x86_64 engine of [run $RUN_ID]($url)." | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Download the build
+        uses: actions/download-artifact@v7
+        with:
+          name: engines-linux-x86_64
+          run-id: ${{ steps.find.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/build/linux-x86_64-bin
+
+      - name: Find the engine
+        run: |
+          # (an artifact does not keep which files may be run; the engine
+          # with no UI needs no library the runner lacks)
+          bin="$RUNNER_TEMP/build/linux-x86_64-bin"
+          if [ ! -e "$bin/standalone-community" ] && [ -d "$bin/linux-x86_64-bin" ]; then
+            mv "$bin" "$bin.outer" && mv "$bin.outer/linux-x86_64-bin" "$bin"
+          fi
+          chmod +x "$bin/standalone-community"
+          ldd "$bin/standalone-community"
+
+      - name: Fuzz
+        env:
+          MINUTES: ${{ github.event_name == 'pull_request' && '2' || inputs.minutes || '20' }}
+          SEED: ${{ inputs.seed }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          args=(--bin "$RUNNER_TEMP/build/linux-x86_64-bin" --minutes "$MINUTES" --jobs 4 --out "$RUNNER_TEMP/fuzz-findings")
+          if [ -n "$SEED" ]; then args+=(--seed "$SEED"); fi
+          status=0
+          python3 tools/ci/fuzz_import.py "${args[@]}" || status=$?
+          if [ "$status" = 1 ] && [ "$EVENT" = pull_request ]; then
+            echo "::warning::the fuzzer found faults in main's engine (see above); they are not this change's"
+            exit 0
+          fi
+          exit "$status"
+
+      - name: Upload the findings
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: fuzz-findings
+          path: ${{ runner.temp }}/fuzz-findings
+          if-no-files-found: ignore
+          retention-days: 30

@@ -17,3 +17,18 @@ ends-in-an-extension.gif: refused
 ends-after-its-pixels.gif: refused
 ends-early.xbm: not taken
 ends-early.xpm: not taken
+whole.xpm: 3x2 255,0,0 0,0,255 255,0,0 0,0,255
+whole.ppm: 2x1 200,10,20 10,200,30
+cut-in-its-first-line.xpm: not taken
+old-style-without-a-name.xpm: not taken
+negative-width.xpm: not taken
+negative-colours.xpm: not taken
+24-bit-very-wide.bmp: not taken
+1-bit-very-tall.bmp: not taken
+rle-height-minus-one.bmp: not taken
+rle-negative-width.bmp: not taken
+rle-very-tall-odd-depth.bmp: not taken
+extension-without-data.gif: refused
+no-pictures.gif: refused
+greatest-value-0.ppm: not taken
+greatest-value-0.pgm: not taken
