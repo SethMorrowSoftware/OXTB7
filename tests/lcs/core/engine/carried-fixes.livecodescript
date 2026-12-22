@@ -146,7 +146,10 @@ on TestFormatOfWholeNumbersPast32Bits
    TestAssert "%x of -1", format("%x", -1) is "ffffffff"
    TestAssert "%x of 255", format("%x", 255) is "ff"
    TestAssert "%5d of 42", format("%5d", 42) is "   42"
-   TestAssert "%hd of 3000000000", format("%hd", 3000000000) is "0"
+   -- (%hd of a value past 32 bits takes the old path too, and is what the
+   -- processor's conversion leaves: 0 on x86, -1 on ARM, as before)
+   TestAssert "%hd of 42", format("%hd", 42) is "42"
+   TestAssert "%hd of 65537", format("%hd", 65537) is "1"
    TestAssert "%c of 65", format("%c", 65) is "A"
 end TestFormatOfWholeNumbersPast32Bits
 
