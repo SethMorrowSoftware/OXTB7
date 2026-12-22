@@ -327,11 +327,12 @@ def where_it_is(pid):
     if sys.platform != 'darwin':
         return []
     try:
-        out = subprocess.run(['sample', str(pid), '1', '-mayDie'], capture_output=True,
-                             text=True, timeout=30).stdout
-    except (OSError, subprocess.SubprocessError):
-        return []
-    return lcs_tests.sample_calls(out)
+        got = subprocess.run(['sample', str(pid), '1', '-mayDie'], capture_output=True,
+                             text=True, timeout=90)
+    except (OSError, subprocess.SubprocessError) as e:
+        return ['(sample did not say: %s)' % e]
+    return lcs_tests.sample_calls(got.stdout) or \
+        ['(sample did not say: %s)' % ' '.join((got.stderr or got.stdout).split())[:300]]
 
 
 def shot_name(file):

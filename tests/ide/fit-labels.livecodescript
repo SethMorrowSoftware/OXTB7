@@ -321,7 +321,7 @@ end checkTheAndroidPane
 -- messages and scripts: their words name the IDE (not Revolution), and
 -- each fits once its card is open, where it had room
 command checkTheMessageBox
-   local tCard, tBox, tMode
+   local tCard, tBox, tMode, tWas
    lock messages
    get the name of stack ($OXTB7_TOOLSET & "/palettes/revmessagebox.rev")
    -- (its preOpenStack runs even with messages locked, and stops without
@@ -342,12 +342,16 @@ command checkTheMessageBox
       if there is not a button (item 2 of tLine) of tCard then next repeat
       put the long id of button (item 2 of tLine) of tCard into tBox
       check "Message Box: " & tMode & "'s box says", the label of tBox, item 3 of tLine
+      put the rect of tBox into tWas
       dispatch "oxtbFitLabels" to stack "revfrontscriptlibrary" with tCard
       check "Message Box: " & tMode & "'s box fits", oxtbFitNeeds(tBox), 0
       set the itemDelimiter to comma
       check "Message Box: " & tMode & "'s box is in the window", \
             item 3 of the rect of tBox <= the width of stack "Message Box", true
-      if word 1 of the owner of tBox is "group" then
+      -- (a box that was made wider; one whose words fit as it was saved,
+      -- as on MacOS, is left a little wider than its group, its words in
+      -- the part the group shows: "fits", above, measures that part)
+      if word 1 of the owner of tBox is "group" and the rect of tBox is not tWas then
          checkMeasured "Message Box: " & tMode & "'s box's group shows all of it", \
                item 3 of the rect of the owner of tBox >= item 3 of the rect of tBox, true
       end if

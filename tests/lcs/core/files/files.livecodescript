@@ -439,7 +439,14 @@ on TestReadFromProcess
    else if the platform is "macos" or the platform contains "linux" then
       put "sh" into tProcess
       
-      open process tProcess for update
+      -- (OXTB7: on MacOS a process opened as text is written to with the
+      -- platform's line ending, a return, and sh waits for a line feed
+      -- for ever; opened as binary the line feed below is the one sent)
+      if the platform is "macos" then
+         open process tProcess for binary update
+      else
+         open process tProcess for update
+      end if
       
       write "echo " & quote & "foo" & quote & LF to process tProcess
       
