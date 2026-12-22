@@ -123,7 +123,11 @@ command checkALookAlike
    fits "one beside a hidden button is widened", the long id of button "Label by a hidden one" of tCard, true, "10"
    fits "one over a field touching its bottom is widened", the long id of button "Label over a field" of tCard, true, "10"
    fits "a centred one is left as it is", the long id of field "Centred label words" of tCard, false, "10"
-   fits "one far too short is left as it is", the long id of button "A label far too short for its many words" of tCard, false, "10"
+   if textIsMeasured() then
+      fits "one far too short is left as it is", the long id of button "A label far too short for its many words" of tCard, false, "10"
+   else
+      skip "one far too short is left as it is"
+   end if
    fits "one at the window's edge is left as it is", the long id of button "Label at the edge" of tCard, false, empty
    fits "one beside a control in another pane is widened", the long id of button "Label in pane A" of tCard, true, "10"
    check "the button beside a label is not moved", the rect of button "Neighbour" of tCard, \
@@ -131,10 +135,10 @@ command checkALookAlike
    check "the label beside it keeps its rect", the rect of button "Blocked label here" of tCard, \
          item 2 to 5 of line lineOf("button", "Blocked label here", tRect) of tRect
    check "a label keeps its height", the height of button "Free label with room" of tCard, 20
-   check "a box of no words on a heading's words is moved past them", \
+   checkMeasured "a box of no words on a heading's words is moved past them", \
          item 1 of the rect of button "Box on a heading" of tCard, \
          item 3 of the formattedRect of word 1 to -1 of field "A heading under a box" of tCard + 4
-   check "and keeps its size and height", item 2 to 4 of the rect of button "Box on a heading" of tCard, \
+   checkMeasured "and keeps its size and height", item 2 to 4 of the rect of button "Box on a heading" of tCard, \
          350 & comma & item 3 of the formattedRect of word 1 to -1 of field "A heading under a box" of tCard + 26 & comma & 370
    check "one whose place is taken is left as it is", the rect of button "Box on a blocked heading" of tCard, \
          item 2 to 5 of line lineOf("button", "Box on a blocked heading", tRect) of tRect
@@ -344,7 +348,7 @@ command checkTheMessageBox
       check "Message Box: " & tMode & "'s box is in the window", \
             item 3 of the rect of tBox <= the width of stack "Message Box", true
       if word 1 of the owner of tBox is "group" then
-         check "Message Box: " & tMode & "'s box's group shows all of it", \
+         checkMeasured "Message Box: " & tMode & "'s box's group shows all of it", \
                item 3 of the rect of the owner of tBox >= item 3 of the rect of tBox, true
       end if
       set the itemDelimiter to "|"
@@ -438,6 +442,25 @@ end saveRects
 function lineOf pKind, pName, pRects
    return lineOffset(pKind & "/" & pName & ",", pRects)
 end lineOf
+
+-- with -ui the engine on Windows loads no fonts: every word measures 0
+-- wide, so a check of where words end has nothing to check there. Such
+-- a check says SKIP, which tools/ci/ide_checks.py takes on Windows only.
+function textIsMeasured
+   return measureText("Words to measure", me) > 0
+end textIsMeasured
+
+command skip pName
+   put "SKIP" && pName & ": this engine measures no text with -ui" & return after sOut
+end skip
+
+command checkMeasured pName, pGot, pWanted
+   if textIsMeasured() then
+      check pName, pGot, pWanted
+   else
+      skip pName
+   end if
+end checkMeasured
 
 command check pName, pGot, pWanted
    if pGot is pWanted then

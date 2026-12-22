@@ -16,7 +16,8 @@ without the IDE, so no window opens and no display is needed.
    is not in the baseline fails the check.
 2. Each tests/ide/*.livecodescript is run against the package's Toolset.
    A test writes a PASS or FAIL line for each thing it checks, then DONE;
-   any FAIL, or no DONE, fails the check.
+   any FAIL, or no DONE, fails the check. A SKIP line is taken on
+   Windows only, where -ui measures no text.
 
 3. On Linux and FreeBSD, the engine is started with no display, and with
    a display whose name holds a quote and a command: it must say what is
@@ -96,6 +97,22 @@ def compile_check(engine, package, work):
     return not new
 
 
+# where a test may say SKIP: with -ui the engine on Windows loads no
+# fonts and measures every word 0 wide, so a check of where words end
+# has nothing to check. Anywhere else a SKIP is a failure, so that a
+# test cannot go quiet on a platform that can run it.
+SKIP_PLATFORMS = ('win32',)
+
+
+def judge(lines, platform):
+    """(the lines that fail, the lines skipped) of a test's output"""
+    skips = [line for line in lines if line.startswith('SKIP')]
+    failed = [line for line in lines if not line.startswith(('PASS', 'DONE', 'SKIP'))]
+    if platform not in SKIP_PLATFORMS:
+        return failed + skips, []
+    return failed, skips
+
+
 def ide_tests(engine, package, work):
     ok = True
     for script in sorted(glob.glob(os.path.join(TESTS, '*.livecodescript'))):
@@ -112,7 +129,7 @@ def ide_tests(engine, package, work):
         if os.path.isfile(out):
             with open(out, encoding='utf-8', errors='replace') as f:
                 lines = [line.rstrip('\n') for line in f if line.strip()]
-        failed = [line for line in lines if not line.startswith(('PASS', 'DONE'))]
+        failed, skipped = judge(lines, sys.platform)
         if failed or 'DONE' not in lines:
             ok = False
             print('%s: FAILED' % name)
@@ -120,6 +137,10 @@ def ide_tests(engine, package, work):
                 print('::error title=%s::%s' % (name, line))
             if 'DONE' not in lines:
                 print('::error title=%s::the test did not finish' % name)
+        elif skipped:
+            print('%s: %d passed, %d skipped' % (name, len(lines) - 1 - len(skipped), len(skipped)))
+            for line in skipped:
+                print('  ' + line)
         else:
             print('%s: %d passed' % (name, len(lines) - 1))
     return ok

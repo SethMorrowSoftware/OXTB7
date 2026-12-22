@@ -94,12 +94,12 @@ command checkControls
    set the rect of tBox to item 3 of the formattedRect of word 1 to -1 of tHeading - 10, 10, \
          item 3 of the formattedRect of word 1 to -1 of tHeading + 12, 33
    put lookOf(tHeading) & lookOf(tBox) into tLines
-   check "a check box on a heading's last letters covers them", tourOverlapsIn(tLines), \
+   checkMeasured "a check box on a heading's last letters covers them", tourOverlapsIn(tLines), \
          tourControlName(tHeading) & tab & "under" && tourControlName(tBox)
    set the left of tBox to item 3 of the formattedRect of word 1 to -1 of tHeading + 4
    put lookOf(tHeading) & lookOf(tBox) into tLines
    check "the box after them does not", tourOverlapsIn(tLines), empty
-   check "a field's words are inside it", tourInside(tourWordsRect(tHeading), the rect of tHeading), true
+   checkMeasured "a field's words are inside it", tourInside(tourWordsRect(tHeading), the rect of tHeading), true
    check "and narrower than it", item 3 of tourWordsRect(tHeading) < item 3 of the rect of tHeading, true
    check "a check box's words, its box and label, are inside it", tourInside(tourWordsRect(tBox), the rect of tBox), true
    check "and are what is drawn of it", tourDrawnRect(tBox), tourWordsRect(tBox)
@@ -114,7 +114,7 @@ command checkControls
    check "labels whose fields overlap and words do not are not found", tourOverlapsIn(tLines), empty
    -- a right-aligned label past the window's left edge
    put makeField("URL", "Custom URL Scheme", -40, 120, 60, 141, "right") into tLabel
-   check "words before the window's left edge start past it", item 1 of tourWordsRect(tLabel) < -1, true
+   checkMeasured "words before the window's left edge start past it", item 1 of tourWordsRect(tLabel) < -1, true
    set the rect of tLabel to 10, 120, 200, 141
    check "words inside it do not", item 1 of tourWordsRect(tLabel) >= 0, true
    -- a check box a little wider than the locked group it is in (the
@@ -279,6 +279,25 @@ function tourInside pRect, pBox
    return item 1 of pRect >= item 1 of pBox and item 2 of pRect >= item 2 of pBox \
          and item 3 of pRect <= item 3 of pBox and item 4 of pRect <= item 4 of pBox
 end tourInside
+
+-- with -ui the engine on Windows loads no fonts: every word measures 0
+-- wide, so a check of where words end has nothing to check there. Such
+-- a check says SKIP, which tools/ci/ide_checks.py takes on Windows only.
+function textIsMeasured
+   return measureText("Words to measure", me) > 0
+end textIsMeasured
+
+command skip pName
+   put "SKIP" && pName & ": this engine measures no text with -ui" & return after sOut
+end skip
+
+command checkMeasured pName, pGot, pWanted
+   if textIsMeasured() then
+      check pName, pGot, pWanted
+   else
+      skip pName
+   end if
+end checkMeasured
 
 command check pName, pGot, pWanted
    if pGot is pWanted then
