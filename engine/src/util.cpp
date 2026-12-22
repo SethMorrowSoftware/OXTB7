@@ -662,6 +662,10 @@ bool MCU_stor8(MCStringRef p_string, real8 &r_d, bool p_convert_octals)
 {
     MCAutoStringRefAsCString t_cstring;
     t_cstring . Lock(p_string);
+	// OXTB7: a string that gives no C string is no number (strlen of nil
+	// crashed: "set the defaultStack" on macOS, through MCU_stoui2)
+	if (*t_cstring == nil)
+		return false;
 	return True == MCU_stor8(MCString(*t_cstring, strlen(*t_cstring)), r_d, p_convert_octals);
 }
 
@@ -752,6 +756,10 @@ real8 MCU_strtor8(const char *&r_str, uint4 &r_len, int1 p_delim, Boolean &r_don
 {
     MCAutoStringRefAsCString t_cstring;
     t_cstring . Lock(p_string);
+	// OXTB7: a string that gives no C string is no number (strlen of nil
+	// crashed: "set the defaultStack" on macOS, through MCU_stoui2)
+	if (*t_cstring == nil)
+		return false;
 	return True == MCU_stoi2(MCString(*t_cstring, strlen(*t_cstring)), r_d);
 }
 
@@ -770,6 +778,10 @@ Boolean MCU_stoi2(const MCString &s, int2 &d)
 {
     MCAutoStringRefAsCString t_cstring;
     t_cstring . Lock(p_string);
+	// OXTB7: a string that gives no C string is no number (strlen of nil
+	// crashed: "set the defaultStack" on macOS, through MCU_stoui2)
+	if (*t_cstring == nil)
+		return false;
 	return True == MCU_stoui2(MCString(*t_cstring, strlen(*t_cstring)), r_d);
 }
 
@@ -802,6 +814,10 @@ Boolean MCU_stoi2x2(const MCString &s, int2 &d1, int2 &d2)
 {
     MCAutoStringRefAsCString t_cstring;
     t_cstring . Lock(p_string);
+	// OXTB7: a string that gives no C string is no number (strlen of nil
+	// crashed: "set the defaultStack" on macOS, through MCU_stoui2)
+	if (*t_cstring == nil)
+		return false;
 	return True == MCU_stoi2x2(MCString(*t_cstring, strlen(*t_cstring)), r_d1, r_d2);
 }
 
@@ -823,6 +839,10 @@ Boolean MCU_stoi2x4(const MCString &s, int2 &d1, int2 &d2, int2 &d3, int2 &d4)
 {
     MCAutoStringRefAsCString t_cstring;
     t_cstring . Lock(p_string);
+	// OXTB7: a string that gives no C string is no number (strlen of nil
+	// crashed: "set the defaultStack" on macOS, through MCU_stoui2)
+	if (*t_cstring == nil)
+		return false;
 	return True == MCU_stoi2x4(MCString(*t_cstring, strlen(*t_cstring)), r_d1, r_d2, r_d3, r_d4);
 }
 
@@ -830,6 +850,10 @@ Boolean MCU_stoi2x4(const MCString &s, int2 &d1, int2 &d2, int2 &d3, int2 &d4)
 {
     MCAutoStringRefAsCString t_cstring;
     t_cstring . Lock(p_string);
+	// OXTB7: a string that gives no C string is no number (strlen of nil
+	// crashed: "set the defaultStack" on macOS, through MCU_stoui2)
+	if (*t_cstring == nil)
+		return false;
 	return True == MCU_stoi4x4(MCString(*t_cstring, strlen(*t_cstring)), r_d1, r_d2, r_d3, r_d4);
 }
 
@@ -871,6 +895,10 @@ Boolean MCU_stoi4x2(const MCString &s, int32_t &d1, int32_t &d2)
 {
     MCAutoStringRefAsCString t_cstring;
     t_cstring . Lock(p_string);
+	// OXTB7: a string that gives no C string is no number (strlen of nil
+	// crashed: "set the defaultStack" on macOS, through MCU_stoui2)
+	if (*t_cstring == nil)
+		return false;
 	return True == MCU_stoi4(MCString(*t_cstring, strlen(*t_cstring)), r_d);
 }
 
@@ -888,6 +916,10 @@ Boolean MCU_stoi4(const MCString &s, int4 &d)
 {
     MCAutoStringRefAsCString t_cstring;
     t_cstring . Lock(p_string);
+	// OXTB7: a string that gives no C string is no number (strlen of nil
+	// crashed: "set the defaultStack" on macOS, through MCU_stoui2)
+	if (*t_cstring == nil)
+		return false;
 	return True == MCU_stoui4(MCString(*t_cstring, strlen(*t_cstring)), r_d);
 }
 

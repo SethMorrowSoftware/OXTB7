@@ -30,6 +30,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.normpath(os.path.join(HERE, '..', '..'))
@@ -45,6 +46,11 @@ RUNNER = '_testrunner.livecodescript'
 # "PASStput: No value for $TERM and no -T specified". A dumb terminal has
 # no colours, so tput prints nothing.
 RUNNER_TERM = 'dumb'
+
+# on macOS the engine's calls are read this many seconds before the time is
+# up, and follow this line in what run() gives
+WATCH_BEFORE = 45
+WHERE = '--- where the engine was'
 
 # colours, and the shift-in (\x0f) that the runner's "reset" prints after them
 ANSI = re.compile(r'\x1b\[[0-9;]*m|\x1b\(B|[\x00-\x08\x0e-\x1f]')
@@ -133,6 +139,42 @@ def compare(results, known):
     return new, fixed
 
 
+def where_it_is(engine):
+    """On macOS, what each running process of the engine is doing: the
+    main thread's calls as `sample` reads them, for a runner that is about
+    to run out of time (a test that waits for ever names nothing else)"""
+    try:
+        pids = subprocess.run(['pgrep', '-f', os.path.abspath(engine)], capture_output=True,
+                              text=True, timeout=10).stdout.split()
+    except (OSError, subprocess.SubprocessError):
+        return ''
+    said = []
+    for pid in pids:
+        try:
+            out = subprocess.run(['sample', pid, '1', '-mayDie'], capture_output=True,
+                                 text=True, timeout=30).stdout
+        except (OSError, subprocess.SubprocessError):
+            continue
+        said.append('\n'.join(sample_calls(out)))
+    return '\n'.join(t for t in said if t)
+
+
+def sample_calls(text, most=60):
+    """The call graph's lines of one thread, the first, in a `sample`
+    report"""
+    lines, inside = [], False
+    for line in text.splitlines():
+        if line.startswith('Call graph:'):
+            inside = True
+        elif inside and (not line.strip() or line.startswith('Total number')):
+            break
+        elif inside:
+            if lines and 'Thread_' in line:
+                break
+            lines.append(line.rstrip())
+    return lines[:most]
+
+
 def run(engine, timeout):
     """Runs the tests in a copy of tests/lcs; (status, output, the
     runner's log of every assertion), status None when the runner ran out
@@ -145,12 +187,25 @@ def run(engine, timeout):
         for var in ('DISPLAY', 'WAYLAND_DISPLAY'):
             env.pop(var, None)
         env['TERM'] = RUNNER_TERM
+        # on macOS, shortly before the time is up, what the engine is doing
+        seen = []
+        watch = None
+        if sys.platform == 'darwin' and timeout > WATCH_BEFORE:
+            watch = threading.Timer(timeout - WATCH_BEFORE, lambda: seen.append(where_it_is(engine)))
+            watch.daemon = True
+            watch.start()
         try:
             p = subprocess.run([os.path.abspath(engine), '-ui', RUNNER, 'run'], cwd=folder, env=env,
                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=timeout)
             return p.returncode, p.stdout.decode('utf-8', 'replace'), read_tap(folder)
         except subprocess.TimeoutExpired as e:
-            return None, (e.stdout or b'').decode('utf-8', 'replace'), read_tap(folder)
+            out = (e.stdout or b'').decode('utf-8', 'replace')
+            if seen and seen[0]:
+                out += '\n' + WHERE + '\n' + seen[0]
+            return None, out, read_tap(folder)
+        finally:
+            if watch:
+                watch.cancel()
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
@@ -191,7 +246,14 @@ def main(argv=None):
     new, fixed = compare(results, known)
     ok = True
     if status is None:
-        print('error: the runner ran out of time (%d s)' % args.timeout)
+        print('error: the runner ran out of time (%d s); its last lines were:' % args.timeout)
+        output, _, where = output.partition('\n' + WHERE + '\n')
+        for line in ANSI.sub('', output).splitlines()[-6:]:
+            print('  | ' + line)
+        if where:
+            print('the engine, shortly before, was in:')
+            for line in where.splitlines():
+                print('  | ' + line)
         ok = False
     elif not summary:
         print('error: the runner stopped without its summary (exit status %s)' % status)

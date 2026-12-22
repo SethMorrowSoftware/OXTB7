@@ -959,6 +959,14 @@ command oxtbFitPushLabel pCard
    create field "Push Sender ID Label" in (the long id of the owner of tField)
    put it into tLabel
    set the properties of tLabel to the properties of tLike
+   -- (on MacOS the properties set as one did not make it the label that
+   -- tLike is: left-aligned, unlocked. What makes a label is set by name)
+   set the textAlign of tLabel to the textAlign of tLike
+   set the lockText of tLabel to the lockText of tLike
+   set the dontWrap of tLabel to the dontWrap of tLike
+   set the traversalOn of tLabel to the traversalOn of tLike
+   set the opaque of tLabel to the opaque of tLike
+   set the showBorder of tLabel to the showBorder of tLike
    set the name of tLabel to "Push Sender ID Label"
    set the rect of tLabel to item 1 of the rect of tLike, item 2 of the rect of tField - 1, \
          item 3 of the rect of tLike, item 2 of the rect of tField + the height of tLike - 1

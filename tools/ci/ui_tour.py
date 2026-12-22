@@ -50,6 +50,7 @@ baseline no longer found is printed, to be taken out of it. Only the Python 3 st
 import argparse
 import base64
 import contextlib
+import glob
 import html
 import os
 import re
@@ -66,6 +67,7 @@ SCRIPT = os.path.join(HERE, 'ui-tour.livecodescript')
 BASELINE = os.path.join(HERE, 'ui-tour-baseline.txt')
 sys.path.insert(0, HERE)
 import ide_smoke  # noqa: E402
+import lcs_tests  # noqa: E402
 
 APPEARANCES = ('light', 'dark')
 
@@ -186,8 +188,15 @@ def problems(run, appearance):
     if not run['started']:
         out.append('%s: the tour never started' % appearance)
     elif not run['done']:
-        out.append('%s: the tour did not get to its end (last step: %s)'
-                   % (appearance, run['steps'][-1][0] if run['steps'] else 'none'))
+        more = ''
+        if run['shots']:
+            more += ', last picture: %s' % shot_name(run['shots'][-1][0])
+        if run.get('ended'):
+            more += '; %s' % run['ended']
+        out.append('%s: the tour did not get to its end (last step: %s%s)'
+                   % (appearance, run['steps'][-1][0] if run['steps'] else 'none', more))
+        for line in run.get('where') or []:
+            out.append('%s:   | %s' % (appearance, line))
     for name, ok, error in run['steps']:
         if not ok:
             out.append('%s: step %s failed: %s' % (appearance, name, error))
@@ -291,6 +300,12 @@ def run_ide(ide, package, env, log, out_dir, timeout):
                     text = f.read()
                 if '\nDONE' in '\n' + text:
                     break
+        ended, where = '', []
+        if proc.poll() is not None:
+            ended = 'the IDE ended with %s' % proc.returncode
+        elif '\nDONE' not in '\n' + text:
+            ended = 'the IDE was still running after %d s' % timeout
+            where = where_it_is(proc.pid)
         if proc.poll() is None:
             if os.name == 'posix':
                 os.killpg(proc.pid, signal.SIGKILL)
@@ -300,7 +315,25 @@ def run_ide(ide, package, env, log, out_dir, timeout):
     if os.path.isfile(log):
         with open(log, encoding='utf-8', errors='replace') as f:
             text = f.read()
-    return parse_log(text)
+    run = parse_log(text)
+    if not run['done']:
+        # (with the log's last lines: what the tour last said it did)
+        run['ended'], run['where'] = ended, ['log: ' + l for l in text.splitlines()[-4:]] + where
+    return run
+
+
+def where_it_is(pid):
+    """On macOS, what an IDE that is still running is doing: its main
+    thread's calls, as `sample` reads them (lcs_tests.sample_calls)"""
+    if sys.platform != 'darwin':
+        return []
+    try:
+        got = subprocess.run(['sample', str(pid), '1', '-mayDie'], capture_output=True,
+                             text=True, timeout=90)
+    except (OSError, subprocess.SubprocessError) as e:
+        return ['(sample did not say: %s)' % e]
+    return lcs_tests.sample_calls(got.stdout) or \
+        ['(sample did not say: %s)' % ' '.join((got.stderr or got.stdout).split())[:300]]
 
 
 def shot_name(file):
@@ -393,10 +426,13 @@ def pictures_of(new, runs, out):
             continue
         for appearance, run in runs.items():
             name = '%s/%s' % (appearance, parts[2])
-            path = os.path.join(out, appearance, 'shots', parts[2] + '.png')
-            if finding in findings(run) and name not in seen and os.path.isfile(path):
+            # NN-<window>.png, NN the picture's place in the tour
+            paths = [p for p in sorted(glob.glob(os.path.join(out, appearance, 'shots', '*-%s.png'
+                                                              % glob.escape(parts[2]))))
+                     if re.fullmatch(r'\d+-' + re.escape(parts[2]) + r'\.png', os.path.basename(p))]
+            if finding in findings(run) and name not in seen and paths:
                 seen.add(name)
-                pictures.append((name, path))
+                pictures.append((name, paths[0]))
     return pictures
 
 

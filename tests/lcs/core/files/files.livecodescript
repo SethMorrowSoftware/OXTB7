@@ -326,6 +326,15 @@ on TestDeleteFile
 end TestDeleteFile
 
 
+-- (OXTB7: TextEdit is in /System/Applications since macOS 10.15, and in
+-- the apps folder before it)
+private function __textEditPath
+   if there is a folder "/System/Applications/TextEdit.app" then
+      return "/System/Applications/TextEdit.app"
+   end if
+   return specialfolderpath("apps") & slash & "textEdit.app"
+end __textEditPath
+
 on TestLaunch
    local taskList
    
@@ -344,8 +353,10 @@ on TestLaunch
    else if the platform is "MacOS" then
       put shell("ps -ax") into taskList
       
-      launch (specialfolderpath("apps") & slash & "textEdit.app")
+      launch __textEditPath()
       
+      -- (OXTB7: the app is given a moment to start)
+      wait 3 seconds
       put shell("ps -ax") into taskList
       
       TestAssert "textEdit has been launched", taskList contains "textEdit.app"
@@ -384,8 +395,10 @@ on TestLaunchWith
       delete file "Test.txt"
    else if the platform is "MacOS" then
       
-      launch "Test.txt" with (specialfolderpath("apps") & slash & "textEdit.app")
+      launch "Test.txt" with __textEditPath()
       
+      -- (OXTB7: the app is given a moment to start)
+      wait 3 seconds
       put shell("ps -ax") into taskList
       
       TestAssert "file Text.txt launched with TextEdit", taskList contains "textEdit"
@@ -439,7 +452,14 @@ on TestReadFromProcess
    else if the platform is "macos" or the platform contains "linux" then
       put "sh" into tProcess
       
-      open process tProcess for update
+      -- (OXTB7: on MacOS a process opened as text is written to with the
+      -- platform's line ending, a return, and sh waits for a line feed
+      -- for ever; opened as binary the line feed below is the one sent)
+      if the platform is "macos" then
+         open process tProcess for binary update
+      else
+         open process tProcess for update
+      end if
       
       write "echo " & quote & "foo" & quote & LF to process tProcess
       
