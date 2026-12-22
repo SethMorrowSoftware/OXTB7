@@ -464,7 +464,13 @@ void MCStack::view_calculate_viewports(const MCRectangle &p_stack_rect, MCRectan
 	else
 	{
 		t_mode = kMCStackFullscreenModeNone;
-		t_view_rect = MCGRectangleGetIntegerInterior(t_scaled_rect);
+		// OXTB7: at a display scale, the whole of the stack (its window,
+		// on Linux, is its rect at the scale to the pixel, not this rect's:
+		// MCStack::view_device_rect), so the view covers all of the window
+		if (m_view_display_scale != 1.0)
+			t_view_rect = MCGRectangleGetIntegerBounds(t_scaled_rect);
+		else
+			t_view_rect = MCGRectangleGetIntegerInterior(t_scaled_rect);
 	}
 	
 	// IM-2014-01-16: [[ StackScale ]] store adjusted rect in stack coords
@@ -483,6 +489,11 @@ void MCStack::view_update_transform(bool p_ensure_onscreen)
 {
 	MCRectangle t_view_rect;
 	MCGAffineTransform t_transform;
+	
+	// OXTB7: (the stack's rect and view rect before, for a display scale)
+	MCRectangle t_old_stack_rect, t_old_view_rect;
+	t_old_stack_rect = m_view_adjusted_stack_rect;
+	t_old_view_rect = m_view_rect;
 	
 	// IM-2014-01-16: [[ StackScale ]] Use utility method to calculate new values
 	view_calculate_viewports(m_view_requested_stack_rect, m_view_adjusted_stack_rect, t_view_rect, t_transform);
@@ -530,6 +541,18 @@ void MCStack::view_update_transform(bool p_ensure_onscreen)
     
     // IM-2014-01-16: [[ StackScale ]] Update view rect if needed
     view_setrect(t_bounded_rect);
+	
+	// OXTB7: at a display scale, the view's whole pixels are coarser than
+	// the stack's (at 0.8, a stack 404 or 405 wide is 324 view pixels), so
+	// a stack whose rect changed has a window to change too when its view
+	// rect did not (view_setrect changes the window only for a new one)
+	if (m_view_display_scale != 1.0 && window != nil &&
+		MCU_equal_rect(t_old_view_rect, m_view_rect) &&
+		!MCU_equal_rect(t_old_stack_rect, m_view_adjusted_stack_rect))
+	{
+		setsizehints();
+		view_setgeom(m_view_rect);
+	}
 }
 
 MCRectangle MCStack::view_setstackviewport(const MCRectangle &p_rect)
@@ -549,6 +572,31 @@ void MCStack::view_configure(bool p_user)
 
 	// IM-2014-10-29: [[ Bug 13812 ]] Remove need resize check and unset flag
 	m_view_need_resize = false;
+	
+#if defined(_LINUX_DESKTOP) && !defined(_SERVER)
+	// OXTB7: at a display scale, the stack's rect is its window's at the
+	// scale, to the pixel (MCStack::view_platform_stack_rect_from_device):
+	// the view rect's whole pixels are coarser than the stack's, so turned
+	// back through them a window the engine sized would give a rect a pixel
+	// larger than the one it was sized for, and a window resized by a pixel
+	// or two none at all.
+	MCRectangle t_stack_rect;
+	if (view_platform_stack_rect_from_device(t_stack_rect))
+	{
+		if (!MCU_equal_rect(t_view_rect, m_view_rect))
+		{
+			m_view_rect = t_view_rect;
+			view_on_rect_changed();
+		}
+		if (!MCU_equal_rect(t_stack_rect, m_view_adjusted_stack_rect))
+		{
+			m_view_requested_stack_rect = m_view_adjusted_stack_rect = t_stack_rect;
+			m_view_stack_visible_rect = MCRectangleMake(0, 0, m_view_adjusted_stack_rect.width, m_view_adjusted_stack_rect.height);
+		}
+		configure(p_user);
+		return;
+	}
+#endif
 	
 	if (!MCU_equal_rect(t_view_rect, m_view_rect))
 	{

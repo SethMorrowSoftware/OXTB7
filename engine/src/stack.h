@@ -358,6 +358,11 @@ public:
 	
 	MCRectangle view_platform_getwindowrect() const;
 	MCRectangle view_platform_setgeom(const MCRectangle &p_rect);
+	// OXTB7: (Linux) a view rect and a least or greatest size of the stack's
+	// in the screen's pixels, kept exact at a display scale (lnxstack.cpp)
+	MCRectangle view_device_rect(const MCRectangle &p_view_rect);
+	uint32_t view_device_size(uint32_t p_size);
+	bool view_platform_stack_rect_from_device(MCRectangle &r_rect);
 
 	// Request an immediate update of the given region of the window.
 	// IM-2014-01-24: [[ HiDPI ]] The request region is specified in logical coordinates.

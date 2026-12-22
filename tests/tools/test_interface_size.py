@@ -163,7 +163,12 @@ class ScaledWindows(unittest.TestCase):
     def test_a_moved_window_is_turned_both_ways(self):
         stack = code(read('engine', 'src', 'lnxstack.cpp'))
         setgeom = cpp_function(stack, 'MCRectangle MCStack::view_platform_setgeom(')
-        self.assertIn('MCLinuxWindowFromDevice(view_device_setgeom(MCLinuxWindowToDevice(p_rect),', setgeom)
+        # (view_device_rect is MCLinuxWindowToDevice but at a display scale:
+        # StacksKeepTheirSize)
+        self.assertIn('t_device = view_device_setgeom(view_device_rect(p_rect),', setgeom)
+        self.assertIn('return MCLinuxWindowFromDevice(t_device);', setgeom)
+        self.assertIn('t_device = MCLinuxWindowToDevice(p_view_rect);',
+                      cpp_function(stack, 'MCRectangle MCStack::view_device_rect('))
         self.assertIn('return view_device_setgeom(p_rect, minwidth, minheight, maxwidth, maxheight);', setgeom)
         frame = cpp_function(stack, 'MCRectangle MCStack::view_platform_getwindowrect(')
         self.assertIn('MCLinuxWindowFromDevice(view_device_getwindowrect())', frame)
@@ -181,7 +186,7 @@ class ScaledWindows(unittest.TestCase):
         self.assertIn('MCLinuxWindowToDevice(MCU_make_rect(x, y, 0, 0))',
                       cpp_function(dce, 'void MCScreenDC::platform_setmouse('))
         lnx = code(read('engine', 'src', 'lnxdclnx.cpp'))
-        self.assertIn('t_geom.max_width = MCLinuxWindowSizeToDevice(t_stack->getmaxwidth());', lnx)
+        self.assertIn('t_geom.max_width = t_stack->view_device_size(t_stack->getmaxwidth());', lnx)
 
     def test_the_bounding_rect_follows_only_while_it_is_the_engines(self):
         change = cpp_function(self.dc, 'void MCResPlatformHandleScaleChange(void)')
@@ -309,6 +314,66 @@ class StacksKeepTheirSize(unittest.TestCase):
         eff = cpp_function(self.view, 'MCGFloat MCStack::view_get_effective_content_scale(void) const')
         self.assertIn('return m_view_content_scale * m_view_display_scale;', eff)
         self.assertIn('m_view_display_scale = 1.0;', self.view)
+
+    def test_a_window_is_its_stacks_rect_to_the_pixel(self):
+        # at a display scale the view rect's whole pixels are coarser than
+        # the stack's: a 401-wide stack at 125% was 320 view pixels and a
+        # 400-pixel window, so the window comes from the stack's own rect at
+        # the two scales in one (PR 48's review)
+        stack = code(read('engine', 'src', 'lnxstack.cpp'))
+        rect = cpp_function(stack, 'MCRectangle MCStack::view_device_rect(')
+        self.assertIn('if (view_get_display_scale() == 1.0 || view_getfullscreen())\n\t\treturn t_device;', rect)
+        self.assertIn('t_exact = MCLinuxRectToDeviceAt(m_view_adjusted_stack_rect, '
+                      't_scale * MCResGetPixelScale());', rect)
+        for edge in ('x', 'y', 'width', 'height'):
+            self.assertIn('if (p_view_rect . %s == t_expected . %s)\n\t\tt_device . %s = t_exact . %s;'
+                          % (edge, edge, edge, edge), rect)
+        # the view covers the whole window
+        calc = cpp_function(self.view, 'void MCStack::view_calculate_viewports(')
+        self.assertIn('if (m_view_display_scale != 1.0)\n\t\t\tt_view_rect = '
+                      'MCGRectangleGetIntegerBounds(t_scaled_rect);', calc)
+        # and a stack rect that changes changes the window, its view rect or not
+        upd = cpp_function(self.view, 'void MCStack::view_update_transform(')
+        self.assertRegex(upd, r'm_view_display_scale != 1\.0 && window != nil &&\s+'
+                              r'MCU_equal_rect\(t_old_view_rect, m_view_rect\) &&\s+'
+                              r'!MCU_equal_rect\(t_old_stack_rect, m_view_adjusted_stack_rect\)\)\s+'
+                              r'\{\s+setsizehints\(\);\s+view_setgeom\(m_view_rect\);')
+
+    def test_a_window_read_back_is_the_stacks_rect(self):
+        stack = code(read('engine', 'src', 'lnxstack.cpp'))
+        back = cpp_function(stack, 'bool MCStack::view_platform_stack_rect_from_device(')
+        self.assertIn('if (window == DNULL || view_get_display_scale() == 1.0 || view_getfullscreen())\n\t\treturn false;', back)
+        self.assertIn('r_rect = MCLinuxRectToDeviceAt(t_device, 1.0 / '
+                      '(view_get_effective_content_scale() * MCResGetPixelScale()));', back)
+        conf = cpp_function(self.view, 'void MCStack::view_configure(')
+        i = conf.index('if (view_platform_stack_rect_from_device(t_stack_rect))')
+        self.assertLess(i, conf.index('MCRectangleGetTransformedBounds(m_view_rect'))
+        self.assertIn('m_view_requested_stack_rect = m_view_adjusted_stack_rect = t_stack_rect;', conf)
+
+    def test_its_least_and_greatest_sizes_are_at_its_scale(self):
+        # at 150% a minWidth of 400 was a 600-pixel least width for a window
+        # 400 wide (PR 48's review)
+        stack = code(read('engine', 'src', 'lnxstack.cpp'))
+        size = cpp_function(stack, 'uint32_t MCStack::view_device_size(')
+        self.assertIn('return MCLinuxWindowSizeToDeviceAt(p_size, view_get_display_scale() * '
+                      'MCResGetPixelScale());', size)
+        hints = cpp_function(stack, 'void MCStack::setsizehints(')
+        self.assertIn('t_minrect = MCRectangleMake(0, 0, view_device_size(minwidth), '
+                      'view_device_size(minheight));', hints)
+        self.assertIn('t_maxrect = MCRectangleMake(0, 0, view_device_size(maxwidth), '
+                      'view_device_size(maxheight));', hints)
+        self.assertIn('t_device_rect = view_device_rect(view_getrect());', hints)
+        lnx = code(read('engine', 'src', 'lnxdclnx.cpp'))
+        self.assertIn('if (MCLinuxScaledWindows() || t_stack->view_get_display_scale() != 1.0)', lnx)
+        self.assertIn('t_geom.min_width = t_stack->view_device_size(t_stack->getminwidth());', lnx)
+        # at a display scale of 1, the pixelScale's alone, as before
+        dc = code(read('engine', 'src', 'lnxdc.cpp'))
+        self.assertIn('return MCLinuxWindowSizeToDeviceAt(p_size, MCResGetPixelScale());',
+                      cpp_function(dc, 'uint32_t MCLinuxWindowSizeToDevice('))
+        # and the tour sees it on the screen: a window to the pixel, and its least size
+        tour = read('tools', 'ci', 'ui-tour.livecodescript')
+        self.assertIn('put tourWindowSizes(kSample, tBase, 0) after tProblems', tour)
+        self.assertIn('put tourMinSize(kSample) into tMin', tour)
 
     def test_the_scale_factor_reads_and_sets_its_own(self):
         ifc = code(read('engine', 'src', 'exec-interface-stack.cpp'))
