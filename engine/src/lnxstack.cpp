@@ -195,8 +195,8 @@ void MCStack::realize()
 		// IM-2014-01-29: [[ HiDPI ]] Convert logical to screen coords
 		// OXTB7: (rounded as a moved window is, once a script has set the
 		// pixelScale: MCLinuxScaledWindows)
-		if (MCLinuxScaledWindows())
-			t_rect = MCLinuxWindowToDevice(view_getrect());
+		if (MCLinuxScaledWindows() || view_get_display_scale() != 1.0)
+			t_rect = view_device_rect(view_getrect());
 		else
 			t_rect = MCscreen->logicaltoscreenrect(view_getrect());
 
@@ -282,9 +282,9 @@ void MCStack::realize()
         // position that we have specified for the new window
         // OXTB7: t_rect is in the screen's pixels already, so it goes to
         // the device call (view_platform_setgeom takes the stack's)
-        if (MCLinuxScaledWindows())
-            view_device_setgeom(t_rect, MCLinuxWindowSizeToDevice(minwidth), MCLinuxWindowSizeToDevice(minheight),
-                                MCLinuxWindowSizeToDevice(maxwidth), MCLinuxWindowSizeToDevice(maxheight));
+        if (MCLinuxScaledWindows() || view_get_display_scale() != 1.0)
+            view_device_setgeom(t_rect, view_device_size(minwidth), view_device_size(minheight),
+                                view_device_size(maxwidth), view_device_size(maxheight));
         else
             view_device_setgeom(t_rect, minwidth, minheight, maxwidth, maxheight);
         
@@ -397,8 +397,18 @@ void MCStack::setsizehints(void)
 			t_maxrect = MCRectangleMake(0, 0, maxwidth, maxheight);
 			
 			// IM-2014-01-29: [[ HiDPI ]] Convert logical to screen coords
-			t_minrect = MCscreen->logicaltoscreenrect(t_minrect);
-			t_maxrect = MCscreen->logicaltoscreenrect(t_maxrect);
+			// OXTB7: at a display scale, as the window's own size is
+			// (view_device_size)
+			if (view_get_display_scale() != 1.0)
+			{
+				t_minrect = MCRectangleMake(0, 0, view_device_size(minwidth), view_device_size(minheight));
+				t_maxrect = MCRectangleMake(0, 0, view_device_size(maxwidth), view_device_size(maxheight));
+			}
+			else
+			{
+				t_minrect = MCscreen->logicaltoscreenrect(t_minrect);
+				t_maxrect = MCscreen->logicaltoscreenrect(t_maxrect);
+			}
 			
             t_geo.min_width = t_minrect.width;
             t_geo.max_width = t_maxrect.width;
@@ -410,7 +420,10 @@ void MCStack::setsizehints(void)
 		{
 			// IM-2014-01-29: [[ HiDPI ]] Convert logical to screen coords
 			MCRectangle t_device_rect;
-			t_device_rect = MCscreen->logicaltoscreenrect(view_getrect());
+			if (view_get_display_scale() != 1.0)
+				t_device_rect = view_device_rect(view_getrect());
+			else
+				t_device_rect = MCscreen->logicaltoscreenrect(view_getrect());
 			
 			t_geo.min_width = t_geo.max_width = t_device_rect.width;
             t_geo.min_height = t_geo.max_height = t_device_rect.height;
@@ -696,11 +709,78 @@ MCRectangle MCStack::view_platform_setgeom(const MCRectangle &p_rect)
 	// given to the window as they were, which is right only at a pixelScale
 	// of 1, and are still while no script has set the pixelScale
 	// (MCLinuxScaledWindows).
-	if (MCLinuxScaledWindows())
-		return MCLinuxWindowFromDevice(view_device_setgeom(MCLinuxWindowToDevice(p_rect),
-														   MCLinuxWindowSizeToDevice(minwidth), MCLinuxWindowSizeToDevice(minheight),
-														   MCLinuxWindowSizeToDevice(maxwidth), MCLinuxWindowSizeToDevice(maxheight)));
+	if (MCLinuxScaledWindows() || view_get_display_scale() != 1.0)
+	{
+		MCRectangle t_device;
+		t_device = view_device_setgeom(view_device_rect(p_rect),
+									   view_device_size(minwidth), view_device_size(minheight),
+									   view_device_size(maxwidth), view_device_size(maxheight));
+		// (the rect asked for, when the window is where it was put: turned
+		// back, it could be a pixel off at a display scale)
+		if (MCU_equal_rect(t_device, view_device_rect(p_rect)))
+			return p_rect;
+		return MCLinuxWindowFromDevice(t_device);
+	}
 	return view_device_setgeom(p_rect, minwidth, minheight, maxwidth, maxheight);
+}
+
+// OXTB7: a view rect in the screen's pixels. A stack drawn at a display
+// scale (_oxtbDisplayScale: the IDE keeps a stack being made at its own
+// size while its own windows are drawn larger) has a view rect that is its
+// rect times the display scale, rounded to whole pixels, which the
+// pixelScale then multiplies back: rounded between two scales that cancel,
+// a 401-pixel-wide stack at 125% was 320 view pixels and a 400-pixel
+// window. So each of its window's numbers that the view rect has from the
+// stack's rect (MCStack::view_calculate_viewports) is the stack's number at
+// the two scales in one; one the view moved (to keep it on the screen) is
+// the view's. Anything else (full screen, a display scale of 1) is as it
+// was (MCLinuxWindowToDevice).
+MCRectangle MCStack::view_device_rect(const MCRectangle &p_view_rect)
+{
+	MCRectangle t_device;
+	t_device = MCLinuxWindowToDevice(p_view_rect);
+	if (view_get_display_scale() == 1.0 || view_getfullscreen())
+		return t_device;
+	
+	MCGFloat t_scale;
+	t_scale = view_get_effective_content_scale();
+	MCRectangle t_expected, t_exact;
+	t_expected = MCGRectangleGetIntegerBounds(view_constrainstackviewport(MCGRectangleScale(MCRectangleToMCGRectangle(m_view_adjusted_stack_rect), t_scale)));
+	t_exact = MCLinuxRectToDeviceAt(m_view_adjusted_stack_rect, t_scale * MCResGetPixelScale());
+	if (p_view_rect . x == t_expected . x)
+		t_device . x = t_exact . x;
+	if (p_view_rect . y == t_expected . y)
+		t_device . y = t_exact . y;
+	if (p_view_rect . width == t_expected . width)
+		t_device . width = t_exact . width;
+	if (p_view_rect . height == t_expected . height)
+		t_device . height = t_exact . height;
+	return t_device;
+}
+
+// OXTB7: the rect of a stack drawn at a display scale, from its window's
+// place and size on the screen (view_configure): the same two scales in
+// one, back, so a window the engine sized gives the stack's own rect again,
+// and one the user resized a rect to the pixel, not to the view's coarser
+// steps. False for any other stack.
+bool MCStack::view_platform_stack_rect_from_device(MCRectangle &r_rect)
+{
+	if (window == DNULL || view_get_display_scale() == 1.0 || view_getfullscreen())
+		return false;
+	MCRectangle t_device;
+	if (!((MCScreenDC *)MCscreen) -> device_getwindowgeometry(window, t_device))
+		return false;
+	r_rect = MCLinuxRectToDeviceAt(t_device, 1.0 / (view_get_effective_content_scale() * MCResGetPixelScale()));
+	return true;
+}
+
+// OXTB7: a least or greatest width or height of the stack's in the
+// screen's pixels: at a display scale, the scale times the pixelScale, so
+// a stack whose minWidth is its width can still be that wide. (As before,
+// the scaleFactor does not change them.)
+uint32_t MCStack::view_device_size(uint32_t p_size)
+{
+	return MCLinuxWindowSizeToDeviceAt(p_size, view_get_display_scale() * MCResGetPixelScale());
 }
 
 // IM-2013-08-12: [[ ResIndependence ]] factor out device-specific window-sizing code

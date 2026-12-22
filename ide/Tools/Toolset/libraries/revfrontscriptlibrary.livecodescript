@@ -394,6 +394,11 @@ on preOpenStack
    try
       oxtbStandaloneNames the long id of the target
    end try
+   -- OXTB7: a stack being made at its own size at any Interface size
+   -- (libraries/oxtbtoolbar.livecodescript)
+   try
+      dispatch "oxtbInterfaceStackScale" to stack "oxtbToolbar" with the long id of the target
+   end try
 
    local tScaleFactor
    put the cREVGeneral["scalefactor"] of this stack into tScaleFactor

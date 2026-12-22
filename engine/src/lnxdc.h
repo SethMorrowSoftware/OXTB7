@@ -404,5 +404,7 @@ bool MCLinuxScaledWindows(void);
 MCRectangle MCLinuxWindowToDevice(const MCRectangle &p_rect);
 MCRectangle MCLinuxWindowFromDevice(const MCRectangle &p_rect);
 uint32_t MCLinuxWindowSizeToDevice(uint32_t p_size);
+uint32_t MCLinuxWindowSizeToDeviceAt(uint32_t p_size, MCGFloat p_scale);
+MCRectangle MCLinuxRectToDeviceAt(const MCRectangle &p_rect, MCGFloat p_scale);
 
 #endif

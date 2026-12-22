@@ -89,10 +89,11 @@ jobs:
           sudo apt-get update -qq
           # --force-overwrite: Ubuntu 24.04's i386 and amd64 pango -dev
           # packages ship different copies of one shared .gir file.
-          # (xdotool: the tour's interface-size step asks the window
-          # system how large each window is)
+          # (xdotool and x11-utils' xprop: the tour's interface-size step
+          # asks the window system how large each window is, and how small
+          # it may be made)
           sudo apt-get -o Dpkg::Options::=--force-overwrite install -y --no-install-recommends \
-            build-essential python3 perl bison flex pkg-config file xvfb xdotool $EXTRA $libs
+            build-essential python3 perl bison flex pkg-config file xvfb xdotool x11-utils $EXTRA $libs
           gcc --version | sed -n 1p
           if [ "$MULTIARCH" = armhf ]; then
             ls /proc/sys/fs/binfmt_misc/qemu-arm

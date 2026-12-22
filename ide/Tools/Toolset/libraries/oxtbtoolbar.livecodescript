@@ -322,7 +322,7 @@ command oxtbPrefsAppearance pCard
       set the script of tSizeMenu to "on menuPick pName" & cr & \
             "   dispatch " & quote & "oxtbPrefsSizePicked" & quote & " to stack " & quote & "oxtbToolbar" & quote & " with pName, the long id of me" & cr & \
             "end menuPick"
-      set the toolTip of tSizeMenu to "Draws every window larger: OXTB7's and the stacks you make. Your stacks' sizes do not change."
+      set the toolTip of tSizeMenu to "Draws OXTB7's windows larger. The stacks you make stay at their real size."
       clone field "Label Field" of tGroup
       put it into tSizeLabel
       set the name of tSizeLabel to kSizeLabel
@@ -374,10 +374,12 @@ end oxtbPrefsSizePicked
 -- at 100% (the default, as it always was), 125%, 150%, 175% or 200%, for
 -- a large screen or a dense one. It sets the pixelScale to the screen's
 -- own (its dpi / 96, which the engine chose at startup) times the size,
--- so every window is drawn larger: OXTB7's, with their words and
--- pictures and the Tools palette's tools, and the stacks being made. A
--- stack's rect, its textSizes and what it saves do not change, and a
--- standalone never reads the setting. Windows and macOS make a window
+-- so OXTB7's windows are drawn larger, with their words and pictures and
+-- the Tools palette's tools. The stacks being made are drawn at their own
+-- size, where they always were (oxtbInterfaceStackScale): a designer
+-- needs to see a stack's real size (LittleNemo, forum p27832). A stack's
+-- rect, its textSizes, its scaleFactor and what it saves do not change,
+-- and a standalone never reads the setting. Windows and macOS make a window
 -- larger through the desktop's own display settings, and their engines
 -- cannot set the pixelScale, so the menu is on Linux only. The back
 -- script library (revLoadLibrary) applies it as OXTB7 starts, before
@@ -408,9 +410,83 @@ command oxtbInterfaceSizeApply
    if not oxtbInterfaceSizable() then exit oxtbInterfaceSizeApply
    put oxtbInterfaceBaseScale() * oxtbInterfaceSize() / 100 into tScale
    if abs(the pixelScale - tScale) <= 0.0001 then exit oxtbInterfaceSizeApply
+   -- the stacks being made, at their own size at the new scale, before
+   -- the pixelScale opens every window again
+   repeat for each line tStack in the openStacks
+      oxtbInterfaceStackScale the long id of stack tStack
+   end repeat
    set the pixelScale to tScale
    oxtbInterfaceOnScreen
 end oxtbInterfaceSizeApply
+
+-- Whether the engine can keep a stack at its own size under a larger
+-- pixelScale: the _oxtbDisplayScale of a stack (engine/src/stackview.cpp),
+-- which an engine older than the Toolset (Check for Updates brings the
+-- Toolset alone) does not have. There, an unknown property is a custom
+-- property, which would be saved with a stack, so it is only read here,
+-- of this library, and never set; at another size every window grows,
+-- the stacks being made too, as in OXTB7 7.4.5.
+function oxtbInterfaceKeepsStacks
+   local tScale
+   put the _oxtbDisplayScale of me into tScale
+   return tScale is a number and tScale > 0
+end oxtbInterfaceKeepsStacks
+
+-- Whether pStack (a long id) is one of OXTB7's own windows, drawn at the
+-- Interface size, or a stack being made, drawn at its own size: OXTB7's
+-- are the stacks of the Toolset and the Plugins folders and their
+-- substacks, the stacks the IDE makes from them (an Inspector or a Script
+-- Editor opened again is a copy, "revPropertyPalette 1", with no file),
+-- named rev... or oxtb... as LiveCode's and OXTB7's are, the Message Box
+-- and Home, and a stack marked as the IDE's (its _ideoverride).
+function oxtbInterfaceIdeStack pStack
+   local tName, tFile, tToolset
+   put the short name of pStack into tName
+   if tName begins with "rev" or tName begins with "oxtb" then return true
+   if tName is among the items of "Home,Message Box,message box" then return true
+   try
+      if the _ideoverride of pStack then return true
+   end try
+   put the effective filename of pStack into tFile
+   if tFile is empty then return false
+   -- (the Toolset folder this library is in: .../Toolset/libraries/x)
+   put the filename of me into tToolset
+   set the itemDelimiter to slash
+   delete item -2 to -1 of tToolset
+   set the itemDelimiter to comma
+   if tFile begins with tToolset & slash then return true
+   if "/Plugins/" is in tFile then return true
+   return false
+end oxtbInterfaceIdeStack
+
+-- pStack (a long id) at the Interface size if it is OXTB7's, or at its
+-- own size if it is a stack being made: the inverse of the size as its
+-- _oxtbDisplayScale, under its own scaleFactor. At 100% every stack is at
+-- 1, as in an engine that has never set it. Sent for each stack as it
+-- opens (the front script's preOpenStack) and for each open one when a
+-- size is chosen. A stack being made is then drawn as at 100%, at its own
+-- place and size on the screen; the screenRect is still the IDE's, in
+-- pixels of the Interface size.
+command oxtbInterfaceStackScale pStack
+   local tScale
+   if not oxtbInterfaceSizable() or not oxtbInterfaceKeepsStacks() then exit oxtbInterfaceStackScale
+   if word 1 of pStack is not "stack" then
+      try
+         put the long id of the owner of pStack into pStack
+      catch tError
+         exit oxtbInterfaceStackScale
+      end try
+      if word 1 of pStack is not "stack" then exit oxtbInterfaceStackScale
+   end if
+   if oxtbInterfaceIdeStack(pStack) then
+      put 1 into tScale
+   else
+      put 100 / oxtbInterfaceSize() into tScale
+   end if
+   if abs(the _oxtbDisplayScale of pStack - tScale) > 0.0001 then
+      set the _oxtbDisplayScale of pStack to tScale
+   end if
+end oxtbInterfaceStackScale
 
 -- After a size is chosen, with OXTB7's windows open: the screen holds
 -- fewer of a window's pixels at a larger size, so the Tools palette is

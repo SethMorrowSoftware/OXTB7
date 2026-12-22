@@ -2087,7 +2087,7 @@ void MCPlayer::scale_native_rect(void)
 {
 	if (m_platform_player != nil)
 	{
-		double t_scale_factor = getstack() -> view_get_content_scale();
+		double t_scale_factor = getstack() -> view_get_effective_content_scale();
 		MCPlatformSetPlayerProperty(m_platform_player, kMCPlatformPlayerPropertyScalefactor, kMCPlatformPropertyTypeDouble, &t_scale_factor);
 	}
 }
