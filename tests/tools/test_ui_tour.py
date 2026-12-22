@@ -736,5 +736,38 @@ class WorkflowTest(unittest.TestCase):
             self.assertFalse('ide-screenshots'.startswith(pattern.rstrip('*')), pattern)
 
 
+
+class Lldb(unittest.TestCase):
+    def test_a_stop_is_a_crash_with_its_stacks(self):
+        text = ('(lldb) run\nProcess 71 launched\nTOUR line\n'
+                'Process 71 stopped\n* thread #1, queue = \'com.apple.main-thread\', stop reason = EXC_BAD_ACCESS (code=1, address=0x10)\n'
+                '    frame #0: 0x01 oxtb7`MCStack::close() at stack.cpp:12\n(lldb) kill\n')
+        status, stacks = ui_tour.lldb_outcome(text)
+        self.assertEqual(status, -11)
+        self.assertTrue(stacks.startswith('* thread #1'))
+        self.assertIn('MCStack::close()', stacks)
+        self.assertNotIn('TOUR line', stacks)
+
+    def test_long_stacks_are_cut(self):
+        text = 'x stop reason = signal SIGSEGV\n' + 'frame\n' * 500
+        status, stacks = ui_tour.lldb_outcome(text)
+        self.assertEqual(len(stacks.splitlines()), ui_tour.LLDB_LINES + 1)
+        self.assertIn('more lines', stacks.splitlines()[-1])
+
+    def test_an_exit_gives_its_status(self):
+        self.assertEqual(ui_tour.lldb_outcome('Process 5 exited with status = 3 (0x00000003)\n'), (3, ''))
+        self.assertEqual(ui_tour.lldb_outcome('nothing of the kind'), (None, ''))
+
+    def test_the_command_passes_the_engines_signals_and_asks_for_every_stack(self):
+        cmd = ui_tour.lldb_command('lldb', '/a/oxtb7', 't.livecodescript')
+        self.assertEqual(cmd[-3:], ['--', '/a/oxtb7', 't.livecodescript'])
+        self.assertIn('thread backtrace all', cmd)
+        self.assertIn('SIGCHLD', cmd[cmd.index('-o') + 1])
+
+    @unittest.skipIf(sys.platform == 'darwin', 'lldb is looked for on macOS')
+    def test_no_lldb_off_macos(self):
+        ui_tour._lldb[:] = []
+        self.assertEqual(ui_tour.find_lldb(), '')
+
 if __name__ == '__main__':
     unittest.main()

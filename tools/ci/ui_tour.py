@@ -277,11 +277,61 @@ def run_tour(package, appearance, out_dir, only, timeout, work, dark_desktop=Fal
         return run_ide(ide, package, env, log, out_dir, timeout)
 
 
+# On macOS the IDE is started under lldb where lldb can start a program
+# (LLDB_PROBE), so that when the IDE crashes the tour's report has every
+# thread's stack: the runners keep no crash report to read afterwards.
+# Signals the engine uses for its own work pass straight through.
+LLDB_QUIET = 'process handle -s false -n false -p true SIGCHLD SIGALRM SIGPIPE SIGUSR1 SIGUSR2 SIGWINCH'
+LLDB_MARK = 'stop reason = '
+LLDB_LINES = 220
+_lldb = []
+
+
+def find_lldb():
+    """lldb's path where it is there and starts a program (macOS); else ''"""
+    if _lldb:
+        return _lldb[0]
+    found = ''
+    if sys.platform == 'darwin':
+        lldb = shutil.which('lldb')
+        if lldb:
+            try:
+                got = subprocess.run([lldb, '--batch', '-o', 'run', '--', '/usr/bin/true'],
+                                     capture_output=True, text=True, timeout=120)
+                if 'exited with status = 0' in got.stdout + got.stderr:
+                    found = lldb
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+    _lldb.append(found)
+    return found
+
+
+def lldb_command(lldb, ide, script):
+    return [lldb, '--batch', '-o', LLDB_QUIET, '-o', 'run',
+            '-k', 'thread backtrace all', '-k', 'kill', '-k', 'quit', '--', ide, script]
+
+
+def lldb_outcome(text):
+    """From what lldb printed: (the IDE's exit status, or -11 for a stop
+    lldb reported, or None when it says neither; the stop and the stacks)"""
+    at = text.find(LLDB_MARK)
+    if at >= 0:
+        start = text.rfind('\n', 0, at) + 1
+        lines = text[start:].splitlines()
+        if len(lines) > LLDB_LINES:
+            lines = lines[:LLDB_LINES] + ['... (%d more lines)' % (len(lines) - LLDB_LINES)]
+        return -11, '\n'.join(lines)
+    ended = re.findall(r'exited with status = (-?\d+)', text)
+    return (int(ended[-1]), '') if ended else (None, '')
+
+
 def run_ide(ide, package, env, log, out_dir, timeout):
     """Starts the IDE with the tour, waits for the tour's DONE (or the
     timeout, or the IDE's end) and ends the IDE; the tour's lines, parsed"""
+    lldb = find_lldb()
+    cmd = lldb_command(lldb, ide, SCRIPT) if lldb else [ide, SCRIPT]
     with open(os.path.join(out_dir, 'ide.log'), 'wb') as ide_log:
-        proc = subprocess.Popen([ide, SCRIPT], cwd=package, env=env, stdout=ide_log,
+        proc = subprocess.Popen(cmd, cwd=package, env=env, stdout=ide_log, stdin=subprocess.DEVNULL,
                                 stderr=subprocess.STDOUT, start_new_session=(os.name == 'posix'))
         end = time.time() + timeout
         text = ''
@@ -306,10 +356,25 @@ def run_ide(ide, package, env, log, out_dir, timeout):
             where = said.getvalue().rstrip()
         if status is None:
             if os.name == 'posix':
+                # (under lldb the IDE is not in lldb's process group)
+                import lcs_tests
+                started = lcs_tests.descendants(proc.pid) if lldb else []
                 os.killpg(proc.pid, signal.SIGKILL)
+                for pid in started:
+                    try:
+                        os.kill(pid, signal.SIGKILL)
+                    except OSError:
+                        pass
             else:
                 proc.kill()
             proc.wait()
+    if lldb:
+        with open(os.path.join(out_dir, 'ide.log'), encoding='utf-8', errors='replace') as f:
+            said, stacks = lldb_outcome(f.read())
+        if status is not None and said is not None:
+            status = said
+        if stacks:
+            where = (where + '\n' if where else '') + '--- lldb, where the IDE stopped\n' + stacks
     if os.path.isfile(log):
         with open(log, encoding='utf-8', errors='replace') as f:
             text = f.read()

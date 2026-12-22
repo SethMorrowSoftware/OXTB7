@@ -27,6 +27,7 @@ import sys
 import time
 
 REPORTS = os.path.join('~', 'Library', 'Logs', 'DiagnosticReports')
+SYSTEM_REPORTS = '/Library/Logs/DiagnosticReports'
 # the engines of a build, as their processes are named
 ENGINES = ('oxtb7', 'Standalone-Community', 'Server-Community', 'server-community', 'Installer')
 # how many frames of the crashed thread are printed
@@ -42,7 +43,7 @@ def recent_reports(folder, minutes, names, now=None):
     found = []
     for path in glob.glob(os.path.join(folder, '*.ips')) + glob.glob(os.path.join(folder, '*.crash')):
         base = os.path.basename(path)
-        if not any(base.startswith(name) for name in names):
+        if not any(base.lower().startswith(name.lower()) for name in names):
             continue
         try:
             changed = os.path.getmtime(path)
@@ -144,10 +145,19 @@ def describe(path):
 
 def crashes(minutes, names, folder=None):
     """Prints the recent crash reports; how many there were"""
-    folder = os.path.expanduser(REPORTS) if folder is None else folder
-    paths = recent_reports(folder, minutes, names)
+    folders = [os.path.expanduser(REPORTS), SYSTEM_REPORTS] if folder is None else [folder]
+    paths = []
+    for folder in folders:
+        paths += recent_reports(folder, minutes, names)
     if not paths:
-        print('no crash report of %s in the last %d minutes (%s)' % (', '.join(names), minutes, folder))
+        print('no crash report of %s in the last %d minutes' % (', '.join(names), minutes))
+        # what is there instead, so that a report under another name shows
+        for folder in folders:
+            try:
+                there = sorted(os.listdir(folder))
+            except OSError as e:
+                there = ['(cannot be listed: %s)' % e]
+            print('%s holds %d: %s' % (folder, len(there), ', '.join(there[:30]) or 'nothing'))
         return 0
     for path in paths:
         print('--- %s' % os.path.basename(path))
@@ -174,7 +184,7 @@ def sample(name, lines=SAMPLE_LINES):
     for pid in pids:
         print('--- where process %d (%s) is' % (pid, name))
         try:
-            got = subprocess.run(['sample', str(pid), '1', '-mayDie'], capture_output=True, text=True, timeout=60)
+            got = subprocess.run(['sample', str(pid), '1', '-mayDie'], capture_output=True, text=True, timeout=180)
             text = got.stdout or got.stderr
         except (OSError, subprocess.TimeoutExpired) as e:
             text = 'sample could not look at it: %s' % e

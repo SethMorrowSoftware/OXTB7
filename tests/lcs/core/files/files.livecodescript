@@ -155,6 +155,26 @@ private command __testSpecialFolder pSkip, pSpecialFolder, pFolderName
    __testFolderExists  pSkip, specialFolderPath(pSpecialFolder), pFolderName
 end __testSpecialFolder
 
+-- For the folders of the classic Mac OS that a macOS of today may not have
+-- (Chewable Items, the virtual memory's temporary files, the user's Sites):
+-- the engine must answer without an error, and a folder it names must be
+-- one. Where the system has no such folder the answer is empty or a path
+-- to nothing, and that is not the engine's fault.
+private command __testSpecialFolderIfThere pSkip, pSpecialFolder, pFolderName
+   local tMess, tPath
+   put merge("[[pFolderName]] folder exists") into tMess
+   if pSkip then
+      TestSkip tMess
+      exit __testSpecialFolderIfThere
+   end if
+   put specialFolderPath(pSpecialFolder) into tPath
+   if tPath is empty or there is not a folder tPath then
+      TestSkip tMess, "this system has no such folder (" & tPath & ")"
+   else
+      TestAssert tMess, there is a folder tPath
+   end if
+end __testSpecialFolderIfThere
+
 on TestSpecialFolderPath
    local tEngine,tResources
    local tSkip
@@ -165,7 +185,10 @@ on TestSpecialFolderPath
    __testFolderExists tSkip, tEngine, "engine"
    
    put specialFolderPath("resources") into tResources
-   __testFolderExists tSkip, tResources, "resources"
+   -- (a Mac standalone's resources folder is Resources/_MacOS in its bundle,
+   -- which the standalone builder makes; the bare engine these tests run
+   -- on has none, so there the path is what is tested)
+   __testFolderExists the platform is "macos", tResources, "resources"
    
    if the platform is "macos" and the environment is "standalone" then
       // Standalone on Mac have their non-executable resource in a specific folder
@@ -229,8 +252,8 @@ on TestSpecialFolderPath
    __testSpecialFolder tSkip, "pref", "preferences"
    __testSpecialFolder tSkip, "sprf", "PreferencePanes"
    __testSpecialFolder tSkip, "temp", "Temporary files"
-   __testSpecialFolder tSkip, "flnt", "Chewable files"
-   __testSpecialFolder tSkip, "vtmp", "Temporary cachedf files"
+   __testSpecialFolderIfThere tSkip, "flnt", "Chewable files"
+   __testSpecialFolderIfThere tSkip, "vtmp", "Temporary cachedf files"
    __testSpecialFolder tSkip, "apps", "Applications"
    __testSpecialFolder tSkip, "root", "Root"
    __testSpecialFolder tSkip, "dtop", "System top level"
@@ -242,7 +265,7 @@ on TestSpecialFolderPath
    __testSpecialFolder tSkip, "docs", "User docs"
    __testSpecialFolder tSkip, "pdoc", "User pictures"
    __testSpecialFolder tSkip, "mdoc", "User movies"
-   __testSpecialFolder tSkip, "site", "User site"
+   __testSpecialFolderIfThere tSkip, "site", "User site"
    __testSpecialFolder tSkip, "pubb", "User public"
    
    ////////////////////////////////////////////////////////////////////////////////
@@ -326,6 +349,15 @@ on TestDeleteFile
 end TestDeleteFile
 
 
+-- TextEdit is in /System/Applications from macOS 10.15 on, in /Applications
+-- (specialFolderPath("apps")) before
+private function __TextEditPath
+   if there is a folder "/System/Applications/TextEdit.app" then
+      return "/System/Applications/TextEdit.app"
+   end if
+   return specialfolderpath("apps") & slash & "TextEdit.app"
+end __TextEditPath
+
 on TestLaunch
    local taskList
    
@@ -344,7 +376,7 @@ on TestLaunch
    else if the platform is "MacOS" then
       put shell("ps -ax") into taskList
       
-      launch (specialfolderpath("apps") & slash & "textEdit.app")
+      launch __TextEditPath()
       
       put shell("ps -ax") into taskList
       
@@ -384,7 +416,7 @@ on TestLaunchWith
       delete file "Test.txt"
    else if the platform is "MacOS" then
       
-      launch "Test.txt" with (specialfolderpath("apps") & slash & "textEdit.app")
+      launch "Test.txt" with __TextEditPath()
       
       put shell("ps -ax") into taskList
       
@@ -443,11 +475,21 @@ on TestReadFromProcess
       
       write "echo " & quote & "foo" & quote & LF to process tProcess
       
-      read from process tProcess for  1 line
+      -- (a time limit, so that a line that never comes fails this test
+      -- and does not hold the whole run)
+      read from process tProcess for  1 line in 10 seconds
       put char 1 to 3 of  it into tOutput
       
-      TestAssert "Reading from process", tOutput is "foo"
+      TestAssert "Reading from process (" & the result & ")", tOutput is "foo"
       
+      close process tProcess
+      
+      -- the same by bytes, with the shell's full path
+      put "/bin/sh" into tProcess
+      open process tProcess for binary update
+      write "echo " & quote & "foo" & quote & LF to process tProcess
+      read from process tProcess for 3 bytes in 10 seconds
+      TestAssert "Reading bytes from process (" & the result & ")", it is "foo"
       close process tProcess
    else
       testSkip

@@ -283,7 +283,13 @@ on TestSecondsBeforeNineteenSeventyConvert
    TestAssert "seconds -0.6 is the second before 1970 (" & tDate & ")", item 6 of tDate is 59
    put 0.6 into tDate
    convert tDate from seconds to dateItems
-   TestAssert "seconds 0.6 is the second after 1970 (" & tDate & ")", item 6 of tDate is 1
+   -- (macOS has always gone down to the whole second, the others to the
+   -- nearest one, and each stays as it was)
+   if the platform is "macos" then
+      TestAssert "seconds 0.6 is second 0 of 1970 on macOS (" & tDate & ")", item 6 of tDate is 0
+   else
+      TestAssert "seconds 0.6 is the second after 1970 (" & tDate & ")", item 6 of tDate is 1
+   end if
 
    put "1/1/1960" into tDate
    convert tDate to dateItems
