@@ -115,7 +115,7 @@ jobs:
         continue-on-error: true
         timeout-minutes: 20
         shell: pwsh
-        run: python tools/ci/ui_tour.py OXTB7-windows-${{ matrix.arch }} --out ide-screenshots --dark-desktop --title "IDE screenshots, Windows ${{ matrix.arch }}"
+        run: python tools/ci/ui_tour.py OXTB7-windows-${{ matrix.arch }} --out ide-screenshots --dark-desktop --log-pictures 40 --title "IDE screenshots, Windows ${{ matrix.arch }}"
 
       - name: Upload the IDE screenshots
         if: always() && matrix.arch == 'x64'

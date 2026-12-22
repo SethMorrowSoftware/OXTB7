@@ -355,6 +355,13 @@ on tour_message_box
    -- it works on the stack in front, as it does for a user
    tourSample
    go stack kSample
+   -- Tools > Message Box closes a Message Box that is open and in front
+   -- (revIDEShowMessageBox), as one a start left open is on Windows: the
+   -- pick is of a box that is closed
+   if the mode of stack "Message Box" is not 0 then
+      close stack "Message Box"
+      tourWait 200
+   end if
    send "menuPick" && quote & "Message Box" & quote to button "Tools" of stack "revMenubar"
    tourWait 500
    -- with a line typed and its result, as a user sees them: an empty

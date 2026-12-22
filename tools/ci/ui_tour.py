@@ -47,6 +47,7 @@ baseline no longer found is printed, to be taken out of it. Only the Python 3 st
 """
 
 import argparse
+import base64
 import contextlib
 import html
 import os
@@ -379,6 +380,40 @@ def summary(runs, new, gone, trouble, found=None, fonts=()):
     return '\n'.join(lines) + '\n'
 
 
+def pictures_of(new, runs, out):
+    """[(appearance/shot, file)]: the pictures of the windows that the
+    findings of new are in, each once, in the order of new, for each
+    appearance whose run found it"""
+    seen, pictures = set(), []
+    for finding in new:
+        parts = finding.split('\t')
+        if parts[0] + '\t' not in PLATFORM_KINDS:
+            continue
+        for appearance, run in runs.items():
+            name = '%s/%s' % (appearance, parts[2])
+            path = os.path.join(out, appearance, 'shots', parts[2] + '.png')
+            if finding in findings(run) and name not in seen and os.path.isfile(path):
+                seen.add(name)
+                pictures.append((name, path))
+    return pictures
+
+
+# how many base64 characters of a picture go on a line of the log
+PICTURE_LINE = 4000
+
+
+def print_picture(name, path):
+    """A picture in the log: "PICTURE <name> <n> <base64>" lines, n from 0,
+    then "PICTURE <name> END", in a group that a log folds"""
+    with open(path, 'rb') as f:
+        text = base64.b64encode(f.read()).decode('ascii')
+    print('::group::picture %s' % name)
+    for n, at in enumerate(range(0, len(text), PICTURE_LINE)):
+        print('PICTURE %s %d %s' % (name, n, text[at:at + PICTURE_LINE]))
+    print('PICTURE %s END' % name)
+    print('::endgroup::')
+
+
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     parser.add_argument('package')
@@ -387,6 +422,9 @@ def main(argv):
     parser.add_argument('--only', default='')
     parser.add_argument('--timeout', type=int, default=600)
     parser.add_argument('--title', default='OXTB7 IDE windows')
+    parser.add_argument('--log-pictures', type=int, default=0, metavar='N',
+                        help='print up to N pictures of windows with a finding not in the '
+                             'baseline, as base64, where the log is all that can be read')
     parser.add_argument('--dark-desktop', action='store_true',
                         help='on Windows and macOS, turn the desktop dark for the dark run')
     args = parser.parse_args(argv)
@@ -427,6 +465,8 @@ def main(argv):
               % (n.replace('\t', ' | '), ': ' + what[n] if n in what else ''))
     for g in gone:
         print('no longer found, take it out of %s: %s' % (os.path.relpath(BASELINE, REPO), g.replace('\t', ' | ')))
+    for name, path in pictures_of(new, runs, out)[:args.log_pictures]:
+        print_picture(name, path)
     return 1 if trouble or new else 0
 
 
