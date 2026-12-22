@@ -93,10 +93,17 @@ on revInternal__LoadLibrary pName
    if pName is "revRulersScriptLibrary" then send "revLoadLibrary" to stack sRulersLib
 end revInternal__LoadLibrary
 
+-- revPartCalculateRulers (revbackscriptlibrary) makes a ruler 16 pixels
+-- thick, and 2 fewer on a Mac
+function rulerThickness
+   if the platform is "MacOS" then return 14
+   return 16
+end rulerThickness
+
 command checkTheHeight
    check "the horizontal ruler's minHeight is no taller than the ruler", the minHeight of stack "revRulersH" <= 14, true
-   check "the horizontal ruler opens 16 pixels tall", the height of stack "revRulersH", 16
-   check "the vertical ruler opens 16 pixels wide", the width of stack "revRulersV", 16
+   check "the horizontal ruler opens 16 pixels tall (14 on a Mac)", the height of stack "revRulersH", rulerThickness()
+   check "the vertical ruler opens 16 pixels wide (14 on a Mac)", the width of stack "revRulersV", rulerThickness()
    check "the rulers are palettes", the mode of stack "revRulersH" & comma & the mode of stack "revRulersV", "4,4"
 end checkTheHeight
 
@@ -116,9 +123,15 @@ command checkTheStacksResize
    set the rect of stack "OxtbRulerTop" to 300,200,760,540
    wait 300 milliseconds with messages
    check "resizing the stack fits the rulers to it", sCalls > 0, true
-   check "the horizontal ruler follows the stack's width", the width of stack "revRulersH", 460 + 24
-   check "the vertical ruler follows the stack's height", the height of stack "revRulersV", 340 + 3
-   check "the horizontal ruler stays 16 pixels tall", the height of stack "revRulersH", 16
+   if the platform is "MacOS" then
+      -- revPartCalculateRulers: 2 wider and 2 taller on a Mac
+      check "the horizontal ruler follows the stack's width", the width of stack "revRulersH", 460 + 26
+      check "the vertical ruler follows the stack's height", the height of stack "revRulersV", 340 + 5
+   else
+      check "the horizontal ruler follows the stack's width", the width of stack "revRulersH", 460 + 24
+      check "the vertical ruler follows the stack's height", the height of stack "revRulersV", 340 + 3
+   end if
+   check "the horizontal ruler stays as tall", the height of stack "revRulersH", rulerThickness()
 end checkTheStacksResize
 
 -- Left alone, the rulers settle

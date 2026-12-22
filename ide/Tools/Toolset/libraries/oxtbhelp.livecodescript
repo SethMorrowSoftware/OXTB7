@@ -714,9 +714,10 @@ end oxtbDictionaryDark
 -- list's header is drawn on light grey gradients (the header's, and each
 -- column's own, which shows under the column it is sorted by): while the
 -- IDE is dark, the header's light words were on light grey, between two
--- light bars. While it is dark they are drawn inverted (their ink
--- notSrcCopy), the same gradients dark; while it is light, with srcCopy,
--- the ink they were saved with.
+-- light bars. While it is dark the bars and the header's gradient are
+-- drawn inverted (their ink notSrcCopy), the same gradients dark; while it
+-- is light, with srcCopy, the ink they were saved with. (A column's own
+-- gradient is not: see oxtbDictionarySortedHeader.)
 command oxtbDictionaryBars pDark
    local tCard, tHeader, tObjects, tObject
    put the long id of card "Index" of stack kDictionary into tCard
@@ -732,13 +733,43 @@ command oxtbDictionaryBars pDark
       end repeat
    end if
    repeat for each line tObject in tObjects
-      if pDark then
+      -- a column's own gradient is the grid's to colour
+      -- (oxtbDictionarySortedHeader): it is drawn as it is
+      if pDark and the short name of tObject is not "Background" then
          set the ink of tObject to "notSrcCopy"
       else
          set the ink of tObject to "srcCopy"
       end if
    end repeat
 end oxtbDictionaryBars
+
+-- The column the list is sorted by has a gradient of its own under its
+-- label, a pale blue (the grid's "header background hilite color"). The
+-- data grid makes each column's header anew, with that gradient, whenever
+-- it lays its columns out (as the window opens, after a search), so an
+-- ink set on one is lost: in a dark IDE the sorted column showed pale
+-- blue under its white label. While the IDE is dark the grid's gradient
+-- is a dark blue; while it is light, the one it was saved with. A
+-- gradient that is neither (someone's own) is left.
+constant kDictionarySortedLight = "194,207,221/125,147,148"
+constant kDictionarySortedDark = "62,78,98/42,54,70"
+
+command oxtbDictionarySortedHeader pDark
+   local tGrid, tNow, tWanted
+   put the long id of group "Grid" of card "Index" of stack kDictionary into tGrid
+   put the dgProps["header background hilite color"] of tGrid into tNow
+   if tNow is an array then exit oxtbDictionarySortedHeader
+   replace return with "/" in tNow
+   if pDark then
+      put kDictionarySortedDark into tWanted
+   else
+      put kDictionarySortedLight into tWanted
+   end if
+   if tNow is tWanted then exit oxtbDictionarySortedHeader
+   if tNow is not among the items of (kDictionarySortedLight & comma & kDictionarySortedDark) then exit oxtbDictionarySortedHeader
+   replace "/" with return in tWanted
+   set the dgProp["header background hilite color"] of tGrid to tWanted
+end oxtbDictionarySortedHeader
 
 -- LiveCode's user notes, under each entry: a bar ("User contributed
 -- notes", About notes, Add Note) and the notes RunRev's servers kept, which
@@ -760,6 +791,9 @@ command oxtbDictionarySetup
    end try
    try
       oxtbDictionaryBars oxtbDictionaryDark()
+   end try
+   try
+      oxtbDictionarySortedHeader oxtbDictionaryDark()
    end try
    repeat for each item tCard in kDictionaryNotesCards
       try

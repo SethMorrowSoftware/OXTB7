@@ -7,6 +7,12 @@ script "oxtb7ProjectBrowserTest"
 -- IDE's filter, revFilterStacksList, left out only names that begin with
 -- "rev".
 --
+-- In a dark IDE each of its rows was boxed in white: the browser coloured
+-- its rows' words as it opened (reColorObjectList) but not the lines down
+-- a row's left edge and under it, which stayed the light greys they were
+-- saved with. It colours them too, from ideColorGet's table: in a light
+-- IDE the greys they were saved with, in a dark one dark greys.
+--
 -- Run by tools/ci/ide_checks.py with the IDE engine, no IDE:
 --
 --    oxtb7 -ui tests/ide/project-browser.livecodescript
@@ -21,6 +27,7 @@ on startup
    try
       checkTheStack
       checkTheFilter
+      checkTheRowLines
    catch tError
       put "FAIL error:" && line 1 of tError & return after sOut
    end try
@@ -68,6 +75,47 @@ command checkTheFilter
    check "the IDE's own stacks are left out, the user's kept (a saved one too)", tGot, "My Stack,oxtbMine"
    delete file tUser
 end checkTheFilter
+
+-- the IDE is light or dark as the desktop is where this runs: the lines
+-- take the colours ideColorGet has for it, which in a light one are the
+-- colours they were saved with
+command checkTheRowLines
+   local tList, tRow, tSaved, tDark
+   lock messages
+   get the name of stack ($OXTB7_TOOLSET & "/palettes/revCore.livecode")
+   unlock messages
+   start using stack "revCore"
+   put the long id of group "object list" of card "treeView" of stack "revProjectBrowser" into tList
+   put (the systemAppearance is "dark") into tDark
+   repeat for each item tRow in "line1,line50"
+      put the long id of group tRow of tList into tRow
+      put the foregroundColor of graphic "left_border_1" of tRow & "/" & the foregroundColor of graphic "left_border_2" of tRow \
+            & "/" & the foregroundColor of graphic "bottom_border" of tRow into tSaved
+      check "a row's lines are saved light", tSaved, "225,225,225/255,255,255/234,234,234"
+      set the foregroundColor of graphic "left_border_1" of tRow to "255,0,0"
+      set the foregroundColor of graphic "left_border_2" of tRow to "255,0,0"
+      set the foregroundColor of graphic "bottom_border" of tRow to "255,0,0"
+      set the textColor of field "name" of tRow to "255,0,0"
+   end repeat
+   lock screen
+   send "reColorObjectList" to tList
+   unlock screen
+   repeat for each item tRow in "line1,line50"
+      put the long id of group tRow of tList into tRow
+      check "the browser colours a row's left line", the foregroundColor of graphic "left_border_1" of tRow, ideColorGet("border")
+      check "its second left line", the foregroundColor of graphic "left_border_2" of tRow, ideColorGet("border_hilite")
+      check "the line under it", the foregroundColor of graphic "bottom_border" of tRow, ideColorGet("border_muted")
+      check "and its name, as before", the textColor of field "name" of tRow, ideColorGet("text")
+      if tDark then
+         check "dark: the left line is a dark grey", the foregroundColor of graphic "left_border_1" of tRow, "65,65,65"
+         check "dark: the line under it too", the foregroundColor of graphic "bottom_border" of tRow, "55,55,55"
+      else
+         check "light: the lines are as they were saved", the foregroundColor of graphic "left_border_1" of tRow & "/" & \
+               the foregroundColor of graphic "left_border_2" of tRow & "/" & the foregroundColor of graphic "bottom_border" of tRow, \
+               "225,225,225/255,255,255/234,234,234"
+      end if
+   end repeat
+end checkTheRowLines
 
 command check pName, pGot, pWanted
    if pGot is pWanted then

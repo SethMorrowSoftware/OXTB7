@@ -4,7 +4,8 @@
     python3 tools/ci/ide_checks.py OXTB7-linux-x86_64
 
 <package> is a folder made by tools/package.py, with the IDE engine
-(oxtb7) and its Toolset and Plugins. The engine runs each check with -ui,
+(oxtb7) and its Toolset and Plugins (on macOS they are inside its
+oxtb7.app). The engine runs each check with -ui,
 without the IDE, so no window opens and no display is needed.
 
 1. Every script of the Toolset and Plugins is compiled
@@ -15,7 +16,8 @@ without the IDE, so no window opens and no display is needed.
    is not in the baseline fails the check.
 2. Each tests/ide/*.livecodescript is run against the package's Toolset.
    A test writes a PASS or FAIL line for each thing it checks, then DONE;
-   any FAIL, or no DONE, fails the check.
+   any FAIL, or no DONE, fails the check. A SKIP line is taken on
+   Windows only, where -ui measures no text.
 
 3. On Linux and FreeBSD, the engine is started with no display, and with
    a display whose name holds a quote and a command: it must say what is
@@ -44,7 +46,18 @@ def find_engine(package):
         path = os.path.join(package, name)
         if os.path.isfile(path):
             return path
-    raise SystemExit('no IDE engine (%s) in %s' % (' or '.join(ENGINE_NAMES), package))
+    # macOS: the engine is inside the app (tools/package.py)
+    path = os.path.join(package, 'oxtb7.app', 'Contents', 'MacOS', 'oxtb7')
+    if os.path.isfile(path):
+        return path
+    raise SystemExit('no IDE engine (%s, or oxtb7.app) in %s' % (' or '.join(ENGINE_NAMES), package))
+
+
+def tools_folder(package):
+    """The folder that holds the package's Toolset and Plugins: the
+    package itself, or on macOS the app's Contents/Tools"""
+    inside = os.path.join(package, 'oxtb7.app', 'Contents', 'Tools')
+    return inside if os.path.isdir(inside) else package
 
 
 def read_baseline(path=BASELINE):
@@ -84,13 +97,31 @@ def compile_check(engine, package, work):
     return not new
 
 
+# where a test may say SKIP: with -ui the engine on Windows loads no
+# fonts and measures every word 0 wide, so a check of where words end
+# has nothing to check. Anywhere else a SKIP is a failure, so that a
+# test cannot go quiet on a platform that can run it.
+SKIP_PLATFORMS = ('win32',)
+
+
+def judge(lines, platform):
+    """(the lines that fail, the lines skipped) of a test's output"""
+    skips = [line for line in lines if line.startswith('SKIP')]
+    failed = [line for line in lines if not line.startswith(('PASS', 'DONE', 'SKIP'))]
+    if platform not in SKIP_PLATFORMS:
+        return failed + skips, []
+    return failed, skips
+
+
 def ide_tests(engine, package, work):
     ok = True
     for script in sorted(glob.glob(os.path.join(TESTS, '*.livecodescript'))):
         name = os.path.basename(script)
         out = os.path.join(work, name + '.txt')
         try:
-            run(engine, script, {'OXTB7_TOOLSET': os.path.join(package, 'Toolset'),
+            # with "/" on Windows too, as the engine writes a path: the
+            # tests take the package's folder from it (item 1 to -2 by "/")
+            run(engine, script, {'OXTB7_TOOLSET': os.path.join(package, 'Toolset').replace(os.sep, '/'),
                                  'OXTB7_TEST_OUT': out}, 120)
         except subprocess.TimeoutExpired:
             pass
@@ -98,14 +129,19 @@ def ide_tests(engine, package, work):
         if os.path.isfile(out):
             with open(out, encoding='utf-8', errors='replace') as f:
                 lines = [line.rstrip('\n') for line in f if line.strip()]
-        failed = [line for line in lines if not line.startswith(('PASS', 'DONE'))]
+        failed, skipped = judge(lines, sys.platform)
         if failed or 'DONE' not in lines:
             ok = False
             print('%s: FAILED' % name)
             for line in failed:
                 print('::error title=%s::%s' % (name, line))
             if 'DONE' not in lines:
-                print('::error title=%s::the test did not finish' % name)
+                print('::error title=%s::the test did not finish; its last line was: %s'
+                      % (name, lines[-1] if lines else '(none)'))
+        elif skipped:
+            print('%s: %d passed, %d skipped' % (name, len(lines) - 1 - len(skipped), len(skipped)))
+            for line in skipped:
+                print('  ' + line)
         else:
             print('%s: %d passed' % (name, len(lines) - 1))
     return ok
@@ -168,6 +204,7 @@ def main(argv):
         return 2
     package = os.path.abspath(argv[0])
     engine = find_engine(package)
+    package = tools_folder(package)
     with tempfile.TemporaryDirectory() as work:
         compiled = compile_check(engine, package, work)
         tested = ide_tests(engine, package, work)

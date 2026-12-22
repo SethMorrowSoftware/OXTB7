@@ -4,6 +4,7 @@ baseline, what fails the check, and that build-linux.yml runs it.
 
     python3 -m unittest discover -s tests/tools"""
 
+import io
 import os
 import re
 import sys
@@ -108,7 +109,7 @@ class MainTest(unittest.TestCase):
 
     def main(self, status, out):
         engine = os.path.abspath(__file__)  # a file that exists
-        with mock.patch.object(lcs_tests, 'run', lambda e, t: (status, out)), \
+        with mock.patch.object(lcs_tests, 'run', lambda e, t: (status, out, '')), \
                 mock.patch('sys.stdout'):
             return lcs_tests.main([engine])
 
@@ -170,15 +171,83 @@ class RunTest(unittest.TestCase):
 
 class WorkflowTest(unittest.TestCase):
 
-    def test_build_linux_runs_them_on_x86_64(self):
+    def test_build_linux_runs_them_and_they_must_pass(self):
         with open(os.path.join(ROOT, '.github', 'workflows', 'build-linux.yml'), encoding='utf-8') as f:
             text = f.read()
         step = text[text.index('- name: LiveCode Script tests\n'):]
         step = step[:step.index('\n\n')]
-        self.assertIn("if: matrix.arch == 'x86_64'", step)
-        self.assertIn('python3 tools/ci/lcs_tests.py linux-${{ matrix.arch }}-bin/standalone-community', step)
+        # not under qemu; everywhere else a failure that neither baseline
+        # has fails the build
+        self.assertIn("if: matrix.arch != 'arm'", step)
+        self.assertNotIn('continue-on-error', step)
+        self.assertIn('python3 tools/ci/lcs_tests.py linux-${{ matrix.arch }}-bin/standalone-community'
+                      ' --platform linux-${{ matrix.arch }}', step)
         # after the build, before the package that is uploaded
         self.assertLess(text.index('- name: Build\n'), text.index('- name: LiveCode Script tests\n'))
+
+    def test_the_windows_and_mac_builds_run_them_and_the_ide_tests(self):
+        for name, engine, package in (
+                ('build-windows.yml', 'win-${{ matrix.arch }}-bin/standalone-community.exe',
+                 'OXTB7-windows-${{ matrix.arch }}'),
+                ('build-mac.yml', 'mac-bin/Standalone-Community.app/Contents/MacOS/Standalone-Community',
+                 'OXTB7-mac')):
+            with open(os.path.join(ROOT, '.github', 'workflows', name), encoding='utf-8') as f:
+                text = f.read()
+            step = text[text.index('- name: LiveCode Script tests\n'):]
+            step = step[:step.index('\n\n')]
+            self.assertIn('tools/ci/lcs_tests.py', step, name)
+            self.assertIn(engine, ' '.join(step.split()), name)
+            step = text[text.index("- name: Compile the IDE's scripts and run the IDE tests\n"):]
+            step = step[:step.index('\n\n')]
+            self.assertIn('tools/ci/ide_checks.py %s' % package, step, name)
+            # after the package is made, before it is packed
+            self.assertLess(text.index('tools/package.py'), text.index('tools/ci/ide_checks.py'), name)
+
+    def test_the_mac_build_pictures_the_ide(self):
+        with open(os.path.join(ROOT, '.github', 'workflows', 'build-mac.yml'), encoding='utf-8') as f:
+            text = f.read()
+        self.assertIn('tools/ci/ui_tour.py OXTB7-mac --out ide-screenshots --dark-desktop', text)
+        self.assertIn('name: ide-screenshots-mac', text)
+
+
+class Why(unittest.TestCase):
+    TAP = ('### core/files/files TestLaunch\n\nok - first\nnot ok - textEdit has been launched\n'
+           '# a note\n\n### core/files/files TestLaunchWith\n\nok - other\n'
+           'not ok # Subprocess exited with status 11\n')
+
+    def test_a_failed_tests_lines_are_its_own(self):
+        self.assertEqual(lcs_tests.why(self.TAP, 'core/files/files: TestLaunch'),
+                         ['not ok - textEdit has been launched', '# a note'])
+        self.assertEqual(lcs_tests.why(self.TAP, 'core/files/files: TestLaunchWith'),
+                         ['not ok # Subprocess exited with status 11'])
+
+    def test_a_test_not_in_the_log_has_none(self):
+        self.assertEqual(lcs_tests.why(self.TAP, 'core/files/files: TestOther'), [])
+        self.assertEqual(lcs_tests.why('', 'core/files/files: TestLaunch'), [])
+
+    def test_the_log_is_the_runners(self):
+        with open(os.path.join(ROOT, 'tests', 'lcs', '_testrunner.livecodescript'), encoding='utf-8') as f:
+            self.assertIn('constant kLogFilename = "%s"' % lcs_tests.TAP_LOG, f.read())
+
+
+class PlatformBaseline(unittest.TestCase):
+    def test_a_builds_own_file_is_beside_the_baseline(self):
+        path = lcs_tests.platform_baseline(lcs_tests.BASELINE, 'linux-x86')
+        self.assertEqual(path, os.path.join(ROOT, 'tools', 'ci', 'lcs-tests-baseline-linux-x86.txt'))
+        self.assertEqual(lcs_tests.read_baseline(path),
+                         {'core/engine/localproperties: TestCenturyCutOff': False})
+
+    def test_a_build_with_none_has_none(self):
+        self.assertIsNone(lcs_tests.platform_baseline(lcs_tests.BASELINE, 'linux-x86_64'))
+        self.assertIsNone(lcs_tests.platform_baseline(lcs_tests.BASELINE, None))
+
+    def test_its_tests_are_known_with_that_platform_only(self):
+        out = 'FAIL:  core/engine/localproperties: TestCenturyCutOff [1/2]\n1 OF 2 TESTS FAILED\n'
+        for platform, status in (('linux-x86', 0), ('linux-arm64', 1), (None, 1)):
+            argv = [os.path.abspath(__file__)] + (['--platform', platform] if platform else [])
+            with mock.patch.object(lcs_tests, 'run', lambda e, t: (1, out, '')), \
+                    mock.patch('sys.stdout', new_callable=io.StringIO):
+                self.assertEqual(lcs_tests.main(argv), status, platform)
 
 
 if __name__ == '__main__':

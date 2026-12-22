@@ -148,11 +148,29 @@ on TestProcessor
       put "arm,i386" into tProcessors
    else if the platform is "iphone" then
       put "arm,arm64,i386,x86_64" into tProcessors
+   else if the platform is "MacOS" then
+      // every Mac the engine runs on is little-endian, which it calls x86
+      // (dskmac.cpp), on Apple silicon too, as LiveCode 7 does
+      put "x86" into tProcessors
    else
-      // Mac and Linux
-      put shell("uname -m") into tProcessors
+      // Linux and the like: the engine names what it was built for
+      // (dsklnx.cpp), uname the kernel's machine. A 32-bit engine runs
+      // on a 64-bit kernel too.
+      local tMachine
+      put shell("uname -m") into tMachine
       // Delete LF finishing the command output
-      delete last char of tProcessors
+      delete last char of tMachine
+      if tMachine is "x86_64" or tMachine is "amd64" then
+         put "x86_64,x86" into tProcessors
+      else if tMachine is "aarch64" or tMachine is "arm64" then
+         put "arm64,arm" into tProcessors
+      else if tMachine begins with "arm" then
+         put "arm" into tProcessors
+      else if tMachine is among the items of "i386,i486,i586,i686" then
+         put "x86" into tProcessors
+      else
+         put tMachine into tProcessors
+      end if
    end if
    
    TestAssert "the processor is correct", the processor is among the items of tProcessors
