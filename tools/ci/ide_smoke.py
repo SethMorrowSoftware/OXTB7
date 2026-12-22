@@ -28,6 +28,8 @@ for that run and back after (CI passes it).
 """
 
 import contextlib
+import glob
+import re
 import os
 import subprocess
 import sys
@@ -721,17 +723,100 @@ def describe_end(code, steps):
     return '%s, last step: %s' % (status, steps[-1] if steps else 'none')
 
 
-def run_ide(ide, package, env):
-    """(log, exit code) of the IDE opening the smoke stack"""
+# Windows: the IDE is started under the console debugger of the Windows SDK
+# (cdb, which the CI machines have), so that a crash says where it was. The
+# IDE started in a dark theme now and then crashes (0xC0000005) or stops as
+# it opens the About box, about once in ten runs, and an exit status says
+# no more than that. "-g -G" let it run from start to end without a stop;
+# the commands of "-c" run when the debugger first stops, which is then
+# the crash: the event, the faulting thread's stack with source lines, and
+# every thread's. Without cdb the IDE is started as before.
+CDB_PLACES = (r'C:\Program Files (x86)\Windows Kits\10\Debuggers\%s\cdb.exe',
+              r'C:\Program Files\Windows Kits\10\Debuggers\%s\cdb.exe')
+REPO = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
+CDB_MARK = 'OXTB7-DEBUGGER-STOP'
+CDB_ON_STOP = '.echo %s; .lastevent; .ecxr; kn 60; .echo OXTB7-ALL-THREADS; ~*kn 25; q' % CDB_MARK
+# what cdb is told for an IDE that is still there at the time limit: it
+# looks without taking the process over (-pv), then lets go (qd)
+CDB_ON_HANG = '.echo %s; ~*kn 40; qd' % CDB_MARK
+
+
+def find_cdb(ide, places=CDB_PLACES, isfile=os.path.isfile):
+    """cdb for the engine's architecture (its folder is win-<arch>-bin or
+    Windows/<arch>), or None: not Windows, no SDK debuggers, or
+    OXTB7_SMOKE_CDB=0"""
+    if sys.platform != 'win32' or os.environ.get('OXTB7_SMOKE_CDB') == '0':
+        return None
+    arch = 'x86' if re.search(r'x86(?![-_]64)', ide) else 'x64'
+    for place in places:
+        if isfile(place % arch):
+            return place % arch
+    return None
+
+
+def symbol_path(ide):
+    """Where the build left its .pdb files: beside the engine and in
+    _build/win-*/Release. No symbol server: a start must not wait for one."""
+    folders = [os.path.dirname(os.path.abspath(ide))]
+    folders += sorted(glob.glob(os.path.join(REPO, '_build', 'win-*', 'Release')))
+    return ';'.join(folders)
+
+
+def cdb_command(cdb, ide, stack):
+    return [cdb, '-g', '-G', '-lines', '-y', symbol_path(ide), '-c', CDB_ON_STOP, ide, stack]
+
+
+def debugger_report(log):
+    """What the debugger said when it stopped (from CDB_MARK on), or ''"""
+    at = log.find(CDB_MARK)
+    return log[at:].strip() if at >= 0 else ''
+
+
+def stacks_of_running(cdb, ide):
+    """The stacks of every thread of the IDE that is still running"""
     try:
-        run = subprocess.run([ide, env['OXTB7_SMOKE_STACK']], cwd=package, env=env,
-                             capture_output=True, timeout=180)
-        log = (run.stdout + run.stderr).decode('utf-8', 'replace')
-        code = run.returncode
-    except subprocess.TimeoutExpired as e:
-        log = ((e.stdout or b'') + (e.stderr or b'')).decode('utf-8', 'replace')
+        got = subprocess.run([cdb, '-pv', '-pn', os.path.basename(ide), '-lines', '-y', symbol_path(ide),
+                              '-c', CDB_ON_HANG], capture_output=True, timeout=120)
+        return debugger_report((got.stdout + got.stderr).decode('utf-8', 'replace'))
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return 'the debugger could not look at the IDE: %s' % e
+
+
+def run_ide(ide, package, env):
+    """(log, exit code) of the IDE opening the smoke stack. On Windows with
+    cdb, a crash's or a stop's stacks are in the log, and the exit code of a
+    crash is 'crash' (the debugger's own says nothing)."""
+    cdb = find_cdb(ide)
+    cmd = cdb_command(cdb, ide, env['OXTB7_SMOKE_STACK']) if cdb else [ide, env['OXTB7_SMOKE_STACK']]
+    if cdb:
+        # the debugger turns on a checking heap that the IDE does not run
+        # with anywhere else
+        env = dict(env, _NO_DEBUG_HEAP='1')
+    proc = subprocess.Popen(cmd, cwd=package, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    stacks = ''
+    try:
+        out, err = proc.communicate(timeout=180)
+        code = proc.returncode
+    except subprocess.TimeoutExpired:
+        if cdb:
+            stacks = stacks_of_running(cdb, ide)
+        proc.kill()
+        if cdb:
+            subprocess.run(['taskkill', '/F', '/T', '/IM', os.path.basename(ide)], capture_output=True)
+        out, err = proc.communicate()
         code = 'timeout'
-    return '\n'.join(l for l in log.splitlines() if not l.startswith('[stub]')), code
+    log = (out + err).decode('utf-8', 'replace')
+    crash = debugger_report(log) if cdb else ''
+    if crash:
+        code = 'crash'
+    if crash:
+        log = log[:log.find(CDB_MARK)]
+    # (the debugger lists every library the IDE loads)
+    log = '\n'.join(l for l in log.splitlines() if not l.startswith(('[stub]', 'ModLoad:')))
+    for title, text in (('the debugger, at the crash', crash), ('the debugger, at the time limit', stacks)):
+        if text:
+            log += '\n--- %s\n%s' % (title, text)
+    return log, code
 
 
 PERSONALIZE = r'Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
