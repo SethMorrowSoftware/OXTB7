@@ -971,11 +971,22 @@ bool MCUnicodeFirstIndexOf(const void *p_string, uindex_t p_string_length, bool 
         return false;
     
     // Shortcut for native char - for which we are sure to have only one char to compare, and no composing characters
-    if (p_needle_length == 1 && *(codepoint_t *)p_needle < 0x10)
+    // OXTB7: the needle is read at its own width, one byte when it is native
+    // and two when it is not. It was read as four bytes, two or three of
+    // them past the needle's one character (AddressSanitizer: a read past a
+    // 2-byte buffer, each time a file's line endings were converted), so
+    // whether this shortcut was taken hung on what lay after the needle.
+    // The shortcut reads the string as UTF-16, so it is taken only for one
+    // that is; it and the search below find the same index.
+    if (p_needle_length == 1 && !p_string_native)
     {
-        // if we got here, the string should not have been native.
-        MCAssert(!p_string_native);
-        return MCUnicodeFirstIndexOfChar((const unichar_t *)p_string, p_string_length, *(codepoint_t *)p_needle, p_option, r_index);
+        codepoint_t t_needle;
+        if (p_needle_native)
+            t_needle = codepoint_t(*(const char_t *)p_needle);
+        else
+            t_needle = codepoint_t(*(const unichar_t *)p_needle);
+        if (t_needle < 0x10)
+            return MCUnicodeFirstIndexOfChar((const unichar_t *)p_string, p_string_length, t_needle, p_option, r_index);
     }
     
     // Create filter chains for the strings being searched
@@ -1023,11 +1034,16 @@ bool MCUnicodeLastIndexOf(const void *p_string, uindex_t p_string_length, bool p
         return false;
     
     // Shortcut for native char - for which we are sure to have only one char to compare, and no composing characters
-    if (p_needle_length == 1 && *(codepoint_t *)p_needle < 0x10)
+    // OXTB7: as in MCUnicodeFirstIndexOf, the needle is read at its own width
+    if (p_needle_length == 1 && !p_string_native)
     {
-        // if we got here, the string should not have been native.
-        MCAssert(!p_string_native);
-        return MCUnicodeLastIndexOfChar((const unichar_t *)p_string, p_string_length, *(codepoint_t *)p_needle, p_option, r_index);
+        codepoint_t t_needle;
+        if (p_needle_native)
+            t_needle = codepoint_t(*(const char_t *)p_needle);
+        else
+            t_needle = codepoint_t(*(const unichar_t *)p_needle);
+        if (t_needle < 0x10)
+            return MCUnicodeLastIndexOfChar((const unichar_t *)p_string, p_string_length, t_needle, p_option, r_index);
     }
     
     // Create filter chains for the strings being searched

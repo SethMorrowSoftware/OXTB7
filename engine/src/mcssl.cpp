@@ -123,7 +123,15 @@ Boolean InitSSLCrypt()
 		OSSL_PROVIDER_load(NULL, "legacy");
 		OSSL_PROVIDER_load(NULL, "default");
 #endif
-		RAND_seed(&MCrandomseed,I4L);
+		// OXTB7: the seed goes to OpenSSL in a buffer of 16 bytes, the
+		// rest of it zero. OpenSSL 3's generator read past the four bytes
+		// of MCrandomseed when it was handed those alone
+		// (AddressSanitizer: a read of 8 bytes there), so what it mixed in
+		// was whatever lay after the seed.
+		{
+			uint32_t t_seed_bytes[4] = { (uint32_t)MCrandomseed, 0, 0, 0 };
+			RAND_seed(t_seed_bytes, sizeof(t_seed_bytes));
+		}
 		cryptinited = True;
 		
 		s_ssl_system_root_certs = nil;

@@ -157,6 +157,9 @@ extern real8 MCsockettimeout;
 extern real8 MCmaxwait;
 extern uint2 MCnfiles;
 extern uint2 MCnprocesses;
+// True from the start of X_close: the engine is ending and its stacks are
+// being deleted, so a signal handler must not send them a message
+extern bool MCengineclosing;
 extern uint2 MCnsockets;
 extern MCStack **MCusing;
 extern uint2 MCnusing;

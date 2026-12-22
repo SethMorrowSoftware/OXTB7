@@ -869,7 +869,10 @@ def main(argv):
     if sys.platform.startswith('linux') or (dark_wanted and sys.platform in ('darwin', 'win32')):
         dark_env = dict(env, OXTB7_SMOKE_DARK='1',
                         OXTB7_SMOKE_OUT=place('report-dark.txt'),
-                        OXTB7_SMOKE_TOOLBAR=place('dark.txt'))
+                        OXTB7_SMOKE_TOOLBAR=place('dark.txt'),
+                        # its own list of steps, so that a dark start that
+                        # writes no report says how far it got
+                        OXTB7_SMOKE_STEPS=place('steps-dark.txt'))
         if shots:
             dark_env['OXTB7_SMOKE_SHOTS'] = os.path.join(shots, 'dark-').replace('\\', '/')
         if sys.platform.startswith('linux'):
@@ -883,7 +886,8 @@ def main(argv):
             with open(dark_env['OXTB7_SMOKE_TOOLBAR'], encoding='utf-8', errors='replace') as f:
                 problems += check_dark(f.read())
         else:
-            problems.append('the IDE in a dark theme wrote no report (exit %s)' % dark_code)
+            problems.append('the IDE in a dark theme wrote no report (%s)'
+                            % describe_end(dark_code, read_steps(dark_env)))
             log += '\n--- log in a dark theme\n' + dark_log
     if problems:
         print('IDE smoke test failed:\n  ' + '\n  '.join(problems))

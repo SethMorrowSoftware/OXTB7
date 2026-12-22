@@ -31,6 +31,29 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 
 MCDateTimeLocale *g_basic_locale;
 
+// OXTB7: the date parser and formatter read their text and their format
+// through these. The character at an index is 0 at and past the end of the
+// string, where its terminator is: the parser read one or more characters
+// past the end of a short text or format (AddressSanitizer, on "is a date"
+// and "convert"), and what it did next hung on what lay there. isspace()
+// and isdigit() take an unsigned char's value; a character past 255 read
+// outside their tables.
+static inline unichar_t date_char_at(MCStringRef p_string, uindex_t p_index)
+{
+	return p_index < MCStringGetLength(p_string) ? MCStringGetCharAtIndex(p_string, p_index) : 0;
+}
+
+static inline bool date_isspace(unichar_t p_char)
+{
+	return p_char < 256 && isspace(p_char);
+}
+
+static inline bool date_isdigit(unichar_t p_char)
+{
+	return p_char >= '0' && p_char <= '9';
+}
+
+
 static int1 s_datetime_month_length[] = {31,28,31,30,31,30,31,31,30,31,30,31};
 
 static const char *s_internet_date_format = "!%a, %#d %b %Y %H:%M:%S %z";
@@ -169,22 +192,22 @@ static bool match_number(MCStringRef p_input, uindex_t &x_offset, int4& r_number
 	t_length = MCStringGetLength(p_input);
 
 	unichar_t t_char;
-	t_char = MCStringGetCharAtIndex(p_input, x_offset++);
+	t_char = date_char_at(p_input, x_offset++);
 	
 	bool t_negative;
 	t_negative = t_char == '-';
 	if (t_char == '-' || t_char == '+')
-		t_char = MCStringGetCharAtIndex(p_input, x_offset++);
+		t_char = date_char_at(p_input, x_offset++);
 
-	if (!isdigit(t_char))
+	if (!date_isdigit(t_char))
 		return false;
 
 	int4 t_number;
 	t_number = 0;
-	while(x_offset <= t_length && isdigit(t_char))
+	while(x_offset <= t_length && date_isdigit(t_char))
 	{
 		t_number = t_number * 10 + t_char - '0';
-		t_char = MCStringGetCharAtIndex(p_input, x_offset++);
+		t_char = date_char_at(p_input, x_offset++);
 	}
 	
 	x_offset--;
@@ -243,13 +266,13 @@ static bool datetime_parse(const MCDateTimeLocale *p_locale, int4 p_century_cuto
 	t_length = MCStringGetLength(p_format);
 	t_in_length = MCStringGetLength(p_input);
 	
-	if (MCStringGetCharAtIndex(p_format, t_offset) == '!')
+	if (date_char_at(p_format, t_offset) == '!')
 	{
 		t_loose_components = false;
 		t_loose_separators = false;
 		t_offset++;
 	}
-	else if (MCStringGetCharAtIndex(p_format, t_offset) == '^' && p_loose)
+	else if (date_char_at(p_format, t_offset) == '^' && p_loose)
 	{
 		t_loose_components = true;
 		t_loose_separators = false;
@@ -264,7 +287,7 @@ static bool datetime_parse(const MCDateTimeLocale *p_locale, int4 p_century_cuto
 	while(t_offset < t_length)
 	{
 		unichar_t t_char;
-		t_char = MCStringGetCharAtIndex(p_format, t_offset++);
+		t_char = date_char_at(p_format, t_offset++);
 		
 		uindex_t t_old_offset;
 		t_old_offset = t_in_offset;
@@ -279,11 +302,11 @@ static bool datetime_parse(const MCDateTimeLocale *p_locale, int4 p_century_cuto
 
 		if (t_char == '%')
 		{
-			t_char = MCStringGetCharAtIndex(p_format, t_offset++);
+			t_char = date_char_at(p_format, t_offset++);
 			if (t_char == '#')
-				t_char = MCStringGetCharAtIndex(p_format, t_offset++);
+				t_char = date_char_at(p_format, t_offset++);
 
-			while(t_in_offset < t_in_length && MCStringGetCharAtIndex(p_input, t_in_offset) == ' ')
+			while(t_in_offset < t_in_length && date_char_at(p_input, t_in_offset) == ' ')
 				t_in_offset++;
 
 			// MW-2007-09-11: [[ Bug 5293 ]] Fix the problem where you can't mix abbrev/long forms
@@ -428,14 +451,14 @@ static bool datetime_parse(const MCDateTimeLocale *p_locale, int4 p_century_cuto
 		}
 		// FG-2013-10-08 [[ Bugfix 11261 ]]
 		// If there is an extra space in the format string, treat it as a match
-		else if (t_char != MCStringGetCharAtIndex(p_input, t_in_offset) && !isspace(t_char))
+		else if (t_char != date_char_at(p_input, t_in_offset) && !date_isspace(t_char))
 		{
 			// Unrecognised padding is optional, so advance and skip
 			if (t_loose_separators)
 				t_skip = true;
 			else if (t_loose_components)
 			{
-				while (t_offset < t_length && MCStringGetCharAtIndex(p_format, t_offset) != '%')
+				while (t_offset < t_length && date_char_at(p_format, t_offset) != '%')
 					t_offset++;
 				
 				/* ODDITY */
@@ -451,14 +474,14 @@ static bool datetime_parse(const MCDateTimeLocale *p_locale, int4 p_century_cuto
 			// One or more spaces in the format string should accept any number of input spaces
 			// FG-2013-10-08 [[ Bug 11261 ]]
 			// Over-incrementing of format pointer caused internet dates to parse incorrectly
-			if (isspace(t_char))
+			if (date_isspace(t_char))
 			{
-				while (t_in_offset < t_in_length && isspace(MCStringGetCharAtIndex(p_input, t_in_offset)))
+				while (t_in_offset < t_in_length && date_isspace(date_char_at(p_input, t_in_offset)))
 					t_in_offset++;
 				
 				// Format is incremented past the current char below so just
 				// remove additional spaces here and leave one for it.
-				while (MCStringGetCharAtIndex(p_format, t_offset + 1) != '\0' && isspace(MCStringGetCharAtIndex(p_format, t_offset + 1)))
+				while (date_char_at(p_format, t_offset + 1) != '\0' && date_isspace(date_char_at(p_format, t_offset + 1)))
 					t_offset++;
 			}
 			else
@@ -471,10 +494,10 @@ static bool datetime_parse(const MCDateTimeLocale *p_locale, int4 p_century_cuto
 
 		if (t_skip)
 		{
-			while (t_offset < t_length && MCStringGetCharAtIndex(p_format, t_offset) != '%')
+			while (t_offset < t_length && date_char_at(p_format, t_offset) != '%')
 				t_offset++;
 
-			while (t_in_offset < t_in_length && isspace(MCStringGetCharAtIndex(p_input, t_in_offset)))
+			while (t_in_offset < t_in_length && date_isspace(date_char_at(p_input, t_in_offset)))
 				t_in_offset++;
 		}
 
@@ -482,10 +505,10 @@ static bool datetime_parse(const MCDateTimeLocale *p_locale, int4 p_century_cuto
 			return false;
 	}
 	
-	if (t_offset < t_length && !isspace(MCStringGetCharAtIndex(p_input, t_offset)))
+	if (t_offset < t_length && !date_isspace(date_char_at(p_input, t_offset)))
 		return false;
 	
-	while (t_offset < t_length && isspace(MCStringGetCharAtIndex(p_input, t_offset)))
+	while (t_offset < t_length && date_isspace(date_char_at(p_input, t_offset)))
 		t_offset++;
 
 	// Year => Month <=> Day
@@ -547,10 +570,10 @@ static void datetime_format(const MCDateTimeLocale *p_locale, MCStringRef p_form
 
 	uindex_t t_offset = 0;
 	unichar_t t_char;
-	t_char = MCStringGetCharAtIndex(p_format, t_offset++);
+	t_char = date_char_at(p_format, t_offset++);
 	
 	if (t_char == '!' || t_char == '^')
-		t_char = MCStringGetCharAtIndex(p_format, t_offset++);
+		t_char = date_char_at(p_format, t_offset++);
 	
 	MCStringRef t_buffer;
 	/* UNCHECKED */ MCStringCreateMutable(0, t_buffer);
@@ -559,13 +582,13 @@ static void datetime_format(const MCDateTimeLocale *p_locale, MCStringRef p_form
 	{
 		if (t_char == '%')
 		{
-			t_char = MCStringGetCharAtIndex(p_format, t_offset++);
+			t_char = date_char_at(p_format, t_offset++);
 			
 			bool t_pad;
 			if (t_char == '#')
 			{
 				t_pad = false;
-				t_char = MCStringGetCharAtIndex(p_format, t_offset++);
+				t_char = date_char_at(p_format, t_offset++);
 			}
 			else
 				t_pad = true;
@@ -594,7 +617,7 @@ static void datetime_format(const MCDateTimeLocale *p_locale, MCStringRef p_form
 		else
 			/* UNCHECKED */ MCStringAppendChar(t_buffer, t_char);
 		
-		t_char = MCStringGetCharAtIndex(p_format, t_offset++);
+		t_char = date_char_at(p_format, t_offset++);
 	}
 
 	/* UNCHECKED */ MCStringCopyAndRelease(t_buffer, r_buffer);
@@ -867,7 +890,7 @@ void MCD_dateformat(MCExecContext &ctxt, Properties p_length, MCStringRef& r_dat
 	MCStringRef t_format;
 	t_format = MCValueRetain(t_locale -> date_formats[t_length - P_SHORT]);
 	unichar_t t_char;
-	t_char = MCStringGetCharAtIndex(t_format, 0);
+	t_char = date_char_at(t_format, 0);
 	if (t_char == '!' || t_char == '^')
 	{
 		MCAutoStringRef t_new;

@@ -1,0 +1,75 @@
+# Builds the standalone and server engines for Linux x86_64 with
+# AddressSanitizer (tools/build-linux.sh --asan) and runs LiveCode 7's
+# script tests (tests/lcs) and the smoke scripts (tests/smoke) with them
+# (tools/ci/asan_tests.py). The sanitizer stops an engine at the first read
+# or write outside a block of memory, use of freed memory or overlapping
+# copy, faults the ordinary build's tests pass over because nothing visible
+# goes wrong. Any report fails the run; the reports are kept as an artifact.
+#
+# Safe: it reads the repository and uploads an artifact, with a read-only
+# token; nothing here publishes or holds a secret.
+
+name: Tests under AddressSanitizer
+
+on:
+  push:
+    branches: [ main ]
+    paths-ignore: [ '*.md', 'docs/**', 'plans/**', 'ide/**' ]
+  pull_request:
+    paths-ignore: [ '*.md', 'docs/**', 'plans/**', 'ide/**' ]
+  workflow_dispatch:
+
+concurrency:
+  group: asan-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  asan:
+    name: Engine tests under AddressSanitizer (Linux x86_64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Install the build tools and libraries
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            build-essential python3 perl bison flex pkg-config file \
+            libx11-dev libxext-dev libxrender-dev libxft-dev libxinerama-dev \
+            libxv-dev libxcursor-dev libfreetype6-dev libfontconfig1-dev \
+            libexpat1-dev libgtk2.0-dev libpopt-dev libgl-dev libglu1-mesa-dev
+          gcc --version | sed -n 1p
+
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # The same cache as the Linux x86_64 build's
+      - name: Cache the prebuilt libraries
+        uses: actions/cache@v6
+        with:
+          path: prebuilt/downloads
+          key: prebuilts-linux-x86_64-${{ hashFiles('prebuilt/versions/oxtb7') }}
+
+      - name: Build the standalone and server engines with AddressSanitizer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: tools/build-linux.sh --arch x86_64 --asan
+
+      - name: Script tests and smoke scripts under AddressSanitizer
+        timeout-minutes: 45
+        run: |
+          python3 tools/ci/asan_tests.py build-linux-x86_64/livecode/out-asan/Release \
+            --reports "$RUNNER_TEMP/asan-reports"
+
+      - name: Upload the reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: asan-reports
+          path: ${{ runner.temp }}/asan-reports
+          if-no-files-found: ignore
+          retention-days: 14

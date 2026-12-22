@@ -45,7 +45,9 @@ class ServerTestTest(unittest.TestCase):
     def run_test(self):
         out = io.StringIO()
         with redirect_stdout(out):
-            ok = cbo.server_test(self.folder)
+            # the stand-in server of these tests answers no CGI request;
+            # tests/tools/test_server_cgi_check.py has those
+            ok = cbo.server_test(self.folder, cgi=False)
         return ok, out.getvalue()
 
     def test_every_script_must_match(self):

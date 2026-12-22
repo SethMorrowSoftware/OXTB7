@@ -1,0 +1,47 @@
+# Requests for tools/ci/server_cgi_check.py: "<query>|<cookie header>|<answer>",
+# one to a line. The answer is what tests/smoke/cgi/page.lc prints for the
+# request: the keys and values of $_GET, then those of $_COOKIE with "C:"
+# before each, sorted and URL-encoded. They are what 7.4.5's server engine
+# gave, but for the three marked "crashed": a "%" with no two hex digits
+# after it, after two characters that need no decoding, made the engine
+# exit on signal 11 before the page ran.
+a=b||a%3Db%3B
+a=b&c=d||a%3Db%3Bc%3Dd%3B
+a=hello+world||a%3Dhello+world%3B
+a=%41%42||a%3DAB%3B
+# crashed in 7.4.5
+a=ab%zzz||a%3Dabz%3B
+a=%||a%3D%3B
+a=b%2||a%3Db%3B
+a=%0D%0A||a%3D%0D%0A%3B
+a=x%0D%0Ay||a%3Dx%0D%0D%0Ay%3B
+a=%0D%0Ax%0D%0A||a%3D%0D%0Ax%0D%0A%3B
+a=xy%0D%0A||a%3Dxy%0D%0D%0A%3B
+a=%0Ax||a%3D%0D%0Ax%3B
+a=%0D||a%3D%0D%3B
+a=ok%20y&b=%zz||a%3Dok+y%3Bb%3D%3B
+a=%41%zz%42||a%3DAB%3B
+a=%zz||a%3D%3B
+a=%zz%zz%zz||a%3D%3B
+# crashed in 7.4.5
+a=abc%zz%0D%0A||a%3Dabc%0D%0D%0A%3B
+a[]=1&a[]=2||a%3D%3B
+=||
+&&||%26%3D%3B%26%26%3D%3B
+a||a%3D%3B
+a==b||a%3D%3Db%3B
+%41=b||A%3Db%3B
+a=%e2%82%ac||a%3D%E2%82%AC%3B
+a=%00b||a%3D%00b%3B
+|c=1|C%3Ac%3D1%3B
+|c=1; d=2|C%3Ac%3D1%3BC%3Ad%3D2%3B
+|c=1; |C%3Ac%3D1%3B
+# crashed in 7.4.5
+|c=ab%zzz; d=1|C%3Ac%3Dabz%3BC%3Ad%3D1%3B
+|LCSESSION=0123456789abcdef0123456789abcdef|C%3ALCSESSION%3D0123456789abcdef0123456789abcdef%3B
+|c=a b ; d= x|C%3Ac%3Da+b+%3BC%3Ad%3D+x%3B
+|  c=1|C%3Ac%3D1%3B
+|c=1;|C%3Ac%3D1%3B
+| |
+|;|C%3A%3B%3D%3B
+a=1|c=%0D%0A; d=%zz|a%3D1%3BC%3Ac%3D%0D%0A%3BC%3Ad%3D%3B

@@ -38,6 +38,9 @@ MAC_ENGINES = ['oxtb7.app', 'Standalone-Community.app', 'Installer.app', 'server
 MAC_ONLY = ['revbrowser', 'revfont', 'revspeech']
 
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+
 def expected_files(folder):
     name = os.path.basename(os.path.normpath(folder))
     if name.startswith('win-'):
@@ -53,8 +56,10 @@ def expected_files(folder):
     raise SystemExit('cannot tell the platform from the folder name %r' % name)
 
 
-def server_test(folder):
-    """Run every tests/smoke/*.lc; each must print its .expected exactly."""
+def server_test(folder, cgi=True):
+    """Run every tests/smoke/*.lc; each must print its .expected exactly.
+    Then, unless cgi is False, the CGI requests of tests/smoke/cgi
+    (server_cgi_check.py)."""
     name = os.path.basename(os.path.normpath(folder))
     exe = os.path.join(folder, 'server-community' + ('.exe' if name.startswith('win-') else ''))
     smoke = os.path.join(ROOT, 'tests', 'smoke')
@@ -83,6 +88,11 @@ def server_test(folder):
             ok = False
         else:
             print('%s passed' % base)
+    # the engine as a web server starts it: CGI requests (tests/smoke/cgi)
+    if cgi:
+        import server_cgi_check
+        if not server_cgi_check.check(exe):
+            ok = False
     return ok
 
 

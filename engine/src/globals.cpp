@@ -238,6 +238,9 @@ real8 MCsockettimeout = 10.0;
 real8 MCmaxwait = 60.0;
 uint2 MCnfiles;
 uint2 MCnprocesses;
+// True once X_close has started taking the engine apart: a signal that
+// comes from then on must not send a message to a stack (dsklnx.cpp)
+bool MCengineclosing = false;
 uint2 MCnsockets;
 MCStack **MCusing;
 uint2 MCnusing;
@@ -636,6 +639,7 @@ void X_clear_globals(void)
 	MCmaxwait = 60.0;
 	MCnfiles = 0;
 	MCnprocesses = 0;
+	MCengineclosing = false;
 	MCnsockets = 0;
 	MCusing = nil;
 	MCnusing = 0;
@@ -1290,6 +1294,10 @@ bool X_open(int argc, MCStringRef argv[], MCStringRef envp[])
 
 int X_close(void)
 {
+	// From here on the stacks are being taken apart; a signal that comes
+	// now must not send them a message (see globals.h)
+	MCengineclosing = true;
+
 	// MW-2008-01-18: [[ Bug 5711 ]] Make sure we disable the backdrop here otherwise we
 	//   get crashiness on Windows due to hiding the backdrop calling WindowProc which
 	//   attempts to access stacks that have been deleted...
