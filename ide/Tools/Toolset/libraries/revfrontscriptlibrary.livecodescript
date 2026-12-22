@@ -460,7 +460,7 @@ end oxtbInspectorSections
 # they are what the stack was saved with. In memory only, on each
 # inspector as it opens, as oxtbInspectorSections.
 command oxtbInspectorEffectsColors pTarget, pDark
-   local tStack, tGroup
+   local tStack, tGroup, tHilite
    if word 1 of pTarget is "stack" then
       put the short name of pTarget into tStack
    else
@@ -471,7 +471,14 @@ command oxtbInspectorEffectsColors pTarget, pDark
    put the long id of group "Effect Select" of card "revGraphicEffects" of stack tStack into tGroup
    if pDark then
       set the blendLevel of graphic "background" of tGroup to 88
-      set the backColor of graphic "selection" of tGroup to the hiliteColor
+      -- (a light one, as macOS gives in dark mode, would be under the
+      -- IDE's white words again: a darker blue of the same kind then)
+      put the hiliteColor into tHilite
+      if the number of items of tHilite is 3 and \
+            299 * item 1 of tHilite + 587 * item 2 of tHilite + 114 * item 3 of tHilite > 127500 then
+         put "52,97,153" into tHilite
+      end if
+      set the backColor of graphic "selection" of tGroup to tHilite
    else
       set the blendLevel of graphic "background" of tGroup to 60
       set the backColor of graphic "selection" of tGroup to "181,213,255"

@@ -714,8 +714,8 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn("if: matrix.arch == 'x64'", step)
         self.assertIn('--dark-desktop', step)
         self.assertIn('tools/ci/ui_tour.py OXTB7-windows-${{ matrix.arch }}', step)
-        # Windows' findings are not in the baseline yet
-        self.assertIn('continue-on-error: true', step)
+        # Windows' findings are in the baseline: one that is not fails
+        self.assertNotIn('continue-on-error', step)
         upload = self.step('windows', 'Upload the IDE screenshots')
         self.assertIn('name: ide-screenshots-windows-${{ matrix.arch }}', upload)
 
