@@ -1020,7 +1020,10 @@ command tourLook pStack, pShot, pTitle
    local tCard, tControl, tWidth, tHeight
    put the long id of this card of stack pStack into tCard
    put the width of stack pStack into tWidth
-   put the height of stack pStack into tHeight
+   -- (with the part of the card a window with a menu bar is scrolled by:
+   -- on MacOS the bar is in the system's, and the toolbar's buttons,
+   -- under where it would be, are in the window all the same)
+   put the height of stack pStack + the vScroll of stack pStack into tHeight
    tourBrandCheck pShot, "title", pTitle
    put empty into sWorded
    put empty into sIconShot

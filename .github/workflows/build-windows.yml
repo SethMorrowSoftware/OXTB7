@@ -98,21 +98,19 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-      # The IDE tests (tests/ide), as the Linux build runs them. Some were
-      # written for Linux (its fonts, its sh) and fail on Windows, so the
-      # step reports what fails without failing the build
+      # The IDE tests (tests/ide), as the Linux build runs them; a check
+      # that measures words is skipped where the engine, run without
+      # windows, loads no fonts
       - name: Compile the IDE's scripts and run the IDE tests
-        continue-on-error: true
         timeout-minutes: 30
         shell: pwsh
         run: python tools/ci/ide_checks.py OXTB7-windows-${{ matrix.arch }}
 
-      # Pictures of every IDE window, light and dark (tools/ci/ui_tour.py).
-      # The look's findings on Windows are not in the baseline yet, so the
-      # step reports them without failing the build
+      # Pictures of every IDE window, light and dark (tools/ci/ui_tour.py);
+      # a finding that is not in tools/ci/ui-tour-baseline.txt fails the
+      # build
       - name: IDE screenshots, light and dark
         if: matrix.arch == 'x64'
-        continue-on-error: true
         timeout-minutes: 20
         shell: pwsh
         run: python tools/ci/ui_tour.py OXTB7-windows-${{ matrix.arch }} --out ide-screenshots --dark-desktop --log-pictures 40 --title "IDE screenshots, Windows ${{ matrix.arch }}"

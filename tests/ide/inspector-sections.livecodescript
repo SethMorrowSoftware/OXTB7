@@ -106,6 +106,12 @@ command checkTheEffectsList
    dispatch "oxtbInspectorEffectsColors" to stack "revfrontscriptlibrary" with the long id of card 1 of stack "revPropertyPalette 1", true
    check "dark: the effects panel is darker", the blendLevel of graphic "background" of tGroup, 88
    check "dark: the selected effect's bar is the desktop's selection colour", the backColor of graphic "selection" of tGroup, "53,90,140"
+   -- a light selection colour (macOS's in dark mode) would not show the
+   -- IDE's white words: a darker blue is under them
+   set the hiliteColor to "179,215,255"
+   dispatch "oxtbInspectorEffectsColors" to stack "revfrontscriptlibrary" with the long id of card 1 of stack "revPropertyPalette 1", true
+   check "dark: a light selection colour is not put under the white words", the backColor of graphic "selection" of tGroup, "52,97,153"
+   set the hiliteColor to "53,90,140"
    dispatch "oxtbInspectorEffectsColors" to stack "revfrontscriptlibrary" with the long id of card 1 of stack "revPropertyPalette 1", false
    check "light: the effects panel is as saved", the blendLevel of graphic "background" of tGroup, 60
    check "light: the selected effect's bar is as saved", the backColor of graphic "selection" of tGroup, "181,213,255"
