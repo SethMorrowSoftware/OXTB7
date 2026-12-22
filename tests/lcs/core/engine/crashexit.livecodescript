@@ -110,6 +110,17 @@ private function _RunSignal pSignal, pPreload
    return tStatus & return & tOutput
 end _RunSignal
 
+-- What the C compiler needs to build a library this engine can preload:
+-- a 32-bit x86 engine on a 64-bit system takes a 32-bit library, which the
+-- loader otherwise refuses ("wrong ELF class") and the test would run
+-- without it.
+private function _CompilerFlags
+   if the processor is "x86" then
+      return "-m32 -shared -fPIC"
+   end if
+   return "-shared -fPIC"
+end _CompilerFlags
+
 -- Builds exit_handler_marker.c into a library in the temporary folder:
 -- its path, or empty when there is no C compiler to build it with.
 private function _BuildMarker
@@ -120,7 +131,7 @@ private function _BuildMarker
    if shell("command -v cc") is empty then
       return empty
    end if
-   put shell(format("cc -shared -fPIC -o \"%s\" \"%s\"", tLibrary, tSource)) into tOutput
+   put shell(format("cc %s -o \"%s\" \"%s\"", _CompilerFlags(), tLibrary, tSource)) into tOutput
    if the result is not empty or there is not a file tLibrary then
       TestDiagnostic "cc could not build the marker:" && tOutput
       return empty
@@ -207,7 +218,7 @@ private function _BuildKillRecorder
    if shell("command -v cc") is empty then
       return empty
    end if
-   put shell(format("cc -shared -fPIC -o \"%s\" \"%s\" -ldl", tLibrary, tSource)) into tOutput
+   put shell(format("cc %s -o \"%s\" \"%s\" -ldl", _CompilerFlags(), tLibrary, tSource)) into tOutput
    if the result is not empty or there is not a file tLibrary then
       TestDiagnostic "cc could not build the kill recorder:" && tOutput
       return empty
