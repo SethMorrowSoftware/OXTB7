@@ -417,6 +417,8 @@ command oxtbInterfaceSizeApply
    end repeat
    set the pixelScale to tScale
    oxtbInterfaceOnScreen
+   -- (and each of OXTB7's windows that opens later)
+   if oxtbInterfaceSize() is not 100 then oxtbInterfaceFitWatchLater
 end oxtbInterfaceSizeApply
 
 -- Whether the engine can keep a stack at its own size under a larger
@@ -497,7 +499,7 @@ end oxtbInterfaceStackScale
 -- (a window that runs off the bottom of a screen too small for it is
 -- left to). The user's stacks are left where they are.
 private command oxtbInterfaceOnScreen
-   local tScreen, tRect, tDX, tDY, tToolset, tTop
+   local tScreen, tToolset
    if kToolsStack is among the lines of the openStacks then oxtbToolsModern
    put the working screenRect into tScreen
    -- (the Toolset folder this library is in: .../Toolset/libraries/x)
@@ -510,22 +512,103 @@ private command oxtbInterfaceOnScreen
       try
          if not the visible of stack tStack then next repeat
          if not (the effective filename of stack tStack begins with tToolset) then next repeat
-         put item 2 of tScreen + 24 into tTop
-         if tStack is not kToolbarStack and kToolbarStack is among the lines of the openStacks then
-            put max(tTop, the bottom of stack kToolbarStack + 24) into tTop
-         end if
-         put the rect of stack tStack into tRect
-         put min(0, item 3 of tScreen - item 3 of tRect) into tDX
-         put max(tDX, min(0, item 1 of tScreen - item 1 of tRect)) into tDX
-         put min(0, item 4 of tScreen - item 4 of tRect) into tDY
-         put max(tDY, min(0, tTop - item 2 of tRect)) into tDY
-         if tDX is not 0 or tDY is not 0 then
-            set the topLeft of stack tStack to item 1 of tRect + tDX, item 2 of tRect + tDY
-         end if
+         oxtbInterfaceKeepOn the long id of stack tStack, tScreen
       catch tError
       end try
    end repeat
 end oxtbInterfaceOnScreen
+
+-- pStack (a long id) moved onto tScreen (the working screenRect), as
+-- oxtbInterfaceOnScreen says. At a size other than 100%, a window larger
+-- than the screen that can be resized is first made as large as the
+-- screen holds (below the toolbar, as far as its minimum size allows),
+-- so its bottom and right are on the screen too: at 125% a 1280 by 800
+-- screen holds 983 by 615 of OXTB7's pixels, less than the Script
+-- Editor's or the Inspector's usual size. At 100% nothing is resized.
+private command oxtbInterfaceKeepOn pStack, pScreen
+   local tTop, tRect, tDX, tDY, tName
+   put the short name of pStack into tName
+   put item 2 of pScreen + 24 into tTop
+   if tName is not kToolbarStack and kToolbarStack is among the lines of the openStacks then
+      put max(tTop, the bottom of stack kToolbarStack + 24) into tTop
+   end if
+   if oxtbInterfaceSize() is not 100 and the resizable of pStack then
+      put the rect of pStack into tRect
+      if item 3 of tRect - item 1 of tRect > item 3 of pScreen - item 1 of pScreen then
+         set the width of pStack to max(the minWidth of pStack, item 3 of pScreen - item 1 of pScreen)
+      end if
+      if item 4 of tRect - item 2 of tRect > item 4 of pScreen - tTop then
+         set the height of pStack to max(the minHeight of pStack, item 4 of pScreen - tTop)
+      end if
+   end if
+   put the rect of pStack into tRect
+   put min(0, item 3 of pScreen - item 3 of tRect) into tDX
+   put max(tDX, min(0, item 1 of pScreen - item 1 of tRect)) into tDX
+   put min(0, item 4 of pScreen - item 4 of tRect) into tDY
+   put max(tDY, min(0, tTop - item 2 of tRect)) into tDY
+   if tDX is not 0 or tDY is not 0 then
+      set the topLeft of pStack to item 1 of tRect + tDX, item 2 of tRect + tDY
+   end if
+end oxtbInterfaceKeepOn
+
+-- OXTB7's windows as they open at a size other than 100%, onto the
+-- screen as oxtbInterfaceKeepOn moves them: an Inspector, a Script
+-- Editor, the Message Box or a dialog opened after the size was chosen
+-- opens where it opens at 100%, partly off a screen that now holds fewer
+-- of its pixels. Most of them open with no message a library sees (the
+-- engine sends an IDE stack's messages to no front script), so this looks
+-- at the open stacks twice a second, while the size is not 100%: a window
+-- not seen before, or whose size changed (the Inspector grows and shrinks
+-- with its pane), is moved onto the screen; one only moved is where the
+-- user put it. At 100% it does not run, and a stack being made is never
+-- moved.
+local sFitSeen, sFitWatching
+-- (pScreen: a screen's working rect other than this one's, for a test)
+command oxtbInterfaceFitWatch pScreen
+   local tScreen, tRect, tSeen, tStack
+   put false into sFitWatching
+   if not oxtbInterfaceSizable() or oxtbInterfaceSize() is 100 then
+      put empty into sFitSeen
+      exit oxtbInterfaceFitWatch
+   end if
+   put the working screenRect into tScreen
+   if pScreen is not empty then put pScreen into tScreen
+   repeat for each line tName in the openStacks
+      try
+         put the long id of stack tName into tStack
+         if the mode of tStack < 1 or the mode of tStack > 5 then next repeat
+         if not the visible of tStack then next repeat
+         if not oxtbInterfaceIdeStack(tStack) then next repeat
+         put the rect of tStack into tRect
+         if tStack is among the keys of sFitSeen then
+            put sFitSeen[tStack] into tSeen
+            if item 3 of tRect - item 1 of tRect is item 3 of tSeen - item 1 of tSeen and \
+                  item 4 of tRect - item 2 of tRect is item 4 of tSeen - item 2 of tSeen then
+               put tRect into sFitSeen[tStack]
+               next repeat
+            end if
+         end if
+         oxtbInterfaceKeepOn tStack, tScreen
+         put the rect of tStack into sFitSeen[tStack]
+      catch tError
+      end try
+   end repeat
+   -- (a window closed is forgotten, so it is placed again when it opens)
+   repeat for each key tStack in sFitSeen
+      try
+         if there is not a tStack or the mode of tStack is 0 then delete variable sFitSeen[tStack]
+      catch tError
+         delete variable sFitSeen[tStack]
+      end try
+   end repeat
+   if pScreen is empty then oxtbInterfaceFitWatchLater
+end oxtbInterfaceFitWatch
+
+private command oxtbInterfaceFitWatchLater
+   if sFitWatching is true then exit oxtbInterfaceFitWatchLater
+   put true into sFitWatching
+   send "oxtbInterfaceFitWatch" to me in 500 milliseconds
+end oxtbInterfaceFitWatchLater
 
 -- The Toolbar look menu's choice: pName as it shows it, pMenu the menu
 command oxtbPrefsLookPicked pName, pMenu
