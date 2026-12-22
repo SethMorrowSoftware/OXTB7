@@ -35,6 +35,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.normpath(os.path.join(HERE, '..', '..'))
 TESTS = os.path.join(REPO, 'tests', 'lcs')
 BASELINE = os.path.join(HERE, 'lcs-tests-baseline.txt')
+# the runner's log of every assertion, written where it runs
+TAP_LOG = '_test_suite.log'
+# how many of a failed test's lines are printed
+WHY_LINES = 12
 RUNNER = '_testrunner.livecodescript'
 # The runner asks tput for its colours and prints whatever comes back, an
 # error included: with no TERM (as on a CI runner) every result line read
@@ -87,6 +91,28 @@ def parse(output):
     return results, summary
 
 
+def read_tap(folder):
+    """The runner's own log (_test_suite.log): each test's assertions"""
+    try:
+        with open(os.path.join(folder, TAP_LOG), encoding='utf-8', errors='replace') as f:
+            return f.read()
+    except OSError:
+        return ''
+
+
+def why(tap, name):
+    """The lines of the runner's log that say why test "<file>: <test>"
+    failed: its assertions that are not ok, and what it wrote beside them"""
+    head = '### %s %s' % tuple(name.split(': ', 1))
+    found, inside = [], False
+    for line in tap.splitlines():
+        if line.startswith('### '):
+            inside = line.strip() == head
+        elif inside and line.strip() and not line.startswith('ok'):
+            found.append(line.rstrip())
+    return found
+
+
 def compare(results, known):
     """(new failures, baseline entries that passed)"""
     failed = [n for o, n in results if o in ('FAIL', 'XPASS')]
@@ -98,8 +124,9 @@ def compare(results, known):
 
 
 def run(engine, timeout):
-    """Runs the tests in a copy of tests/lcs; (status, output), status None
-    when the runner ran out of time."""
+    """Runs the tests in a copy of tests/lcs; (status, output, the
+    runner's log of every assertion), status None when the runner ran out
+    of time."""
     work = tempfile.mkdtemp(prefix='oxtb7-lcs-')
     try:
         folder = os.path.join(work, 'lcs')
@@ -111,9 +138,9 @@ def run(engine, timeout):
         try:
             p = subprocess.run([os.path.abspath(engine), '-ui', RUNNER, 'run'], cwd=folder, env=env,
                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=timeout)
-            return p.returncode, p.stdout.decode('utf-8', 'replace')
+            return p.returncode, p.stdout.decode('utf-8', 'replace'), read_tap(folder)
         except subprocess.TimeoutExpired as e:
-            return None, (e.stdout or b'').decode('utf-8', 'replace')
+            return None, (e.stdout or b'').decode('utf-8', 'replace'), read_tap(folder)
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
@@ -129,10 +156,11 @@ def main(argv=None):
         print('no engine: %s' % args.engine)
         return 2
     known = read_baseline(args.baseline)
-    status, output = run(args.engine, args.timeout)
+    status, output, tap = run(args.engine, args.timeout)
     if args.log:
         with open(args.log, 'w', encoding='utf-8') as f:
             f.write(ANSI.sub('', output))
+            f.write('\n' + tap)
     results, summary = parse(output)
     counts = {}
     for outcome, name in results:
@@ -143,6 +171,8 @@ def main(argv=None):
         if outcome in ('FAIL', 'XPASS'):
             print('  %-5s %s%s' % (outcome, name,
                                    ' (in the baseline)' if name in known else ''))
+            for line in why(tap, name)[:WHY_LINES]:
+                print('        | ' + line)
     new, fixed = compare(results, known)
     ok = True
     if status is None:

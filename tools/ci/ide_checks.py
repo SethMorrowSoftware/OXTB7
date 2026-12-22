@@ -136,7 +136,8 @@ def ide_tests(engine, package, work):
             for line in failed:
                 print('::error title=%s::%s' % (name, line))
             if 'DONE' not in lines:
-                print('::error title=%s::the test did not finish' % name)
+                print('::error title=%s::the test did not finish; its last line was: %s'
+                      % (name, lines[-1] if lines else '(none)'))
         elif skipped:
             print('%s: %d passed, %d skipped' % (name, len(lines) - 1 - len(skipped), len(skipped)))
             for line in skipped:

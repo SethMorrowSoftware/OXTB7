@@ -108,7 +108,7 @@ class MainTest(unittest.TestCase):
 
     def main(self, status, out):
         engine = os.path.abspath(__file__)  # a file that exists
-        with mock.patch.object(lcs_tests, 'run', lambda e, t: (status, out)), \
+        with mock.patch.object(lcs_tests, 'run', lambda e, t: (status, out, '')), \
                 mock.patch('sys.stdout'):
             return lcs_tests.main([engine])
 
@@ -206,6 +206,26 @@ class WorkflowTest(unittest.TestCase):
             text = f.read()
         self.assertIn('tools/ci/ui_tour.py OXTB7-mac --out ide-screenshots --dark-desktop', text)
         self.assertIn('name: ide-screenshots-mac', text)
+
+
+class Why(unittest.TestCase):
+    TAP = ('### core/files/files TestLaunch\n\nok - first\nnot ok - textEdit has been launched\n'
+           '# a note\n\n### core/files/files TestLaunchWith\n\nok - other\n'
+           'not ok # Subprocess exited with status 11\n')
+
+    def test_a_failed_tests_lines_are_its_own(self):
+        self.assertEqual(lcs_tests.why(self.TAP, 'core/files/files: TestLaunch'),
+                         ['not ok - textEdit has been launched', '# a note'])
+        self.assertEqual(lcs_tests.why(self.TAP, 'core/files/files: TestLaunchWith'),
+                         ['not ok # Subprocess exited with status 11'])
+
+    def test_a_test_not_in_the_log_has_none(self):
+        self.assertEqual(lcs_tests.why(self.TAP, 'core/files/files: TestOther'), [])
+        self.assertEqual(lcs_tests.why('', 'core/files/files: TestLaunch'), [])
+
+    def test_the_log_is_the_runners(self):
+        with open(os.path.join(ROOT, 'tests', 'lcs', '_testrunner.livecodescript'), encoding='utf-8') as f:
+            self.assertIn('constant kLogFilename = "%s"' % lcs_tests.TAP_LOG, f.read())
 
 
 if __name__ == '__main__':
