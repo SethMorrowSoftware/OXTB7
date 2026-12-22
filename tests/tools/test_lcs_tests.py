@@ -4,6 +4,7 @@ baseline, what fails the check, and that build-linux.yml runs it.
 
     python3 -m unittest discover -s tests/tools"""
 
+import io
 import os
 import re
 import sys
@@ -170,16 +171,17 @@ class RunTest(unittest.TestCase):
 
 class WorkflowTest(unittest.TestCase):
 
-    def test_build_linux_runs_them_and_x86_64_must_pass(self):
+    def test_build_linux_runs_them_and_they_must_pass(self):
         with open(os.path.join(ROOT, '.github', 'workflows', 'build-linux.yml'), encoding='utf-8') as f:
             text = f.read()
         step = text[text.index('- name: LiveCode Script tests\n'):]
         step = step[:step.index('\n\n')]
-        # not under qemu; and only x86_64, whose failures the baseline
-        # has, fails the build
+        # not under qemu; everywhere else a failure that neither baseline
+        # has fails the build
         self.assertIn("if: matrix.arch != 'arm'", step)
-        self.assertIn("continue-on-error: ${{ matrix.arch != 'x86_64' }}", step)
-        self.assertIn('python3 tools/ci/lcs_tests.py linux-${{ matrix.arch }}-bin/standalone-community', step)
+        self.assertNotIn('continue-on-error', step)
+        self.assertIn('python3 tools/ci/lcs_tests.py linux-${{ matrix.arch }}-bin/standalone-community'
+                      ' --platform linux-${{ matrix.arch }}', step)
         # after the build, before the package that is uploaded
         self.assertLess(text.index('- name: Build\n'), text.index('- name: LiveCode Script tests\n'))
 
@@ -226,6 +228,26 @@ class Why(unittest.TestCase):
     def test_the_log_is_the_runners(self):
         with open(os.path.join(ROOT, 'tests', 'lcs', '_testrunner.livecodescript'), encoding='utf-8') as f:
             self.assertIn('constant kLogFilename = "%s"' % lcs_tests.TAP_LOG, f.read())
+
+
+class PlatformBaseline(unittest.TestCase):
+    def test_a_builds_own_file_is_beside_the_baseline(self):
+        path = lcs_tests.platform_baseline(lcs_tests.BASELINE, 'linux-x86')
+        self.assertEqual(path, os.path.join(ROOT, 'tools', 'ci', 'lcs-tests-baseline-linux-x86.txt'))
+        self.assertEqual(lcs_tests.read_baseline(path),
+                         {'core/engine/localproperties: TestCenturyCutOff': False})
+
+    def test_a_build_with_none_has_none(self):
+        self.assertIsNone(lcs_tests.platform_baseline(lcs_tests.BASELINE, 'linux-x86_64'))
+        self.assertIsNone(lcs_tests.platform_baseline(lcs_tests.BASELINE, None))
+
+    def test_its_tests_are_known_with_that_platform_only(self):
+        out = 'FAIL:  core/engine/localproperties: TestCenturyCutOff [1/2]\n1 OF 2 TESTS FAILED\n'
+        for platform, status in (('linux-x86', 0), ('linux-arm64', 1), (None, 1)):
+            argv = [os.path.abspath(__file__)] + (['--platform', platform] if platform else [])
+            with mock.patch.object(lcs_tests, 'run', lambda e, t: (1, out, '')), \
+                    mock.patch('sys.stdout', new_callable=io.StringIO):
+                self.assertEqual(lcs_tests.main(argv), status, platform)
 
 
 if __name__ == '__main__':

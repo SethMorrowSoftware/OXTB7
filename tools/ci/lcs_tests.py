@@ -2,7 +2,7 @@
 """Run LiveCode 7's own engine tests (tests/lcs) with an engine of a build
 and compare the failures with a baseline.
 
-    python3 tools/ci/lcs_tests.py <engine> [--baseline FILE] [--log FILE]
+    python3 tools/ci/lcs_tests.py <engine> [--baseline FILE] [--platform NAME] [--log FILE]
 
 <engine> is the standalone engine of a build (standalone-community in
 linux-<arch>-bin), which runs tests/lcs/_testrunner.livecodescript with -ui,
@@ -91,6 +91,16 @@ def parse(output):
     return results, summary
 
 
+def platform_baseline(baseline, platform):
+    """The file of what fails on one build only (a 32-bit engine's dates
+    after 2038), or None: lcs-tests-baseline-<platform>.txt beside the
+    baseline"""
+    if not platform:
+        return None
+    path = '%s-%s.txt' % (os.path.splitext(baseline)[0], platform)
+    return path if os.path.isfile(path) else None
+
+
 def read_tap(folder):
     """The runner's own log (_test_suite.log): each test's assertions"""
     try:
@@ -149,6 +159,8 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     ap.add_argument('engine', help='the standalone engine of a build')
     ap.add_argument('--baseline', default=BASELINE)
+    ap.add_argument('--platform', help='a build\'s name, as linux-x86: the tests of '
+                    'lcs-tests-baseline-<name>.txt, beside the baseline, are known too')
     ap.add_argument('--log', help='write the runner\'s whole output here')
     ap.add_argument('--timeout', type=int, default=900, help='seconds (default: %(default)s)')
     args = ap.parse_args(argv)
@@ -156,6 +168,9 @@ def main(argv=None):
         print('no engine: %s' % args.engine)
         return 2
     known = read_baseline(args.baseline)
+    also = platform_baseline(args.baseline, args.platform)
+    if also:
+        known.update(read_baseline(also))
     status, output, tap = run(args.engine, args.timeout)
     if args.log:
         with open(args.log, 'w', encoding='utf-8') as f:

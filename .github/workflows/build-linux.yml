@@ -3,7 +3,7 @@
 # folder with tools/package.py, starts that IDE under a virtual display
 # (tools/ci/ide_smoke.py), compiles its scripts and runs the IDE tests
 # with its engine (tools/ci/ide_checks.py), and keeps both as artifacts.
-# On x86_64 it also runs LiveCode 7's engine tests, tests/lcs
+# On x86_64, arm64 and x86 it also runs LiveCode 7's engine tests, tests/lcs
 # (tools/ci/lcs_tests.py).
 #
 # Ubuntu 24.04 with GCC 13, the toolchain OXT Lite 7's Linux builds used.
@@ -121,16 +121,14 @@ jobs:
 
       # LiveCode 7's own engine tests (tests/lcs, about 320 test handlers in
       # under a minute), with the standalone engine and -ui, against
-      # tools/ci/lcs-tests-baseline.txt. The baseline was made on x86_64,
-      # where a failure not in it fails the build; on arm64 and 32-bit
-      # x86 the step reports what fails without failing the build, until
-      # the baseline has their failures. (Not on 32-bit ARM, whose engine
-      # runs under qemu, started again for each test file.)
+      # tools/ci/lcs-tests-baseline.txt and, for what fails with one
+      # build's engine only, lcs-tests-baseline-linux-<arch>.txt. A
+      # failure in neither fails the build. (Not on 32-bit ARM, whose
+      # engine runs under qemu, started again for each test file.)
       - name: LiveCode Script tests
         if: matrix.arch != 'arm'
-        continue-on-error: ${{ matrix.arch != 'x86_64' }}
         timeout-minutes: 20
-        run: python3 tools/ci/lcs_tests.py linux-${{ matrix.arch }}-bin/standalone-community --log lcs-tests.log
+        run: python3 tools/ci/lcs_tests.py linux-${{ matrix.arch }}-bin/standalone-community --platform linux-${{ matrix.arch }} --log lcs-tests.log
 
       - name: Upload the LiveCode Script tests' log
         if: always() && matrix.arch != 'arm'
