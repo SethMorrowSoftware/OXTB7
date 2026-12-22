@@ -89,7 +89,7 @@ jobs:
         run: >
           python3 tools/ci/lcs_tests.py
           mac-bin/Standalone-Community.app/Contents/MacOS/Standalone-Community
-          --log lcs-tests.log
+          --platform macos --log lcs-tests.log
 
       - name: Upload the LiveCode Script tests' log
         if: always()

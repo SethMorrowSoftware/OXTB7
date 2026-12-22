@@ -317,7 +317,8 @@ def run_ide(ide, package, env, log, out_dir, timeout):
             text = f.read()
     run = parse_log(text)
     if not run['done']:
-        run['ended'], run['where'] = ended, where
+        # (with the log's last lines: what the tour last said it did)
+        run['ended'], run['where'] = ended, ['log: ' + l for l in text.splitlines()[-4:]] + where
     return run
 
 

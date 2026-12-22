@@ -819,7 +819,10 @@ on tour_plugins
    -- (the menu's items are found in its text, built as a click builds it)
    send "mouseDown 1" to button "Development" of stack "revMenubar"
    repeat for each item tName in kPlugins
+      -- (each a line in the log: a run that stops here says at which)
+      tourRecord "INFO plugins: opening" && tName
       send "menuPick" && quote & "Plugins|" & tName & quote to button "Development" of stack "revMenubar"
+      tourRecord "INFO plugins: opened" && tName & ", mode" && the mode of stack tName
       tourWait 800
       tourShot tName, "plugins-" & toLower(tName)
       -- (the sample plugin's Help tab is its second card)
@@ -827,7 +830,9 @@ on tour_plugins
          go card "Help" of stack tName
          tourShot tName, "plugins-revexample-help"
       end if
+      tourRecord "INFO plugins: closing" && tName
       close stack tName
+      tourRecord "INFO plugins: closed" && tName
    end repeat
 end tour_plugins
 

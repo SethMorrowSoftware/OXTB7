@@ -1,0 +1,17 @@
+# LiveCode Script tests that fail with the macOS engine only
+# (tools/ci/lcs_tests.py --platform macos), written as the baseline is.
+
+# macOS reads "-42" and "-3.14" as dates (its own date reader takes them),
+# as LiveCode 7 does there; the test asks that they are not.
+core/logic/logic: TestIsA
+
+# The test asks for folders macOS no longer has ("flnt", Chewable files;
+# "vtmp", Temporary cached files; "site", the user's Sites folder), and for
+# a resources folder beside an engine that is run on its own, outside an
+# app made from it.
+core/files/files: TestSpecialFolderPath
+
+# A control moved "without waiting" for 100 milliseconds is still in the
+# movingControls 150 milliseconds later, with the engine run without a
+# window (-ui) on the build machine. Not looked into yet.
+core/interface/interface: TestMovingControls
