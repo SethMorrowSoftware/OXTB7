@@ -569,6 +569,11 @@ MCRepeat::MCRepeat()
 	loopvar = NULL;
 	step = NULL;
 	statements = NULL;
+	// OXTB7: a "repeat <n> times" has no unit and no step, and both were
+	// left as whatever the memory held (Valgrind: a jump on it in
+	// MCKeywordsExecRepeatFor). Neither is used by such a loop.
+	each = FU_UNDEFINED;
+	stepval = 1.0;
 }
 
 MCRepeat::~MCRepeat()

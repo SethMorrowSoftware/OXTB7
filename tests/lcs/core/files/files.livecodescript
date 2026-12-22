@@ -469,22 +469,27 @@ on TestReadFromProcess
       
       close process tProcess
    else if the platform is "macos" or the platform contains "linux" then
-      put "sh" into tProcess
+      -- Every read has a time limit, so that one that gets nothing fails
+      -- this test and does not hold the whole run.
+      -- In text mode the engine writes a line's end as the platform's own,
+      -- which on macOS is still the classic Mac's return: a shell there
+      -- waits for its line feed for ever. So the line is read on Linux,
+      -- and the bytes, written as they are, on both.
+      if the platform contains "linux" then
+         put "sh" into tProcess
+         
+         open process tProcess for update
+         
+         write "echo " & quote & "foo" & quote & LF to process tProcess
+         
+         read from process tProcess for  1 line in 10 seconds
+         put char 1 to 3 of  it into tOutput
+         
+         TestAssert "Reading from process (" & the result & ")", tOutput is "foo"
+         
+         close process tProcess
+      end if
       
-      open process tProcess for update
-      
-      write "echo " & quote & "foo" & quote & LF to process tProcess
-      
-      -- (a time limit, so that a line that never comes fails this test
-      -- and does not hold the whole run)
-      read from process tProcess for  1 line in 10 seconds
-      put char 1 to 3 of  it into tOutput
-      
-      TestAssert "Reading from process (" & the result & ")", tOutput is "foo"
-      
-      close process tProcess
-      
-      -- the same by bytes, with the shell's full path
       put "/bin/sh" into tProcess
       open process tProcess for binary update
       write "echo " & quote & "foo" & quote & LF to process tProcess

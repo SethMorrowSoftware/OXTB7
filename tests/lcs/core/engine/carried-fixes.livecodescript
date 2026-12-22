@@ -326,3 +326,77 @@ on TestSecondsNoCalendarReachesDoNotCrash
       TestAssert "seconds" && tSeconds && "do not crash the engine", true
    end repeat
 end TestSecondsNoCalendarReachesDoNotCrash
+
+-- Deleting the default stack with no stack window open (an engine run with
+-- -ui, a standalone that has closed its windows) left the default stack
+-- empty or pointing at the deleted stack, and the next use of it read
+-- memory that was gone: signal 11 on 7.4.5. The home stack is the default
+-- then. Here a stack is open (the test runner's), so the case itself runs
+-- in an engine of its own: _defaultstackdeleted.livecodescript.
+on TestDeletingTheDefaultStackLeavesADefaultStack
+   local tWas
+   put the defaultStack into tWas
+   create stack "CarriedDefaultA"
+   set the defaultStack to "CarriedDefaultA"
+   delete stack "CarriedDefaultA"
+   TestAssert "there is a default stack after the default stack is deleted", the defaultStack is not empty
+   TestAssert "it is not the deleted stack", "CarriedDefaultA" is not in the defaultStack
+   create stack "CarriedDefaultB"
+   TestAssert "a stack can be created then", there is a stack "CarriedDefaultB"
+   delete stack "CarriedDefaultB"
+   set the defaultStack to tWas
+   TestAssert "the default stack can be set back", the defaultStack is tWas
+end TestDeletingTheDefaultStackLeavesADefaultStack
+
+on TestDeletingTheDefaultStackWithNoWindowOpen
+   if the platform is "win32" or the environment is "server" or the environment is "mobile" then
+      TestSkip "deleting the default stack with no window open", "the case runs a stack with -ui from a shell"
+      exit TestDeletingTheDefaultStackWithNoWindowOpen
+   end if
+   local tEngine, tStack, tOutput, tStatus
+   set the itemDelimiter to ":"
+   -- (the address is <host>:<engine path>)
+   put item 2 to -1 of the address into tEngine
+   put the effective filename of me into tStack
+   set the itemDelimiter to slash
+   put "_defaultstackdeleted.livecodescript" into item -1 of tStack
+   put shell(format("\"%s\" -ui \"%s\" 2>&1", tEngine, tStack)) into tOutput
+   put the result into tStatus
+   TestDiagnostic "status" && tStatus & ", output:" && tOutput
+   TestAssert "the engine ends well (" & tStatus & ")", tStatus is empty or tStatus is 0
+   TestAssert "the home stack is the default after the delete", \
+         tOutput contains "after delete: stack " & quote & "_defaultStackDeleted" & quote
+   TestAssert "a stack can be created and made the default then", \
+         tOutput contains "now: stack " & quote & "DefaultB" & quote
+end TestDeletingTheDefaultStackWithNoWindowOpen
+
+-- Each run of styled text keeps its own font, size and style through a
+-- save: the saved file names fonts by their place in a table, and the
+-- lookup compared more bytes than an entry has.
+on TestStyledRunsKeepTheirFontsThroughASave
+   local tFile, tFonts, tRun, tStack
+   put specialFolderPath("temporary") & "/oxtb7-font-table-" & the milliseconds & ".livecode" into tFile
+   create stack "FontTableSaved"
+   put the long id of stack "FontTableSaved" into tStack
+   set the defaultStack to "FontTableSaved"
+   create field "Styled"
+   put "one two three four five six" into field "Styled"
+   put "Courier,12,bold" & return & "Helvetica,18,italic" & return & "Times,9,plain" & return & \
+         "Courier,14,plain" & return & "Helvetica,18,bold" & return & "Times,24,italic" into tFonts
+   repeat with tRun = 1 to 6
+      set the textFont of word tRun of field "Styled" to item 1 of line tRun of tFonts
+      set the textSize of word tRun of field "Styled" to item 2 of line tRun of tFonts
+      set the textStyle of word tRun of field "Styled" to item 3 of line tRun of tFonts
+   end repeat
+   save stack "FontTableSaved" as tFile
+   TestAssert "the stack is saved (" & the result & ")", there is a file tFile
+   delete stack "FontTableSaved"
+   set the defaultStack to the short name of stack tFile
+   repeat with tRun = 1 to 6
+      TestAssert "word" && tRun && "keeps" && line tRun of tFonts, \
+            the textFont of word tRun of field "Styled" & comma & the textSize of word tRun of field "Styled" & comma & \
+            the textStyle of word tRun of field "Styled" is line tRun of tFonts
+   end repeat
+   delete stack "FontTableSaved"
+   delete file tFile
+end TestStyledRunsKeepTheirFontsThroughASave
