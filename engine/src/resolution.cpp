@@ -114,8 +114,12 @@ void MCResListScreenPixelScales(bool p_plural, uindex_t& r_count, double *&r_lis
 	t_limit = p_plural ? t_display_count : 1;
 	
     MCAutoArray<double> t_list;
+	// OXTB7 (from OXT-Beyond): with no display (the engine run with -ui
+	// where no window system is running) there is no first display to
+	// read, and "the screenPixelScale" crashed the engine there. A scale
+	// of 1, as for an unscaled screen.
 	for (uint32_t i = 0; i < t_limit; i++)
-		t_list . Push(t_displays[i].pixel_scale);
+		t_list . Push(i < t_display_count && t_displays != nil ? t_displays[i].pixel_scale : 1.0);
     
     t_list . Take(r_list, r_count);
 }

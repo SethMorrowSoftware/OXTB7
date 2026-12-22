@@ -3332,7 +3332,16 @@ void MCObject::DoGetProperties(MCExecContext& ctxt, uint32_t part, bool p_effect
             else
                 getvariantprop(ctxt, part, (Properties)table[tablesize].value, p_effective, &t_value);
 
-            if (!ctxt . HasError())
+            // OXTB7 (from OXT-Beyond): a property in the table above that
+            // this kind of object does not answer (an EPS's postScript and
+            // pageCount, a video clip's playLoudness) makes getprop return
+            // false WITHOUT throwing, leaving t_value nil. Storing nil
+            // crashed the engine on "the properties of the templateEPS" and
+            // of the templateVideoClip (and of any EPS or video clip). Such
+            // a key is left out: there is no value to give. Every object
+            // whose properties were answered before gets the array it got
+            // before.
+            if (!ctxt . HasError() && *t_value != nil)
                 MCArrayStoreValue(*t_array, false, MCNAME(t_token), *t_value);
 		}
 		MCerrorlock--;
