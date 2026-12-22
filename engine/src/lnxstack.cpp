@@ -560,6 +560,15 @@ void MCStack::sethints()
         case WM_PALETTE:
         case WM_DRAWER:
             t_decorations |= GDK_DECOR_MENU;
+            // OXTB7: a palette asks for its border too. A resizable one
+            // asked for its title but not its border, and labwc (the
+            // Raspberry Pi OS desktop) frames a utility window only when
+            // it asks for both: the Property Inspector had no title bar
+            // there and could not be moved or closed (LittleNemo, forum
+            // p27847). A palette that cannot be resized already asked for
+            // its border; other windows are as they were
+            if (mode == WM_PALETTE)
+                t_decorations |= GDK_DECOR_BORDER;
             if (mode != WM_PALETTE && view_getrect().width > DECORATION_MINIMIZE_WIDTH)
             {
                 t_decorations |= GDK_DECOR_MINIMIZE;
