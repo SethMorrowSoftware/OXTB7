@@ -81,13 +81,10 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-      # LiveCode 7's own engine tests (tests/lcs) and the IDE tests
-      # (tests/ide), as the Linux build runs them. What fails on Windows
-      # is not in the baselines yet, so the two steps report it without
-      # failing the build
+      # LiveCode 7's own engine tests (tests/lcs), as the Linux build runs
+      # them: on Windows the same tests pass or fail as on Linux
       - name: LiveCode Script tests
         if: matrix.arch == 'x64'
-        continue-on-error: true
         timeout-minutes: 20
         shell: pwsh
         run: python tools/ci/lcs_tests.py win-${{ matrix.arch }}-bin/standalone-community.exe --log lcs-tests.log
@@ -101,6 +98,9 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      # The IDE tests (tests/ide), as the Linux build runs them. Some were
+      # written for Linux (its fonts, its sh) and fail on Windows, so the
+      # step reports what fails without failing the build
       - name: Compile the IDE's scripts and run the IDE tests
         continue-on-error: true
         timeout-minutes: 30
