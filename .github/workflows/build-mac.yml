@@ -130,6 +130,7 @@ jobs:
         run: |
           shopt -s nullglob
           for report in ~/Library/Logs/DiagnosticReports/*; do
+            [ -f "$report" ] || continue
             echo "::group::$report"
             head -c 20000 "$report"
             echo
