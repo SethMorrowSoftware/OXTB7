@@ -14,7 +14,9 @@ on any report.
     exit status is checked here, not their output: the sanitizer's allocator
     refuses the very large blocks some damaged files ask for, so a script
     may say "out of memory" where the ordinary engine says "refused". The
-    ordinary build compares their output (check_build_output.py).
+    ordinary build compares their output (check_build_output.py);
+  - the CGI requests of tests/smoke/cgi (tools/ci/server_cgi_check.py),
+    with the server engine.
 
 AddressSanitizer stops the engine at the first fault it sees (a read or
 write outside a block, a use of freed memory, an overlapping copy) and
@@ -122,6 +124,13 @@ def main(argv=None):
         else:
             print('%s: %s' % (script, 'ran out of time' if status is None else 'exit status %d' % status))
             ok = False
+
+    # and as a web server starts it: the CGI requests of tests/smoke/cgi
+    sys.path.insert(0, HERE)
+    import server_cgi_check
+    os.environ['ASAN_OPTIONS'] = env['ASAN_OPTIONS']
+    if not server_cgi_check.check(server):
+        ok = False
 
     found = reports(folder)
     for name, summary in found:

@@ -1,0 +1,18 @@
+<?lc
+-- What tools/ci/server_cgi_check.py asks for: the keys and values of $_GET,
+-- then those of $_COOKIE with "C:" before each, sorted and URL-encoded, on
+-- one line after "ANSWER:".
+local k, tOut
+put the keys of $_GET into k
+sort k
+repeat for each line x in k
+  put x & "=" & $_GET[x] & ";" after tOut
+end repeat
+put the keys of $_COOKIE into k
+sort k
+repeat for each line x in k
+  put "C:" & x & "=" & $_COOKIE[x] & ";" after tOut
+end repeat
+put urlEncode(tOut) into tOut
+put "ANSWER:" & tOut
+?>
