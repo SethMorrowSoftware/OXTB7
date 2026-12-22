@@ -314,7 +314,9 @@ their pictures and the Tools palette's tools with them. The stacks you
 are making stay at their real size and place on the screen, so you see
 them as their users will. Their menus and tool tips are drawn at the
 Interface size. A stack's size, its text sizes and what it saves stay as
-they are, and an application you build is not affected. On Windows and
+they are, and an application you build is not affected. A larger size
+fits less on the screen, so an OXTB7 window that would open partly off
+it is moved onto it, and made smaller if it can be. On Windows and
 macOS, the desktop's own display settings do this.
 
 ## Making an application

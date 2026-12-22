@@ -415,5 +415,46 @@ class StacksKeepTheirSize(unittest.TestCase):
                         apply_.index('set the pixelScale to tScale'))
 
 
+class WindowsOnTheScreen(unittest.TestCase):
+    """At 125% a 1280 by 800 screen holds 983 by 615 of OXTB7's pixels, so
+    an Inspector, a Script Editor or the Message Box opened after the size
+    was chosen opened partly off it. While the size is not 100%, each of
+    OXTB7's windows is moved (and, if it can be, made smaller) onto the
+    screen as it opens. At 100% nothing runs."""
+
+    def setUp(self):
+        self.lib = read(LIB, 'oxtbtoolbar.livecodescript')
+
+    def test_it_runs_only_at_another_size(self):
+        watch = handler(self.lib, 'oxtbInterfaceFitWatch')
+        self.assertIn('if not oxtbInterfaceSizable() or oxtbInterfaceSize() is 100 then', watch)
+        self.assertLess(watch.index('oxtbInterfaceSize() is 100'), watch.index('oxtbInterfaceKeepOn'))
+        apply_ = handler(self.lib, 'oxtbInterfaceSizeApply')
+        self.assertIn('if oxtbInterfaceSize() is not 100 then oxtbInterfaceFitWatchLater', apply_)
+
+    def test_only_oxtb7s_open_windows_that_are_new_or_resized(self):
+        watch = handler(self.lib, 'oxtbInterfaceFitWatch')
+        self.assertIn('if not oxtbInterfaceIdeStack(tStack) then next repeat', watch)
+        self.assertIn('if the mode of tStack < 1 or the mode of tStack > 5 then next repeat', watch)
+        # a window the user only moved is left where it is
+        self.assertIn('if item 3 of tRect - item 1 of tRect is item 3 of tSeen - item 1 of tSeen and', watch)
+
+    def test_nothing_is_resized_at_100_percent(self):
+        keep = handler(self.lib, 'oxtbInterfaceKeepOn')
+        self.assertIn('if oxtbInterfaceSize() is not 100 and the resizable of pStack then', keep)
+        self.assertLess(keep.index('oxtbInterfaceSize() is not 100'), keep.index('set the width of pStack'))
+
+    def test_the_ide_test_and_the_tour_look(self):
+        ide = read('tests', 'ide', 'interface-size.livecodescript')
+        self.assertIn('checkWindowsFitTheScreen tLib, true', ide)
+        self.assertIn('checkWindowsFitTheScreen tLib, false', ide)
+        tour = read('tools', 'ci', 'ui-tour.livecodescript')
+        self.assertIn('put $OXTB7_TOUR_SIZE into sSize', tour)
+        self.assertIn('if sSize is not empty then tourScreenShot pStack, tFile', tour)
+        runner = read('tools', 'ci', 'ui_tour.py')
+        self.assertIn("OXTB7_TOUR_SIZE=str(size or '')", runner)
+        self.assertIn("parser.add_argument('--interface-size', type=int, choices=(125, 150, 175, 200))", runner)
+
+
 if __name__ == '__main__':
     unittest.main()

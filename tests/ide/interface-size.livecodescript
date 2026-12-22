@@ -91,6 +91,7 @@ command checkInterfaceSize
    dispatch "oxtbInterfaceSizeApply" to tLib
    check "at 150% the pixelScale is the screen's own times 1.5", abs(the pixelScale - tBase * 1.5) < 0.0001, true
    checkStacksKeepTheirSize tLib, 150
+   checkWindowsFitTheScreen tLib, true
    dispatch "oxtbPrefsSizePicked" to tLib with "Large", tMenu
    check "anything else picked is ignored", the cOxtbInterfaceSize of stack "revPreferences", 150
    dispatch "oxtbPrefsAppearance" to tLib with tCard
@@ -100,7 +101,54 @@ command checkInterfaceSize
    check "back at 100% the pixelScale is the screen's own", abs(the pixelScale - tBase) < 0.0001, true
    dispatch "oxtbInterfaceStackScale" to tLib with the long id of stack "Size Design Test"
    check "back at 100% a stack being made is at 1", the _oxtbDisplayScale of stack "Size Design Test", 1
+   checkWindowsFitTheScreen tLib, false
 end checkInterfaceSize
+
+-- An OXTB7 window that opens partly off the screen, at a size other than
+-- 100% (pMoves true): moved and made smaller onto it, below the toolbar's
+-- top line, and moved no more once seen, unless its size changes; a
+-- stack being made is left where it is. At 100% (pMoves false) nothing
+-- is moved.
+command checkWindowsFitTheScreen pLib, pMoves
+   local tScreen, tIde, tUser, tRect, tUserRect, tWhen
+   -- (a screen of its own: with -ui there is none)
+   put "0,0,983,615" into tScreen
+   if pMoves then put "at 150%" into tWhen else put "at 100%" into tWhen
+   create stack "revFitTest"
+   put the long id of stack "revFitTest" into tIde
+   set the resizable of tIde to true
+   set the minWidth of tIde to 50
+   set the minHeight of tIde to 50
+   create stack "Fit Design Test"
+   put the long id of stack "Fit Design Test" into tUser
+   put item 3 of tScreen - 100, item 4 of tScreen - 100, item 3 of tScreen + 900, item 4 of tScreen + 700 into tRect
+   set the rect of tIde to tRect
+   set the rect of tUser to tRect
+   put the rect of tUser into tUserRect
+   go tIde
+   go tUser
+   dispatch "oxtbInterfaceFitWatch" to pLib with tScreen
+   if pMoves then
+      check tWhen && "an OXTB7 window off the screen is moved onto it", \
+            the right of tIde <= item 3 of tScreen and the bottom of tIde <= item 4 of tScreen and \
+            the left of tIde >= item 1 of tScreen and the top of tIde >= item 2 of tScreen, true
+      check tWhen && "and made no larger than the screen", the width of tIde <= item 3 of tScreen - item 1 of tScreen, true
+      -- moved by the user: left there
+      set the topLeft of tIde to item 1 of tScreen + 40, item 4 of tScreen - 20
+      put the rect of tIde into tRect
+      dispatch "oxtbInterfaceFitWatch" to pLib with tScreen
+      check tWhen && "a window the user moved stays where it was put", the rect of tIde, tRect
+      -- its size changed (as the Inspector's does): placed again
+      set the height of tIde to 100
+      dispatch "oxtbInterfaceFitWatch" to pLib with tScreen
+      check tWhen && "a window whose size changed is moved onto the screen again", the bottom of tIde <= item 4 of tScreen, true
+   else
+      check tWhen && "an OXTB7 window off the screen is left as it is", the rect of tIde, tRect
+   end if
+   check tWhen && "a stack being made is never moved", the rect of tUser, tUserRect
+   delete stack "revFitTest"
+   delete stack "Fit Design Test"
+end checkWindowsFitTheScreen
 
 -- at pSize: a stack being made at its own size, OXTB7's at the size
 command checkStacksKeepTheirSize pLib, pSize

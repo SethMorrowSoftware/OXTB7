@@ -86,7 +86,7 @@ constant kLabelStyles = "standard,default,rectangle,roundrect,shadow,transparent
 -- through (tourDescentDone)
 constant kDescent = "OXTB7 Tour Descent"
 
-local sOut, sLog, sOnly, sWork, sStarted, sCount, sWatchdog, sStep
+local sOut, sLog, sOnly, sWork, sStarted, sCount, sWatchdog, sStep, sSize
 -- the controls with words of the card looked at, a line each: owner,
 -- where its words are, name, and what of it is drawn (tourOverlapsIn)
 local sWorded
@@ -101,6 +101,7 @@ on openStack
       put $OXTB7_TOUR_LOG into sLog
       put $OXTB7_TOUR_ONLY into sOnly
       put $OXTB7_TOUR_WORK into sWork
+      put $OXTB7_TOUR_SIZE into sSize
       hide stack "oxtbUiTour"
       send "tourWhenStarted 0" to me in 1 second
    end if
@@ -131,6 +132,7 @@ on tourRun
    tourRecord "INFO screenRect" && the screenRect
    tourRecord "INFO openStacks" && tourJoin(the openStacks)
    tourCatchErrors
+   tourInterfaceSize
    repeat for each item tStep in kSteps
       if sOnly is not empty and tStep is not among the items of sOnly then next repeat
       put "tour_" & tStep into tHandler
@@ -153,6 +155,28 @@ on tourRun
    tourRecord "INFO openStacks at the end" && tourJoin(the openStacks)
    tourRecord "DONE"
 end tourRun
+
+-- With OXTB7_TOUR_SIZE (ui_tour.py --interface-size), every window
+-- pictured at that Interface size, chosen as its menu chooses it (a
+-- button of the tour's own stands for the menu); the interface-size step,
+-- which starts from 100%, is left out then
+command tourInterfaceSize
+   local tDefault
+   if sSize is empty then exit tourInterfaceSize
+   if not value("oxtbInterfaceSizable()", stack "oxtbToolbar") then
+      tourRecord "INFO interface size" && sSize & "%: not on this platform"
+      exit tourInterfaceSize
+   end if
+   if there is not a button "tourSizeMenu" of card 1 of stack "oxtbUiTour" then
+      put the defaultStack into tDefault
+      set the defaultStack to "oxtbUiTour"
+      create button "tourSizeMenu"
+      set the defaultStack to tDefault
+   end if
+   dispatch "oxtbPrefsSizePicked" to stack "oxtbToolbar" with sSize & "%", the long id of button "tourSizeMenu" of card 1 of stack "oxtbUiTour"
+   tourWait 3000
+   tourRecord "INFO interface size" && sSize & "%: pixelScale" && the pixelScale & ", screenRect" && the screenRect
+end tourInterfaceSize
 
 -- Errors in the IDE's scripts go to the log, not to the IDE's error
 -- dialog: a front script inserted last is the first to get errorDialog
@@ -548,6 +572,10 @@ end tour_preferences
 on tour_interface_size
    local tDevice, tBase, tMenu, tLine, tScreen, tProblems
    local tRect, tMinW, tMinH, tResizable, tMin
+   if sSize is not empty then
+      tourRecord "INFO interface size: the whole tour is at" && sSize & "%"
+      exit tour_interface_size
+   end if
    if not value("oxtbInterfaceSizable()", stack "oxtbToolbar") then
       tourRecord "INFO interface size: not on this platform"
       exit tour_interface_size
@@ -950,8 +978,30 @@ command tourShot pStack, pName
       tourRecord "INFO no picture of" && pStack & ":" && tourJoin(line 1 of tError)
    end try
    tourRecord "SHOT" && tFile & tab & pStack & tab & tTitle
+   if sSize is not empty then tourScreenShot pStack, tFile
    tourLook pStack, pName, tTitle
 end tourShot
+
+-- At an Interface size (tourInterfaceSize), the window too, as the screen
+-- shows it ("<number>-<name>-screen.png"): the card's picture above is
+-- drawn at the stack's own size, so it shows nothing of how the window is
+-- drawn at the size
+command tourScreenShot pStack, pFile
+   local tDefault, tImage
+   replace ".png" with "-screen.png" in pFile
+   tourRecord "INFO window" && pStack && the rect of stack pStack && "on" && the working screenRect
+   put the defaultStack into tDefault
+   try
+      set the defaultStack to "oxtbUiTour"
+      import snapshot from window (the windowID of stack pStack)
+      put the long id of last image of card 1 of stack "oxtbUiTour" into tImage
+      export tImage to file (sOut & "/" & pFile) as PNG
+      delete tImage
+   catch tError
+      tourRecord "INFO no screen picture of" && pStack & ":" && tourJoin(line 1 of tError)
+   end try
+   set the defaultStack to tDefault
+end tourScreenShot
 
 -- Looks through the controls a user sees on pStack's card
 command tourLook pStack, pShot, pTitle
