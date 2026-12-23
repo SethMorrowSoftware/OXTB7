@@ -1429,12 +1429,32 @@ command tourInkCheck pShot, pControl, pName
    if word 1 of pControl is "button" and (the icon of pControl is not 0 or the style of pControl is "menu") then exit tourInkCheck
    put tourWordsRect(pControl) into tRect
    if the number of items of tRect is not 4 then exit tourInkCheck
+   if tourDrawnOver(pControl, tRect) then exit tourInkCheck
    tourCardPicture pShot, pControl
    put tourFarIn(tRect) into tFar
    if tFar is an integer and tFar < kInkContrast then
       tourRecord "INK" && pShot & tab & pName & tab & "its words are" && tFar && "from what they are drawn on in lightness (" & kInkContrast && "needed)"
    end if
 end tourInkCheck
+
+-- Is a shape or a picture of pControl's card drawn over pRect of it, by
+-- more than 2 pixels each way? (A sample that throws balls about its
+-- card throws them over its buttons: what is measured there is a ball,
+-- not the button's words.) Only a visible graphic or image in front of
+-- pControl counts; a button or field over another is tourOverlapsIn's.
+function tourDrawnOver pControl, pRect
+   local tCard, tOver
+   put the long id of pControl into tCard
+   delete char 1 to offset(" of card ", tCard) + 3 of tCard
+   repeat with i = the layer of pControl + 1 to the number of controls of tCard
+      if word 1 of the name of control i of tCard is not among the items of "graphic,image" then next repeat
+      if not the visible of control i of tCard then next repeat
+      put the rect of control i of tCard into tOver
+      if min(item 3 of tOver, item 3 of pRect) - max(item 1 of tOver, item 1 of pRect) > 2 \
+            and min(item 4 of tOver, item 4 of pRect) - max(item 2 of tOver, item 2 of pRect) > 2 then return true
+   end repeat
+   return false
+end tourDrawnOver
 
 -- The width and height of pButton's icon, found where the engine looks
 -- (engine/src/object.cpp, MCObject::resolveimage): its stack, that stack's
