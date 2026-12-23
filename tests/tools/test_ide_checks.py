@@ -73,3 +73,20 @@ class TheTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TheStartTest(unittest.TestCase):
+    """tools/ci/ide_smoke.py: an IDE that does not come back is asked what
+    it is doing (the About box has now and then not opened in time)"""
+
+    def test_a_hung_ide_is_sampled_on_macos_only(self):
+        import ide_smoke
+        self.assertEqual(ide_smoke.where_it_is(1, platform='linux'), '')
+        self.assertEqual(ide_smoke.where_it_is(1, platform='win32'), '')
+        self.assertGreater(ide_smoke.IDE_TIMEOUT, ide_smoke.SAMPLE_BEFORE + 60)
+
+    def test_an_ide_that_ends_gives_its_log_and_code(self):
+        import ide_smoke
+        log, code = ide_smoke.run_ide(sys.executable, os.getcwd(), dict(os.environ, OXTB7_SMOKE_STACK='-V'))
+        self.assertEqual(code, 0)
+        self.assertIn('Python', log)

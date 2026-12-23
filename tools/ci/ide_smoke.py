@@ -721,17 +721,51 @@ def describe_end(code, steps):
     return '%s, last step: %s' % (status, steps[-1] if steps else 'none')
 
 
+# An IDE that has not ended this long after its start is asked, on macOS,
+# what it is doing; it is stopped SAMPLE_BEFORE seconds later
+IDE_TIMEOUT = 180
+SAMPLE_BEFORE = 40
+
+
+def where_it_is(pid, platform=None):
+    """On macOS, the main thread's calls of a process, as `sample` reads
+    them: the smoke stack has now and then not come back from opening the
+    About box (macOS, Windows, FreeBSD), and its last step names only the
+    statement. Empty anywhere else, and where `sample` says nothing."""
+    platform = sys.platform if platform is None else platform
+    if platform != 'darwin':
+        return ''
+    import lcs_tests
+    try:
+        out = subprocess.run(['sample', str(pid), '2', '-mayDie'], capture_output=True,
+                             text=True, timeout=30).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ''
+    return '\n'.join(lcs_tests.sample_calls(out, most=80))
+
+
 def run_ide(ide, package, env):
     """(log, exit code) of the IDE opening the smoke stack"""
+    proc = subprocess.Popen([ide, env['OXTB7_SMOKE_STACK']], cwd=package, env=env,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    where = ''
     try:
-        run = subprocess.run([ide, env['OXTB7_SMOKE_STACK']], cwd=package, env=env,
-                             capture_output=True, timeout=180)
-        log = (run.stdout + run.stderr).decode('utf-8', 'replace')
-        code = run.returncode
-    except subprocess.TimeoutExpired as e:
-        log = ((e.stdout or b'') + (e.stderr or b'')).decode('utf-8', 'replace')
-        code = 'timeout'
-    return '\n'.join(l for l in log.splitlines() if not l.startswith('[stub]')), code
+        out, err = proc.communicate(timeout=IDE_TIMEOUT - SAMPLE_BEFORE)
+        code = proc.returncode
+    except subprocess.TimeoutExpired:
+        where = where_it_is(proc.pid)
+        try:
+            out, err = proc.communicate(timeout=SAMPLE_BEFORE)
+            code = proc.returncode
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            out, err = proc.communicate()
+            code = 'timeout'
+    log = ((out or b'') + (err or b'')).decode('utf-8', 'replace')
+    log = '\n'.join(l for l in log.splitlines() if not l.startswith('[stub]'))
+    if where:
+        log += '\n--- what the IDE was doing after %d seconds\n%s' % (IDE_TIMEOUT - SAMPLE_BEFORE, where)
+    return log, code
 
 
 PERSONALIZE = r'Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
