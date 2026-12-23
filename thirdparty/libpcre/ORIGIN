@@ -1,6 +1,7 @@
-Files in this folder are based on pcre-8.33 (previously pcre-6.7)
+Files in this folder are based on pcre-8.45 (the last release of PCRE 1);
+include/pcre.h is pcre.h.generic, and config.h and pcre_chartables.c are
+kept from the earlier version (config.h with the new version number and
+PARENS_NEST_LIMIT; matching recurses on the stack as it did, NO_RECURSE
+is not defined)
 
 Original source archives are available from <http://www.pcre.org/>
-
-// TDZ-2013-09-09: [[ libpcre_8_33 ]]
-copy pcre-8.33/pcre.h.in  in libpcre/src/pcre.h
