@@ -123,7 +123,7 @@ command checkControls
    set the style of tBall to "oval"
    set the opaque of tBall to true
    set the rect of tBall to 250, 190, 350, 290
-   check "a shape in front of a button's words is drawn over them", tourDrawnOver(tPush, tourWordsRect(tPush)), true
+   checkMeasured "a shape in front of a button's words is drawn over them", tourDrawnOver(tPush, tourWordsRect(tPush)), true
    set the rect of tBall to 10, 250, 40, 280
    check "one beside them is not", tourDrawnOver(tPush, tourWordsRect(tPush)), false
    set the rect of tBall to 250, 190, 350, 290
