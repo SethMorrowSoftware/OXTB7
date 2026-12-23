@@ -2934,6 +2934,13 @@ Boolean MCStack::del()
 			((MCStack *)parent) -> extraclose(true);
 	}
 
+	// OXTB7: the stack being deleted can be the top stack itself (one made
+	// and never closed by hand: seen in tests/ide/scale-ticks, whose engine
+	// crashed at "quit" on macOS and Linux). The top stack then was left
+	// pointing at it, and so was the default stack, set to "the top stack"
+	// just below. It is not the top stack any more.
+	if (MCtopstackptr == this)
+		MCtopstackptr = NULL;
 	if (MCstaticdefaultstackptr == this)
 		MCstaticdefaultstackptr = MCtopstackptr;
 	// OXTB7: with no top stack (an engine run without windows, -ui) that

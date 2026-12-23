@@ -519,3 +519,22 @@ on TestDefaultStackDeletedInASentHandler
    set the defaultStack to tWas
    delete stack "OxtbDefaultStackSender"
 end TestDefaultStackDeletedInASentHandler
+
+-- OXTB7: when the stack deleted was the top stack as well as the default
+-- stack (an open one), the top stack and the default stack were both left
+-- pointing at it, and "quit" crashed the engine (tests/ide/scale-ticks did
+-- it on macOS and Linux, after its results were written). Neither names
+-- the deleted stack afterwards.
+on TestDefaultStackAfterTheTopStackIsDeleted
+   local tWas
+   put the defaultStack into tWas
+   create stack "OxtbTopStackToDelete"
+   go stack "OxtbTopStackToDelete"
+   set the defaultStack to "OxtbTopStackToDelete"
+   delete stack "OxtbTopStackToDelete"
+   TestAssert "the default stack is a stack that is there", there is a stack (the defaultStack)
+   TestAssert "it is not the deleted stack", the defaultStack is not "stack" && quote & "OxtbTopStackToDelete" & quote
+   TestAssert "the top stack is not the deleted stack", the topStack is not "stack" && quote & "OxtbTopStackToDelete" & quote
+   TestAssert "the deleted stack is gone", there is not a stack "OxtbTopStackToDelete"
+   if there is a stack tWas then set the defaultStack to tWas
+end TestDefaultStackAfterTheTopStackIsDeleted

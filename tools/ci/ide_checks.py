@@ -113,6 +113,24 @@ def judge(lines, platform):
     return failed, skips
 
 
+def proc_code(ended):
+    """The exit code in ide_tests' "the engine ended with N" (None: it ran out of time)"""
+    if not ended.startswith('the engine ended with '):
+        return None
+    return int(ended.rsplit(' ', 1)[1])
+
+
+def crash_line(code):
+    """The FAIL line for an engine stopped by a signal: a code under 0, the
+    engine's own 255 after "exiting on signal", or Windows' 0xC0000005 and
+    its like. Empty for an engine that ended itself."""
+    if code is None:
+        return ''
+    if code < 0 or code == 255 or code >= 0xC0000000:
+        return 'FAIL the engine crashed after the test (it ended with %d)' % code
+    return ''
+
+
 def ide_tests(engine, package, work):
     ok = True
     for script in sorted(glob.glob(os.path.join(TESTS, '*.livecodescript'))):
@@ -133,6 +151,12 @@ def ide_tests(engine, package, work):
             with open(out, encoding='utf-8', errors='replace') as f:
                 lines = [line.rstrip('\n') for line in f if line.strip()]
         failed, skipped = judge(lines, sys.platform)
+        # A test writes its results and then quits; an engine that crashed
+        # as it quit (scale-ticks did, on macOS and Linux) had passed every
+        # check and was counted as passed. A signal is a failure.
+        crashed = crash_line(proc_code(ended))
+        if crashed:
+            failed = failed + [crashed]
         if failed or 'DONE' not in lines:
             ok = False
             print('%s: FAILED' % name)
