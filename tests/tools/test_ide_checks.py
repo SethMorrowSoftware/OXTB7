@@ -17,6 +17,17 @@ LINES = ['PASS one', 'SKIP two: this engine measures no text with -ui', 'PASS th
 
 
 class Judge(unittest.TestCase):
+    def test_an_engine_that_crashed_after_its_test_fails_the_test(self):
+        # scale-ticks passed its 7 checks and its engine died at "quit"
+        self.assertEqual(ide_checks.crash_line(0), '')
+        self.assertEqual(ide_checks.crash_line(1), '')
+        self.assertEqual(ide_checks.crash_line(None), '')
+        self.assertIn('crashed', ide_checks.crash_line(-11))
+        self.assertIn('crashed', ide_checks.crash_line(255))
+        self.assertIn('crashed', ide_checks.crash_line(0xC0000005))
+        self.assertEqual(ide_checks.proc_code('the engine ended with -11'), -11)
+        self.assertIsNone(ide_checks.proc_code('ran out of time'))
+
     def test_a_skip_is_taken_on_windows(self):
         failed, skipped = ide_checks.judge(LINES, 'win32')
         self.assertEqual(failed, [])

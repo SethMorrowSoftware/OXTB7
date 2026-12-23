@@ -67,7 +67,7 @@ script "oxtbUiTour"
 --    DONE
 -- The script leaves the IDE running; ui_tour.py ends it.
 
-constant kSteps = "toolbar,menus,tools,start-center,samples,user-stacks,about,dictionary,resource-center,message-box,inspector,field-inspector,image-inspector,card-inspector,stack-inspector,script-editor,application-browser,project-browser,preferences,standalone-settings,menu-builder,replicate,error-display,plugin-settings,plugins,icon-chooser,rulers,find-and-replace,message-watcher,object-library,image-library,answer,ask,interface-size,preferences-reset"
+constant kSteps = "toolbar,menus,tools,start-center,samples,user-stacks,about,dictionary,resource-center,message-box,inspector,field-inspector,image-inspector,card-inspector,stack-inspector,script-editor,application-browser,project-browser-empty,project-browser,preferences,standalone-settings,menu-builder,replicate,error-display,plugin-settings,plugins,icon-chooser,rulers,find-and-replace,message-watcher,object-library,image-library,answer,ask,interface-size,preferences-reset"
 -- the plugins OXTB7 ships (Plugins/), by the names the Development menu's
 -- Plugins items have (tour_plugins)
 constant kPlugins = "RegExBuilder,revExample,revNavigator,revSmartSave,revTabRuler,SmartProperties"
@@ -540,6 +540,52 @@ on tour_application_browser
    tourShot "revApplicationOverview", "application-browser"
    close stack "revApplicationOverview"
 end tour_application_browser
+
+-- The Project Browser with no stack of the user's open, as a user who has
+-- just started OXTB7 opens it (reported from an Intel Mac on 7.4.5: the
+-- application stopped answering). The tour's own sample stack is closed
+-- first; the steps after this one make it again.
+on tour_project_browser_empty
+   local tDefault, tHook, tLeft
+   -- the stacks of the user's that earlier steps left in memory (the
+   -- Start Center's samples, closed and kept) and the tour's own sample
+   lock messages
+   repeat for each line tStack in revFilterStacksList(the mainStacks)
+      if tStack is "oxtbUiTour" then next repeat
+      if the mode of stack tStack is not 0 then close stack tStack
+      delete stack tStack
+   end repeat
+   unlock messages
+   -- the tour is a stack too: the IDE asks revHookIsUserStack of each
+   -- stack it would list, and a front script answers for this one
+   put the defaultStack into tDefault
+   set the defaultStack to "oxtbUiTour"
+   if there is not a button "tourNotAUserStack" of card 1 of stack "oxtbUiTour" then
+      create invisible button "tourNotAUserStack"
+      set the script of button "tourNotAUserStack" to "function revHookIsUserStack pStack" & return \
+            & "   if the short name of pStack is " & quote & "oxtbUiTour" & quote & " then return false" & return \
+            & "   pass revHookIsUserStack" & return & "end revHookIsUserStack"
+   end if
+   put the long id of button "tourNotAUserStack" of card 1 of stack "oxtbUiTour" into tHook
+   if there is a stack tDefault then set the defaultStack to tDefault
+   insert the script of tHook into front
+   put revFilterStacksList(the mainStacks) into tLeft
+   if tLeft is empty then
+      send "menuPick" && quote & "Project Browser" & quote to button "Tools" of stack "revMenubar"
+      tourWait 1500
+      if the mode of stack "revProjectBrowser" is not 0 then
+         tourShot "revProjectBrowser", "project-browser-empty"
+         close stack "revProjectBrowser"
+         tourWait 300
+      else
+         put "the Project Browser did not open" into tLeft
+      end if
+   else
+      put "a stack of the user's is open:" && line 1 of tLeft into tLeft
+   end if
+   remove the script of tHook from front
+   if tLeft is not empty then throw tLeft
+end tour_project_browser_empty
 
 on tour_project_browser
    tourSample
