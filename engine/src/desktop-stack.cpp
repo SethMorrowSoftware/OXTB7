@@ -434,7 +434,6 @@ void MCDispatch::wredraw(Window p_window, MCPlatformSurfaceRef p_surface, MCGReg
 		fprintf(stderr, "wredraw: stack not found for window %p\n", p_window);
 		return;
 	}
-	fprintf(stderr, "wredraw: stack found=%p\n", t_stack);
 	
 	// IM-2014-01-24: [[ HiRes ]] Update the view backing scale to match the surface
 	t_stack -> view_setbackingscale(MCPlatformSurfaceGetBackingScaleFactor(p_surface));

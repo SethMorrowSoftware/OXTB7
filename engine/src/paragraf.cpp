@@ -739,6 +739,30 @@ IO_stat MCParagraph::load(IO_handle stream, uint32_t version, bool is_ext)
                     // De-(plitter about with) the block indices (the saving code doubles them because
                     // the 7.0 blocks are always Unicode).
                     newblock->SetRange(newblock->GetOffset()/2, newblock->GetLength()/2);
+
+                    // OXTB7 (from OXT-Beyond): keep each block inside the
+                    //   paragraph's text and after the block before it, as the
+                    //   engine writes them (the loader of the format before 7.0
+                    //   above does it its own way, Bug 13552). A file changed by
+                    //   hand can hold a block that runs past the text: the About
+                    //   box's own did, its name made three characters shorter
+                    //   with the blocks left as they were, and laying the field
+                    //   out read past the end of the string (a crash or a hang
+                    //   on macOS and Windows as the box opened). A block the
+                    //   engine wrote is left as it is.
+                    findex_t t_text_length, t_start, t_offset, t_length;
+                    t_text_length = (findex_t)MCU_min(MCStringGetLength(m_text), (uindex_t)INT32_MAX);
+                    t_start = 0;
+                    if (blocks != nil)
+                        t_start = blocks->prev()->GetOffset() + blocks->prev()->GetLength();
+                    newblock->GetRange(t_offset, t_length);
+                    if (t_offset < t_start || t_length < 0 || t_offset > t_text_length ||
+                        t_length > t_text_length - t_offset)
+                    {
+                        t_offset = MCU_min(MCU_max(t_offset, t_start), t_text_length);
+                        t_length = MCU_min(MCU_max(t_length, (findex_t)0), t_text_length - t_offset);
+                        newblock->SetRange(t_offset, t_length);
+                    }
                     
 					newblock->appendto(blocks);
 				}

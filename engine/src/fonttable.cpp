@@ -41,6 +41,19 @@ struct MCLogicalFontTableEntry
 	uint2 textsize;
 };
 
+// OXTB7 (as LiveCode 8 and OXT-Beyond): entries are compared by their
+// fields. They were compared with memcmp, which on a 64-bit engine also
+// compares the four bytes of padding after textsize, and in the entry being
+// looked up those hold whatever the stack held (Valgrind: a jump on
+// uninitialised bytes as a stack is saved). A lookup that missed for that
+// reason gave a run of styled text the table's last font in the saved file.
+inline bool operator== (const MCLogicalFontTableEntry& a, const MCLogicalFontTableEntry& b)
+{
+	return a . textfont == b . textfont
+			&& a . textstyle == b . textstyle
+			&& a . textsize == b . textsize;
+}
+
 static uint32_t s_logical_font_table_size = 0;
 static uint32_t s_logical_font_table_capacity = 0;
 static MCLogicalFontTableEntry *s_logical_font_table = nil;
@@ -74,7 +87,7 @@ static uint32_t MCLogicalFontTableLookupEntry(MCNameRef p_textfont, uint2 p_text
 		t_entry . textsize |= 0x8000;
 	
 	for(uint32_t i = 0; i < s_logical_font_table_size; i++)
-		if (memcmp(&t_entry, &s_logical_font_table[i], sizeof(MCLogicalFontTableEntry)) == 0)
+		if (t_entry == s_logical_font_table[i])
 			return i;
 
 	if (p_add)
