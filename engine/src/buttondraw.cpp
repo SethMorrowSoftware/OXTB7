@@ -442,6 +442,31 @@ void MCButton::draw(MCDC *dc, const MCRectangle& p_dirty, bool p_isolated, bool 
 						dc->setforeground(dc->getwhite());
 				}
 			}
+			// OXTB7: the same for a face that is not hilited, where the
+			// button itself sets its background colour: a menu button (or
+			// any button) a stack gave a white backColor had its label
+			// drawn in the Dark look's white, on white. Only a colour the
+			// button sets itself counts; one it inherits is its stack's to
+			// set apart, and a button with no fill draws on what is under it.
+			else if (MClook == LF_DARK && !t_hilite_face && !(flags & F_DISABLED)
+			         && flags & F_OPAQUE && getcindex(DI_BACK, i))
+			{
+				MCColor t_label_color, t_face_color;
+				MCPatternRef t_label_pattern, t_face_pattern;
+				int2 t_px, t_py;
+				t_label_pattern = t_face_pattern = nil;
+				if (getforecolor(DI_FORE, False, False, t_label_color, t_label_pattern, t_px, t_py, dc, this)
+				        && getforecolor(DI_BACK, False, False, t_face_color, t_face_pattern, t_px, t_py, dc, this))
+				{
+					bool t_label_dark, t_face_dark;
+					t_label_dark = MCButtonColorIsDark(t_label_color);
+					t_face_dark = MCButtonColorIsDark(t_face_color);
+					if (!t_label_dark && !t_face_dark)
+						dc->setforeground(dc->getblack());
+					else if (t_label_dark && t_face_dark)
+						dc->setforeground(dc->getwhite());
+				}
+			}
 		}
 
 		// MW-2009-06-14: We will assume (perhaps unwisely) that is 'opaque' is set
