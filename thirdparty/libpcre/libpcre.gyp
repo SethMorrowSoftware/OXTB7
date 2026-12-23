@@ -30,6 +30,10 @@
 						'defines':
 						[
 							'HAVE_CONFIG_H=1',
+							# (pcre.h of 8.45 declares its functions as imported
+							# from a DLL on Windows unless this is defined, here
+							# and in what uses the library)
+							'PCRE_STATIC=1',
 						],
 						
 						'sources':
@@ -66,6 +70,10 @@
 						
 						'direct_dependent_settings':
 						{
+							'defines':
+							[
+								'PCRE_STATIC=1',
+							],
 							'include_dirs':
 							[
 								'include',
