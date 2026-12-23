@@ -403,12 +403,20 @@ int SqliteDatabase::connect()
   int result = setErr(sqlite3_open(db.c_str(),&conn), NULL);
   if (!result)
   {
+    // OXTB7 (from OXT-Beyond): SQLite 3.53 and later write a real as text
+    // with 17 significant digits (0.30000000000000004 for 0.1 + 0.2),
+    // where every earlier version wrote 15 (0.3). revDB reads every value
+    // as text, so each connection keeps 15 digits, and scripts get the
+    // text they always got. With 15, quote() and the JSON functions write
+    // reals with 15 too (the change in sqlite3.c; see ../ORIGIN).
+    sqlite3_db_config(conn, SQLITE_DBCONFIG_FP_DIGITS, 15, (int *) NULL);
+
     char* err=NULL;
     if (setErr(sqlite3_exec(getHandle(),"PRAGMA empty_result_callbacks=ON",NULL,NULL,&err),"PRAGMA empty_result_callbacks=ON") != SQLITE_OK)
-      throw DbErrors(getErrorMsg());
+      throw DbErrors("%s", getErrorMsg());
 
 	if (setErr(sqlite3_exec(getHandle(),"PRAGMA SHOW_DATATYPES=ON",NULL,NULL,&err),"PRAGMA SHOW_DATATYPES=ON") != SQLITE_OK)
-      throw DbErrors(getErrorMsg());
+      throw DbErrors("%s", getErrorMsg());
 
 	//load any  collations
 #ifdef CUSTOM_COLLATION
@@ -422,7 +430,7 @@ int SqliteDatabase::connect()
     return DB_CONNECTION_OK;
   }
   else
-	  throw DbErrors(getErrorMsg());
+	  throw DbErrors("%s", getErrorMsg());
 
   return DB_CONNECTION_NONE;
 };
@@ -544,7 +552,7 @@ void SqliteDataset::make_query(StringList &_sql) {
 	char* err=NULL; 
 	Dataset::parse_sql(query);
 	if (db->setErr(sqlite3_exec(this->handle(),query.c_str(),NULL,NULL,&err),query.c_str())!=SQLITE_OK) {
-	  throw DbErrors(db->getErrorMsg());
+	  throw DbErrors("%s", db->getErrorMsg());
 	}
   } // end of for
 
@@ -735,6 +743,8 @@ static int sqlite3_query_exec(sqlite3 *db, const char *zSql, int (*xCallback)(vo
 
 		free(azCols);
 		azCols = 0;
+        free(azVals);
+        azVals = 0;
 	}
 
 exec_out:
@@ -873,7 +883,7 @@ int SqliteDataset::exec(const string &sql) {
     return res;
   else
     {
-      throw DbErrors(db->getErrorMsg());
+      throw DbErrors("%s", db->getErrorMsg());
     }
 }
 
@@ -919,7 +929,7 @@ bool SqliteDataset::query(const char *query)
 		if (t_query_result == SQLITE_ERROR)
 			db -> setErrDirect(errmsg);
 		
-		throw DbErrors(db->getErrorMsg());
+		throw DbErrors("%s", db->getErrorMsg());
 	}
 }
 
