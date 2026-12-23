@@ -6,8 +6,9 @@ script "oxtb7DarkLookButtonsTest"
 -- button was white on white: the Find window's sorted column header,
 -- "Name", was a blank white box. engine/src/buttondraw.cpp draws the label
 -- black where the face it is on and its own colour are both light. A
--- button that is not hilited, and one whose colours a stack sets apart,
--- draw as before.
+-- button whose colours a stack sets apart draws as before. The same was
+-- true of a face that is not hilited where the button sets its own light
+-- backColor (a white option menu): checkOwnFaces.
 --
 -- Run by tools/ci/ide_checks.py with the IDE engine, no IDE:
 --
@@ -70,7 +71,46 @@ command checkTheDarkLook
       checkMeasured "with a light hilite colour set, its light label is drawn dark", item 2 of tInk > 0, true
       delete button tStyle
    end repeat
+   checkOwnFaces
 end checkTheDarkLook
+
+-- A face that is not hilited, whose colour the button sets itself: a menu
+-- button a stack gave a white backColor had its label drawn in the Dark
+-- look's white, on white. The label is dark on a light face of the
+-- button's own and light on a dark one; a button that sets no backColor
+-- keeps the look's light label.
+command checkOwnFaces
+   local tInk, tName
+   repeat for each item tMode in "option,pulldown,popup,rectangle"
+      put "own" & tMode into tName
+      create button tName
+      if tMode is "rectangle" then
+         set the style of button tName to "rectangle"
+      else
+         set the style of button tName to "menu"
+         set the menuMode of button tName to tMode
+         set the text of button tName to "MMMMMM" & return & "WWWWWW"
+      end if
+      set the opaque of button tName to true
+      set the label of button tName to "MMMMMM"
+      set the textSize of button tName to 14
+      set the rect of button tName to 10, 60, 200, 90
+      put inkOf(the long id of button tName) into tInk
+      checkMeasured "with no backColor of its own, a" && tMode && "button's label is light", item 3 of tInk > 0, true
+      set the backColor of button tName to "255,255,255"
+      put inkOf(the long id of button tName) into tInk
+      check "with a white backColor of its own, a" && tMode && "button's face is light", item 1 of tInk, 255
+      checkMeasured "and its label is dark on it", item 2 of tInk > 20, true
+      set the backColor of button tName to "20,20,60"
+      put inkOf(the long id of button tName) into tInk
+      check "with a dark backColor of its own, its face is dark", item 1 of tInk, 0
+      checkMeasured "and its label is light on it", item 3 of tInk > 20, true
+      set the foreColor of button tName to "0,0,0"
+      put inkOf(the long id of button tName) into tInk
+      checkMeasured "a dark label set on the dark face is drawn light", item 3 of tInk > 20, true
+      delete button tName
+   end repeat
+end checkOwnFaces
 
 -- Of the middle of pButton as it is drawn (its border left out): the
 -- lightness of its face (the pixel most there are of, 0 or 255), and how

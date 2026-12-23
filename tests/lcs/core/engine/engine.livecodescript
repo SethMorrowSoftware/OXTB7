@@ -538,3 +538,32 @@ on TestDefaultStackAfterTheTopStackIsDeleted
    TestAssert "the deleted stack is gone", there is not a stack "OxtbTopStackToDelete"
    if there is a stack tWas then set the defaultStack to tWas
 end TestDefaultStackAfterTheTopStackIsDeleted
+
+-- OXTB7: measureText(x, the templateField) crashed the engine: a template
+-- object has no parent to take a font from. It measures as a new control
+-- of the default stack does: with the template's own text properties
+-- where it has them, and the default stack's where it has none.
+on TestMeasureTextOfATemplateObject
+   local tWas, tField, tWide
+   put the defaultStack into tWas
+   create invisible stack "OxtbMeasureTemplate"
+   set the defaultStack to "OxtbMeasureTemplate"
+   reset the templateField
+   reset the templateButton
+   TestAssert "the templateField measures a number", measureText("Hello", the templateField) is an integer
+   TestAssert "the templateButton does", measureText("Hello", the templateButton) is an integer
+   TestAssert "the templateGraphic does", measureText("Hello", the templateGraphic) is an integer
+   TestAssert "its size is two numbers", the number of items of measureText("Hello", the templateField, "size") is 2
+   TestAssert "its bounds are four", the number of items of measureText("Hello", the templateField, "bounds") is 4
+   create field "Real"
+   put the long id of it into tField
+   TestAssert "it measures as a new field of the default stack does", \
+         measureText("Hello World", the templateField) is measureText("Hello World", tField)
+   put measureText("Hello World", the templateField) into tWide
+   set the textSize of the templateField to 48
+   TestAssert "with its own text size it measures wider (or no narrower, where no text is measured)", \
+         measureText("Hello World", the templateField) >= tWide
+   reset the templateField
+   delete stack "OxtbMeasureTemplate"
+   if there is a stack tWas then set the defaultStack to tWas
+end TestMeasureTextOfATemplateObject
