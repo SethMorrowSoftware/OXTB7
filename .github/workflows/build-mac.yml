@@ -115,6 +115,15 @@ jobs:
         timeout-minutes: 20
         run: python3 tools/ci/ui_tour.py OXTB7-mac --out ide-screenshots --dark-desktop --appearance dark --log-pictures 30 --title "IDE screenshots, macOS, dark"
 
+      # The runner is an Apple Silicon Mac, so the steps above run the
+      # engine's arm64 half. Its x86_64 half, which an Intel Mac runs, is
+      # started under Rosetta for the windows a crash was reported from on
+      # an Intel Mac (the Project Browser with no stack open) and the
+      # plugins, whose slider stopped the arm64 half
+      - name: IDE screenshots, as an Intel Mac runs it
+        timeout-minutes: 15
+        run: python3 tools/ci/ui_tour.py OXTB7-mac --out ide-screenshots-intel --intel --appearance light --only project-browser-empty,project-browser,application-browser,plugins --log-pictures 10 --title "IDE screenshots, macOS, x86_64"
+
       - name: Upload the IDE screenshots
         if: always()
         uses: actions/upload-artifact@v7

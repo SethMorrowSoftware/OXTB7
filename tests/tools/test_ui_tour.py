@@ -440,6 +440,30 @@ class TourScriptTest(unittest.TestCase):
         # a white stack whose words have no colour (white on white in a
         # dark desktop is an INK), and one that sets its own, which keeps them
         self.assertIn('user-stacks', tour_constant('kSteps').split(','))
+
+    def test_the_project_browser_is_opened_with_no_stack_open(self):
+        # reported from an Intel Mac on 7.4.5: it stopped the application
+        steps = tour_constant('kSteps').split(',')
+        self.assertIn('project-browser-empty', steps)
+        self.assertLess(steps.index('project-browser-empty'), steps.index('project-browser'))
+        with open(TOUR, encoding='utf-8') as f:
+            tour = f.read()
+        step = tour[tour.index('on tour_project_browser_empty'):tour.index('end tour_project_browser_empty')]
+        self.assertIn('delete stack kSample', step)
+        self.assertIn('revFilterStacksList(the mainStacks) is not empty', step)
+        self.assertIn('remove the script of tHook from front', step)
+
+    def test_the_tour_can_start_the_engine_as_an_intel_mac_does(self):
+        self.assertEqual(ui_tour.ide_command('ide', intel=True, platform='darwin')[:2], ['arch', '-x86_64'])
+        self.assertEqual(ui_tour.ide_command('ide', intel=True, platform='linux')[0], 'ide')
+        self.assertEqual(ui_tour.ide_command('ide', intel=False, platform='darwin')[0], 'ide')
+        with open(os.path.join(ROOT, '.github', 'workflows', 'build-mac.yml'), encoding='utf-8') as f:
+            workflow = f.read()
+        step = workflow[workflow.index('- name: IDE screenshots, as an Intel Mac'):]
+        step = step[:step.index('\n\n')]
+        self.assertIn('--intel', step)
+        self.assertIn('project-browser-empty', step)
+        self.assertNotIn('continue-on-error', step)
         step = self.handler('tour_user_stacks')
         self.assertIn('tourUserStack "oxtbUiTourWhite", "255,255,255", empty', step)
         self.assertIn('tourUserStack "oxtbUiTourOwn", "200,30,30", "255,255,0"', step)

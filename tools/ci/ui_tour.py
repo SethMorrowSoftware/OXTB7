@@ -285,11 +285,27 @@ def run_tour(package, appearance, out_dir, only, timeout, work, dark_desktop=Fal
         return run_ide(ide, package, env, log, out_dir, timeout)
 
 
+# Set by --intel: on an Apple Silicon Mac the universal engine is started
+# as an Intel Mac starts it (its x86_64 half, under Rosetta), which no
+# runner does otherwise. A crash reported from an Intel Mac on 7.4.5 (the
+# Project Browser with no stack open) is one the arm64 half may not have.
+INTEL = False
+
+
+def ide_command(ide, intel=None, platform=None):
+    """The command that starts the IDE with the tour"""
+    intel = INTEL if intel is None else intel
+    platform = sys.platform if platform is None else platform
+    if intel and platform == 'darwin':
+        return ['arch', '-x86_64', ide, SCRIPT]
+    return [ide, SCRIPT]
+
+
 def run_ide(ide, package, env, log, out_dir, timeout):
     """Starts the IDE with the tour, waits for the tour's DONE (or the
     timeout, or the IDE's end) and ends the IDE; the tour's lines, parsed"""
     with open(os.path.join(out_dir, 'ide.log'), 'wb') as ide_log:
-        proc = subprocess.Popen([ide, SCRIPT], cwd=package, env=env, stdout=ide_log,
+        proc = subprocess.Popen(ide_command(ide), cwd=package, env=env, stdout=ide_log,
                                 stderr=subprocess.STDOUT, start_new_session=(os.name == 'posix'))
         end = time.time() + timeout
         text = ''
@@ -465,9 +481,13 @@ def main(argv):
     parser.add_argument('--log-pictures', type=int, default=0, metavar='N',
                         help='print up to N pictures of windows with a finding not in the '
                              'baseline, as base64, where the log is all that can be read')
+    parser.add_argument('--intel', action='store_true',
+                        help='on macOS, start the engine\'s x86_64 half (under Rosetta on Apple Silicon)')
     parser.add_argument('--dark-desktop', action='store_true',
                         help='on Windows and macOS, turn the desktop dark for the dark run')
     args = parser.parse_args(argv)
+    global INTEL
+    INTEL = args.intel
     package = os.path.abspath(args.package)
     out = os.path.abspath(args.out)
     os.makedirs(out, exist_ok=True)
