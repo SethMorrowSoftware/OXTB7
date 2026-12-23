@@ -488,6 +488,28 @@ command checkTheButtonWords
       end repeat
    end repeat
    check "the samples' check boxes keep the page's dark grey", tFaced > 0 and tWrong is empty
+   -- the IDE dark in the Dark look, as on Windows and macOS: a button's
+   -- face is the page's white, so its words are the page's dark grey
+   local tLook
+   put the lookAndFeel into tLook
+   set the lookAndFeel to "Dark"
+   dispatch "oxtbResourceCenterSetup" to stack "oxtbHelp"
+   check "in the Dark look, Populate Menu's words are the page's dark grey", \
+         the foregroundColor of button "Populate Menu..." of group "Example" of card "Textmenu:populatingwithcontent" of tStack is "34,34,34"
+   put empty into tWrong
+   repeat with c = 1 to the number of cards of tStack
+      if there is not a group "Example" of card c of tStack then next repeat
+      repeat with b = 1 to the number of buttons of group "Example" of card c of tStack
+         if value("oxtbResourceCenterFaced(the long id of button" && b && "of group" && quote & "Example" & quote \
+               && "of card" && c && "of stack" && quote & "revResourceCenter" & quote & ")", stack "oxtbHelp") then
+            if isLight(the effective foregroundColor of button b of group "Example" of card c of tStack) then
+               put the short name of card c of tStack & " " after tWrong
+            end if
+         end if
+      end repeat
+   end repeat
+   check "and so are every push button's and option menu's", tWrong is empty
+   set the lookAndFeel to tLook
    -- light again
    set the script of tToolbar to "function oxtbIdeDark" & return & "return false" & return & "end oxtbIdeDark"
    dispatch "oxtbResourceCenterSetup" to stack "oxtbHelp"

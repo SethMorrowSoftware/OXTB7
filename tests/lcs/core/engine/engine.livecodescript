@@ -471,3 +471,99 @@ on TestTicks
    
    TestAssert "the ticks change with time", the ticks - tTime >= 2
 end TestTicks
+
+-- OXTB7: deleting the default stack, in an engine with no window on top
+-- (-ui), left no default stack: the next "set the defaultStack", or
+-- "quit", crashed the engine (seen on macOS). There is one after it.
+on TestDefaultStackAfterItIsDeleted
+   local tWas
+   put the defaultStack into tWas
+   create invisible stack "OxtbDefaultStackToDelete"
+   set the defaultStack to "OxtbDefaultStackToDelete"
+   delete stack "OxtbDefaultStackToDelete"
+   TestAssert "there is a default stack after the default stack is deleted", the defaultStack is not empty
+   TestAssert "and it is a stack that is there", there is a stack (the defaultStack)
+   create invisible stack "OxtbDefaultStackSecond"
+   set the defaultStack to "OxtbDefaultStackSecond"
+   TestAssert "the defaultStack can be set after it", the short name of the defaultStack is "OxtbDefaultStackSecond"
+   delete stack "OxtbDefaultStackSecond"
+   set the defaultStack to tWas
+end TestDefaultStackAfterItIsDeleted
+
+-- OXTB7: a handler that is sent a message sets the default stack back to
+-- what it was when it ends. If the handler deleted that stack and waited,
+-- the stack was freed, the default stack was set back to freed memory and
+-- the next "stack x" crashed the engine (seen in the IDE: the Project
+-- Browser opened after the last stack of the user's had gone). The default
+-- stack is one that is there, by "send" and by "dispatch".
+on TestDefaultStackDeletedInASentHandler
+   local tWas
+   put the defaultStack into tWas
+   create invisible stack "OxtbDefaultStackSender"
+   set the script of stack "OxtbDefaultStackSender" to "on oxtbDeleteAndWait" & return \
+         & "   delete stack " & quote & "OxtbDefaultStackGone" & quote & return \
+         & "   wait 50 milliseconds with messages" & return & "end oxtbDeleteAndWait"
+   repeat for each item tHow in "send,dispatch"
+      create invisible stack "OxtbDefaultStackGone"
+      set the defaultStack to "OxtbDefaultStackGone"
+      if tHow is "send" then
+         send "oxtbDeleteAndWait" to stack "OxtbDefaultStackSender"
+      else
+         dispatch "oxtbDeleteAndWait" to stack "OxtbDefaultStackSender"
+      end if
+      wait 50 milliseconds with messages
+      TestAssert "after" && tHow & ", a stack can be named", the mode of stack "OxtbDefaultStackSender" is an integer
+      TestAssert "after" && tHow & ", the default stack is a stack that is there", there is a stack (the defaultStack)
+      TestAssert "after" && tHow & ", the deleted stack is gone", there is not a stack "OxtbDefaultStackGone"
+   end repeat
+   set the defaultStack to tWas
+   delete stack "OxtbDefaultStackSender"
+end TestDefaultStackDeletedInASentHandler
+
+-- OXTB7: when the stack deleted was the top stack as well as the default
+-- stack (an open one), the top stack and the default stack were both left
+-- pointing at it, and "quit" crashed the engine (tests/ide/scale-ticks did
+-- it on macOS and Linux, after its results were written). Neither names
+-- the deleted stack afterwards.
+on TestDefaultStackAfterTheTopStackIsDeleted
+   local tWas
+   put the defaultStack into tWas
+   create stack "OxtbTopStackToDelete"
+   go stack "OxtbTopStackToDelete"
+   set the defaultStack to "OxtbTopStackToDelete"
+   delete stack "OxtbTopStackToDelete"
+   TestAssert "the default stack is a stack that is there", there is a stack (the defaultStack)
+   TestAssert "it is not the deleted stack", the defaultStack is not "stack" && quote & "OxtbTopStackToDelete" & quote
+   TestAssert "the top stack is not the deleted stack", the topStack is not "stack" && quote & "OxtbTopStackToDelete" & quote
+   TestAssert "the deleted stack is gone", there is not a stack "OxtbTopStackToDelete"
+   if there is a stack tWas then set the defaultStack to tWas
+end TestDefaultStackAfterTheTopStackIsDeleted
+
+-- OXTB7: measureText(x, the templateField) crashed the engine: a template
+-- object has no parent to take a font from. It measures as a new control
+-- of the default stack does: with the template's own text properties
+-- where it has them, and the default stack's where it has none.
+on TestMeasureTextOfATemplateObject
+   local tWas, tField, tWide
+   put the defaultStack into tWas
+   create invisible stack "OxtbMeasureTemplate"
+   set the defaultStack to "OxtbMeasureTemplate"
+   reset the templateField
+   reset the templateButton
+   TestAssert "the templateField measures a number", measureText("Hello", the templateField) is an integer
+   TestAssert "the templateButton does", measureText("Hello", the templateButton) is an integer
+   TestAssert "the templateGraphic does", measureText("Hello", the templateGraphic) is an integer
+   TestAssert "its size is two numbers", the number of items of measureText("Hello", the templateField, "size") is 2
+   TestAssert "its bounds are four", the number of items of measureText("Hello", the templateField, "bounds") is 4
+   create field "Real"
+   put the long id of it into tField
+   TestAssert "it measures as a new field of the default stack does", \
+         measureText("Hello World", the templateField) is measureText("Hello World", tField)
+   put measureText("Hello World", the templateField) into tWide
+   set the textSize of the templateField to 48
+   TestAssert "with its own text size it measures wider (or no narrower, where no text is measured)", \
+         measureText("Hello World", the templateField) >= tWide
+   reset the templateField
+   delete stack "OxtbMeasureTemplate"
+   if there is a stack tWas then set the defaultStack to tWas
+end TestMeasureTextOfATemplateObject

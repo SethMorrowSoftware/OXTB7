@@ -67,7 +67,7 @@ script "oxtbUiTour"
 --    DONE
 -- The script leaves the IDE running; ui_tour.py ends it.
 
-constant kSteps = "toolbar,menus,tools,start-center,samples,user-stacks,about,dictionary,resource-center,message-box,inspector,field-inspector,image-inspector,card-inspector,stack-inspector,script-editor,application-browser,project-browser,preferences,standalone-settings,menu-builder,replicate,error-display,plugin-settings,plugins,icon-chooser,rulers,find-and-replace,message-watcher,object-library,image-library,answer,ask,interface-size,preferences-reset"
+constant kSteps = "toolbar,menus,tools,start-center,samples,user-stacks,about,dictionary,resource-center,message-box,inspector,field-inspector,image-inspector,card-inspector,stack-inspector,script-editor,application-browser,project-browser-empty,project-browser,preferences,standalone-settings,menu-builder,replicate,error-display,plugin-settings,plugins,icon-chooser,rulers,find-and-replace,message-watcher,object-library,image-library,answer,ask,interface-size,preferences-reset"
 -- the plugins OXTB7 ships (Plugins/), by the names the Development menu's
 -- Plugins items have (tour_plugins)
 constant kPlugins = "RegExBuilder,revExample,revNavigator,revSmartSave,revTabRuler,SmartProperties"
@@ -541,6 +541,52 @@ on tour_application_browser
    close stack "revApplicationOverview"
 end tour_application_browser
 
+-- The Project Browser with no stack of the user's open, as a user who has
+-- just started OXTB7 opens it (reported from an Intel Mac on 7.4.5: the
+-- application stopped answering). The tour's own sample stack is closed
+-- first; the steps after this one make it again.
+on tour_project_browser_empty
+   local tDefault, tHook, tLeft
+   -- the stacks of the user's that earlier steps left in memory (the
+   -- Start Center's samples, closed and kept) and the tour's own sample
+   lock messages
+   repeat for each line tStack in revFilterStacksList(the mainStacks)
+      if tStack is "oxtbUiTour" then next repeat
+      if the mode of stack tStack is not 0 then close stack tStack
+      delete stack tStack
+   end repeat
+   unlock messages
+   -- the tour is a stack too: the IDE asks revHookIsUserStack of each
+   -- stack it would list, and a front script answers for this one
+   put the defaultStack into tDefault
+   set the defaultStack to "oxtbUiTour"
+   if there is not a button "tourNotAUserStack" of card 1 of stack "oxtbUiTour" then
+      create invisible button "tourNotAUserStack"
+      set the script of button "tourNotAUserStack" to "function revHookIsUserStack pStack" & return \
+            & "   if the short name of pStack is " & quote & "oxtbUiTour" & quote & " then return false" & return \
+            & "   pass revHookIsUserStack" & return & "end revHookIsUserStack"
+   end if
+   put the long id of button "tourNotAUserStack" of card 1 of stack "oxtbUiTour" into tHook
+   if there is a stack tDefault then set the defaultStack to tDefault
+   insert the script of tHook into front
+   put revFilterStacksList(the mainStacks) into tLeft
+   if tLeft is empty then
+      send "menuPick" && quote & "Project Browser" & quote to button "Tools" of stack "revMenubar"
+      tourWait 1500
+      if the mode of stack "revProjectBrowser" is not 0 then
+         tourShot "revProjectBrowser", "project-browser-empty"
+         close stack "revProjectBrowser"
+         tourWait 300
+      else
+         put "the Project Browser did not open" into tLeft
+      end if
+   else
+      put "a stack of the user's is open:" && line 1 of tLeft into tLeft
+   end if
+   remove the script of tHook from front
+   if tLeft is not empty then throw tLeft
+end tour_project_browser_empty
+
 on tour_project_browser
    tourSample
    send "menuPick" && quote & "Project Browser" & quote to button "Tools" of stack "revMenubar"
@@ -819,7 +865,10 @@ on tour_plugins
    -- (the menu's items are found in its text, built as a click builds it)
    send "mouseDown 1" to button "Development" of stack "revMenubar"
    repeat for each item tName in kPlugins
+      -- (each a line in the log: a run that stops here says at which)
+      tourRecord "INFO plugins: opening" && tName
       send "menuPick" && quote & "Plugins|" & tName & quote to button "Development" of stack "revMenubar"
+      tourRecord "INFO plugins: opened" && tName & ", mode" && the mode of stack tName
       tourWait 800
       tourShot tName, "plugins-" & toLower(tName)
       -- (the sample plugin's Help tab is its second card)
@@ -827,7 +876,9 @@ on tour_plugins
          go card "Help" of stack tName
          tourShot tName, "plugins-revexample-help"
       end if
+      tourRecord "INFO plugins: closing" && tName
       close stack tName
+      tourRecord "INFO plugins: closed" && tName
    end repeat
 end tour_plugins
 
@@ -1015,7 +1066,10 @@ command tourLook pStack, pShot, pTitle
    local tCard, tControl, tWidth, tHeight
    put the long id of this card of stack pStack into tCard
    put the width of stack pStack into tWidth
-   put the height of stack pStack into tHeight
+   -- (with the part of the card a window with a menu bar is scrolled by:
+   -- on MacOS the bar is in the system's, and the toolbar's buttons,
+   -- under where it would be, are in the window all the same)
+   put the height of stack pStack + the vScroll of stack pStack into tHeight
    tourBrandCheck pShot, "title", pTitle
    put empty into sWorded
    put empty into sIconShot
@@ -1421,12 +1475,32 @@ command tourInkCheck pShot, pControl, pName
    if word 1 of pControl is "button" and (the icon of pControl is not 0 or the style of pControl is "menu") then exit tourInkCheck
    put tourWordsRect(pControl) into tRect
    if the number of items of tRect is not 4 then exit tourInkCheck
+   if tourDrawnOver(pControl, tRect) then exit tourInkCheck
    tourCardPicture pShot, pControl
    put tourFarIn(tRect) into tFar
    if tFar is an integer and tFar < kInkContrast then
       tourRecord "INK" && pShot & tab & pName & tab & "its words are" && tFar && "from what they are drawn on in lightness (" & kInkContrast && "needed)"
    end if
 end tourInkCheck
+
+-- Is a shape or a picture of pControl's card drawn over pRect of it, by
+-- more than 2 pixels each way? (A sample that throws balls about its
+-- card throws them over its buttons: what is measured there is a ball,
+-- not the button's words.) Only a visible graphic or image in front of
+-- pControl counts; a button or field over another is tourOverlapsIn's.
+function tourDrawnOver pControl, pRect
+   local tCard, tOver
+   put the long id of pControl into tCard
+   delete char 1 to offset(" of card ", tCard) + 3 of tCard
+   repeat with i = the layer of pControl + 1 to the number of controls of tCard
+      if word 1 of the name of control i of tCard is not among the items of "graphic,image" then next repeat
+      if not the visible of control i of tCard then next repeat
+      put the rect of control i of tCard into tOver
+      if min(item 3 of tOver, item 3 of pRect) - max(item 1 of tOver, item 1 of pRect) > 2 \
+            and min(item 4 of tOver, item 4 of pRect) - max(item 2 of tOver, item 2 of pRect) > 2 then return true
+   end repeat
+   return false
+end tourDrawnOver
 
 -- The width and height of pButton's icon, found where the engine looks
 -- (engine/src/object.cpp, MCObject::resolveimage): its stack, that stack's

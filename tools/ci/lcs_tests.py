@@ -27,12 +27,10 @@ import argparse
 import os
 import re
 import shutil
-import signal
 import subprocess
 import sys
 import tempfile
 import threading
-import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.normpath(os.path.join(HERE, '..', '..'))
@@ -42,16 +40,17 @@ BASELINE = os.path.join(HERE, 'lcs-tests-baseline.txt')
 TAP_LOG = '_test_suite.log'
 # how many of a failed test's lines are printed
 WHY_LINES = 12
-# how many of the slowest groups of tests are listed
-SLOWEST = 12
-# results less than this many seconds apart came in one block
-GROUP_GAP = 0.2
 RUNNER = '_testrunner.livecodescript'
 # The runner asks tput for its colours and prints whatever comes back, an
 # error included: with no TERM (as on a CI runner) every result line read
 # "PASStput: No value for $TERM and no -T specified". A dumb terminal has
 # no colours, so tput prints nothing.
 RUNNER_TERM = 'dumb'
+
+# on macOS the engine's calls are read this many seconds before the time is
+# up, and follow this line in what run() gives
+WATCH_BEFORE = 45
+WHERE = '--- where the engine was'
 
 # colours, and the shift-in (\x0f) that the runner's "reset" prints after them
 ANSI = re.compile(r'\x1b\[[0-9;]*m|\x1b\(B|[\x00-\x08\x0e-\x1f]')
@@ -140,121 +139,40 @@ def compare(results, known):
     return new, fixed
 
 
-# When each line of the runner's last run came, in seconds from its start:
-# [(seconds, line)].
-LINE_TIMES = []
-
-
-# A test whose engine does not come back holds the whole run: the runner
-# waits for it in shell(). When the runner has printed nothing for this many
-# seconds, the engines it started are ended (on macOS after a look at where
-# they are), the runner counts that test as failed and goes on to the next,
-# and the run still ends with every other test's result and the reasons.
-STALL = 300
-# what was done about stalls in the last run, to print
-STALLS = []
-
-
-def descendants(pid):
-    """The processes started by pid, and by those, nearest first (pgrep
-    -P); [] where there is no pgrep"""
-    found, todo = [], [pid]
-    while todo:
+def where_it_is(engine):
+    """On macOS, what each running process of the engine is doing: the
+    main thread's calls as `sample` reads them, for a runner that is about
+    to run out of time (a test that waits for ever names nothing else)"""
+    try:
+        pids = subprocess.run(['pgrep', '-f', os.path.abspath(engine)], capture_output=True,
+                              text=True, timeout=10).stdout.split()
+    except (OSError, subprocess.SubprocessError):
+        return ''
+    said = []
+    for pid in pids:
         try:
-            got = subprocess.run(['pgrep', '-P', str(todo.pop(0))], capture_output=True, text=True, timeout=20)
-        except (OSError, subprocess.TimeoutExpired):
-            return found
-        kids = [int(k) for k in got.stdout.split() if k.isdigit()]
-        found += kids
-        todo += kids
-    return found
-
-
-def end_stalled(pid, engine_name):
-    """Ends what the runner (pid) is waiting for; what was done, in words"""
-    kids = descendants(pid)
-    if not kids:
-        return 'nothing had come from the runner for %d s, and it had started no process' % STALL
-    where = ''
-    if sys.platform == 'darwin':
-        import io
-        import contextlib
-        import mac_diagnose
-        said = io.StringIO()
-        with contextlib.redirect_stdout(said):
-            mac_diagnose.sample(engine_name)
-        where = '\n' + said.getvalue().rstrip()
-    for kid in reversed(kids):
-        try:
-            os.kill(kid, signal.SIGKILL)
-        except OSError:
-            pass
-    return ('nothing had come from the runner for %d s: ended the %d process%s it was waiting for%s'
-            % (STALL, len(kids), '' if len(kids) == 1 else 'es', where))
-
-
-def run_timed(cmd, cwd, env, timeout, stall=None):
-    """Runs the runner and notes when each of its lines comes (LINE_TIMES);
-    (exit status, output), the status None when it ran out of time. The
-    runner is then killed, and what it had printed is still returned: on
-    macOS, where the suite did not finish in its time, that is the only
-    account of which test it was in. A test that holds the runner for
-    longer than stall seconds is ended (end_stalled; not on Windows)."""
-    stall = STALL if stall is None else stall
-    del LINE_TIMES[:]
-    del STALLS[:]
-    start = time.time()
-    proc = subprocess.Popen(cmd, cwd=cwd, env=env, stdout=subprocess.PIPE,
-                            stderr=subprocess.STDOUT)
-    chunks = []
-    heard = [start]
-
-    def read():
-        for raw in iter(proc.stdout.readline, b''):
-            chunks.append(raw)
-            heard[0] = time.time()
-            LINE_TIMES.append((heard[0] - start, raw.decode('utf-8', 'replace')))
-    reader = threading.Thread(target=read, daemon=True)
-    reader.start()
-    status = None
-    while True:
-        try:
-            status = proc.wait(timeout=min(5, max(0.1, start + timeout - time.time())))
-            break
-        except subprocess.TimeoutExpired:
-            pass
-        if time.time() - start >= timeout:
-            proc.kill()
-            proc.wait()
-            break
-        if os.name == 'posix' and time.time() - heard[0] >= stall:
-            STALLS.append('after %d s: %s' % (time.time() - start, end_stalled(proc.pid, os.path.basename(cmd[0]))))
-            heard[0] = time.time()
-    reader.join(10)
-    return status, b''.join(chunks).decode('utf-8', 'replace')
-
-
-def durations(line_times):
-    """[(seconds, "<file>: <test>", how many tests)], longest first. The
-    runner's output comes through a pipe a block at a time, so results come
-    in groups: a group's time is the time since the group before it (or the
-    start), and it is named by its first test."""
-    groups, seen, last, at_before = [], set(), 0.0, None
-    for at, line in line_times:
-        m = RESULT.match(ANSI.sub('', line).strip())
-        if not m:
+            out = subprocess.run(['sample', pid, '1', '-mayDie'], capture_output=True,
+                                 text=True, timeout=30).stdout
+        except (OSError, subprocess.SubprocessError):
             continue
-        name = '%s: %s' % (m.group(2), m.group(3))
-        if name in seen:
-            continue
-        seen.add(name)
-        if at_before is not None and at - at_before < GROUP_GAP:
-            groups[-1][2] += 1
-        else:
-            groups.append([at - last, name, 1])
-            last = at
-        at_before = at
-    return sorted((tuple(g) for g in groups), key=lambda g: -g[0])
+        said.append('\n'.join(sample_calls(out)))
+    return '\n'.join(t for t in said if t)
+
+
+def sample_calls(text, most=60):
+    """The call graph's lines of one thread, the first, in a `sample`
+    report"""
+    lines, inside = [], False
+    for line in text.splitlines():
+        if line.startswith('Call graph:'):
+            inside = True
+        elif inside and (not line.strip() or line.startswith('Total number')):
+            break
+        elif inside:
+            if lines and 'Thread_' in line:
+                break
+            lines.append(line.rstrip())
+    return lines[:most]
 
 
 def run(engine, timeout):
@@ -269,8 +187,25 @@ def run(engine, timeout):
         for var in ('DISPLAY', 'WAYLAND_DISPLAY'):
             env.pop(var, None)
         env['TERM'] = RUNNER_TERM
-        status, output = run_timed([os.path.abspath(engine), '-ui', RUNNER, 'run'], folder, env, timeout)
-        return status, output, read_tap(folder)
+        # on macOS, shortly before the time is up, what the engine is doing
+        seen = []
+        watch = None
+        if sys.platform == 'darwin' and timeout > WATCH_BEFORE:
+            watch = threading.Timer(timeout - WATCH_BEFORE, lambda: seen.append(where_it_is(engine)))
+            watch.daemon = True
+            watch.start()
+        try:
+            p = subprocess.run([os.path.abspath(engine), '-ui', RUNNER, 'run'], cwd=folder, env=env,
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=timeout)
+            return p.returncode, p.stdout.decode('utf-8', 'replace'), read_tap(folder)
+        except subprocess.TimeoutExpired as e:
+            out = (e.stdout or b'').decode('utf-8', 'replace')
+            if seen and seen[0]:
+                out += '\n' + WHERE + '\n' + seen[0]
+            return None, out, read_tap(folder)
+        finally:
+            if watch:
+                watch.cancel()
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
@@ -308,22 +243,17 @@ def main(argv=None):
                                    ' (in the baseline)' if name in known else ''))
             for line in why(tap, name)[:WHY_LINES]:
                 print('        | ' + line)
-    slow = durations(LINE_TIMES)[:SLOWEST]
-    if slow:
-        print('Where the time went (seconds, then the first of the tests whose results came together):')
-        for seconds, name, count in slow:
-            print('  %6.1f  %s%s' % (seconds, name, ' and %d more' % (count - 1) if count > 1 else ''))
     new, fixed = compare(results, known)
     ok = True
-    for stall in STALLS:
-        print('error: a test did not come back; ' + stall)
-        ok = False
     if status is None:
-        print('error: the runner ran out of time (%d s)' % args.timeout)
-        if results:
-            print('  the last test to report was %s; the runner\'s last lines were:' % results[-1][1])
+        print('error: the runner ran out of time (%d s); its last lines were:' % args.timeout)
+        output, _, where = output.partition('\n' + WHERE + '\n')
         for line in ANSI.sub('', output).splitlines()[-6:]:
             print('  | ' + line)
+        if where:
+            print('the engine, shortly before, was in:')
+            for line in where.splitlines():
+                print('  | ' + line)
         ok = False
     elif not summary:
         print('error: the runner stopped without its summary (exit status %s)' % status)

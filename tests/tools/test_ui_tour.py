@@ -69,6 +69,16 @@ class ParseLogTest(unittest.TestCase):
         self.assertEqual(run['ink'], [('about', 'field "Words" (5)', 'its words are 0 from what they are drawn on')])
         self.assertEqual(run['info'], ['the IDE has started'])
 
+    def test_a_run_cut_short_says_how_and_where(self):
+        run = ui_tour.parse_log('STARTED\nSTEP toolbar ok\n')
+        run['shots'] = [('03-plugins-revexample.png', 'revExample', 'Example')]
+        run['ended'] = 'the IDE was still running after 600 s'
+        run['where'] = ['812 MCS_read  (in oxtb7)']
+        self.assertEqual(ui_tour.problems(run, 'light'),
+                         ['light: the tour did not get to its end (last step: toolbar, last picture: '
+                          'plugins-revexample; the IDE was still running after 600 s)',
+                          'light:   | 812 MCS_read  (in oxtb7)'])
+
     def test_a_windows_log_reads_the_same(self):
         self.assertEqual(ui_tour.parse_log(LOG.replace('\n', '\r\n')), ui_tour.parse_log(LOG))
 
@@ -80,28 +90,6 @@ class ParseLogTest(unittest.TestCase):
                          ['dark: the tour did not get to its end (last step: toolbar)'])
         self.assertEqual(ui_tour.problems(ui_tour.parse_log(''), 'light'),
                          ['light: the tour never started'])
-
-    def test_a_tour_that_stops_says_how_the_ide_ended(self):
-        run = ui_tour.parse_log('STARTED\nSTEP toolbar ok\n')
-        run['ended'] = 'the IDE was ended by signal 11 after 40 s'
-        self.assertEqual(ui_tour.problems(run, 'light'),
-                         ['light: the tour did not get to its end (last step: toolbar); '
-                          'the IDE was ended by signal 11 after 40 s'])
-
-    def test_how_the_ide_ended(self):
-        with tempfile.TemporaryDirectory() as d:
-            log = os.path.join(d, 'ide.log')
-            with open(log, 'w') as f:
-                f.write('one\n\ntwo\nthree\nfour\n')
-            self.assertEqual(ui_tour.how_it_ended(-11, 40.2, 600, log),
-                             'the IDE was ended by signal 11 after 40 s; it last printed: two / three / four')
-            self.assertEqual(ui_tour.how_it_ended(3, 12, 600, os.path.join(d, 'none')),
-                             'the IDE ended with exit status 3 after 12 s')
-            self.assertEqual(ui_tour.how_it_ended(None, 600.4, 600, os.path.join(d, 'none')),
-                             'the IDE was still running after 600 s (the time limit)')
-            # the tour's DONE is waited for, not the IDE's end: that is not a fault
-            self.assertEqual(ui_tour.how_it_ended(None, 90, 600, os.path.join(d, 'none')),
-                             'the IDE was still running after 90 s')
 
     def test_a_failed_step_and_a_script_error_are_problems(self):
         run = ui_tour.parse_log(LOG)
@@ -183,11 +171,12 @@ class PicturesTest(unittest.TestCase):
         try:
             for appearance in ('light', 'dark'):
                 os.makedirs(os.path.join(out, appearance, 'shots'))
-            with open(os.path.join(out, 'light', 'shots', 'about.png'), 'wb') as f:
-                f.write(b'\x89PNG light')
+            for name in ('07-about.png', '08-about-legal.png'):
+                with open(os.path.join(out, 'light', 'shots', name), 'wb') as f:
+                    f.write(b'\x89PNG light')
             # no dark picture of it: only what was pictured is printed
             pictures = ui_tour.pictures_of(found, {'light': run, 'dark': run}, out)
-            self.assertEqual(pictures, [('light/about', os.path.join(out, 'light', 'shots', 'about.png'))])
+            self.assertEqual(pictures, [('light/about', os.path.join(out, 'light', 'shots', '07-about.png'))])
             self.assertEqual(ui_tour.pictures_of(fits[:1], {'light': {'fit': [], 'read': [], 'icon': [], 'ink': [],
                                                                       'brand': []}}, out), [])
         finally:
@@ -451,6 +440,30 @@ class TourScriptTest(unittest.TestCase):
         # a white stack whose words have no colour (white on white in a
         # dark desktop is an INK), and one that sets its own, which keeps them
         self.assertIn('user-stacks', tour_constant('kSteps').split(','))
+
+    def test_the_project_browser_is_opened_with_no_stack_open(self):
+        # reported from an Intel Mac on 7.4.5: it stopped the application
+        steps = tour_constant('kSteps').split(',')
+        self.assertIn('project-browser-empty', steps)
+        self.assertLess(steps.index('project-browser-empty'), steps.index('project-browser'))
+        with open(TOUR, encoding='utf-8') as f:
+            tour = f.read()
+        step = tour[tour.index('on tour_project_browser_empty'):tour.index('end tour_project_browser_empty')]
+        self.assertIn('delete stack tStack', step)
+        self.assertIn('put revFilterStacksList(the mainStacks) into tLeft', step)
+        self.assertIn('remove the script of tHook from front', step)
+
+    def test_the_tour_can_start_the_engine_as_an_intel_mac_does(self):
+        self.assertEqual(ui_tour.ide_command('ide', intel=True, platform='darwin')[:2], ['arch', '-x86_64'])
+        self.assertEqual(ui_tour.ide_command('ide', intel=True, platform='linux')[0], 'ide')
+        self.assertEqual(ui_tour.ide_command('ide', intel=False, platform='darwin')[0], 'ide')
+        with open(os.path.join(ROOT, '.github', 'workflows', 'build-mac.yml'), encoding='utf-8') as f:
+            workflow = f.read()
+        step = workflow[workflow.index('- name: IDE screenshots, as an Intel Mac'):]
+        step = step[:step.index('\n\n')]
+        self.assertIn('--intel', step)
+        self.assertIn('project-browser-empty', step)
+        self.assertNotIn('continue-on-error', step)
         step = self.handler('tour_user_stacks')
         self.assertIn('tourUserStack "oxtbUiTourWhite", "255,255,255", empty', step)
         self.assertIn('tourUserStack "oxtbUiTourOwn", "200,30,30", "255,255,0"', step)
@@ -725,8 +738,8 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn("if: matrix.arch == 'x64'", step)
         self.assertIn('--dark-desktop', step)
         self.assertIn('tools/ci/ui_tour.py OXTB7-windows-${{ matrix.arch }}', step)
-        # Windows' findings are not in the baseline yet
-        self.assertIn('continue-on-error: true', step)
+        # Windows' findings are in the baseline: one that is not fails
+        self.assertNotIn('continue-on-error', step)
         upload = self.step('windows', 'Upload the IDE screenshots')
         self.assertIn('name: ide-screenshots-windows-${{ matrix.arch }}', upload)
 
@@ -734,84 +747,6 @@ class WorkflowTest(unittest.TestCase):
         release = text(os.path.join(WORKFLOWS, 'release.yml'))
         for pattern in re.findall(r'pattern: (\S+)', release):
             self.assertFalse('ide-screenshots'.startswith(pattern.rstrip('*')), pattern)
-
-
-
-class Lldb(unittest.TestCase):
-    def test_a_stop_is_a_crash_with_its_stacks(self):
-        text = ('(lldb) run\nProcess 71 launched\nTOUR line\n'
-                'Process 71 stopped\n* thread #1, queue = \'com.apple.main-thread\', stop reason = EXC_BAD_ACCESS (code=1, address=0x10)\n'
-                '    frame #0: 0x01 oxtb7`MCStack::close() at stack.cpp:12\n(lldb) kill\n')
-        status, stacks = ui_tour.lldb_outcome(text)
-        self.assertEqual(status, -11)
-        self.assertTrue(stacks.startswith('* thread #1'))
-        self.assertIn('MCStack::close()', stacks)
-        self.assertNotIn('TOUR line', stacks)
-
-    def test_long_stacks_are_cut(self):
-        text = 'x stop reason = signal SIGSEGV\n' + 'frame\n' * 500
-        status, stacks = ui_tour.lldb_outcome(text)
-        self.assertEqual(len(stacks.splitlines()), ui_tour.LLDB_LINES + 1)
-        self.assertIn('more lines', stacks.splitlines()[-1])
-
-    def test_an_exit_gives_its_status(self):
-        self.assertEqual(ui_tour.lldb_outcome('Process 5 exited with status = 3 (0x00000003)\n'), (3, ''))
-        self.assertEqual(ui_tour.lldb_outcome('nothing of the kind'), (None, ''))
-
-    def test_the_command_passes_the_engines_signals_and_asks_for_every_stack(self):
-        cmd = ui_tour.lldb_command('lldb', '/a/oxtb7', 't.livecodescript')
-        self.assertEqual(cmd[-3:], ['--', '/a/oxtb7', 't.livecodescript'])
-        self.assertIn('thread backtrace all', cmd)
-        self.assertIn('SIGCHLD', cmd[cmd.index('-o') + 1])
-
-    @unittest.skipIf(sys.platform == 'darwin', 'lldb is looked for on macOS')
-    def test_no_lldb_off_macos(self):
-        ui_tour._lldb[:] = []
-        self.assertEqual(ui_tour.find_lldb(), '')
-
-@unittest.skipUnless(os.name == 'posix', 'signals')
-class StopForStacks(unittest.TestCase):
-    """At the time limit the IDE under lldb is sent SIGABRT, so that lldb
-    writes its stacks and goes"""
-
-    def start(self, child_code):
-        import subprocess
-        # a parent that starts a child, says its pid and goes when it does
-        parent = ('import subprocess, sys\n'
-                  'c = subprocess.Popen([sys.executable, "-c", %r])\n'
-                  'print(c.pid, flush=True)\n'
-                  'c.wait()\n' % child_code)
-        proc = subprocess.Popen([sys.executable, '-c', parent], stdout=subprocess.PIPE, text=True)
-        return proc, int(proc.stdout.readline())
-
-    def test_the_child_is_ended_and_the_parent_goes(self):
-        proc, child = self.start('import time; time.sleep(60)')
-        try:
-            self.assertTrue(ui_tour.stop_for_stacks(proc, [child], wait=20))
-            self.assertIsNotNone(proc.poll())
-        finally:
-            proc.stdout.close()
-            if proc.poll() is None:
-                proc.kill()
-                proc.wait()
-
-    def test_a_parent_that_stays_is_reported(self):
-        import signal
-        proc, child = self.start('import signal, time; signal.signal(signal.SIGABRT, signal.SIG_IGN); time.sleep(60)')
-        try:
-            import time
-            time.sleep(1)  # (the child has to have set its handler)
-            self.assertFalse(ui_tour.stop_for_stacks(proc, [child], wait=2))
-        finally:
-            os.kill(child, signal.SIGKILL)
-            proc.wait()
-            proc.stdout.close()
-
-    def test_a_process_already_gone_is_no_error(self):
-        proc, child = self.start('pass')
-        proc.wait()
-        proc.stdout.close()
-        self.assertTrue(ui_tour.stop_for_stacks(proc, [child], wait=2))
 
 
 if __name__ == '__main__':

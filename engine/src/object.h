@@ -1227,6 +1227,17 @@ private:
 	friend class MCEncryptedStack;
 };
 
+// OXTB7: the default stack kept across a handler. A handler that is sent
+// a message sets the default stack back to what it was when it ends; if
+// the handler deleted that stack and waited (so the engine freed it), the
+// pointer set back was to freed memory, and the next "stack x" crashed.
+// MCDefaultStackRemember is called where the old pointer is saved, and
+// MCDefaultStackRecall once where it is set back: it gives the pointer
+// back if its stack still exists, otherwise the stack the engine falls
+// back on when a default stack goes (MCstaticdefaultstackptr).
+MCObjectHandle *MCDefaultStackRemember(MCStack *p_stack);
+MCStack *MCDefaultStackRecall(MCObjectHandle *p_handle, MCStack *p_stack);
+
 class MCObjectList : public MCDLlist
 {
 protected:

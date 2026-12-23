@@ -505,7 +505,8 @@ end oxtbResourceCenterSetup
 -- group "Example") are drawn with the system's face, which is dark while
 -- the IDE is dark, and took the stack's dark grey words: dark on dark.
 -- While the IDE is dark they take the IDE's own colour for words (Home's,
--- the system's, light); while it is light, the stack's, as before. A
+-- the system's, light), or in the Dark look, whose faces are the page's
+-- white, the page's dark grey; while it is light, the stack's, as before. A
 -- button with a colour of its own (its face or its words, as none is
 -- saved with one) is left as it is.
 function oxtbResourceCenterFaced pButton
@@ -529,7 +530,14 @@ command oxtbResourceCenterButtonWords pStack
    try
       put value("oxtbIdeDark()", stack "oxtbToolbar") into tDark
    end try
-   if tDark is true then
+   if tDark is true and the lookAndFeel is "Dark" then
+      -- the Dark look (the dark IDE's on Windows and macOS) draws no
+      -- system face: it fills a button with the colour it inherits, the
+      -- page's white, and takes no words' colour from an owner. The
+      -- IDE's light words were white on white there ("Populate Menu..."
+      -- was a blank box); the button is given the page's own
+      put kRcTextColour into tColour
+   else if tDark is true then
       put "255,255,255" into tColour
       try
          if there is a stack "Home" then put the effective foregroundColor of stack "Home" into tColour

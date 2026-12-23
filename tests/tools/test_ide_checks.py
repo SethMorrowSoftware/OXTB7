@@ -17,6 +17,17 @@ LINES = ['PASS one', 'SKIP two: this engine measures no text with -ui', 'PASS th
 
 
 class Judge(unittest.TestCase):
+    def test_an_engine_that_crashed_after_its_test_fails_the_test(self):
+        # scale-ticks passed its 7 checks and its engine died at "quit"
+        self.assertEqual(ide_checks.crash_line(0), '')
+        self.assertEqual(ide_checks.crash_line(1), '')
+        self.assertEqual(ide_checks.crash_line(None), '')
+        self.assertIn('crashed', ide_checks.crash_line(-11))
+        self.assertIn('crashed', ide_checks.crash_line(255))
+        self.assertIn('crashed', ide_checks.crash_line(0xC0000005))
+        self.assertEqual(ide_checks.proc_code('the engine ended with -11'), -11)
+        self.assertIsNone(ide_checks.proc_code('ran out of time'))
+
     def test_a_skip_is_taken_on_windows(self):
         failed, skipped = ide_checks.judge(LINES, 'win32')
         self.assertEqual(failed, [])
@@ -60,17 +71,22 @@ class TheTests(unittest.TestCase):
         self.assertGreater(some, 0)
 
 
-
-class HowItEnded(unittest.TestCase):
-    """A test that does not finish says whether its engine crashed, quit or
-    was stopped for its time: on a machine nobody can sit at, that is the
-    first thing to know."""
-
-    def test_each_end(self):
-        self.assertEqual(ide_checks.how_it_ended(None), 'the engine was still running at the time limit')
-        self.assertEqual(ide_checks.how_it_ended(-11), 'the engine was ended by signal 11')
-        self.assertEqual(ide_checks.how_it_ended(0), 'the engine ended with exit status 0')
-        self.assertEqual(ide_checks.how_it_ended(3), 'the engine ended with exit status 3')
-
 if __name__ == '__main__':
     unittest.main()
+
+
+class TheStartTest(unittest.TestCase):
+    """tools/ci/ide_smoke.py: an IDE that does not come back is asked what
+    it is doing (the About box has now and then not opened in time)"""
+
+    def test_a_hung_ide_is_sampled_on_macos_only(self):
+        import ide_smoke
+        self.assertEqual(ide_smoke.where_it_is(1, platform='linux'), '')
+        self.assertEqual(ide_smoke.where_it_is(1, platform='win32'), '')
+        self.assertGreater(ide_smoke.IDE_TIMEOUT, ide_smoke.SAMPLE_BEFORE + 60)
+
+    def test_an_ide_that_ends_gives_its_log_and_code(self):
+        import ide_smoke
+        log, code = ide_smoke.run_ide(sys.executable, os.getcwd(), dict(os.environ, OXTB7_SMOKE_STACK='-V'))
+        self.assertEqual(code, 0)
+        self.assertIn('Python', log)

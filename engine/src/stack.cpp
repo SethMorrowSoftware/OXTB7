@@ -501,41 +501,6 @@ MCStack::MCStack(const MCStack &sref) : MCObject(sref)
 	view_copy(sref);
 }
 
-// OXTB7 (from OXT-Beyond): the stack that becomes the default when the
-// default stack is deleted. It was the top stack alone, and with no stack
-// window open (an engine run with -ui, a standalone that has closed every
-// window) there is none: the default stack was left empty, or left pointing
-// at the stack just deleted, and the next thing that used it read memory
-// that was gone (signal 11 on Linux at once; on macOS a crash or a hang some
-// time later: `create stack`, `set the defaultStack` to it, `delete` it,
-// then `the defaultStack`, `create stack` or `set the defaultStack`). Then
-// the home stack, as MCDispatch::destroystack already chooses, and failing
-// that any main stack that remains. Where there is a top stack (the IDE, a
-// standalone with a window open) it is chosen, as before.
-static MCStack *MCStackDefaultAfterDelete(MCStack *p_deleted)
-{
-	if (MCtopstackptr != NULL && MCtopstackptr != p_deleted)
-		return MCtopstackptr;
-	if (MCdispatcher == NULL)
-		return NULL;
-	MCStack *t_home = MCdispatcher->gethome();
-	if (t_home != NULL && t_home != p_deleted)
-		return t_home;
-	MCStack *t_first = MCdispatcher->getstacks();
-	if (t_first != NULL)
-	{
-		MCStack *t_stack = t_first;
-		do
-		{
-			if (t_stack != p_deleted)
-				return t_stack;
-			t_stack = (MCStack *)t_stack->next();
-		}
-		while (t_stack != t_first);
-	}
-	return NULL;
-}
-
 MCStack::~MCStack()
 {
 	flags &= ~F_DESTROY_STACK;
@@ -619,7 +584,7 @@ MCStack::~MCStack()
 	if (MCmbstackptr == this)
 		MCmbstackptr = NULL;
 	if (MCstaticdefaultstackptr == this)
-		MCstaticdefaultstackptr = MCStackDefaultAfterDelete(this);
+		MCstaticdefaultstackptr = MCtopstackptr;
 	if (MCdefaultstackptr == this)
 		MCdefaultstackptr = MCstaticdefaultstackptr;
 	if (stackfiles != NULL)
@@ -2969,8 +2934,25 @@ Boolean MCStack::del()
 			((MCStack *)parent) -> extraclose(true);
 	}
 
+	// OXTB7: the stack being deleted can be the top stack itself (one made
+	// and never closed by hand: seen in tests/ide/scale-ticks, whose engine
+	// crashed at "quit" on macOS and Linux). The top stack then was left
+	// pointing at it, and so was the default stack, set to "the top stack"
+	// just below. It is not the top stack any more.
+	if (MCtopstackptr == this)
+		MCtopstackptr = NULL;
 	if (MCstaticdefaultstackptr == this)
-		MCstaticdefaultstackptr = MCStackDefaultAfterDelete(this);
+		MCstaticdefaultstackptr = MCtopstackptr;
+	// OXTB7: with no top stack (an engine run without windows, -ui) that
+	// left no default stack at all once the default stack was deleted, and
+	// the next "set the defaultStack", or "quit", read through a null
+	// pointer and crashed (seen on macOS). The home stack is the default
+	// then, as it is when the engine starts. (Here, where a script
+	// deletes a stack; not in the destructor, which also runs as the
+	// engine ends and the dispatcher is gone.)
+	if (MCstaticdefaultstackptr == NULL && MCdispatcher != NULL
+	        && MCdispatcher -> gethome() != NULL && MCdispatcher -> gethome() != this)
+		MCstaticdefaultstackptr = MCdispatcher -> gethome();
 	if (MCdefaultstackptr == this)
 		MCdefaultstackptr = MCstaticdefaultstackptr;
 

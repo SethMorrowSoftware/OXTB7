@@ -155,26 +155,6 @@ private command __testSpecialFolder pSkip, pSpecialFolder, pFolderName
    __testFolderExists  pSkip, specialFolderPath(pSpecialFolder), pFolderName
 end __testSpecialFolder
 
--- For the folders of the classic Mac OS that a macOS of today may not have
--- (Chewable Items, the virtual memory's temporary files, the user's Sites):
--- the engine must answer without an error, and a folder it names must be
--- one. Where the system has no such folder the answer is empty or a path
--- to nothing, and that is not the engine's fault.
-private command __testSpecialFolderIfThere pSkip, pSpecialFolder, pFolderName
-   local tMess, tPath
-   put merge("[[pFolderName]] folder exists") into tMess
-   if pSkip then
-      TestSkip tMess
-      exit __testSpecialFolderIfThere
-   end if
-   put specialFolderPath(pSpecialFolder) into tPath
-   if tPath is empty or there is not a folder tPath then
-      TestSkip tMess, "this system has no such folder (" & tPath & ")"
-   else
-      TestAssert tMess, there is a folder tPath
-   end if
-end __testSpecialFolderIfThere
-
 on TestSpecialFolderPath
    local tEngine,tResources
    local tSkip
@@ -185,10 +165,7 @@ on TestSpecialFolderPath
    __testFolderExists tSkip, tEngine, "engine"
    
    put specialFolderPath("resources") into tResources
-   -- (a Mac standalone's resources folder is Resources/_MacOS in its bundle,
-   -- which the standalone builder makes; the bare engine these tests run
-   -- on has none, so there the path is what is tested)
-   __testFolderExists the platform is "macos", tResources, "resources"
+   __testFolderExists tSkip, tResources, "resources"
    
    if the platform is "macos" and the environment is "standalone" then
       // Standalone on Mac have their non-executable resource in a specific folder
@@ -252,8 +229,8 @@ on TestSpecialFolderPath
    __testSpecialFolder tSkip, "pref", "preferences"
    __testSpecialFolder tSkip, "sprf", "PreferencePanes"
    __testSpecialFolder tSkip, "temp", "Temporary files"
-   __testSpecialFolderIfThere tSkip, "flnt", "Chewable files"
-   __testSpecialFolderIfThere tSkip, "vtmp", "Temporary cachedf files"
+   __testSpecialFolder tSkip, "flnt", "Chewable files"
+   __testSpecialFolder tSkip, "vtmp", "Temporary cachedf files"
    __testSpecialFolder tSkip, "apps", "Applications"
    __testSpecialFolder tSkip, "root", "Root"
    __testSpecialFolder tSkip, "dtop", "System top level"
@@ -265,7 +242,7 @@ on TestSpecialFolderPath
    __testSpecialFolder tSkip, "docs", "User docs"
    __testSpecialFolder tSkip, "pdoc", "User pictures"
    __testSpecialFolder tSkip, "mdoc", "User movies"
-   __testSpecialFolderIfThere tSkip, "site", "User site"
+   __testSpecialFolder tSkip, "site", "User site"
    __testSpecialFolder tSkip, "pubb", "User public"
    
    ////////////////////////////////////////////////////////////////////////////////
@@ -349,14 +326,14 @@ on TestDeleteFile
 end TestDeleteFile
 
 
--- TextEdit is in /System/Applications from macOS 10.15 on, in /Applications
--- (specialFolderPath("apps")) before
-private function __TextEditPath
+-- (OXTB7: TextEdit is in /System/Applications since macOS 10.15, and in
+-- the apps folder before it)
+private function __textEditPath
    if there is a folder "/System/Applications/TextEdit.app" then
       return "/System/Applications/TextEdit.app"
    end if
-   return specialfolderpath("apps") & slash & "TextEdit.app"
-end __TextEditPath
+   return specialfolderpath("apps") & slash & "textEdit.app"
+end __textEditPath
 
 on TestLaunch
    local taskList
@@ -376,8 +353,10 @@ on TestLaunch
    else if the platform is "MacOS" then
       put shell("ps -ax") into taskList
       
-      launch __TextEditPath()
+      launch __textEditPath()
       
+      -- (OXTB7: the app is given a moment to start)
+      wait 3 seconds
       put shell("ps -ax") into taskList
       
       TestAssert "textEdit has been launched", taskList contains "textEdit.app"
@@ -416,8 +395,10 @@ on TestLaunchWith
       delete file "Test.txt"
    else if the platform is "MacOS" then
       
-      launch "Test.txt" with __TextEditPath()
+      launch "Test.txt" with __textEditPath()
       
+      -- (OXTB7: the app is given a moment to start)
+      wait 3 seconds
       put shell("ps -ax") into taskList
       
       TestAssert "file Text.txt launched with TextEdit", taskList contains "textEdit"
@@ -469,32 +450,24 @@ on TestReadFromProcess
       
       close process tProcess
    else if the platform is "macos" or the platform contains "linux" then
-      -- Every read has a time limit, so that one that gets nothing fails
-      -- this test and does not hold the whole run.
-      -- In text mode the engine writes a line's end as the platform's own,
-      -- which on macOS is still the classic Mac's return: a shell there
-      -- waits for its line feed for ever. So the line is read on Linux,
-      -- and the bytes, written as they are, on both.
-      if the platform contains "linux" then
-         put "sh" into tProcess
-         
+      put "sh" into tProcess
+      
+      -- (OXTB7: on MacOS a process opened as text is written to with the
+      -- platform's line ending, a return, and sh waits for a line feed
+      -- for ever; opened as binary the line feed below is the one sent)
+      if the platform is "macos" then
+         open process tProcess for binary update
+      else
          open process tProcess for update
-         
-         write "echo " & quote & "foo" & quote & LF to process tProcess
-         
-         read from process tProcess for  1 line in 10 seconds
-         put char 1 to 3 of  it into tOutput
-         
-         TestAssert "Reading from process (" & the result & ")", tOutput is "foo"
-         
-         close process tProcess
       end if
       
-      put "/bin/sh" into tProcess
-      open process tProcess for binary update
       write "echo " & quote & "foo" & quote & LF to process tProcess
-      read from process tProcess for 3 bytes in 10 seconds
-      TestAssert "Reading bytes from process (" & the result & ")", it is "foo"
+      
+      read from process tProcess for  1 line
+      put char 1 to 3 of  it into tOutput
+      
+      TestAssert "Reading from process", tOutput is "foo"
+      
       close process tProcess
    else
       testSkip

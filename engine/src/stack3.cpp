@@ -1324,7 +1324,11 @@ MCStack *MCStack::findsubstackname(MCNameRef p_name)
     
 	MCStack *sptr = this;
 	uint2 num = 0;
-	if (!MCdispatcher->ismainstack(this) && !MCU_stoui2(MCNameGetString(p_name), num))
+	// OXTB7: a stack that is not a main stack and has no owner (the default
+	// stack as an IDE test starts on macOS) has no main stack to look in:
+	// parent->getstack() crashed there on "set the defaultStack". It looks
+	// among its own substacks, and its caller then asks the dispatcher.
+	if (!MCdispatcher->ismainstack(this) && parent != NULL && !MCU_stoui2(MCNameGetString(p_name), num))
 		sptr = parent->getstack();
 	if (sptr->substacks != NULL)
 	{

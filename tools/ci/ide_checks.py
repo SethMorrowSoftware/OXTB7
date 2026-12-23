@@ -113,14 +113,22 @@ def judge(lines, platform):
     return failed, skips
 
 
-def how_it_ended(status):
-    """How the engine that ran a test went away: None is the time limit, a
-    negative status the signal that ended it (a crash is -11 or -10)"""
-    if status is None:
-        return 'the engine was still running at the time limit'
-    if status < 0:
-        return 'the engine was ended by signal %d' % -status
-    return 'the engine ended with exit status %d' % status
+def proc_code(ended):
+    """The exit code in ide_tests' "the engine ended with N" (None: it ran out of time)"""
+    if not ended.startswith('the engine ended with '):
+        return None
+    return int(ended.rsplit(' ', 1)[1])
+
+
+def crash_line(code):
+    """The FAIL line for an engine stopped by a signal: a code under 0, the
+    engine's own 255 after "exiting on signal", or Windows' 0xC0000005 and
+    its like. Empty for an engine that ended itself."""
+    if code is None:
+        return ''
+    if code < 0 or code == 255 or code >= 0xC0000000:
+        return 'FAIL the engine crashed after the test (it ended with %d)' % code
+    return ''
 
 
 def ide_tests(engine, package, work):
@@ -128,19 +136,27 @@ def ide_tests(engine, package, work):
     for script in sorted(glob.glob(os.path.join(TESTS, '*.livecodescript'))):
         name = os.path.basename(script)
         out = os.path.join(work, name + '.txt')
+        ended = 'ran out of time'
         try:
             # with "/" on Windows too, as the engine writes a path: the
             # tests take the package's folder from it (item 1 to -2 by "/")
             proc = run(engine, script, {'OXTB7_TOOLSET': os.path.join(package, 'Toolset').replace(os.sep, '/'),
-                                        'OXTB7_TEST_OUT': out}, 120)
-            ended = how_it_ended(proc.returncode)
+                                 'OXTB7_TEST_OUT': out}, 120)
+            # under 0: the signal that stopped the engine (-11, a crash)
+            ended = 'the engine ended with %d' % proc.returncode
         except subprocess.TimeoutExpired:
-            ended = how_it_ended(None)
+            pass
         lines = []
         if os.path.isfile(out):
             with open(out, encoding='utf-8', errors='replace') as f:
                 lines = [line.rstrip('\n') for line in f if line.strip()]
         failed, skipped = judge(lines, sys.platform)
+        # A test writes its results and then quits; an engine that crashed
+        # as it quit (scale-ticks did, on macOS and Linux) had passed every
+        # check and was counted as passed. A signal is a failure.
+        crashed = crash_line(proc_code(ended))
+        if crashed:
+            failed = failed + [crashed]
         if failed or 'DONE' not in lines:
             ok = False
             print('%s: FAILED' % name)

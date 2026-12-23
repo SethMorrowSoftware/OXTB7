@@ -80,19 +80,14 @@ jobs:
           retention-days: 14
 
       # LiveCode 7's own engine tests (tests/lcs) and the IDE tests
-      # (tests/ide), as the Linux build runs them. What fails on macOS is
-      # not in the baselines yet, so the two steps report it without
-      # failing the build
+      # (tests/ide), as the Linux build runs them; what macOS answers
+      # differently is in tools/ci/lcs-tests-baseline-macos.txt
       - name: LiveCode Script tests
-        continue-on-error: true
-        timeout-minutes: 50
-        # The suite takes longer here than the runner's own 15 minutes (it
-        # was stopped after 268 tests): 40, and lcs_tests.py lists the
-        # slowest tests, so that the time can be found and brought down.
+        timeout-minutes: 20
         run: >
           python3 tools/ci/lcs_tests.py
           mac-bin/Standalone-Community.app/Contents/MacOS/Standalone-Community
-          --log lcs-tests.log --timeout 2400
+          --platform macos --log lcs-tests.log
 
       - name: Upload the LiveCode Script tests' log
         if: always()
@@ -104,17 +99,30 @@ jobs:
           retention-days: 14
 
       - name: Compile the IDE's scripts and run the IDE tests
-        continue-on-error: true
         timeout-minutes: 30
         run: python3 tools/ci/ide_checks.py OXTB7-mac
 
-      # Pictures of every IDE window, light and dark (tools/ci/ui_tour.py).
-      # The look's findings on macOS are not in the baseline yet, so the
-      # step reports them without failing the build
-      - name: IDE screenshots, light and dark
-        continue-on-error: true
-        timeout-minutes: 30
-        run: python3 tools/ci/ui_tour.py OXTB7-mac --out ide-screenshots --dark-desktop --log-pictures 40 --title "IDE screenshots, macOS"
+      # Pictures of every IDE window, light and dark (tools/ci/ui_tour.py);
+      # a finding that is not in tools/ci/ui-tour-baseline.txt fails the
+      # build. The light and dark runs are steps of their own: a run that
+      # stops the machine (a slider's 65535 tick marks did) leaves the
+      # other's times and log to say which
+      - name: IDE screenshots, light
+        timeout-minutes: 20
+        run: python3 tools/ci/ui_tour.py OXTB7-mac --out ide-screenshots --appearance light --log-pictures 30 --title "IDE screenshots, macOS, light"
+
+      - name: IDE screenshots, dark
+        timeout-minutes: 20
+        run: python3 tools/ci/ui_tour.py OXTB7-mac --out ide-screenshots --dark-desktop --appearance dark --log-pictures 30 --title "IDE screenshots, macOS, dark"
+
+      # The runner is an Apple Silicon Mac, so the steps above run the
+      # engine's arm64 half. Its x86_64 half, which an Intel Mac runs, is
+      # started under Rosetta for the windows a crash was reported from on
+      # an Intel Mac (the Project Browser with no stack open) and the
+      # plugins, whose slider stopped the arm64 half
+      - name: IDE screenshots, as an Intel Mac runs it
+        timeout-minutes: 15
+        run: python3 tools/ci/ui_tour.py OXTB7-mac --out ide-screenshots-intel --intel --appearance light --only project-browser-empty,project-browser,application-browser,plugins --log-pictures 10 --title "IDE screenshots, macOS, x86_64"
 
       - name: Upload the IDE screenshots
         if: always()
@@ -125,13 +133,20 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-      # What macOS wrote down of every engine that crashed in the steps
-      # above (tools/ci/mac_diagnose.py): what ended it, and the stack of
-      # the thread that crashed
-      - name: Crash reports of the engines
+      # What macOS wrote of an engine that crashed in the steps above, where
+      # the log can be read: the start of each report, with the thread that
+      # crashed
+      - name: Crash reports
         if: always()
-        continue-on-error: true
-        run: python3 tools/ci/mac_diagnose.py crashes --minutes 180
+        run: |
+          shopt -s nullglob
+          for report in ~/Library/Logs/DiagnosticReports/*; do
+            [ -f "$report" ] || continue
+            echo "::group::$report"
+            head -c 20000 "$report"
+            echo
+            echo "::endgroup::"
+          done
 
       # ditto keeps the bundles' links, executable bits and metadata.
       - name: Pack the IDE

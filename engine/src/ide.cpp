@@ -1746,6 +1746,14 @@ static void TokenizeField(MCField *p_field, MCIdeState *p_state, Chunk_term p_ty
 	}
 	while(t_paragraph != t_first_paragraph);
 	
+	// OXTB7: a field that is not open (the Script Editor's, coloured by a
+	// message sent in time that arrives as its window closes) has no
+	// current paragraph and nothing on screen to redraw: paragraphtoy
+	// walked from a null paragraph and the engine crashed (seen on macOS,
+	// in the IDE's Script Editor). Its words are coloured; that is all.
+	if (t_target -> getopened() == 0)
+		return;
+
 	// MW-2013-10-24: [[ FasterField ]] Get the y offset of the initial paragraph
 	int32_t t_paragraph_y;
 	t_paragraph_y = t_target -> getcontenty() + t_target -> paragraphtoy(t_first_paragraph);

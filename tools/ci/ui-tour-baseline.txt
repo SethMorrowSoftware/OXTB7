@@ -126,3 +126,105 @@ INK	linux	samples-mobiletemplate	field "title" (1)
 # dark grey in a dark desktop: a stack's own colours are kept
 INK	linux	plugins-revexample	field "Title" (11)
 INK	linux	plugins-revexample-help	field "Title" (2)
+
+# Windows (Segoe UI). What is found there and on Linux, known for the
+# reasons given above for Linux's
+FIT	windows	samples-mobiletemplate	field "Label Field" (6)
+FIT	windows	about	field "Credits" (3)
+FIT	windows	resource-center-textmenu-populatingwithcontent	field "Explanation" (106)
+FIT	windows	message-box-global-variables	field "Type" (2)
+FIT	windows	message-box-pendingmessages	field "display" (2)
+FIT	windows	script-editor	field "Numbers" (4)
+FIT	windows	script-editor	field "Label Field" (8)
+FIT	windows	application-browser	button "Num" (9)
+FIT	windows	standalone-settings-windows	field "iconFile" (3)
+FIT	windows	standalone-settings-windows	field "documenticonfile" (4)
+FIT	windows	standalone-settings-android	field "hardware.camera label" (34)
+FIT	windows	standalone-settings-android	field "hardware.camera.autofocus label" (35)
+FIT	windows	standalone-settings-android	field "hardware.camera.flash label" (36)
+FIT	windows	standalone-settings-android	field "hardware.camera.front label" (37)
+FIT	windows	standalone-settings-android	field "hardware.sensor.accelerometer label" (38)
+FIT	windows	plugins-revexample	field "Target" (6)
+FIT	windows	plugins-revtabruler	button "Grid" (2)
+FIT	windows	find-and-replace	button "Stack" (8)
+FIT	windows	find-and-replace	button "Search Marked Cards Only" (22)
+INK	windows	samples-mobiletemplate	field "title" (1)
+INK	windows	about	field "Version" (5)
+INK	windows	inspector-geometry	field "Right object" (1)
+INK	windows	inspector-geometry	field "Bottom object" (2)
+INK	windows	inspector-geometry	field "Top object" (4)
+INK	windows	inspector-geometry	field "Left object" (5)
+INK	windows	field-inspector-geometry	field "Right object" (1)
+INK	windows	field-inspector-geometry	field "Bottom object" (2)
+INK	windows	field-inspector-geometry	field "Top object" (4)
+INK	windows	field-inspector-geometry	field "Left object" (5)
+INK	windows	image-inspector-geometry	field "Right object" (1)
+INK	windows	image-inspector-geometry	field "Bottom object" (2)
+INK	windows	image-inspector-geometry	field "Top object" (4)
+INK	windows	image-inspector-geometry	field "Left object" (5)
+INK	windows	project-browser	field "script_lines" (4)
+INK	windows	project-browser	field "script_lines" (20)
+INK	windows	project-browser	field "script_lines" (24)
+INK	windows	project-browser	field "script_lines" (32)
+INK	windows	project-browser	field "script_lines" (36)
+INK	windows	plugins-revexample	field "Title" (11)
+INK	windows	plugins-revexample-help	field "Title" (2)
+
+# Windows only. A window taller than the screen CI gives it (768 pixels
+# high), whose last label is past the screen's edge: the image Inspector's
+# Basic Properties. A path longer than its field, which shows its start:
+# Preferences > Files & Memory's User Extensions. The sample plugin's help,
+# laid out for the Mac's narrower font, a line or two longer than its
+# field. Rows a list's own edge cuts: the Tools palette's last control,
+# Scrolling List, and the Dictionary's twelfth row. And the Script
+# Editor's words for a script with a password, beside the window until
+# they are shown (FIT, above), which are grey there too
+FIT	windows	image-inspector-basic-properties	field "revlabel behavior" (31)
+FIT	windows	preferences-files-and-memory	field "Customization Path" (5)
+FIT	windows	plugins-revexample-help	field "New Field 1" (1)
+INK	windows	tools	button "scrolling list" (70)
+INK	windows	dictionary	field "Type 0012" (67)
+INK	windows	script-editor	field "Label Field" (8)
+
+# macOS (Lucida Grande, or the system font). What is found there and on
+# Linux or Windows, known for the reasons given above for theirs
+FIT	macos	samples-mobiletemplate	field "Label Field" (6)
+FIT	macos	about	field "Credits" (3)
+FIT	macos	resource-center-textmenu-populatingwithcontent	field "Explanation" (106)
+FIT	macos	message-box-global-variables	field "Type" (2)
+FIT	macos	message-box-pendingmessages	field "display" (2)
+FIT	macos	script-editor	field "Numbers" (4)
+FIT	macos	script-editor	field "Label Field" (8)
+FIT	macos	standalone-settings-windows	field "iconFile" (3)
+FIT	macos	standalone-settings-windows	field "documenticonfile" (4)
+FIT	macos	standalone-settings-android	field "hardware.camera label" (34)
+FIT	macos	standalone-settings-android	field "hardware.camera.autofocus label" (35)
+FIT	macos	standalone-settings-android	field "hardware.camera.flash label" (36)
+FIT	macos	standalone-settings-android	field "hardware.camera.front label" (37)
+FIT	macos	standalone-settings-android	field "hardware.sensor.accelerometer label" (38)
+FIT	macos	plugins-revexample	field "Target" (6)
+FIT	macos	plugins-revexample-help	field "New Field 1" (1)
+FIT	macos	plugins-revtabruler	button "Grid" (2)
+FIT	macos	find-and-replace	button "Stack" (8)
+FIT	macos	find-and-replace	button "Search Marked Cards Only" (22)
+INK	macos	samples-mobiletemplate	field "title" (1)
+INK	macos	about	field "Version" (5)
+INK	macos	script-editor	field "Label Field" (8)
+INK	macos	project-browser	field "script_lines" (4)
+INK	macos	project-browser	field "script_lines" (20)
+INK	macos	project-browser	field "script_lines" (24)
+INK	macos	project-browser	field "script_lines" (32)
+INK	macos	project-browser	field "script_lines" (36)
+INK	macos	script-editor	field "Numbers" (4)
+INK	macos	application-browser	field "select a card" (3)
+INK	macos	plugins-revexample	field "Title" (11)
+INK	macos	plugins-revexample-help	field "Title" (2)
+
+# macOS only. The selected line of a list that does not have the
+# keyboard, which macOS draws in grey words on a light blue: the stack
+# Inspector's Blending list and the Standalone Settings' script libraries.
+# And the Book Library sample's introduction, a line longer than its
+# field in the Mac's font (a sample is left as its author made it)
+READ	macos	stack-inspector-blending	field "Blending" (4)
+READ	macos	standalone-settings-general	field "scriptlibraries" (4)
+FIT	macos	samples-book-library	field "intro" (1)

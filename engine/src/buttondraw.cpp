@@ -61,6 +61,12 @@ static bool MCButtonGtkThemeIsDark(void)
 	return 299 * (uint32_t)t_back . red + 587 * (uint32_t)t_back . green + 114 * (uint32_t)t_back . blue < 1000 * 0x8000U;
 }
 
+// OXTB7: whether a colour is dark (Rec. 601 luma under half)
+static bool MCButtonColorIsDark(const MCColor& p_color)
+{
+	return 299 * (uint32_t)p_color . red + 587 * (uint32_t)p_color . green + 114 * (uint32_t)p_color . blue < 1000 * 0x8000U;
+}
+
 void MCButton::draw(MCDC *dc, const MCRectangle& p_dirty, bool p_isolated, bool p_sprite)
 {
 	MCRectangle dirty;
@@ -124,6 +130,8 @@ void MCButton::draw(MCDC *dc, const MCRectangle& p_dirty, bool p_isolated, bool 
 	bool t_isvista = MCmajorosversion >= 0x0600 && MCcurtheme != NULL;
 
 	bool t_themed_menu = false;
+	// OXTB7: whether the face was filled with the hilite colour
+	bool t_hilite_face = false;
 
 	if (entry != NULL)
 	{
@@ -181,15 +189,17 @@ void MCButton::draw(MCDC *dc, const MCRectangle& p_dirty, bool p_isolated, bool 
 			else
 				if (flags & F_SHOW_BORDER)
 					trect = MCU_reduce_rect(trect, borderwidth >> 1);
-			setforeground(dc, DI_BACK,
-			              (state & CS_HILITED && flags & F_HILITE_FILL
+			// OXTB7: whether the face is filled with the hilite colour (kept
+			// for the label's colour in the Dark look, below)
+			t_hilite_face = ((state & CS_HILITED && flags & F_HILITE_FILL
 			               || state & CS_ARMED && flags & F_ARM_FILL
 			               || state & CS_ARMED && !(flags & F_SHOW_BORDER)
 
 			               && MClook != LF_MOTIF) && loff == 0
 			              && (flags & F_SHOW_ICON || !indicator)
 			              || white && state & CS_KFOCUSED && !(state & CS_SUBMENU)
-			              || macoption && state & CS_SUBMENU,
+			              || macoption && state & CS_SUBMENU) != 0;
+			setforeground(dc, DI_BACK, t_hilite_face,
 			              (white || state & CS_ARMED && !(flags & F_SHOW_BORDER))
 			              && !macoption);
 			switch (style)
@@ -407,6 +417,56 @@ void MCButton::draw(MCDC *dc, const MCRectangle& p_dirty, bool p_isolated, bool 
 				setforeground(dc, DI_FORE, (state & CS_HILITED && flags & F_HILITE_FILL
 				                            || state & CS_ARMED && flags & F_ARM_FILL) && flags & F_OPAQUE && (MClook != LF_WIN95 && MClook != LF_DARK && !MCaqua
 				                            || style != F_STANDARD), False);
+			// OXTB7: the Dark look draws words white and fills a hilited face
+			// white (the hilite colour it gives where none is set), so the
+			// label of a hilited rectangle or round rect button, a table's
+			// sorted column header, was white on white. Where the face is
+			// filled with the hilite colour and that and the label's colour
+			// are both light, the label is drawn black; both dark, white. A
+			// button whose colours a stack sets apart reads as before.
+			if (MClook == LF_DARK && t_hilite_face && !(flags & F_DISABLED))
+			{
+				MCColor t_label_color, t_face_color;
+				MCPatternRef t_label_pattern, t_face_pattern;
+				int2 t_px, t_py;
+				t_label_pattern = t_face_pattern = nil;
+				if (getforecolor(DI_FORE, False, False, t_label_color, t_label_pattern, t_px, t_py, dc, this)
+				        && getforecolor(DI_HILITE, False, False, t_face_color, t_face_pattern, t_px, t_py, dc, this))
+				{
+					bool t_label_dark, t_face_dark;
+					t_label_dark = MCButtonColorIsDark(t_label_color);
+					t_face_dark = MCButtonColorIsDark(t_face_color);
+					if (!t_label_dark && !t_face_dark)
+						dc->setforeground(dc->getblack());
+					else if (t_label_dark && t_face_dark)
+						dc->setforeground(dc->getwhite());
+				}
+			}
+			// OXTB7: the same for a face that is not hilited, where the
+			// button itself sets its background colour: a menu button (or
+			// any button) a stack gave a white backColor had its label
+			// drawn in the Dark look's white, on white. Only a colour the
+			// button sets itself counts; one it inherits is its stack's to
+			// set apart, and a button with no fill draws on what is under it.
+			else if (MClook == LF_DARK && !t_hilite_face && !(flags & F_DISABLED)
+			         && flags & F_OPAQUE && getcindex(DI_BACK, i))
+			{
+				MCColor t_label_color, t_face_color;
+				MCPatternRef t_label_pattern, t_face_pattern;
+				int2 t_px, t_py;
+				t_label_pattern = t_face_pattern = nil;
+				if (getforecolor(DI_FORE, False, False, t_label_color, t_label_pattern, t_px, t_py, dc, this)
+				        && getforecolor(DI_BACK, False, False, t_face_color, t_face_pattern, t_px, t_py, dc, this))
+				{
+					bool t_label_dark, t_face_dark;
+					t_label_dark = MCButtonColorIsDark(t_label_color);
+					t_face_dark = MCButtonColorIsDark(t_face_color);
+					if (!t_label_dark && !t_face_dark)
+						dc->setforeground(dc->getblack());
+					else if (t_label_dark && t_face_dark)
+						dc->setforeground(dc->getwhite());
+				}
+			}
 		}
 
 		// MW-2009-06-14: We will assume (perhaps unwisely) that is 'opaque' is set

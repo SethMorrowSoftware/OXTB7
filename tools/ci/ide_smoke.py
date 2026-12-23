@@ -28,8 +28,6 @@ for that run and back after (CI passes it).
 """
 
 import contextlib
-import glob
-import re
 import os
 import subprocess
 import sys
@@ -723,99 +721,50 @@ def describe_end(code, steps):
     return '%s, last step: %s' % (status, steps[-1] if steps else 'none')
 
 
-# Windows: the IDE is started under the console debugger of the Windows SDK
-# (cdb, which the CI machines have), so that a crash says where it was. The
-# IDE started in a dark theme now and then crashes (0xC0000005) or stops as
-# it opens the About box, about once in ten runs, and an exit status says
-# no more than that. "-g -G" let it run from start to end without a stop;
-# the commands of "-c" run when the debugger first stops, which is then
-# the crash: the event, the faulting thread's stack with source lines, and
-# every thread's. Without cdb the IDE is started as before.
-CDB_PLACES = (r'C:\Program Files (x86)\Windows Kits\10\Debuggers\%s\cdb.exe',
-              r'C:\Program Files\Windows Kits\10\Debuggers\%s\cdb.exe')
-REPO = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
-CDB_MARK = 'OXTB7-DEBUGGER-STOP'
-CDB_ON_STOP = '.echo %s; .lastevent; .ecxr; kn 60; .echo OXTB7-ALL-THREADS; ~*kn 25; q' % CDB_MARK
-# what cdb is told for an IDE that is still there at the time limit: it
-# looks without taking the process over (-pv), then lets go (qd)
-CDB_ON_HANG = '.echo %s; ~*kn 40; qd' % CDB_MARK
+# An IDE that has not ended this long after its start is asked, on macOS,
+# what it is doing; it is stopped SAMPLE_BEFORE seconds later
+IDE_TIMEOUT = 180
+SAMPLE_BEFORE = 40
 
 
-def find_cdb(ide, places=CDB_PLACES, isfile=os.path.isfile):
-    """cdb for the engine's architecture (its folder is win-<arch>-bin or
-    Windows/<arch>), or None: not Windows, no SDK debuggers, or
-    OXTB7_SMOKE_CDB=0"""
-    if sys.platform != 'win32' or os.environ.get('OXTB7_SMOKE_CDB') == '0':
-        return None
-    arch = 'x86' if re.search(r'x86(?![-_]64)', ide) else 'x64'
-    for place in places:
-        if isfile(place % arch):
-            return place % arch
-    return None
-
-
-def symbol_path(ide):
-    """Where the build left its .pdb files: beside the engine and in
-    _build/win-*/Release. No symbol server: a start must not wait for one."""
-    folders = [os.path.dirname(os.path.abspath(ide))]
-    folders += sorted(glob.glob(os.path.join(REPO, '_build', 'win-*', 'Release')))
-    return ';'.join(folders)
-
-
-def cdb_command(cdb, ide, stack):
-    return [cdb, '-g', '-G', '-lines', '-y', symbol_path(ide), '-c', CDB_ON_STOP, ide, stack]
-
-
-def debugger_report(log):
-    """What the debugger said when it stopped (from CDB_MARK on), or ''"""
-    at = log.find(CDB_MARK)
-    return log[at:].strip() if at >= 0 else ''
-
-
-def stacks_of_running(cdb, ide):
-    """The stacks of every thread of the IDE that is still running"""
+def where_it_is(pid, platform=None):
+    """On macOS, the main thread's calls of a process, as `sample` reads
+    them: the smoke stack has now and then not come back from opening the
+    About box (macOS, Windows, FreeBSD), and its last step names only the
+    statement. Empty anywhere else, and where `sample` says nothing."""
+    platform = sys.platform if platform is None else platform
+    if platform != 'darwin':
+        return ''
+    import lcs_tests
     try:
-        got = subprocess.run([cdb, '-pv', '-pn', os.path.basename(ide), '-lines', '-y', symbol_path(ide),
-                              '-c', CDB_ON_HANG], capture_output=True, timeout=120)
-        return debugger_report((got.stdout + got.stderr).decode('utf-8', 'replace'))
-    except (OSError, subprocess.TimeoutExpired) as e:
-        return 'the debugger could not look at the IDE: %s' % e
+        out = subprocess.run(['sample', str(pid), '2', '-mayDie'], capture_output=True,
+                             text=True, timeout=30).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ''
+    return '\n'.join(lcs_tests.sample_calls(out, most=80))
 
 
 def run_ide(ide, package, env):
-    """(log, exit code) of the IDE opening the smoke stack. On Windows with
-    cdb, a crash's or a stop's stacks are in the log, and the exit code of a
-    crash is 'crash' (the debugger's own says nothing)."""
-    cdb = find_cdb(ide)
-    cmd = cdb_command(cdb, ide, env['OXTB7_SMOKE_STACK']) if cdb else [ide, env['OXTB7_SMOKE_STACK']]
-    if cdb:
-        # the debugger turns on a checking heap that the IDE does not run
-        # with anywhere else
-        env = dict(env, _NO_DEBUG_HEAP='1')
-    proc = subprocess.Popen(cmd, cwd=package, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    stacks = ''
+    """(log, exit code) of the IDE opening the smoke stack"""
+    proc = subprocess.Popen([ide, env['OXTB7_SMOKE_STACK']], cwd=package, env=env,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    where = ''
     try:
-        out, err = proc.communicate(timeout=180)
+        out, err = proc.communicate(timeout=IDE_TIMEOUT - SAMPLE_BEFORE)
         code = proc.returncode
     except subprocess.TimeoutExpired:
-        if cdb:
-            stacks = stacks_of_running(cdb, ide)
-        proc.kill()
-        if cdb:
-            subprocess.run(['taskkill', '/F', '/T', '/IM', os.path.basename(ide)], capture_output=True)
-        out, err = proc.communicate()
-        code = 'timeout'
-    log = (out + err).decode('utf-8', 'replace')
-    crash = debugger_report(log) if cdb else ''
-    if crash:
-        code = 'crash'
-    if crash:
-        log = log[:log.find(CDB_MARK)]
-    # (the debugger lists every library the IDE loads)
-    log = '\n'.join(l for l in log.splitlines() if not l.startswith(('[stub]', 'ModLoad:')))
-    for title, text in (('the debugger, at the crash', crash), ('the debugger, at the time limit', stacks)):
-        if text:
-            log += '\n--- %s\n%s' % (title, text)
+        where = where_it_is(proc.pid)
+        try:
+            out, err = proc.communicate(timeout=SAMPLE_BEFORE)
+            code = proc.returncode
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            out, err = proc.communicate()
+            code = 'timeout'
+    log = ((out or b'') + (err or b'')).decode('utf-8', 'replace')
+    log = '\n'.join(l for l in log.splitlines() if not l.startswith('[stub]'))
+    if where:
+        log += '\n--- what the IDE was doing after %d seconds\n%s' % (IDE_TIMEOUT - SAMPLE_BEFORE, where)
     return log, code
 
 
@@ -986,9 +935,8 @@ def main(argv):
         print('IDE smoke test failed:\n  ' + '\n  '.join(problems))
         print('--- report\n' + report + '\n--- toolbar report\n' + toolbar_report + '\n--- log\n' + log)
         return 1
-    print('IDE smoke test passed: version %s, externals %s; the toolbar, the About box and the text look right%s'
-          % (report.splitlines()[0].strip(), ', '.join(declared_externals(package)),
-             ' (started under %s)' % find_cdb(ide) if find_cdb(ide) else ''))
+    print('IDE smoke test passed: version %s, externals %s; the toolbar, the About box and the text look right'
+          % (report.splitlines()[0].strip(), ', '.join(declared_externals(package))))
     return 0
 
 

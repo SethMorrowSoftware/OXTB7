@@ -383,6 +383,9 @@ on preOpenStack
       oxtbInspectorDarkIcons the long id of the target, the systemAppearance is "dark"
    end try
    try
+      oxtbBrowserDarkIcons the long id of the target, the systemAppearance is "dark"
+   end try
+   try
       oxtbDarkStackWords the long id of the target, the systemAppearance is "dark"
    end try
    try
@@ -460,7 +463,7 @@ end oxtbInspectorSections
 # they are what the stack was saved with. In memory only, on each
 # inspector as it opens, as oxtbInspectorSections.
 command oxtbInspectorEffectsColors pTarget, pDark
-   local tStack, tGroup
+   local tStack, tGroup, tHilite
    if word 1 of pTarget is "stack" then
       put the short name of pTarget into tStack
    else
@@ -471,7 +474,14 @@ command oxtbInspectorEffectsColors pTarget, pDark
    put the long id of group "Effect Select" of card "revGraphicEffects" of stack tStack into tGroup
    if pDark then
       set the blendLevel of graphic "background" of tGroup to 88
-      set the backColor of graphic "selection" of tGroup to the hiliteColor
+      -- (a light one, as macOS gives in dark mode, would be under the
+      -- IDE's white words again: a darker blue of the same kind then)
+      put the hiliteColor into tHilite
+      if the number of items of tHilite is 3 and \
+            299 * item 1 of tHilite + 587 * item 2 of tHilite + 114 * item 3 of tHilite > 127500 then
+         put "52,97,153" into tHilite
+      end if
+      set the backColor of graphic "selection" of tGroup to tHilite
    else
       set the blendLevel of graphic "background" of tGroup to 60
       set the backColor of graphic "selection" of tGroup to "181,213,255"
@@ -520,9 +530,10 @@ command oxtbInspectorDarkIcons pTarget, pDark
    if tError is not empty then throw tError
 end oxtbInspectorDarkIcons
 
-command oxtbDarkIconsMake pStack, pDark
+command oxtbDarkIconsMake pStack, pDark, pIcons
    local tChanged, tGroup, tCopy, tOriginal, tButton, tCards, tButtons, tIcon, tError, c, b
-   repeat for each item tIcon in kOxtbDarkIcons
+   if pIcons is empty then put kOxtbDarkIcons into pIcons
+   repeat for each item tIcon in pIcons
       put oxtbDarkIconCopy(pStack, tIcon) into tCopy
       if pDark and tCopy is empty then
          if there is not a stack "revIcons" then exit repeat
@@ -586,6 +597,52 @@ command oxtbDarkIconsMake pStack, pDark
       end repeat
    end if
 end oxtbDarkIconsMake
+
+# OXTB7: the Application Browser's list draws a picture before each line:
+# a stack's, a substack's, the audio and video clips' and the triangles
+# that open a stack's line. They are revIcons' images, drawn in dark greys
+# for a light list, named in the list's htmlText by their ids; on the dark
+# list of a dark IDE they could hardly be seen. While the IDE is dark the
+# browser has a light copy of each with the same id, as the inspector has
+# of its icons (oxtbInspectorDarkIcons): the engine looks for an image in
+# the field's own stack first. While it is light the copies are deleted.
+# In memory only, as the browser opens. The pictures are the ones the
+# browser's stack names in its custom properties (cMainStackIcon,
+# cCardIcon, ...), where revIcons has them; one that is the browser's own
+# image keeps its id and is left.
+function oxtbBrowserIcons pStack
+   local tKey, tIcon, tIcons
+   if there is not a stack "revIcons" then return empty
+   repeat for each line tKey in the customKeys of stack pStack
+      if not (tKey ends with "Icon") then next repeat
+      put the tKey of stack pStack into tIcon
+      if tIcon is not an integer or tIcon is among the items of tIcons then next repeat
+      if there is an image id tIcon of stack "revIcons" then put tIcon & comma after tIcons
+   end repeat
+   return char 1 to -2 of tIcons
+end oxtbBrowserIcons
+
+command oxtbBrowserDarkIcons pTarget, pDark
+   local tStack, tDefault, tLocked, tError
+   if word 1 of pTarget is "stack" then
+      put the short name of pTarget into tStack
+   else
+      put the short name of the owner of pTarget into tStack
+   end if
+   if tStack is not "revApplicationOverview" then exit oxtbBrowserDarkIcons
+   put the lockMessages into tLocked
+   put the defaultStack into tDefault
+   set the lockMessages to true
+   set the defaultStack to tStack
+   try
+      get oxtbBrowserIcons(tStack)
+      if it is not empty then oxtbDarkIconsMake tStack, pDark, it
+   catch tError
+   end try
+   set the defaultStack to tDefault
+   set the lockMessages to tLocked
+   if tError is not empty then throw tError
+end oxtbBrowserDarkIcons
 
 # OXTB7: the long id of pStack's light copy of icon pIcon
 # (oxtbInspectorDarkIcons), or empty: an image of that id in pStack, in
@@ -959,6 +1016,14 @@ command oxtbFitPushLabel pCard
    create field "Push Sender ID Label" in (the long id of the owner of tField)
    put it into tLabel
    set the properties of tLabel to the properties of tLike
+   -- (on MacOS the properties set as one did not make it the label that
+   -- tLike is: left-aligned, unlocked. What makes a label is set by name)
+   set the textAlign of tLabel to the textAlign of tLike
+   set the lockText of tLabel to the lockText of tLike
+   set the dontWrap of tLabel to the dontWrap of tLike
+   set the traversalOn of tLabel to the traversalOn of tLike
+   set the opaque of tLabel to the opaque of tLike
+   set the showBorder of tLabel to the showBorder of tLike
    set the name of tLabel to "Push Sender ID Label"
    set the rect of tLabel to item 1 of the rect of tLike, item 2 of the rect of tField - 1, \
          item 3 of the rect of tLike, item 2 of the rect of tField + the height of tLike - 1

@@ -328,6 +328,10 @@ int4 MCField::paragraphtoy(MCParagraph *target)
 	int4 y = cury;
 	MCParagraph *tptr = curparagraph;
 	
+	// OXTB7: a field that is not open has no current paragraph
+	if (tptr == NULL)
+		return y;
+	
 	while (tptr != target)
 	{
 		y += tptr->getheight(fixedheight);

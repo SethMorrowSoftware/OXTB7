@@ -2191,6 +2191,8 @@ Exec_stat MCObject::dispatch(Handler_type p_type, MCNameRef p_message, MCParamet
 	// Fetch current default stack and target settings
 	MCStack *t_old_stack;
 	t_old_stack = MCdefaultstackptr;
+	MCObjectHandle *t_old_stack_handle;
+	t_old_stack_handle = MCDefaultStackRemember(t_old_stack);
 	MCObject *t_old_target;
 	t_old_target = MCtargetptr;
 	
@@ -2213,6 +2215,7 @@ Exec_stat MCObject::dispatch(Handler_type p_type, MCNameRef p_message, MCParamet
 
 	// Reset the default stack pointer and target - note that we use 'send'esque
 	// semantics here. i.e. If the default stack has been changed, the change sticks.
+	t_old_stack = MCDefaultStackRecall(t_old_stack_handle, t_old_stack);
 	if (MCdefaultstackptr == t_this_stack)
 		MCdefaultstackptr = t_old_stack;
 
@@ -2236,6 +2239,7 @@ Exec_stat MCObject::message(MCNameRef mess, MCParameter *paramptr, Boolean chang
 	MCscreen->flush(mystack->getw());
 
 	MCStack *oldstackptr = MCdefaultstackptr;
+	MCObjectHandle *oldstackhandle = MCDefaultStackRemember(oldstackptr);
 	MCObject *oldtargetptr = MCtargetptr;
 	if (changedefault)
 	{
@@ -2267,6 +2271,7 @@ Exec_stat MCObject::message(MCNameRef mess, MCParameter *paramptr, Boolean chang
 				stat = ES_PASS;
 		}
 	}
+	oldstackptr = MCDefaultStackRecall(oldstackhandle, oldstackptr);
 	if (!send || !changedefault || MCdefaultstackptr == mystack)
 		MCdefaultstackptr = oldstackptr;
 	MCtargetptr = oldtargetptr;
@@ -4286,6 +4291,23 @@ MCImage *MCObject::resolveimagename(MCStringRef p_name)
 	return resolveimage(p_name, 0);
 }
 
+MCObjectHandle *MCDefaultStackRemember(MCStack *p_stack)
+{
+	if (p_stack == NULL)
+		return NULL;
+	return p_stack -> gethandle();
+}
+
+MCStack *MCDefaultStackRecall(MCObjectHandle *p_handle, MCStack *p_stack)
+{
+	if (p_handle == NULL)
+		return p_stack;
+	if (!p_handle -> Exists())
+		p_stack = MCstaticdefaultstackptr;
+	p_handle -> Release();
+	return p_stack;
+}
+
 MCObjectHandle *MCObject::gethandle(void)
 {
 	if (m_weak_handle != NULL)
@@ -4834,12 +4856,22 @@ void MCObject::mapfont(void)
 	//   case we ask the parent to map it's font.
 	// MW-2012-03-12: [[ Bug 10078 ]] Only map the parent if the font is nil otherwise
 	//   stacks with substacks have their fonts unmapped incorrectly.
+	// OXTB7: a template object (the templateField, the templateButton...)
+	// has no parent, and measureText(x, the templateField) came here: with
+	// no font of its own it fell through to "this should never happen" and
+	// crashed the engine. It takes its font from where its unset text
+	// properties already come from (getfontattsnew): the default stack.
+	MCObject *t_parent;
+	t_parent = parent;
+	if (t_parent == nil && this != MCdispatcher && MCdefaultstackptr != nil && MCdefaultstackptr != this)
+		t_parent = MCdefaultstackptr;
+
 	bool t_mapped_parent;
 	t_mapped_parent = false;
-	if (parent != nil && parent -> m_font == nil)
+	if (t_parent != nil && t_parent -> m_font == nil)
 	{
 		t_mapped_parent = true;
-		parent -> mapfont();
+		t_parent -> mapfont();
 	}
 	
 	// MW-2013-12-19: [[ Bug 11606 ]] Make sure we check for a stack using ideal layout
@@ -4863,21 +4895,21 @@ void MCObject::mapfont(void)
 		//   set, make sure we create a printer font.
 		// MW-2013-12-04: [[ Bug 11513 ]] Make sure we check for ideal layout, rather than
 		//   just for formatForPrinting.
-		if (parent != nil && MCFontHasPrinterMetrics(parent -> m_font) ||
+		if (t_parent != nil && MCFontHasPrinterMetrics(t_parent -> m_font) ||
 			gettype() == CT_STACK && ((MCStack *)this) -> getuseideallayout())
 			t_font_style |= kMCFontStylePrinterMetrics;
 
 		// Create our font.
 		/* UNCHECKED */ MCFontCreate(t_textfont, t_font_style, t_textsize, m_font);
 	}
-	else if (parent != nil)
+	else if (t_parent != nil)
 	{
-		if (parent -> m_font == nil)
+		if (t_parent -> m_font == nil)
 		{
 			MCLog("[ %p ] parent font == nil (%d)", this, gettype());
 		}
 		else
-			m_font = MCFontRetain(parent -> m_font);
+			m_font = MCFontRetain(t_parent -> m_font);
 	}
 	else
 	{
@@ -4891,7 +4923,7 @@ void MCObject::mapfont(void)
 	// MW-2012-03-12: [[ Bug 10078 ]] Only unmap the parent if we mapped it in the
 	//   first place.
 	if (t_mapped_parent)
-		parent -> unmapfont();
+		t_parent -> unmapfont();
 }
 
 // MW-2012-02-14: [[ FontRefs ]] New method which unmaps the object's concrete font
@@ -5139,6 +5171,15 @@ MCRectangle MCObject::measuretext(MCStringRef p_text, bool p_is_unicode)
     
     MCRectangle t_bounds;
     t_bounds . x = 0;
+    // OXTB7: no font could be mapped (an object with no parent and no
+    // default stack): nothing is measured, rather than a null font read
+    if (m_font == nil)
+    {
+        t_bounds . y = 0;
+        t_bounds . width = 0;
+        t_bounds . height = 0;
+        return t_bounds;
+    }
 	// MW-2013-08-23: [[ MeasureText ]] Shortcut if no text - useful for just
 	//   getting the font ascent/descent (as used in MCGroup methods).
     // MM-2014-04-16: [[ Bug 11964 ]] Pass through the transform of the stack to make sure the measurment is correct for scaled text.

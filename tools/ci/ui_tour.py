@@ -50,6 +50,7 @@ baseline no longer found is printed, to be taken out of it. Only the Python 3 st
 import argparse
 import base64
 import contextlib
+import glob
 import html
 import os
 import re
@@ -66,6 +67,7 @@ SCRIPT = os.path.join(HERE, 'ui-tour.livecodescript')
 BASELINE = os.path.join(HERE, 'ui-tour-baseline.txt')
 sys.path.insert(0, HERE)
 import ide_smoke  # noqa: E402
+import lcs_tests  # noqa: E402
 
 APPEARANCES = ('light', 'dark')
 
@@ -186,9 +188,15 @@ def problems(run, appearance):
     if not run['started']:
         out.append('%s: the tour never started' % appearance)
     elif not run['done']:
-        out.append('%s: the tour did not get to its end (last step: %s)%s'
-                   % (appearance, run['steps'][-1][0] if run['steps'] else 'none',
-                      '; ' + run['ended'] if run.get('ended') else ''))
+        more = ''
+        if run['shots']:
+            more += ', last picture: %s' % shot_name(run['shots'][-1][0])
+        if run.get('ended'):
+            more += '; %s' % run['ended']
+        out.append('%s: the tour did not get to its end (last step: %s%s)'
+                   % (appearance, run['steps'][-1][0] if run['steps'] else 'none', more))
+        for line in run.get('where') or []:
+            out.append('%s:   | %s' % (appearance, line))
     for name, ok, error in run['steps']:
         if not ok:
             out.append('%s: step %s failed: %s' % (appearance, name, error))
@@ -277,76 +285,27 @@ def run_tour(package, appearance, out_dir, only, timeout, work, dark_desktop=Fal
         return run_ide(ide, package, env, log, out_dir, timeout)
 
 
-# On macOS the IDE is started under lldb where lldb can start a program
-# (LLDB_PROBE), so that when the IDE crashes the tour's report has every
-# thread's stack: the runners keep no crash report to read afterwards.
-# Signals the engine uses for its own work pass straight through.
-LLDB_QUIET = 'process handle -s false -n false -p true SIGCHLD SIGALRM SIGPIPE SIGUSR1 SIGUSR2 SIGWINCH'
-LLDB_MARK = 'stop reason = '
-LLDB_LINES = 220
-_lldb = []
+# Set by --intel: on an Apple Silicon Mac the universal engine is started
+# as an Intel Mac starts it (its x86_64 half, under Rosetta), which no
+# runner does otherwise. A crash reported from an Intel Mac on 7.4.5 (the
+# Project Browser with no stack open) is one the arm64 half may not have.
+INTEL = False
 
 
-def find_lldb():
-    """lldb's path where it is there and starts a program (macOS); else ''"""
-    if _lldb:
-        return _lldb[0]
-    found = ''
-    if sys.platform == 'darwin':
-        lldb = shutil.which('lldb')
-        if lldb:
-            try:
-                got = subprocess.run([lldb, '--batch', '-o', 'run', '--', '/usr/bin/true'],
-                                     capture_output=True, text=True, timeout=120)
-                if 'exited with status = 0' in got.stdout + got.stderr:
-                    found = lldb
-            except (OSError, subprocess.TimeoutExpired):
-                pass
-    _lldb.append(found)
-    return found
-
-
-def lldb_command(lldb, ide, script):
-    return [lldb, '--batch', '-o', LLDB_QUIET, '-o', 'run',
-            '-k', 'thread backtrace all', '-k', 'kill', '-k', 'quit', '--', ide, script]
-
-
-def stop_for_stacks(proc, pids, wait=120):
-    """Sends SIGABRT to the processes lldb started (the IDE) and waits for
-    lldb to write the stacks and go; whether it went in that time"""
-    for pid in pids:
-        try:
-            os.kill(pid, signal.SIGABRT)
-        except OSError:
-            pass
-    try:
-        proc.wait(timeout=wait)
-    except subprocess.TimeoutExpired:
-        return False
-    return True
-
-
-def lldb_outcome(text):
-    """From what lldb printed: (the IDE's exit status, or -11 for a stop
-    lldb reported, or None when it says neither; the stop and the stacks)"""
-    at = text.find(LLDB_MARK)
-    if at >= 0:
-        start = text.rfind('\n', 0, at) + 1
-        lines = text[start:].splitlines()
-        if len(lines) > LLDB_LINES:
-            lines = lines[:LLDB_LINES] + ['... (%d more lines)' % (len(lines) - LLDB_LINES)]
-        return -11, '\n'.join(lines)
-    ended = re.findall(r'exited with status = (-?\d+)', text)
-    return (int(ended[-1]), '') if ended else (None, '')
+def ide_command(ide, intel=None, platform=None):
+    """The command that starts the IDE with the tour"""
+    intel = INTEL if intel is None else intel
+    platform = sys.platform if platform is None else platform
+    if intel and platform == 'darwin':
+        return ['arch', '-x86_64', ide, SCRIPT]
+    return [ide, SCRIPT]
 
 
 def run_ide(ide, package, env, log, out_dir, timeout):
     """Starts the IDE with the tour, waits for the tour's DONE (or the
     timeout, or the IDE's end) and ends the IDE; the tour's lines, parsed"""
-    lldb = find_lldb()
-    cmd = lldb_command(lldb, ide, SCRIPT) if lldb else [ide, SCRIPT]
     with open(os.path.join(out_dir, 'ide.log'), 'wb') as ide_log:
-        proc = subprocess.Popen(cmd, cwd=package, env=env, stdout=ide_log, stdin=subprocess.DEVNULL,
+        proc = subprocess.Popen(ide_command(ide), cwd=package, env=env, stdout=ide_log,
                                 stderr=subprocess.STDOUT, start_new_session=(os.name == 'posix'))
         end = time.time() + timeout
         text = ''
@@ -357,81 +316,40 @@ def run_ide(ide, package, env, log, out_dir, timeout):
                     text = f.read()
                 if '\nDONE' in '\n' + text:
                     break
-        took = time.time() - (end - timeout)
-        status = proc.poll()
-        where = ''
-        if status is None and lldb and '\nDONE' not in '\n' + text:
-            # still there with the tour not at its end, under lldb (which
-            # `sample` cannot look into: it timed out on such an IDE): the
-            # IDE is sent SIGABRT, lldb stops on it and writes every
-            # thread's stack, as it does for a crash, then ends the IDE
-            import lcs_tests
-            stop_for_stacks(proc, lcs_tests.descendants(proc.pid))
-        elif status is None and sys.platform == 'darwin' and '\nDONE' not in '\n' + text:
-            # still there with the tour not at its end: where it is
-            # (mac_diagnose.sample), before it is ended
-            import io
-            import mac_diagnose
-            said = io.StringIO()
-            with contextlib.redirect_stdout(said):
-                mac_diagnose.sample(os.path.basename(ide))
-            where = said.getvalue().rstrip()
-        if proc.poll() is not None and status is None:
-            # (lldb ended it after the stop above: nothing is left to end)
-            pass
-        elif status is None:
+        ended, where = '', []
+        if proc.poll() is not None:
+            ended = 'the IDE ended with %s' % proc.returncode
+        elif '\nDONE' not in '\n' + text:
+            ended = 'the IDE was still running after %d s' % timeout
+            where = where_it_is(proc.pid)
+        if proc.poll() is None:
             if os.name == 'posix':
-                # (under lldb the IDE is not in lldb's process group)
-                import lcs_tests
-                started = lcs_tests.descendants(proc.pid) if lldb else []
                 os.killpg(proc.pid, signal.SIGKILL)
-                for pid in started:
-                    try:
-                        os.kill(pid, signal.SIGKILL)
-                    except OSError:
-                        pass
             else:
                 proc.kill()
             proc.wait()
-    if lldb:
-        with open(os.path.join(out_dir, 'ide.log'), encoding='utf-8', errors='replace') as f:
-            said, stacks = lldb_outcome(f.read())
-        if status is not None and said is not None:
-            status = said
-        if stacks:
-            where = (where + '\n' if where else '') + '--- lldb, where the IDE stopped\n' + stacks
     if os.path.isfile(log):
         with open(log, encoding='utf-8', errors='replace') as f:
             text = f.read()
     run = parse_log(text)
-    run['ended'] = how_it_ended(status, took, timeout, os.path.join(out_dir, 'ide.log'))
-    if where:
-        print('%s\n' % where)
+    if not run['done']:
+        # (with the log's last lines: what the tour last said it did)
+        run['ended'], run['where'] = ended, ['log: ' + l for l in text.splitlines()[-4:]] + where
     return run
 
 
-def how_it_ended(status, took, timeout, ide_log):
-    """For a tour that did not get to its end: whether the IDE went away by
-    itself (and with what exit status: a negative one is the signal that
-    ended it) or was still there at the time limit, and the last of what it
-    printed. Where the pictures cannot be fetched this is all there is."""
-    if status is None:
-        what = 'the IDE was still running after %d s' % took
-        if took >= timeout:
-            what += ' (the time limit)'
-    elif status < 0:
-        what = 'the IDE was ended by signal %d after %d s' % (-status, took)
-    else:
-        what = 'the IDE ended with exit status %d after %d s' % (status, took)
-    tail = []
+def where_it_is(pid):
+    """On macOS, what an IDE that is still running is doing: its main
+    thread's calls, as `sample` reads them (lcs_tests.sample_calls)"""
+    if sys.platform != 'darwin':
+        return []
     try:
-        with open(ide_log, encoding='utf-8', errors='replace') as f:
-            tail = [line.strip() for line in f.read().splitlines() if line.strip()][-3:]
-    except OSError:
-        pass
-    if tail:
-        what += '; it last printed: ' + ' / '.join(line[:200] for line in tail)
-    return what
+        got = subprocess.run(['sample', str(pid), '1', '-mayDie'], capture_output=True,
+                             text=True, timeout=90)
+    except (OSError, subprocess.SubprocessError) as e:
+        return ['(sample did not say: %s)' % e]
+    return lcs_tests.sample_calls(got.stdout) or \
+        ['(sample did not say: %s)' % ' '.join((got.stderr or got.stdout).split())[:300]]
 
 
 def shot_name(file):
@@ -524,10 +442,13 @@ def pictures_of(new, runs, out):
             continue
         for appearance, run in runs.items():
             name = '%s/%s' % (appearance, parts[2])
-            path = os.path.join(out, appearance, 'shots', parts[2] + '.png')
-            if finding in findings(run) and name not in seen and os.path.isfile(path):
+            # NN-<window>.png, NN the picture's place in the tour
+            paths = [p for p in sorted(glob.glob(os.path.join(out, appearance, 'shots', '*-%s.png'
+                                                              % glob.escape(parts[2]))))
+                     if re.fullmatch(r'\d+-' + re.escape(parts[2]) + r'\.png', os.path.basename(p))]
+            if finding in findings(run) and name not in seen and paths:
                 seen.add(name)
-                pictures.append((name, path))
+                pictures.append((name, paths[0]))
     return pictures
 
 
@@ -560,9 +481,13 @@ def main(argv):
     parser.add_argument('--log-pictures', type=int, default=0, metavar='N',
                         help='print up to N pictures of windows with a finding not in the '
                              'baseline, as base64, where the log is all that can be read')
+    parser.add_argument('--intel', action='store_true',
+                        help='on macOS, start the engine\'s x86_64 half (under Rosetta on Apple Silicon)')
     parser.add_argument('--dark-desktop', action='store_true',
                         help='on Windows and macOS, turn the desktop dark for the dark run')
     args = parser.parse_args(argv)
+    global INTEL
+    INTEL = args.intel
     package = os.path.abspath(args.package)
     out = os.path.abspath(args.out)
     os.makedirs(out, exist_ok=True)

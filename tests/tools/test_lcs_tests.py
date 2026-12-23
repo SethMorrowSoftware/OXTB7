@@ -6,7 +6,6 @@ baseline, what fails the check, and that build-linux.yml runs it.
 
 import io
 import os
-import time
 import re
 import sys
 import tempfile
@@ -127,6 +126,26 @@ class MainTest(unittest.TestCase):
     def test_out_of_time_fails(self):
         self.assertEqual(self.main(None, output(['PASS:  a: TestA [1/1]'])), 1)
 
+    def test_out_of_time_says_where_the_engine_was(self):
+        said = []
+        text = output(['PASS:  a: TestA [1/1]']) + '\n' + lcs_tests.WHERE + '\n  12 MCS_read  (in oxtb7)'
+        with mock.patch.object(lcs_tests, 'run', lambda engine, timeout: (None, text, '')), \
+                mock.patch('builtins.print', lambda *a, **k: said.append(' '.join(str(x) for x in a))):
+            self.assertEqual(lcs_tests.main([os.path.abspath(__file__)]), 1)
+        self.assertIn('the engine, shortly before, was in:', said)
+        self.assertIn('  |   12 MCS_read  (in oxtb7)', said)
+
+    def test_a_sample_gives_its_first_thread(self):
+        report = '\n'.join(['Analysis of sampling oxtb7', '', 'Call graph:',
+                            '    812 Thread_1   DispatchQueue_1: com.apple.main-thread',
+                            '    + 812 start  (in dyld)',
+                            '    +   812 MCS_read  (in oxtb7)',
+                            '    812 Thread_2',
+                            '    + 812 other  (in oxtb7)', '', 'Total number in stack'])
+        self.assertEqual(lcs_tests.sample_calls(report),
+                         ['    812 Thread_1   DispatchQueue_1: com.apple.main-thread',
+                          '    + 812 start  (in dyld)', '    +   812 MCS_read  (in oxtb7)'])
+
     def test_nothing_ran_fails(self):
         self.assertEqual(self.main(0, output([], 'All 0 tests passed')), 1)
 
@@ -142,11 +161,11 @@ class RunTest(unittest.TestCase):
     def env_of_run(self, environ):
         seen = {}
 
-        def fake_run(cmd, cwd, env, timeout):
+        def fake_run(cmd, cwd, env, **kw):
             seen.update(env)
-            return 0, ''
+            return mock.Mock(returncode=0, stdout=b'')
         with mock.patch.dict(os.environ, environ, clear=True), \
-                mock.patch.object(lcs_tests, 'run_timed', fake_run):
+                mock.patch.object(lcs_tests.subprocess, 'run', fake_run):
             lcs_tests.run(os.path.abspath(__file__), 10)
         return seen
 
@@ -209,81 +228,6 @@ class WorkflowTest(unittest.TestCase):
             text = f.read()
         self.assertIn('tools/ci/ui_tour.py OXTB7-mac --out ide-screenshots --dark-desktop', text)
         self.assertIn('name: ide-screenshots-mac', text)
-
-
-class Timed(unittest.TestCase):
-    """The runner's lines are read as they come, so that a run that is
-    stopped for its time still says where it was, and which tests were slow."""
-
-    def test_what_a_program_prints_and_its_status(self):
-        status, out = lcs_tests.run_timed(
-            [sys.executable, '-c', 'import sys; print("one"); print("two"); sys.exit(3)'],
-            ROOT, dict(os.environ), 30)
-        self.assertEqual(status, 3)
-        self.assertEqual(out.split(), ['one', 'two'])
-        self.assertEqual([line.strip() for at, line in lcs_tests.LINE_TIMES], ['one', 'two'])
-
-    def test_out_of_time_keeps_what_was_printed(self):
-        status, out = lcs_tests.run_timed(
-            [sys.executable, '-u', '-c', 'import time; print("PASS:  a: TestA [1/1]"); time.sleep(60)'],
-            ROOT, dict(os.environ), 3)
-        self.assertIsNone(status)
-        self.assertIn('TestA', out)
-
-    @unittest.skipUnless(os.name == 'posix', 'processes are found with pgrep')
-    def test_a_test_that_holds_the_runner_is_ended_and_the_run_goes_on(self):
-        # a "runner" that waits for a child that never ends, then reports
-        runner = ('import subprocess, sys\n'
-                  'print("PASS:  a: TestA [1/1]", flush=True)\n'
-                  'code = subprocess.call([sys.executable, "-c", "import time; time.sleep(600)"])\n'
-                  'print("FAIL:  a: TestHeld [0/1]", flush=True)\n'
-                  'print("status", code, flush=True)\n')
-        began = time.time()
-        status, out = lcs_tests.run_timed([sys.executable, '-c', runner], ROOT, dict(os.environ), 120, stall=3)
-        self.assertLess(time.time() - began, 60)
-        self.assertEqual(status, 0)
-        # the runner saw its child end by a signal and went on
-        self.assertIn('FAIL:  a: TestHeld', out)
-        self.assertIn('status -9', out)
-        self.assertEqual(len(lcs_tests.STALLS), 1)
-        self.assertIn('ended the 1 process it was waiting for', lcs_tests.STALLS[0])
-
-    def test_main_fails_a_run_with_a_test_that_did_not_come_back(self):
-        engine = os.path.abspath(__file__)
-        out = io.StringIO()
-
-        def fake(e, t):
-            lcs_tests.STALLS[:] = ['after 400 s: ended the 1 process it was waiting for']
-            return 0, 'PASS:  a: TestA [1/1]\nALL 1 TESTS PASSED\n', ''
-        with mock.patch.object(lcs_tests, 'run', fake), mock.patch('sys.stdout', out):
-            self.assertEqual(lcs_tests.main([engine]), 1)
-        self.assertIn('a test did not come back; after 400 s', out.getvalue())
-        lcs_tests.STALLS[:] = []
-
-    def test_results_that_come_together_are_one_group(self):
-        lines = [(1.0, 'PASS:  a: TestA [1/1]\n'), (1.5, 'noise\n'),
-                 (9.0, 'FAIL:  a: TestB [0/1]\n'), (9.01, 'FAIL:  a: TestB [0/1]\n'),
-                 (9.02, 'PASS:  a: TestB2 [1/1]\n'),
-                 (11.0, 'PASS:  b: TestC [2/2]\n')]
-        took = lcs_tests.durations(lines)
-        self.assertEqual([(name, count) for seconds, name, count in took],
-                         [('a: TestB', 2), ('b: TestC', 1), ('a: TestA', 1)])
-        self.assertAlmostEqual(took[0][0], 8.0)
-        # since the group before it began, not since its last line
-        self.assertAlmostEqual(took[1][0], 2.0)
-
-    def test_main_lists_the_slowest_and_where_a_stopped_run_was(self):
-        engine = os.path.abspath(__file__)
-        out = io.StringIO()
-
-        def fake(e, t):
-            lcs_tests.LINE_TIMES[:] = [(2.0, 'PASS:  a: TestA [1/1]\n'), (30.0, 'PASS:  a: TestSlow [1/1]\n')]
-            return None, 'PASS:  a: TestA [1/1]\nPASS:  a: TestSlow [1/1]\n', ''
-        with mock.patch.object(lcs_tests, 'run', fake), mock.patch('sys.stdout', out):
-            self.assertEqual(lcs_tests.main([engine]), 1)
-        text = out.getvalue()
-        self.assertIn('28.0  a: TestSlow\n', text)
-        self.assertIn('the last test to report was a: TestSlow', text)
 
 
 class Why(unittest.TestCase):
