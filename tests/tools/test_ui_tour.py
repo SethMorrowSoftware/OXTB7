@@ -449,8 +449,8 @@ class TourScriptTest(unittest.TestCase):
         with open(TOUR, encoding='utf-8') as f:
             tour = f.read()
         step = tour[tour.index('on tour_project_browser_empty'):tour.index('end tour_project_browser_empty')]
-        self.assertIn('delete stack kSample', step)
-        self.assertIn('revFilterStacksList(the mainStacks) is not empty', step)
+        self.assertIn('delete stack tStack', step)
+        self.assertIn('put revFilterStacksList(the mainStacks) into tLeft', step)
         self.assertIn('remove the script of tHook from front', step)
 
     def test_the_tour_can_start_the_engine_as_an_intel_mac_does(self):

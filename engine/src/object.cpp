@@ -2191,6 +2191,8 @@ Exec_stat MCObject::dispatch(Handler_type p_type, MCNameRef p_message, MCParamet
 	// Fetch current default stack and target settings
 	MCStack *t_old_stack;
 	t_old_stack = MCdefaultstackptr;
+	MCObjectHandle *t_old_stack_handle;
+	t_old_stack_handle = MCDefaultStackRemember(t_old_stack);
 	MCObject *t_old_target;
 	t_old_target = MCtargetptr;
 	
@@ -2213,6 +2215,7 @@ Exec_stat MCObject::dispatch(Handler_type p_type, MCNameRef p_message, MCParamet
 
 	// Reset the default stack pointer and target - note that we use 'send'esque
 	// semantics here. i.e. If the default stack has been changed, the change sticks.
+	t_old_stack = MCDefaultStackRecall(t_old_stack_handle, t_old_stack);
 	if (MCdefaultstackptr == t_this_stack)
 		MCdefaultstackptr = t_old_stack;
 
@@ -2236,6 +2239,7 @@ Exec_stat MCObject::message(MCNameRef mess, MCParameter *paramptr, Boolean chang
 	MCscreen->flush(mystack->getw());
 
 	MCStack *oldstackptr = MCdefaultstackptr;
+	MCObjectHandle *oldstackhandle = MCDefaultStackRemember(oldstackptr);
 	MCObject *oldtargetptr = MCtargetptr;
 	if (changedefault)
 	{
@@ -2267,6 +2271,7 @@ Exec_stat MCObject::message(MCNameRef mess, MCParameter *paramptr, Boolean chang
 				stat = ES_PASS;
 		}
 	}
+	oldstackptr = MCDefaultStackRecall(oldstackhandle, oldstackptr);
 	if (!send || !changedefault || MCdefaultstackptr == mystack)
 		MCdefaultstackptr = oldstackptr;
 	MCtargetptr = oldtargetptr;
@@ -4284,6 +4289,23 @@ MCImage *MCObject::resolveimageid(uint32_t p_id)
 MCImage *MCObject::resolveimagename(MCStringRef p_name)
 {
 	return resolveimage(p_name, 0);
+}
+
+MCObjectHandle *MCDefaultStackRemember(MCStack *p_stack)
+{
+	if (p_stack == NULL)
+		return NULL;
+	return p_stack -> gethandle();
+}
+
+MCStack *MCDefaultStackRecall(MCObjectHandle *p_handle, MCStack *p_stack)
+{
+	if (p_handle == NULL)
+		return p_stack;
+	if (!p_handle -> Exists())
+		p_stack = MCstaticdefaultstackptr;
+	p_handle -> Release();
+	return p_stack;
 }
 
 MCObjectHandle *MCObject::gethandle(void)

@@ -546,14 +546,16 @@ end tour_application_browser
 -- application stopped answering). The tour's own sample stack is closed
 -- first; the steps after this one make it again.
 on tour_project_browser_empty
-   local tDefault, tHook, tError
-   if there is a stack kSample then
-      put the defaultStack into tDefault
-      lock messages
-      delete stack kSample
-      unlock messages
-      if there is a stack tDefault then set the defaultStack to tDefault
-   end if
+   local tDefault, tHook, tLeft
+   -- the stacks of the user's that earlier steps left in memory (the
+   -- Start Center's samples, closed and kept) and the tour's own sample
+   lock messages
+   repeat for each line tStack in revFilterStacksList(the mainStacks)
+      if tStack is "oxtbUiTour" then next repeat
+      if the mode of stack tStack is not 0 then close stack tStack
+      delete stack tStack
+   end repeat
+   unlock messages
    -- the tour is a stack too: the IDE asks revHookIsUserStack of each
    -- stack it would list, and a front script answers for this one
    put the defaultStack into tDefault
@@ -565,23 +567,24 @@ on tour_project_browser_empty
             & "   pass revHookIsUserStack" & return & "end revHookIsUserStack"
    end if
    put the long id of button "tourNotAUserStack" of card 1 of stack "oxtbUiTour" into tHook
-   set the defaultStack to tDefault
+   if there is a stack tDefault then set the defaultStack to tDefault
    insert the script of tHook into front
-   try
-      if revFilterStacksList(the mainStacks) is not empty then
-         throw "a stack of the user's is open:" && line 1 of revFilterStacksList(the mainStacks)
-      end if
+   put revFilterStacksList(the mainStacks) into tLeft
+   if tLeft is empty then
       send "menuPick" && quote & "Project Browser" & quote to button "Tools" of stack "revMenubar"
       tourWait 1500
-      if the mode of stack "revProjectBrowser" is 0 then throw "the Project Browser did not open with no stack open"
-      tourShot "revProjectBrowser", "project-browser-empty"
-      close stack "revProjectBrowser"
-      tourWait 300
-   catch tError
-      remove the script of tHook from front
-      throw tError
-   end try
+      if the mode of stack "revProjectBrowser" is not 0 then
+         tourShot "revProjectBrowser", "project-browser-empty"
+         close stack "revProjectBrowser"
+         tourWait 300
+      else
+         put "the Project Browser did not open" into tLeft
+      end if
+   else
+      put "a stack of the user's is open:" && line 1 of tLeft into tLeft
+   end if
    remove the script of tHook from front
+   if tLeft is not empty then throw tLeft
 end tour_project_browser_empty
 
 on tour_project_browser

@@ -1181,6 +1181,8 @@ void MCEngineExecDispatch(MCExecContext& ctxt, int p_handler_type, MCNameRef p_m
 	// Fetch current default stack and target settings
 	MCStack *t_old_stack;
 	t_old_stack = MCdefaultstackptr;
+	MCObjectHandle *t_old_stack_handle;
+	t_old_stack_handle = MCDefaultStackRemember(t_old_stack);
 	MCObject *t_old_target;
 	t_old_target = MCtargetptr;
 	
@@ -1251,6 +1253,7 @@ void MCEngineExecDispatch(MCExecContext& ctxt, int p_handler_type, MCNameRef p_m
 	
 	// Reset the default stack pointer and target - note that we use 'send'esque
 	// semantics here. i.e. If the default stack has been changed, the change sticks.
+	t_old_stack = MCDefaultStackRecall(t_old_stack_handle, t_old_stack);
 	if (MCdefaultstackptr == t_this_stack)
 		MCdefaultstackptr = t_old_stack;
 
