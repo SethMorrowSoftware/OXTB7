@@ -659,6 +659,14 @@ void MCStack::sethints()
 	{
 		gdk_window_set_keep_above(window, TRUE);
 	}
+
+	// A palette that opens belongs to the stack in front, where the window
+	// manager needs telling (labwc; see MCLinuxSetPaletteOwner)
+	if (mode == WM_PALETTE && MCtopstackptr != NULL)
+	{
+		extern void MCLinuxSetPaletteOwner(MCStack *p_palette, MCStack *p_owner);
+		MCLinuxSetPaletteOwner(this, MCtopstackptr);
+	}
 }
 
 void MCStack::destroywindowshape()
