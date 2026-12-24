@@ -451,3 +451,49 @@ on TestAStyledRunPastItsTextIsKeptInside
    delete stack "RunPastText"
    delete file tFile
 end TestAStyledRunPastItsTextIsKeptInside
+
+-- export as GIF gives the same bytes each time. With giflib 5.0 the
+-- version in the file's first six bytes (GIF87a or GIF89a) came from memory
+-- that was never set, so two runs of one export could differ in it (seen:
+-- one run in three wrote GIF89a for a picture the others wrote as GIF87a).
+-- A picture with nothing GIF89a added is GIF87a, every time.
+on TestExportAsGifGivesTheSameBytesEachTime
+   local tWas, tFirst, tNext, tSame, tI, tBack
+   put the defaultStack into tWas
+   create invisible stack "GifExportStack"
+   set the defaultStack to "GifExportStack"
+   create image "small"
+   set the rect of image "small" to 0,0,5,3
+   -- (three colours: a table of four is written, one entry not the picture's)
+   set the imageData of image "small" to \
+         numToByte(0) & numToByte(255) & numToByte(0) & numToByte(0) & \
+         numToByte(0) & numToByte(0) & numToByte(255) & numToByte(0) & \
+         numToByte(0) & numToByte(0) & numToByte(0) & numToByte(255) & \
+         numToByte(0) & numToByte(255) & numToByte(0) & numToByte(0) & \
+         numToByte(0) & numToByte(0) & numToByte(255) & numToByte(0) & \
+         numToByte(0) & numToByte(0) & numToByte(0) & numToByte(255) & \
+         numToByte(0) & numToByte(255) & numToByte(0) & numToByte(0) & \
+         numToByte(0) & numToByte(0) & numToByte(255) & numToByte(0) & \
+         numToByte(0) & numToByte(0) & numToByte(0) & numToByte(255) & \
+         numToByte(0) & numToByte(255) & numToByte(0) & numToByte(0) & \
+         numToByte(0) & numToByte(0) & numToByte(255) & numToByte(0) & \
+         numToByte(0) & numToByte(0) & numToByte(0) & numToByte(255) & \
+         numToByte(0) & numToByte(255) & numToByte(0) & numToByte(0) & \
+         numToByte(0) & numToByte(0) & numToByte(255) & numToByte(0) & \
+         numToByte(0) & numToByte(0) & numToByte(0) & numToByte(255)
+   export image "small" to tFirst as GIF
+   put true into tSame
+   repeat with tI = 1 to 40
+      -- (memory is used and given back between the exports)
+      get the properties of image "small"
+      export image "small" to tNext as GIF
+      if tNext is not tFirst then put false into tSame
+   end repeat
+   TestAssert "forty-one exports of one picture are the same bytes", tSame
+   TestAssert "a plain picture is written as GIF87a", byte 1 to 6 of tFirst is "GIF87a"
+   create image "back"
+   set the text of image "back" to tFirst
+   TestAssert "and read back it is the picture", the imageData of image "back" is the imageData of image "small"
+   set the defaultStack to tWas
+   delete stack "GifExportStack"
+end TestExportAsGifGivesTheSameBytesEachTime
