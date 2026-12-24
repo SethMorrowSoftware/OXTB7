@@ -821,28 +821,33 @@ static DwmIsCompositionEnabledPtr s_dwm_is_composition_enabled = NULL;
 typedef HRESULT (WINAPI *DwmSetWindowAttributePtr)(HWND hwnd, DWORD dwAttribute, LPCVOID pvAttribute, DWORD cbAttribute);
 static DwmSetWindowAttributePtr s_dwm_set_window_attribute = NULL;
 
+// OXTB7: dwmapi.dll and the two functions taken from it, loaded once for
+// both users below. Until 7.4.5 each loaded the library for itself and took
+// only its own function: once a stack's window had been made (which asks
+// for a dark title bar), the library counted as loaded, the composition
+// check never took DwmIsCompositionEnabled, and a snapshot of the screen
+// called a null pointer.
+static void WindowsLoadDwmApi(void)
+{
+	if (s_dwmapi_library == NULL)
+		s_dwmapi_library = LoadLibraryA("dwmapi.dll");
+	if (s_dwmapi_library == NULL)
+		return;
+
+	if (s_dwm_is_composition_enabled == NULL)
+		s_dwm_is_composition_enabled = (DwmIsCompositionEnabledPtr)GetProcAddress(s_dwmapi_library, "DwmIsCompositionEnabled");
+	if (s_dwm_set_window_attribute == NULL)
+		s_dwm_set_window_attribute = (DwmSetWindowAttributePtr)GetProcAddress(s_dwmapi_library, "DwmSetWindowAttribute");
+}
+
 static bool WindowsIsCompositionEnabled(void)
 {
 	if (MCmajorosversion < 0x0600)
 		return false;
 
-	if (s_dwmapi_library == NULL)
-	{
-		s_dwmapi_library = LoadLibraryA("dwmapi.dll");
-		if (s_dwmapi_library == NULL)
-			return false;
-
-		s_dwm_is_composition_enabled = (DwmIsCompositionEnabledPtr)GetProcAddress(s_dwmapi_library, "DwmIsCompositionEnabled");
-
-		s_dwm_set_window_attribute = (DwmSetWindowAttributePtr)GetProcAddress(s_dwmapi_library, "DwmSetWindowAttribute");
-
-		if (s_dwm_is_composition_enabled == NULL)
-		{
-			FreeLibrary(s_dwmapi_library);
-			s_dwmapi_library = NULL;
-			return false;
-		}
-	}
+	WindowsLoadDwmApi();
+	if (s_dwm_is_composition_enabled == NULL)
+		return false;
 
 	BOOL t_enabled;
 	if (s_dwm_is_composition_enabled(&t_enabled) != S_OK)
@@ -853,15 +858,7 @@ static bool WindowsIsCompositionEnabled(void)
 
 void MCWin32SetWindowDarkMode(HWND hwnd, bool dark_mode)
 {
-	if (s_dwmapi_library == NULL)
-	{
-		s_dwmapi_library = LoadLibraryA("dwmapi.dll");
-		if (s_dwmapi_library != NULL)
-		{
-			s_dwm_set_window_attribute = (DwmSetWindowAttributePtr)GetProcAddress(s_dwmapi_library, "DwmSetWindowAttribute");
-		}
-	}
-
+	WindowsLoadDwmApi();
 	if (s_dwm_set_window_attribute == NULL)
 		return;
 
