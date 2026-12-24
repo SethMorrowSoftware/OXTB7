@@ -2631,6 +2631,14 @@ void XML_EvalXPath(char *args[], int nargs, char **retstring, Bool *pass, Bool *
 					}
 					xmlXPathFreeObject(result);
 				}
+				else
+				{
+					// OXTB7: an expression libxml2 cannot read or evaluate
+					// (a bracket left open, a prefix no one declared) gave
+					// no result and no answer at all: the engine then read
+					// the answer through a null pointer and crashed.
+					*retstring = istrdup(xmlerrors[XPATHERR_CANTRESOLVE]);
+				}
 				xmlXPathFreeContext(ctx);
 			}
 			else
@@ -2696,6 +2704,14 @@ void XML_XPathDataFromQuery(char *args[], int nargs, char **retstring, Bool *pas
 						*retstring = istrdup(xmlerrors[XPATHERR_CANTRESOLVE]);
 					}
 					xmlXPathFreeObject(result);
+				}
+				else
+				{
+					// OXTB7: an expression libxml2 cannot read or evaluate
+					// (a bracket left open, a prefix no one declared) gave
+					// no result and no answer at all: the engine then read
+					// the answer through a null pointer and crashed.
+					*retstring = istrdup(xmlerrors[XPATHERR_CANTRESOLVE]);
 				}
 				xmlXPathFreeContext(ctx);
 			}
