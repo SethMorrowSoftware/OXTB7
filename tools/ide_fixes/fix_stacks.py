@@ -54,6 +54,13 @@ The bugs, all from OXT Lite 7 (7.4.1) by Tom Perry, imported in 3464cd7:
     names and words are both black. They are white ("#FFFFFF", with two
     spaces after it for the length) in a dark IDE, as the words are.
 
+  - Preferences, Script Editor: with no background colour chosen for
+    the editor (or for its debug mode), the menu beside the empty swatch
+    said "White", in a dark IDE too, where the editor is then dark. An
+    empty colour is named "Default" (colorToName of both menus); the
+    preference kept, and the menus' three choices, are as they were. The
+    "break" after each "return", which never ran, makes the room.
+
 And one addition, the way OXT-Beyond's dialogs took it (its #756):
 
   - Answer and Ask dialogs: their preOpenStack set the dialog's text size
@@ -77,7 +84,8 @@ TOOLSET = os.path.join(REPO, 'ide', 'Tools', 'Toolset')
 sys.path.insert(0, os.path.join(REPO, 'tools', 'branding'))
 import patch_stacks  # noqa: E402  (patch, padded, read)
 
-# stack file (relative to Toolset) -> [(file with the old handler, file with the new one)], in scripts/
+# stack file (relative to Toolset) -> [(file with the old handler, file with the new one)], in scripts/;
+# a third value is how many times the stack has the old handler (once, when it is left out)
 REGIONS = {
     'palettes/revapplicationoverview.rev': [
         ('overview-controls-menu.old.txt', 'overview-controls-menu.new.txt'),
@@ -92,6 +100,9 @@ REGIONS = {
     ],
     'palettes/revProjectBrowser.livecode': [
         ('browser-recolor-list.old.txt', 'browser-recolor-list.new.txt'),
+    ],
+    'palettes/revpreferencesgui.rev': [
+        ('prefs-colour-name.old.txt', 'prefs-colour-name.new.txt', 2),
     ],
 }
 
@@ -113,10 +124,10 @@ EDITS = {
 
 def changes_for(name):
     changes = list(EDITS.get(name, []))
-    for old_file, new_file in REGIONS.get(name, []):
-        old = patch_stacks.read(os.path.join(HERE, 'scripts', old_file))
-        new = patch_stacks.read(os.path.join(HERE, 'scripts', new_file))
-        changes.append((old, patch_stacks.padded(old, new), 1))
+    for region in REGIONS.get(name, []):
+        old = patch_stacks.read(os.path.join(HERE, 'scripts', region[0]))
+        new = patch_stacks.read(os.path.join(HERE, 'scripts', region[1]))
+        changes.append((old, patch_stacks.padded(old, new), region[2] if len(region) > 2 else 1))
     return changes
 
 
