@@ -307,15 +307,34 @@ def run_ide(ide, package, env, log, out_dir, timeout):
     with open(os.path.join(out_dir, 'ide.log'), 'wb') as ide_log:
         proc = subprocess.Popen(ide_command(ide), cwd=package, env=env, stdout=ide_log,
                                 stderr=subprocess.STDOUT, start_new_session=(os.name == 'posix'))
-        end = time.time() + timeout
+        began = time.time()
+        end = began + timeout
         text = ''
+        # how long the IDE took to start the tour, and each step (to the
+        # second): a start reported from an Intel Mac waited 2 to 3 minutes
+        # at "Loading Application Overview..."
+        timing = {'start': None, 'steps': [], 'slow_start': []}
+        seen, since = 0, began
         while time.time() < end and proc.poll() is None:
             time.sleep(1)
+            now = time.time()
             if os.path.isfile(log):
                 with open(log, encoding='utf-8', errors='replace') as f:
                     text = f.read()
+                if timing['start'] is None:
+                    timing['start'] = int(round(now - began))
+                    since = now
+                steps = [l.split()[1] for l in text.splitlines() if l.startswith('STEP ') and len(l.split()) > 1]
+                while seen < len(steps):
+                    timing['steps'].append((steps[seen], int(round(now - since))))
+                    since = now
+                    seen += 1
                 if '\nDONE' in '\n' + text:
                     break
+            elif now - began > SLOW_START * (1 + len(timing['slow_start'])) and len(timing['slow_start']) < 3:
+                # (up to three times, SLOW_START apart: what the IDE is
+                # doing while it has not yet started)
+                timing['slow_start'].append(deepest_calls(proc.pid))
         ended, where = '', []
         if proc.poll() is not None:
             ended = 'the IDE ended with %s' % proc.returncode
@@ -332,10 +351,52 @@ def run_ide(ide, package, env, log, out_dir, timeout):
         with open(log, encoding='utf-8', errors='replace') as f:
             text = f.read()
     run = parse_log(text)
+    run['timing'] = timing
     if not run['done']:
         # (with the log's last lines: what the tour last said it did)
         run['ended'], run['where'] = ended, ['log: ' + l for l in text.splitlines()[-4:]] + where
     return run
+
+
+# An IDE that has not started the tour after this many seconds is asked,
+# on macOS, what it is doing
+SLOW_START = 30
+
+
+def deepest_calls(pid, most=45):
+    """On macOS, the innermost calls of a process's main thread, as
+    `sample` reads them, each without its indent (the outer ones are the
+    event loop's and the script's, the same for every start)"""
+    if sys.platform != 'darwin':
+        return ['(not asked on this platform)']
+    try:
+        got = subprocess.run(['sample', str(pid), '1', '-mayDie'], capture_output=True,
+                             text=True, timeout=90)
+    except (OSError, subprocess.SubprocessError) as e:
+        return ['(sample did not say: %s)' % e]
+    return innermost(lcs_tests.sample_calls(got.stdout, most=2000), most)
+
+
+def innermost(calls, most=45):
+    """The last lines of a thread's call graph, without the graph's indent"""
+    return [re.sub(r'^[\s+!:|]+', '', line)[:200] for line in calls[-most:]]
+
+
+def timing_lines(appearance, timing, slowest=5):
+    """What a run's times say, for the summary: the start, the slowest
+    steps, and where a slow start was"""
+    if not timing or timing.get('start') is None:
+        return []
+    steps = sorted(timing.get('steps', ()), key=lambda s: -s[1])[:slowest]
+    line = '- %s: the IDE started the tour after %d s' % (appearance, timing['start'])
+    if steps:
+        line += '; slowest steps: ' + ', '.join('%s %d s' % s for s in steps)
+    lines = [line]
+    for n, calls in enumerate(timing.get('slow_start') or ()):
+        lines.append('- %s: after %d s the IDE had not started the tour, and was in (innermost calls last):'
+                     % (appearance, SLOW_START * (n + 1)))
+        lines += ['      ' + l for l in calls]
+    return lines
 
 
 def where_it_is(pid):
@@ -416,6 +477,8 @@ def summary(runs, new, gone, trouble, found=None, fonts=()):
         lines.append('- %s: %d of %d steps, %d pictures, %d script errors%s'
                      % (appearance, sum(1 for s in steps if s[1]), len(steps), len(run['shots']),
                         len(run['errors']), '' if run['done'] else ', did not finish'))
+    for appearance, run in runs.items():
+        lines += timing_lines(appearance, run.get('timing'))
     if trouble or new:
         lines.append('')
         lines += ['- %s' % t for t in trouble]

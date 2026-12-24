@@ -587,6 +587,10 @@ bool MCS_getsystemversion(MCStringRef& r_string)
 	return MCsystem->GetVersion(r_string);
 }
 
+#if defined(_DARWIN) || defined(__APPLE__)
+#include <CoreFoundation/CoreFoundation.h>
+#endif
+
 #if defined(_LINUX) || defined(__linux__)
 // Defined in lnxgtktheme.cpp, which only the desktop engine links: the
 // server engine has no theme, so the weak reference is null there.
@@ -684,23 +688,27 @@ bool MCS_getsystemappearance(MCStringRef& r_string)
 	}
 	return MCStringCreateWithCString("light", r_string);
 #elif defined(_DARWIN) || defined(__APPLE__)
-	FILE *fp = popen("defaults read -g AppleInterfaceStyle 2>/dev/null", "r");
-	if (fp != NULL)
+	// OXTB7: the same value `defaults read -g AppleInterfaceStyle` prints,
+	// read from the preferences in this process. Until 7.4.5 each read ran
+	// that tool through popen: a new process every time, which an Intel
+	// Mac takes long enough over that the IDE, which asks on every stack
+	// it opens, sat for minutes at "Loading Application Overview...".
+	// Synchronize first, so a change made while the engine runs is seen
+	// as it was when the tool was asked.
+	bool t_dark = false;
+	CFPreferencesSynchronize(kCFPreferencesAnyApplication, kCFPreferencesCurrentUser, kCFPreferencesAnyHost);
+	CFPropertyListRef t_style = CFPreferencesCopyValue(CFSTR("AppleInterfaceStyle"),
+			kCFPreferencesAnyApplication, kCFPreferencesCurrentUser, kCFPreferencesAnyHost);
+	if (t_style == NULL)
+		// (what `defaults read -g` also reads: a value set for every host)
+		t_style = CFPreferencesCopyAppValue(CFSTR("AppleInterfaceStyle"), kCFPreferencesAnyApplication);
+	if (t_style != NULL)
 	{
-		char buffer[256];
-		if (fgets(buffer, sizeof(buffer), fp) != NULL)
-		{
-			pclose(fp);
-			size_t len = strlen(buffer);
-			while (len > 0 && (buffer[len-1] == '\n' || buffer[len-1] == '\r'))
-				buffer[--len] = '\0';
-			if (strstr(buffer, "Dark") != NULL)
-				return MCStringCreateWithCString("dark", r_string);
-		}
-		else
-			pclose(fp);
+		if (CFGetTypeID(t_style) == CFStringGetTypeID())
+			t_dark = CFStringFind((CFStringRef)t_style, CFSTR("Dark"), 0).location != kCFNotFound;
+		CFRelease(t_style);
 	}
-	return MCStringCreateWithCString("light", r_string);
+	return MCStringCreateWithCString(t_dark ? "dark" : "light", r_string);
 #elif defined(_WIN32) || defined(_WINDOWS)
 	HKEY t_key;
 	if (RegOpenKeyExA(HKEY_CURRENT_USER,
