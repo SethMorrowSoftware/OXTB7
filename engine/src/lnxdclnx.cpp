@@ -336,6 +336,9 @@ extern "C"
 void gtk_main_do_event(GdkEvent*);
 }
 
+extern void MCLinuxSetPalettesOwner(MCStack *p_owner);
+extern bool MCLinuxFocusEventIsForRaise(GdkWindow *p_window, bool p_in);
+
 static bool motion_event_filter_fn(GdkEvent *p_event, void*)
 {
     return p_event->type == GDK_MOTION_NOTIFY;
@@ -390,6 +393,17 @@ Boolean MCScreenDC::handle(Boolean dispatch, Boolean anyevent, Boolean& abort, B
                 
             case GDK_FOCUS_CHANGE:
             {
+                // Under labwc the keyboard goes to a palette and back to raise
+                // it: no script hears of that (lnxmisc.cpp)
+                if (dispatch &&
+                    MCLinuxFocusEventIsForRaise(t_event->focus_change.window, t_event->focus_change.in))
+                {
+                    if (t_event->focus_change.in)
+                        MCLinuxSetPalettesOwner(MCdispatcher->findstackd(t_event->focus_change.window));
+                    t_handled = true;
+                    break;
+                }
+
                 // Was focus gained or lost?
                 if (t_event->focus_change.in)
                 {
@@ -409,6 +423,10 @@ Boolean MCScreenDC::handle(Boolean dispatch, Boolean anyevent, Boolean& abort, B
                     {
                         if (t_event->focus_change.window != MCtracewindow)
                             MCdispatcher->wkfocus(t_event->focus_change.window);
+
+                        // Under labwc the palettes follow the stack that was
+                        // clicked (lnxmisc.cpp)
+                        MCLinuxSetPalettesOwner(MCdispatcher->findstackd(t_event->focus_change.window));
                     }
                     else
                         t_queue = true;

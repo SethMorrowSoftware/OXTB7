@@ -183,6 +183,14 @@ jobs:
           xvfb-run -a -s "-screen 0 1280x800x24"
           python3 tools/ci/display_checks.py linux-${{ matrix.arch }}-bin/standalone-community
 
+      # Palettes stay above the stack in use under labwc, the Raspberry Pi
+      # OS desktop, where the Inspector went behind the stack that was
+      # clicked (forum p27887). The check stands in for the window manager;
+      # under one of another name everything must be as it was.
+      - name: Palettes above the stack in use (labwc)
+        timeout-minutes: 5
+        run: python3 tools/ci/palette_above_check.py --engine linux-${{ matrix.arch }}-bin/standalone-community
+
       - name: Make the portable IDE folder
         run: python3 tools/package.py linux-${{ matrix.arch }}-bin --out OXTB7-linux-${{ matrix.arch }}
 
