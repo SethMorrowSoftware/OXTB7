@@ -456,12 +456,14 @@ class TourScriptTest(unittest.TestCase):
     def test_the_summary_says_how_long_the_start_and_the_steps_took(self):
         # an Intel Mac waited 2 to 3 minutes at "Loading Application Overview..."
         timing = {'start': 95, 'steps': [('toolbar', 2), ('plugins', 40), ('about', 1)],
-                  'slow_start': ['  2 MCStack::openrect']}
+                  'slow_start': [ui_tour.innermost(['    +   ! 2 main', '    +   !  : 2 MCStack::openrect'])]}
         lines = ui_tour.timing_lines('light', timing)
         self.assertIn('started the tour after 95 s', lines[0])
         self.assertIn('plugins 40 s, toolbar 2 s', lines[0])
         self.assertIn('had not started the tour', lines[1])
-        self.assertIn('MCStack::openrect', lines[2])
+        self.assertEqual(lines[2].strip(), '2 main')
+        self.assertEqual(lines[3].strip(), '2 MCStack::openrect')
+        self.assertEqual(ui_tour.innermost(['a', 'b', 'c'], most=2), ['b', 'c'])
         self.assertEqual(ui_tour.timing_lines('light', None), [])
         self.assertEqual(ui_tour.timing_lines('light', {'start': None, 'steps': []}), [])
 

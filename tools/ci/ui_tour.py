@@ -331,9 +331,10 @@ def run_ide(ide, package, env, log, out_dir, timeout):
                     seen += 1
                 if '\nDONE' in '\n' + text:
                     break
-            elif now - began > SLOW_START and not timing['slow_start']:
-                # (once: what the IDE is doing while it has not yet started)
-                timing['slow_start'] = where_it_is(proc.pid) or ['(not asked on this platform)']
+            elif now - began > SLOW_START * (1 + len(timing['slow_start'])) and len(timing['slow_start']) < 3:
+                # (up to three times, SLOW_START apart: what the IDE is
+                # doing while it has not yet started)
+                timing['slow_start'].append(deepest_calls(proc.pid))
         ended, where = '', []
         if proc.poll() is not None:
             ended = 'the IDE ended with %s' % proc.returncode
@@ -362,6 +363,25 @@ def run_ide(ide, package, env, log, out_dir, timeout):
 SLOW_START = 30
 
 
+def deepest_calls(pid, most=45):
+    """On macOS, the innermost calls of a process's main thread, as
+    `sample` reads them, each without its indent (the outer ones are the
+    event loop's and the script's, the same for every start)"""
+    if sys.platform != 'darwin':
+        return ['(not asked on this platform)']
+    try:
+        got = subprocess.run(['sample', str(pid), '1', '-mayDie'], capture_output=True,
+                             text=True, timeout=90)
+    except (OSError, subprocess.SubprocessError) as e:
+        return ['(sample did not say: %s)' % e]
+    return innermost(lcs_tests.sample_calls(got.stdout, most=2000), most)
+
+
+def innermost(calls, most=45):
+    """The last lines of a thread's call graph, without the graph's indent"""
+    return [re.sub(r'^[\s+!:|]+', '', line)[:200] for line in calls[-most:]]
+
+
 def timing_lines(appearance, timing, slowest=5):
     """What a run's times say, for the summary: the start, the slowest
     steps, and where a slow start was"""
@@ -372,9 +392,10 @@ def timing_lines(appearance, timing, slowest=5):
     if steps:
         line += '; slowest steps: ' + ', '.join('%s %d s' % s for s in steps)
     lines = [line]
-    if timing.get('slow_start'):
-        lines.append('- %s: after %d s the IDE had not started the tour, and was in:' % (appearance, SLOW_START))
-        lines += ['      ' + l for l in timing['slow_start']]
+    for n, calls in enumerate(timing.get('slow_start') or ()):
+        lines.append('- %s: after %d s the IDE had not started the tour, and was in (innermost calls last):'
+                     % (appearance, SLOW_START * (n + 1)))
+        lines += ['      ' + l for l in calls]
     return lines
 
 
