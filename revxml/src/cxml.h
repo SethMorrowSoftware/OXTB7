@@ -50,8 +50,21 @@ class CXMLAttribute;
 //xmldoc.cpp
 int util_strnicmp(const char *s1, const char *s2, int n);
 int util_strncmp(const char *s1, const char *s2, int n);
-void util_concatstring(char *s, int slen, char *&d, int &dlen, int &dalloc);
-char *util_strchr(char *sptr, char target, int l);
+void util_concatstring(const char *s, int slen, char *&d, int &dlen, int &dalloc);
+const char *util_strchr(const char *sptr, char target, int l);
+
+//xmlnative.cpp: native text and encodings, as libxml2 2.9 read them
+xmlDocPtr revxml_parse(xmlParserCtxtPtr p_ctxt, const char *p_data, unsigned long p_length, const char *p_filename,
+					   int p_options, bool p_strict, bool p_messages, char *r_error, size_t p_error_size);
+bool revxml_sax_sending(void *p_context);
+void revxml_sax_flush(void *p_context);
+void revxml_sax_text(void *p_context, const xmlChar *p_text, int p_length, bool p_cdata);
+void revxml_sax_start_element(void *p_context, const xmlChar *p_name, const xmlChar **p_attributes);
+void revxml_sax_end_element(void *p_context, const xmlChar *p_name);
+void revxml_parse_note_position(void *p_context);
+bool revxml_parse_char_ref(void *p_context, const xmlChar **x_text, int *x_length);
+void revxml_parse_note_error(void *p_context);
+bool revxml_network_url(const char *p_filename);
 
 extern void CB_startDocument();
 extern void CB_endDocument();
@@ -64,8 +77,8 @@ class CXMLDocument
 public:
 CXMLDocument() {Init();}
 // MDW-2013-09-03: [[ RevXmlXslt ]] new constructors
-CXMLDocument(xmlXPathContextPtr id) {Init(); xpathContext = id;}
-CXMLDocument(xsltStylesheetPtr id) {Init(); xsltID = id;}
+CXMLDocument(xmlXPathContextPtr p_id) {Init(); xpathContext = p_id;}
+CXMLDocument(xsltStylesheetPtr p_id) {Init(); xsltID = p_id;}
 ~CXMLDocument() {Free();}
 inline Bool isinited() {return doc != NULL;}
 Bool Read(char *data, unsigned long tlength, Bool wellformed);
@@ -87,8 +100,15 @@ Bool ValidateDTD(char *data, unsigned long tlength);
 char *GetError() {return errorbuf;}
 static Bool buildtree;
 static Bool allowcallbacks;
+// OXT-Beyond: how many times the size of the document read so far its
+//   entities may expand to (libxml2's amplification factor), for every later
+//   parse. kDefaultMaxAmplification unless a script sets a stricter one with
+//   revXMLSetMaxEntityAmplification.
+static unsigned int maxamplification;
+enum { kDefaultMaxAmplification = 1000 };
 protected:
 void Free();
+static xmlDocPtr Parse(const char *data, unsigned long tlength, const char *filename, Bool wellformed);
 static void warningCallback(void *ctx, const char *msg, ...);
 static void errorCallback(void *ctx, const char *msg, ...);
 static void fatalCallback(void *ctx, const char *msg, ...);
