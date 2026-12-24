@@ -67,7 +67,7 @@ script "oxtbUiTour"
 --    DONE
 -- The script leaves the IDE running; ui_tour.py ends it.
 
-constant kSteps = "toolbar,menus,tools,start-center,samples,user-stacks,about,dictionary,resource-center,message-box,inspector,field-inspector,image-inspector,card-inspector,stack-inspector,script-editor,application-browser,project-browser-empty,project-browser,preferences,standalone-settings,menu-builder,replicate,error-display,plugin-settings,plugins,icon-chooser,rulers,find-and-replace,message-watcher,object-library,image-library,answer,ask,interface-size,preferences-reset"
+constant kSteps = "toolbar,menus,tools,start-center,samples,user-stacks,about,dictionary,resource-center,message-box,inspector,field-inspector,image-inspector,card-inspector,stack-inspector,script-editor,application-browser,project-browser-empty,project-browser,preferences,standalone-settings,menu-builder,replicate,error-display,plugin-settings,plugins,icon-chooser,rulers,screen-snapshot,find-and-replace,message-watcher,object-library,image-library,answer,ask,interface-size,preferences-reset"
 -- the plugins OXTB7 ships (Plugins/), by the names the Development menu's
 -- Plugins items have (tour_plugins)
 constant kPlugins = "RegExBuilder,revExample,revNavigator,revSmartSave,revTabRuler,SmartProperties"
@@ -924,6 +924,29 @@ on tour_rulers
    send "menuPick" && quote & "Rulers" & quote to button "View" of stack "revMenubar"
    tourWait 300
 end tour_rulers
+
+-- A picture of a part of the screen itself, taken with windows open. On
+-- Windows 7.4.5 this stopped the engine once any stack's window had been
+-- made (engine/src/w32dcs.cpp, WindowsLoadDwmApi); every other picture
+-- of the tour is of a stack, which the engine draws itself. Where the
+-- desktop lets an application read the screen, the picture is a PNG.
+on tour_screen_snapshot
+   local tData, tError
+   tourSample
+   go stack kSample
+   tourWait 300
+   try
+      export snapshot from rect "40,40,140,100" to tData as PNG
+   catch tError
+   end try
+   if byte 2 to 4 of tData is "PNG" then
+      tourRecord "INFO a picture of the screen:" && the length of tData && "bytes"
+   else if the platform is "Win32" or the platform is "Linux" then
+      throw "no picture of a part of the screen:" && line 1 of tError
+   else
+      tourRecord "INFO no picture of the screen:" && line 1 of tError
+   end if
+end tour_screen_snapshot
 
 -- pItem of the toolbar's menu pMenu, whose window pStack is pictured and
 -- closed by a message sent before it opens: a modal one waits until then

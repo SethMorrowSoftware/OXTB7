@@ -453,6 +453,21 @@ class TourScriptTest(unittest.TestCase):
         self.assertIn('put revFilterStacksList(the mainStacks) into tLeft', step)
         self.assertIn('remove the script of tHook from front', step)
 
+    def test_a_part_of_the_screen_is_pictured_with_windows_open(self):
+        # on Windows 7.4.5 this stopped the engine once a stack had a window
+        self.assertIn('screen-snapshot', tour_constant('kSteps').split(','))
+        step = self.handler('tour_screen_snapshot')
+        self.assertIn('go stack kSample', step)
+        self.assertIn('export snapshot from rect "40,40,140,100" to tData as PNG', step)
+        self.assertIn('throw "no picture of a part of the screen:"', step)
+        with open(os.path.join(ROOT, 'engine', 'src', 'w32dcs.cpp'), encoding='utf-8') as f:
+            engine = f.read()
+        check = engine[engine.index('static bool WindowsIsCompositionEnabled'):]
+        check = check[:check.index('\n}\n')]
+        # the function it calls is taken whether or not the library was
+        # already loaded for the dark title bar
+        self.assertIn('WindowsLoadDwmApi();\n\tif (s_dwm_is_composition_enabled == NULL)\n\t\treturn false;', check)
+
     def test_the_summary_says_how_long_the_start_and_the_steps_took(self):
         # an Intel Mac waited 2 to 3 minutes at "Loading Application Overview..."
         timing = {'start': 95, 'steps': [('toolbar', 2), ('plugins', 40), ('about', 1)],
