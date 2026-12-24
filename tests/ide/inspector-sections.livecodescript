@@ -59,9 +59,45 @@ command checkInspector
    unlock messages
    dispatch "oxtbInspectorSections" to stack "revfrontscriptlibrary" with the long id of card 1 of stack "My Inspector Look-alike"
    check "a user's stack is not changed", the visible of button "Section" of background "revBackdrop" of stack "My Inspector Look-alike", false
+   checkTheLinkLabel
    checkTheEffectsList
    checkTheBlendingPreview
 end checkInspector
+
+-- a stack's Colors & Patterns pane: the label "Underline" has room for its
+-- word (it read "Inderline" on Linux), and ends where it did
+command checkTheLinkLabel
+   local tField, tNeeds
+   repeat for each item tStack in "revTemplatePalette,revPropertyPalette 1"
+      put the long id of field "underlineLinks" of card "revColorsStack" of stack tStack into tField
+      check tStack & ": the Underline label is where it was saved", the rect of tField, "42,479,105,499"
+      dispatch "oxtbInspectorLinkLabel" to stack "revfrontscriptlibrary" with the long id of card 1 of stack tStack
+      check tStack & ": the Underline label is wider to its left", the rect of tField, "12,479,105,499"
+      lock messages
+      go invisible card "revColorsStack" of stack tStack
+      put the formattedWidth of tField into tNeeds
+      close stack tStack
+      unlock messages
+      check tStack & ": and holds its word (" & tNeeds & " of" && the width of tField & ")", tNeeds <= the width of tField, true
+      -- a second opening moves nothing more
+      dispatch "oxtbInspectorLinkLabel" to stack "revfrontscriptlibrary" with the long id of card 1 of stack tStack
+      check tStack & ": opening again moves nothing", the rect of tField, "12,479,105,499"
+   end repeat
+   -- a field that is somewhere else is left there
+   set the rect of field "underlineLinks" of card "revColorsStack" of stack "revPropertyPalette 1" to "40,479,105,499"
+   dispatch "oxtbInspectorLinkLabel" to stack "revfrontscriptlibrary" with the long id of card 1 of stack "revPropertyPalette 1"
+   check "a label that was moved is left where it is", the rect of field "underlineLinks" of card "revColorsStack" of stack "revPropertyPalette 1", "40,479,105,499"
+   -- and a user's stack with the same names is not touched
+   lock messages
+   create stack "My Colours Look-alike"
+   set the defaultStack to "My Colours Look-alike"
+   set the name of this card to "revColorsStack"
+   create field "underlineLinks"
+   set the rect of field "underlineLinks" to "42,479,105,499"
+   unlock messages
+   dispatch "oxtbInspectorLinkLabel" to stack "revfrontscriptlibrary" with the long id of card 1 of stack "My Colours Look-alike"
+   check "a user's stack is not changed", the rect of field "underlineLinks" of stack "My Colours Look-alike", "42,479,105,499"
+end checkTheLinkLabel
 
 -- the Blending pane previews its inks on the picture of its own image
 -- "OXTB7 Logo Large 64px.png" (it put back Revolution's logo from a

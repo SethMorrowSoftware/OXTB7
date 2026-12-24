@@ -1,0 +1,12 @@
+private function colorToName pColor
+   switch pColor
+      case "255,247,215"
+         return "Custard Yellow"
+      case "255,255,255"
+         return "White"
+      case empty
+         return "Default"
+      default
+         return "Other.."
+   end switch
+end colorToName

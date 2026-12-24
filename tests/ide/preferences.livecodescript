@@ -71,7 +71,8 @@ command checkTheColourMenus pStack
    put the long id of card "Script Editor" of stack pStack into tCard
    repeat for each item tMenu in "Background Color,Debug Background Color"
       set the cColor of button tMenu of tCard to empty
-      check tMenu & ": no colour set yet shows White", the label of button tMenu of tCard, "White"
+      -- (no colour is the window's own: grey, or dark in a dark IDE)
+      check tMenu & ": no colour set yet shows Default", the label of button tMenu of tCard, "Default"
       set the cColor of button tMenu of tCard to "255,255,255"
       check tMenu & ": white shows White", the label of button tMenu of tCard, "White"
       set the cColor of button tMenu of tCard to "255,247,215"

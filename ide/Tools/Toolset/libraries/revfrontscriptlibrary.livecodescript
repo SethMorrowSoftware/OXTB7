@@ -377,6 +377,9 @@ on preOpenStack
       oxtbInspectorSections the long id of the target
    end try
    try
+      oxtbInspectorLinkLabel the long id of the target
+   end try
+   try
       oxtbInspectorEffectsColors the long id of the target, the systemAppearance is "dark"
    end try
    try
@@ -451,6 +454,32 @@ command oxtbInspectorSections pTarget
       end if
    end if
 end oxtbInspectorSections
+
+# OXTB7: a stack's Colors & Patterns pane, Link Properties: the label of
+# its "Underline links" box read "Inderline" on Linux, and lost as much on
+# Windows. The label (field "underlineLinks" of card "revColorsStack") is
+# right-aligned in a field 63 pixels wide, 16 of them margins, and
+# "Underline" is wider than the 47 left in every font but macOS's. The
+# field is made wider to its left, where the pane has nothing: its words
+# end where they did, so with macOS's fonts nothing moves. Only a field
+# that is where the stack was saved with it is moved. In memory only, on
+# each inspector as it opens, as oxtbInspectorSections.
+constant kOxtbLinkLabelSaved = "42,479,105,499"
+constant kOxtbLinkLabelWide = "12,479,105,499"
+
+command oxtbInspectorLinkLabel pTarget
+   local tStack
+   if word 1 of pTarget is "stack" then
+      put the short name of pTarget into tStack
+   else
+      put the short name of the owner of pTarget into tStack
+   end if
+   if not (tStack is "revTemplatePalette" or tStack begins with "revPropertyPalette") then exit oxtbInspectorLinkLabel
+   if there is not a card "revColorsStack" of stack tStack then exit oxtbInspectorLinkLabel
+   if there is not a field "underlineLinks" of card "revColorsStack" of stack tStack then exit oxtbInspectorLinkLabel
+   if the rect of field "underlineLinks" of card "revColorsStack" of stack tStack is not kOxtbLinkLabelSaved then exit oxtbInspectorLinkLabel
+   set the rect of field "underlineLinks" of card "revColorsStack" of stack tStack to kOxtbLinkLabelWide
+end oxtbInspectorLinkLabel
 
 # OXTB7: the Graphic Effects pane's list of effects (group "Effect Select"
 # of card "revGraphicEffects") in a dark IDE. It was saved for a light
