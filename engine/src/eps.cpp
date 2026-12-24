@@ -575,10 +575,23 @@ IO_stat MCEPS::load(IO_handle stream, uint32_t version)
 
 	if ((stat = MCObject::load(stream, version)) != IO_NORMAL)
 		return stat;
+	// OXTB7: they are nil until they are read. A read that failed below left
+	//   them to be freed again when the object was deleted (a crash). The nil
+	//   is OXT-Beyond's.
 	delete postscript;
+	postscript = NULL;
 	delete prolog;
+	prolog = NULL;
 	if ((stat = IO_read_uint4(&size, stream)) != IO_NORMAL)
 		return stat;
+	// OXTB7: damage, if it is longer than what is left of the file: refused
+	//   before it is made. The greatest length made size + 1 nothing, and the
+	//   rest of the file was then read past the end of an empty block.
+	if (size == MAXUINT4 || IO_too_long_to_read(size, stream))
+	{
+		size = 0;
+		return IO_ERROR;
+	}
 	postscript = new char[size + 1];
 	if ((stat = IO_read(postscript, size, stream)) != IO_NORMAL)
 		return stat;
