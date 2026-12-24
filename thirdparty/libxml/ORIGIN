@@ -1,3 +1,146 @@
-Files in this folder are based on libxml2-2.6.23
+Files in this folder are based on libxml2 2.15.4.
 
-Original source archives are available from <http://www.xmlsoft.org/>
+Original source: https://gitlab.gnome.org/GNOME/libxml2, tag v2.15.4.
+
+Only the library is kept: its sources (and libxml.h and timsort.h) in src/,
+the generated tables they include in src/codegen/, the private headers in
+src/include/private/ (where they find src/libxml.h), the public headers in
+include/libxml/, and Copyright and README.md in docs/, renamed COPYING and
+README. xmllint, xmlcatalog, the tests, the Python bindings and the build
+files are left out, and so is xmlmodule.c (module loading is off).
+
+HTTP and FTP support, which 2.15 and 2.14 removed, come from the last
+releases that had them (tags v2.14.6 and v2.13.9 of the same repository):
+src/nanohttp.c and src/wsockcompat.h are 2.14.6's, src/nanoftp.c and
+include/libxml/nanoftp.h are 2.13.9's. They are restored so that revXML
+loads http:// and ftp:// URLs (revXMLCreateTreeFromFile, the XSLT *File
+functions, document() and xsl:include) as it did with 2.9.4: plain HTTP
+and FTP only, as before, HTTP redirects followed, and through the proxy
+that http_proxy or ftp_proxy names unless no_proxy says otherwise. (For
+HTTP, no_proxy may list hosts since 2.11; 2.9 knew only "*", and FTP
+still does.)
+
+include/libxml/xmlversion.h is made from xmlversion.h.in with the features
+LiveCode's 2.9.4 build had, less modules (off); src/config.h is written
+for OXT-Beyond's build (gyp runs no configure step).
+
+Local changes, marked "OXT-Beyond" in the sources:
+
+- From LiveCode (bug 7586): xmlSAX2StartElementNoNS in src/SAX2.c
+  (declared in include/libxml/SAX2.h), used by revXML when namespace
+  processing is off. It is xmlSAX2StartElement without splitting element
+  and attribute names at their prefix.
+- In src/parser.c, a parser with a SAX1 handler (revXML's) passes the
+  start tag's line to xmlParseEndTag1, so "Opening and ending tag
+  mismatch: b line 2 and c" names the line, as 2.9 did, not line 0.
+- In src/xpath.c, xmlXPathParseLiteral takes a byte that is not UTF-8
+  as part of the literal, as 2.9 did, instead of refusing the expression.
+  revXML passes text in the native encoding (Windows-1252, ISO-8859-1)
+  and keeps native text's bytes in the trees it parses, so an XPath
+  literal in native text matches them.
+- In src/xmlIO.c (xmlSerializeText) and src/encoding.c
+  (xmlCharEncOutput), a byte that is not UTF-8 is written as a reference
+  to the ISO-8859-1 character it is ("&#xE9;"), where 2.15 wrote
+  "&#xFFFD;" or ended the output. Such bytes are native text that
+  revXML keeps in its trees.
+- In xmlSetDeclaredEncoding in src/parserInternals.c, a document that
+  declares UTF-16 but reaches its declaration in 8-bit characters (no
+  byte order mark) is an error, "Document labelled UTF-16 but has UTF-8
+  content", and is read on as UTF-8, as 2.9 did. 2.15 switched to UTF-16
+  there and read the rest as garbage, which left revXML an empty tree.
+- In src/HTMLtree.c, the HTML output that revXML's XSLT functions return
+  is 2.9's again. htmlSetMetaEncoding, which libxslt's html and xhtml
+  output methods call, follows 2.9's rules: the head's first <meta
+  http-equiv="Content-Type" content="..."> gets "text/html; charset=..."
+  unless it names the encoding already, a <meta charset="..."> is left as
+  it is, and where there is no such meta it adds <meta
+  http-equiv="Content-Type" content="text/html; charset=...">, not
+  HTML5's <meta charset="..."> (as does the serializer, when it adds one).
+  And an attribute value holding a double quote and no single quote is
+  written in single quotes, alt='x"y', not as alt="x&quot;y".
+- In src/dict.c, xmlInitRandom falls back to its seed from the time and
+  some addresses when getentropy fails with an error other than EINTR (a
+  sandbox that refuses the getrandom system call fails it with EPERM) or
+  BCryptGenRandom fails, where 2.15 aborts the process. The seed only
+  spreads the hash tables.
+- The HTTP and FTP clients above, built with 2.15's public headers: the
+  xmlIOHTTP* and xmlIOFTP* input callbacks, which 2.14.6 and 2.13.9 kept
+  in xmlIO.c, are at the end of each file; their errors are not reported
+  (2.14.6's nanohttp.c already did not; 2.9 printed them to stderr);
+  nanohttp.c waits with poll() on POSIX systems, as 2.9's build did; in
+  nanoftp.c, each platform's headers and getaddrinfo, have_ipv6 closes
+  its socket with closesocket(), no select() on a socket numbered
+  FD_SETSIZE or above, and EPRT sends the port in decimal.
+- In include/libxml/xmlversion.h, LIBXML_HTTP_ENABLED and
+  LIBXML_FTP_ENABLED; include/libxml/nanohttp.h and xmlIO.h declare the
+  HTTP functions for them (2.15 for its stubs only), and xmlIO.h the FTP
+  input callbacks.
+- In src/xmlIO.c, xmlParserInputBufferCreateUrl opens http:// and ftp://
+  URLs with the clients, where 2.14.6's xmlInputDefaultOpen opened HTTP:
+  after any callbacks the application registered, and only for a parser
+  without XML_PARSE_NONET. A URL that fails to load is XML_IO_ENOENT, a
+  warning as with 2.9, and is not then tried as a file name.
+- In src/parserInternals.c, 2.14.6's HTTP checks of a new input
+  (xmlCheckHTTPInputInternal, and the deprecated xmlCheckHTTPInput, which
+  2.15 made return NULL): an error status fails the load (XML_IO_ENOENT,
+  where 2.14.6 had a fatal XML_IO_LOAD_ERROR), the Content-Type charset of
+  an XML media type is the input's encoding unless it is UTF-8 (setting
+  one makes 2.15 ignore the XML declaration's, which 2.9 still honoured
+  when it was not UTF-8) or unknown, and a redirect's target is the
+  input's file name, the base URI. On Windows, xmlNewInputFromUrl turns
+  "http:\\host\doc.xml", the path form that the engine makes of a URL,
+  back into "http://host/doc.xml", as 2.9's xmlCanonicPath did.
+- In src/encoding.c, the 8-bit output encoders (UTF8ToLatin1 for
+  ISO-8859-1, Utf8ToEightBit for the others) take a byte that does not
+  start a UTF-8 character, or a lead byte that no continuation byte
+  follows, as an input error, as 2.9's did, which xmlCharEncOutput writes
+  as a character reference (above). 2.15 read such a native byte with the
+  byte after it as one character, so "S\xC3O" was written "S\xCF".
+- In src/encoding.c, UTF16LEToUTF8 and UTF16BEToUTF8 drop an odd byte at
+  the end of the input, as 2.9 did, where 2.15 made it an encoding error.
+- In src/nanohttp.c, xmlNanoHTTPScanAnswer stops the HTTP version and the
+  status code from growing past six digits, so that a hostile status line
+  does not overflow an int (it is still an error status).
+- In include/libxml/xpath.h and src/xpath.c, a context flag,
+  XML_XPATH_EMPTY_STEP_NULL: with it, xmlXPathNodeCollectAndTest gives a
+  location step from an empty node-set a node-set object with no node-set
+  (nodesetval NULL), as 2.9 did. revXML sets it for the expressions that
+  2.9 did not evaluate as streams (revxml/src/revxml.cpp), and reports
+  such a result as "can't resolve xpath", as it did with 2.9.
+- In src/xpath.c, translate() stops at a byte that is not UTF-8 with what
+  it has, as 2.9 did, instead of raising an XPath error that stopped the
+  whole XSLT transform.
+- In src/tree.c, xmlNewPropInternal labels the document ISO-8859-1 when it
+  is given an attribute value that is not UTF-8 (native text), as 2.9
+  did, so that the document, and an XSLT result that copies the
+  attribute, are written with that encoding declared.
+- In src/parser.c, xmlIsNameStartCharNew and xmlIsNameCharNew take the
+  code points U+DFF80 to U+DFFFF, which revXML reads a byte that is not
+  UTF-8 as (revxml/src/xmlnative.cpp), as the ISO-8859-1 character that
+  byte is, so that a native byte is a name character where 2.9 read it as
+  one.
+- In src/parser.c, xmlParseAttValueInternal keeps the part of an
+  attribute value that the end of the input cuts off when the parser is
+  recovering, as 2.9 did, where 2.15 dropped the attribute.
+
+LiveCode's other changes to 2.9.4 are not needed: revXML now parses
+through a SAX parser context with xmlCtxtReadDoc, xmlCtxtReadMemory and
+xmlCtxtReadFile (revxml/src/xmlnative.cpp) instead of the two parse
+functions LiveCode added, and the rest were fixes for old compilers. The
+parse is not quite the same as 2.9's: with XML_PARSE_HUGE, 2.15 still
+refuses elements nested more than 2048 deep and text nodes, attribute
+values or names over 1,000,000,000 bytes, where 2.9 had no limit, and it
+reads a gzip-compressed file only with XML_PARSE_UNZIP, which revXML
+passes for files.
+
+OXTB7 took this folder from OpenXTalk-Beyond, where the local changes
+above were made, and compares against the libxml2 2.9.1 that OXTB7 7.4.5
+carried. Two more local changes, marked "OXTB7" in src/xmlsave.c, keep
+what 2.9.1 wrote:
+
+- A document dumped with no encoding (revXMLText of a whole tree) writes
+  a carriage return in text as "&#xD;"; 2.15 writes "&#13;".
+- An attribute of a document that declares no encoding has its non-ASCII
+  characters written as character references ("&#x85;") whatever the
+  output's encoding; 2.15 writes them as UTF-8 in a node dump
+  (revXMLText of a node).

@@ -17,7 +17,7 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #include "cxml.h"
 #include <revolution/support.h>
 
-#if defined _MACOSX || defined ( _LINUX ) || defined (TARGET_SUBPLATFORM_IPHONE) || defined (TARGET_SUBPLATFORM_ANDROID)
+#if defined _MACOSX || defined ( _LINUX ) || defined (TARGET_SUBPLATFORM_ANDROID)
 #define _snprintf snprintf
 #endif
 /*GetName
@@ -99,8 +99,9 @@ MyxmlNodeGetContent(xmlNodePtr cur) {
 				}
 			} while (tmp != NULL);
 		}
-		ret = buffer->content;
-		buffer->content = NULL;
+		// xmlBufferDetach, not taking buffer->content: in libxml2 2.15
+		//   xmlBufferFree frees the buffer's memory through contentIO.
+		ret = xmlBufferDetach(buffer);
 		xmlBufferFree(buffer);
 		return(ret);
 						   }
@@ -615,16 +616,14 @@ return True if element found
 Bool CXMLElement::GoChildByPath(char *tpath)
 {
 	if (!isinited()) return False;
-	char *sptr = tpath;
-	char *childpointer = NULL;
+	const char *sptr = tpath;
 	CXMLElement telement;
 	telement.CopyElement(this);
 	if (*sptr == '/') sptr++; //skip first slash
-	Bool foundmatch = False;
-	char *endptr = sptr + strlen(sptr);
+	const char *endptr = sptr + strlen(sptr);
 	while (sptr < endptr)
 	{
-		char *namestart,*nameend,*nextname,*numpointer;
+		const char *namestart,*nameend,*nextname,*numpointer;
 		nextname = strchr(sptr, '/' );
 		if (!nextname) nextname = endptr;
 		namestart = sptr;
@@ -827,11 +826,11 @@ char *CXMLElement::GetAttributeValue(char *attname, Bool isbuffered)
 		CXMLAttribute tattribute;
 		if (GetFirstAttribute(&tattribute))
 		{
-			int attributecount = 1;
 			do 
 			{
 				if (!attname || util_strnicmp(tattribute.GetName(), attname, strlen(attname)) == 0)
-					return tattribute.GetContent();
+                // AL-2015-09-02: [[ Bug 15848 ]] if isbuffered is true, returned string is freed by the caller
+					return strdup(tattribute.GetContent());
 			} while (tattribute.GoNext());
 		}
 	}
