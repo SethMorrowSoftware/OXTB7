@@ -356,11 +356,12 @@ build_external "build-mac/livecode/revdb/revdb.xcodeproj" "external-revdb" "revd
 
 # Database drivers (in revdb project)
 # dbmysql must compile against the locally built OpenSSL 1.0.1s headers (the
-# tree's thirdparty/libopenssl headers are 1.1.x). It also references
-# initialise_weak_link_ssl/crypto; on macOS these normally come from the
-# ssl.mac.stubs object in libopenssl.a, but that object also stubs every real
-# OpenSSL symbol, which collides with libcustomssl/libcustomcrypto. Since we
-# link the real OpenSSL statically, a no-op stubs object is sufficient.
+# tree's thirdparty/libopenssl headers are 1.1.x). Until 7.4.5 it also
+# referenced initialise_weak_link_ssl/crypto; on macOS these normally come from
+# the ssl.mac.stubs object in libopenssl.a, but that object also stubs every
+# real OpenSSL symbol, which collides with libcustomssl/libcustomcrypto. The
+# no-op stubs object that stood in for it does no harm now that nothing asks
+# for the two.
 DBMYSQL_STUBS="${SCRIPT_DIR}/${BUILD_DIR}/dbmysql-ssl-stubs.o"
 mkdir -p "${SCRIPT_DIR}/${BUILD_DIR}"
 printf 'int initialise_weak_link_crypto(void) { return 1; }\nint initialise_weak_link_ssl(void) { return 1; }\n' | \
@@ -371,7 +372,9 @@ ${SCRIPT_DIR}/_build/prebuilts/openssl/install/i386/include \
 ${SCRIPT_DIR}/revdb/src \
 ${SCRIPT_DIR}/libexternal/include \
 ${SCRIPT_DIR}/thirdparty/libmysql/include \
-${SCRIPT_DIR}/thirdparty/libmysql/src \
+${SCRIPT_DIR}/thirdparty/libmysql/libmariadb \
+${SCRIPT_DIR}/thirdparty/libmysql/plugins/auth \
+${SCRIPT_DIR}/thirdparty/libmysql/plugins/pvio \
 ${SCRIPT_DIR}/thirdparty/libz/include \
 ${SCRIPT_DIR}/thirdparty/libz/src"
 xcodebuild \

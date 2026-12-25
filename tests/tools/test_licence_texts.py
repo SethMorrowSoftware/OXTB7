@@ -16,7 +16,11 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 FILE = 'ide/Tools/Open Source Licenses.txt'
 SEPARATOR = '-' * 73
 LGPL = 'GNU Lesser General Public License, version 2.1'
-GPL2 = 'GNU General Public License, version 2'
+
+# What a source file says that is under the GPL, or the Library GPL, version 2
+# and no later one
+VERSION_2_ALONE = re.compile(r'GNU (Library )?General Public License as published by the Free Software Foundation[;,] '
+                             r'(either )?version 2 of the License(?!,? or)')
 
 # The licence files of the source tree, and the part of the file that has
 # their words. (start, end): only that much of the file is a licence.
@@ -30,8 +34,8 @@ TEXTS = [
     ('thirdparty/libgif/docs/COPYING', 'giflib', 'Permission is hereby granted', None),
     ('thirdparty/libiodbc/docs/LICENSE.BSD', 'iODBC'),
     ('thirdparty/libjpeg/docs/README', 'jpeglib', 'LEGAL ISSUES\n============', 'assumed by the product vendor.'),
-    ('thirdparty/libmysql/docs/COPYING', GPL2),
-    ('thirdparty/libmysql/docs/EXCEPTIONS-CLIENT', 'MySQL Connector/C'),
+    # (the same licence as cairo's, but for the FSF's address)
+    ('thirdparty/libmysql/COPYING.LIB', LGPL, 'Preamble\n', 'END OF TERMS AND CONDITIONS'),
     ('thirdparty/libpcre/docs/LICENCE', 'PCRE'),
     ('thirdparty/libpng/docs/LICENSE', 'libpng'),
     ('thirdparty/libpq/docs/COPYRIGHT', 'PostgreSQL'),
@@ -56,7 +60,7 @@ FOLDERS = {
     'libharfbuzz': None,        # Android's text only
     'libiodbc': 'iODBC',
     'libjpeg': 'jpeglib',
-    'libmysql': 'MySQL Connector/C',
+    'libmysql': 'MariaDB Connector/C',
     'libopenssl': 'OpenSSL',
     'libpcre': 'PCRE',
     'libpng': 'libpng',
@@ -175,20 +179,38 @@ class TheTexts(unittest.TestCase):
         cairo = dict(re.findall(r'(?m)^#define CAIRO_VERSION_(\w+) (\d+)', read('thirdparty/libcairo/cairo-version.h')))
         pixman = dict(re.findall(r'(?m)^#define PIXMAN_VERSION_(\w+)\s+(\d+)',
                                  read('thirdparty/libcairo/src/pixman-version.h')))
+        mariadb, = re.findall(r'(?m)^#define MARIADB_PACKAGE_VERSION "([\d.]+)"',
+                              read('thirdparty/libmysql/include/mariadb_version.h'))
         for heading in ('OpenSSL License (OpenSSL %s: ' % pins['openssl'],
                         'curl License (curl %s)' % pins['curl'],
                         'ICU License (ICU %s)' % pins['icu'],
+                        'MariaDB Connector/C License (%s)' % mariadb,
                         'cairo License (cairo %(MAJOR)s.%(MINOR)s.%(MICRO)s, ' % cairo +
                         'with pixman %(MAJOR)s.%(MINOR)s.%(MICRO)s)' % pixman):
             self.assertTrue(any(h.startswith(heading) for h in headings), heading)
 
-    def test_the_lgpl_and_gpl_parts_say_where_their_source_is(self):
+    def test_the_lgpl_parts_say_where_their_source_is(self):
         self.assertIn('its source is in thirdparty/libcairo', part('cairo'))
-        self.assertIn('Its source is in thirdparty/libmysql', part('MySQL Connector/C'))
+        self.assertIn("Its source, with OXTB7's changes, is in thirdparty/libmysql", part('MariaDB Connector/C'))
         # GTK's is in the licenses folder beside it (test_steamos.py and
         # test_freebsd_haiku.py hold those to it)
         self.assertIn('The licenses folder in each of those lib folders has their copyright notices, and says '
                       'where the source of each one is', part('GTK, Pango, gdk-pixbuf and ATK'))
+
+    def test_no_library_is_under_version_2_of_the_gpl_alone(self):
+        # Version 3, the engine's, cannot be put together with it: MySQL
+        # Connector/C 6.0, the MySQL driver's library until 7.4.5, was.
+        folder = os.path.join(ROOT, 'thirdparty')
+        found = []
+        for name in FOLDERS:
+            for at, _, files in os.walk(os.path.join(folder, name)):
+                for f in files:
+                    if not f.endswith(('.c', '.cc', '.cpp', '.cxx', '.h', '.hpp', '.inc', '.m', '.mm')):
+                        continue
+                    rel = os.path.relpath(os.path.join(at, f), ROOT).replace(os.sep, '/')
+                    if VERSION_2_ALONE.search(words(read(rel)[:8000])):
+                        found.append(rel)
+        self.assertEqual(found, [])
 
 
 class TheOtherLicenceFiles(unittest.TestCase):
