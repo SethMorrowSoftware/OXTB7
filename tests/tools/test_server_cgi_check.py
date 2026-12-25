@@ -3,7 +3,10 @@
     python3 -m unittest discover -s tests/tools"""
 
 import os
+import shutil
+import subprocess
 import sys
+import tempfile
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -92,6 +95,27 @@ class WiringTest(unittest.TestCase):
             if os.path.isfile(os.path.join(ROOT, 'tools', 'ci', name + '.py')):
                 for vm in (freebsd_vm, haiku_vm):
                     self.assertIn('tools/ci/%s.py' % name, vm.REPO_FILES, vm.__name__)
+
+    def test_check_build_output_runs_there_with_no_other_file_of_the_tools(self):
+        # an import from tools/ itself, for the ARMv6 build alone, stopped
+        # both machines' server tests
+        import check_build_output
+        import freebsd_vm
+        import haiku_vm
+        for vm, folder in ((freebsd_vm, 'freebsd-x86_64-bin'), (haiku_vm, 'haiku-x86_64-bin')):
+            with tempfile.TemporaryDirectory() as tmp:
+                given = [rel for rel in vm.REPO_FILES if rel.endswith('.py')]
+                made = [os.path.join(folder, f) for f in check_build_output.expected_files(folder)]
+                for rel in given + made:
+                    path = os.path.join(tmp, rel)
+                    os.makedirs(os.path.dirname(path), exist_ok=True)
+                    if rel in given:
+                        shutil.copyfile(os.path.join(ROOT, rel), path)
+                    else:
+                        open(path, 'w').close()
+                r = subprocess.run([sys.executable, 'tools/ci/check_build_output.py', folder], cwd=tmp,
+                                   capture_output=True, text=True)
+                self.assertEqual((r.returncode, r.stderr), (0, ''), vm.__name__)
 
 
 if __name__ == '__main__':

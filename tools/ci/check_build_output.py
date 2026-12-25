@@ -43,8 +43,6 @@ MAC_ONLY = ['revbrowser', 'revfont', 'revspeech']
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(1, os.path.join(ROOT, 'tools'))
 
-import armv6_check  # noqa: E402
-
 
 def expected_files(folder):
     name = os.path.basename(os.path.normpath(folder))
@@ -114,6 +112,8 @@ def main(argv):
     if ok:
         print('%s: all %d engines and externals are there' % (folder, len(expected_files(folder))))
     if ok and os.path.basename(os.path.normpath(folder)) == 'linux-armv6-bin':
+        # (not above: the FreeBSD and Haiku machines are not given it)
+        import armv6_check
         ok = armv6_check.check([os.path.join(folder, f) for f in expected_files(folder)])
         if ok:
             print('%s: only ARMv6 code, for Raspbian 9 and later' % folder)
