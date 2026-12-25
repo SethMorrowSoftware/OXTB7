@@ -45,10 +45,9 @@ script "oxtbhelp"
 --
 -- So is the Resource Center (palettes/revresourcecenter.rev): its
 -- preOpenStack sends oxtbResourceCenterSetup here, which opens a first
--- start on Getting Started and gives its Getting Started, User Guide and
--- sample script pages OXTB7's words, and its pages ask here which of
--- their stacks they can open (oxtbResourceOffer, oxtbResourceFind). See
--- "The Resource Center".
+-- start on Getting Started and gives its pages OXTB7's words, and its
+-- pages ask here which of their stacks they can open (oxtbResourceOffer,
+-- oxtbResourceFind). See "The Resource Center".
 
 constant kWebsite = "https://sethmorrowsoftware.github.io/OXTB7/"
 constant kRepository = "https://github.com/SethMorrowSoftware/OXTB7"
@@ -494,7 +493,7 @@ command oxtbResourceCenterSetup
             oxtbResourceCenterWords("UserGuide")
    end try
    try
-      oxtbResourceCenterSampleWords tStack
+      oxtbResourceCenterPageWords tStack
    end try
    try
       oxtbResourceCenterButtonWords tStack
@@ -554,18 +553,63 @@ command oxtbResourceCenterButtonWords pStack
    end repeat
 end oxtbResourceCenterButtonWords
 
--- The sample scripts' pages (each card whose page offers its script to
--- copy) explained the language as Revolution's, which named it
--- Transcript: "Remember that in Revolution, menus are implemented as
--- buttons", "Transcript treats everything as text". Their words name
--- OXTB7, the language or the engine, by these phrases, styles kept (in
--- each field's htmlText). The Revolution mailing list keeps its name, and
--- the Tutorials' pages, articles their authors wrote for Revolution's
--- newsletter, are left as they were written.
+-- The Resource Center's pages were written for Revolution, the engine
+-- OXTB7 grew from, which named its language Transcript: the sample
+-- scripts' ("Remember that in Revolution, menus are implemented as
+-- buttons", "Transcript treats everything as text") and the Tutorials',
+-- articles RunRev's newsletter printed in 2007 and 2008 ("Revolution has
+-- a very simple way of obtaining lists of files"). Their words name
+-- OXTB7, the language or the engine by these phrases, a line each, the
+-- old words, a tab and the new, styles kept (in each field's htmlText).
+-- They are tried in order, case sensitive, so a longer phrase is changed
+-- before the word in it: RunRev for the company, its newsletter and its
+-- mailing list (the rna prefix of the externals articles still stands
+-- for RunRev Newsletter Article), the engine for a Revolution version
+-- that OXTB7 has no number for, OXTB7's own names for its folder, its
+-- program, the Dictionary and the Message Box, and OXTB7 for the rest,
+-- and for Rev where it is short for Revolution. A library keeps its name
+-- (RevDB, RevZip, revBrowser), and so does RunRev's logo.
+-- Only words are changed, never a tag: a link's address keeps its
+-- revolution (sonsothunder.com's tips are under /devres/revolution/).
 function oxtbResourceCenterPhrases
    local tPhrases
+   put "Runtime Revolution" & tab & "RunRev" & return after tPhrases
+   put "Revolution mailing list" & tab & "RunRev mailing list" & return after tPhrases
+   put "Revolution Newsletter Article" & tab & "RunRev Newsletter Article" & return after tPhrases
+   put "Revolution newsletter" & tab & "RunRev newsletter" & return after tPhrases
+   put "our very own Revolution User Forums" & tab & "the OpenXTalk forums" & return after tPhrases
+   put "Revolution tips, tricks and tutorials" & tab & "xTalk tips, tricks and tutorials" & return after tPhrases
+   put "Revolution Word Finder" & tab & "Word Finder" & return after tPhrases
+   put "the Revolution Documentation" & tab & "the Dictionary" & return after tPhrases
+   put "the Revolution dictionary" & tab & "the Dictionary" & return after tPhrases
+   put "your Revolution message box" & tab & "the Message Box" & return after tPhrases
+   put "the Revolution Front Scripts" & tab & "the front scripts" & return after tPhrases
+   put "the Revolution Back Scripts" & tab & "the back scripts" & return after tPhrases
+   put "Revolution Media" & tab & "OXTB7" & return after tPhrases
+   put "At least Revolution 2.9-dp-1 (Beta 8)" & tab & "OXTB7" & return after tPhrases
+   put "Revolution 2.8" & tab & "OXTB7" & return after tPhrases
+   put "Revolution 2.7.x (any edition should do)" & tab & "OXTB7" & return after tPhrases
+   put "Revolution 2.7.x" & tab & "version 2.7 or later of the engine" & return after tPhrases
+   put "in Revolution 2.7" & tab & "in version 2.7 of the engine" & return after tPhrases
+   put "any Revolution version and edition" & tab & "any version of the engine" & return after tPhrases
+   put "any Revolution version" & tab & "any version of the engine" & return after tPhrases
+   put "the version of Revolution you" & tab & "the copy of OXTB7 you" & return after tPhrases
+   put "versions of Revolution" & tab & "versions of the engine" & return after tPhrases
+   put "Revolution.exe" & tab & "oxtb7.exe" & return after tPhrases
+   put "My Revolution" & tab & "My OXTB" & return after tPhrases
+   put "a Revolution external" & tab & "an external" & return after tPhrases
+   put "Revolution externals" & tab & "externals" & return after tPhrases
+   put "Revolution Stacks" & tab & "OXTB7 stacks" & return after tPhrases
+   put "a (Revolution)" & tab & "an (OXTB7)" & return after tPhrases
+   put "causes revolution to" & tab & "causes the engine to" & return after tPhrases
+   put "normal revolution object" & tab & "normal OXTB7 objects" & return after tPhrases
+   put "clipping in revolution" & tab & "clipping in OXTB7" & return after tPhrases
+   put "easily in Rev?" & tab & "easily in OXTB7?" & return after tPhrases
+   put "your Rev image" & tab & "your image" & return after tPhrases
    put "a Revolution message" & tab & "a built-in message" & return after tPhrases
    put "The Revolution engine" & tab & "The engine" & return after tPhrases
+   put "a Revolution " & tab & "an OXTB7 " & return after tPhrases
+   put "A Revolution " & tab & "An OXTB7 " & return after tPhrases
    put "certain Transcript functions" & tab & "certain functions" & return after tPhrases
    put "a Transcript synonym" & tab & "a synonym" & return after tPhrases
    put "Transcript" & tab & "OXTB7" & return after tPhrases
@@ -573,51 +617,63 @@ function oxtbResourceCenterPhrases
    return tPhrases
 end oxtbResourceCenterPhrases
 
--- pText with the phrases' new words, the Revolution mailing list's name
--- kept
-function oxtbResourceCenterSampleText pText
+-- pText, a field's htmlText, with the phrases' new words in its words
+-- and its tags as they were: each part after a "<" is a tag up to its
+-- ">", then words
+function oxtbResourceCenterPageText pText
+   local tPhrases, tPart, tTag, tOut, tFirst
+   put oxtbResourceCenterPhrases() into tPhrases
+   put true into tFirst
+   set the itemDelimiter to "<"
+   repeat for each item tPart in pText
+      if tFirst then
+         put oxtbResourceCenterRunText(tPart, tPhrases) into tOut
+         put false into tFirst
+      else
+         put offset(">", tPart) into tTag
+         put "<" & char 1 to tTag of tPart & \
+               oxtbResourceCenterRunText(char tTag + 1 to -1 of tPart, tPhrases) after tOut
+      end if
+   end repeat
+   return tOut
+end oxtbResourceCenterPageText
+
+-- pText, words with no tag, with the phrases' new words
+function oxtbResourceCenterRunText pText, pPhrases
    local tPhrase
+   set the caseSensitive to true
+   if not oxtbResourceCenterNamesOld(pText) then return pText
    set the itemDelimiter to tab
-   replace "Revolution mailing list" with numToChar(1) in pText
-   repeat for each line tPhrase in oxtbResourceCenterPhrases()
+   repeat for each line tPhrase in pPhrases
       replace item 1 of tPhrase with item 2 of tPhrase in pText
    end repeat
-   replace numToChar(1) with "Revolution mailing list" in pText
    return pText
-end oxtbResourceCenterSampleText
+end oxtbResourceCenterRunText
 
--- A sample script's page: its words are in its group "mainContent" (the
--- list is in a group every page has), and it offers its script to copy
--- (the stack's cTypes, which keeps "Display "Hello World""'s by another
--- name: the stack's actionUpdate looks it up by the card's id)
-constant kRcHelloWorldCard = 91444
-constant kRcHelloWorldName = "Display HelloWorld"
+-- Whether pText has words a phrase may change: Revolution, its short
+-- name Rev (as in "use them really easily in Rev?", and in RevDB, which
+-- keeps its name), a lowercase revolution, or Transcript
+function oxtbResourceCenterNamesOld pText
+   set the caseSensitive to true
+   return "Rev" is in pText or "revolution" is in pText or "Transcript" is in pText
+end oxtbResourceCenterNamesOld
 
-function oxtbResourceCenterSamplePage pCard
-   local tName
-   if the id of pCard is kRcHelloWorldCard then
-      put kRcHelloWorldName into tName
-   else
-      put the short name of pCard into tName
-   end if
-   return the cTypes[tName & ",right"] of the owner of pCard is "script" \
-         and there is a group "mainContent" of pCard
-end oxtbResourceCenterSamplePage
-
-
-command oxtbResourceCenterSampleWords pStack
-   local tCard, tGroup, tField, tHtml
+-- Each page's words are in its group "mainContent" (the list is in a
+-- group every page has). A field is set only when its words change, so a
+-- second time changes nothing.
+command oxtbResourceCenterPageWords pStack
+   local tCard, tGroup, tField, tHtml, tNew
    repeat with tCard = 1 to the number of cards of pStack
-      if not oxtbResourceCenterSamplePage(the long id of card tCard of pStack) then next repeat
+      if there is not a group "mainContent" of card tCard of pStack then next repeat
       put the long id of group "mainContent" of card tCard of pStack into tGroup
       repeat with tField = 1 to the number of fields of tGroup
-         if "Revolution" is not in the text of field tField of tGroup \
-               and "Transcript" is not in the text of field tField of tGroup then next repeat
+         if not oxtbResourceCenterNamesOld(the text of field tField of tGroup) then next repeat
          put the htmlText of field tField of tGroup into tHtml
-         set the htmlText of field tField of tGroup to oxtbResourceCenterSampleText(tHtml)
+         put oxtbResourceCenterPageText(tHtml) into tNew
+         if tNew is not tHtml then set the htmlText of field tField of tGroup to tNew
       end repeat
    end repeat
-end oxtbResourceCenterSampleWords
+end oxtbResourceCenterPageWords
 
 -- The Tutorials' and Sample Projects' pages offered each page's stack
 -- (and on some a video or a PDF) as a download from RunRev's servers
