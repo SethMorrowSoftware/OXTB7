@@ -13,7 +13,7 @@ ARMv6, so the headers, the C runtime and the libraries come from its archive.
 The folder defaults to prebuilt/raspbian-sysroot (where tools/build-linux.sh
 --arch armv6 and tools/build_prebuilts.py look). It gets what the build
 compiles and links against, and what the engine loads when it runs (GTK 2,
-Pango, Xft and a font), so that an ARMv6 engine can be tested with it:
+Pango, Xft and fonts), so that an ARMv6 engine can be tested with it:
 
     QEMU_CPU=arm1176 QEMU_LD_PREFIX=prebuilt/raspbian-sysroot \\
         qemu-arm-static linux-armv6-bin/server-community script.lc
@@ -24,7 +24,8 @@ index gives, so any mirror will do. A folder already made is left as it is;
 delete it to make it again.
 
 --suite makes the folder from another release than SUITE, with only the
-libraries the engine loads: to try a build on a newer Raspberry Pi OS.
+libraries and fonts the engine loads: to try a build on a newer Raspberry
+Pi OS.
 
 Needs gpgv and dpkg-deb, which every Debian and Ubuntu has.
 """
@@ -71,9 +72,11 @@ TRIPLET = 'arm-linux-gnueabihf'
 INDEX = 'main/binary-%s/Packages.xz' % ARCH
 
 # With everything they depend on: what the engine loads when it runs
-# (engine/src/linux.stubs) and a font to draw with ...
+# (engine/src/linux.stubs), and fonts to draw with. Liberation Sans is what
+# the IDE's Helvetica is on the desktop system: without it the IDE's words
+# are DejaVu Sans, which is wider than their places ...
 RUN = ['libstdc++6', 'libgtk2.0-0', 'libxinerama1', 'libxft2',
-       'libpangoxft-1.0-0', 'libpangocairo-1.0-0', 'fonts-dejavu-core']
+       'libpangoxft-1.0-0', 'libpangocairo-1.0-0', 'fonts-dejavu-core', 'fonts-liberation']
 # ... and the C and C++ headers and runtime
 BUILD = ['libc6-dev', 'libstdc++-10-dev']
 # Without what they depend on, for OpenGL's headers (the engine loads no
@@ -92,6 +95,9 @@ SKIP = {'adwaita-icon-theme', 'debconf', 'dpkg', 'gtk-update-icon-cache',
 # the installed system's. etc/fonts is fontconfig's configuration.
 KEEP = ['etc/fonts', 'lib', 'usr/include', 'usr/lib', 'usr/share/X11',
         'usr/share/fontconfig', 'usr/share/fonts']
+
+# What fonts.conf has for "and the files in the folder conf.d"
+FONT_SETTINGS = '<include ignore_missing="yes">conf.d</include>'
 
 # Says what a folder holds: the suite, then each package and its version
 MARKER = '.oxtb7-packages'
@@ -312,12 +318,35 @@ def unpack_deb(deb, dest):
         raise SystemExit('dpkg-deb could not read ' + deb)
 
 
+def name_font_settings(fonts):
+    """Have etc/fonts/fonts.conf name each settings file, not their folder.
+
+    Raspberry Pi OS 11's fontconfig lists the folder with 32-bit file
+    offsets. A board's kernel gives a 32-bit program offsets that fit; under
+    qemu-user it gets those of this machine's disk, which do not, and the
+    list is empty ("Value too large for defined data type"). Without its
+    settings fontconfig does not know that Helvetica is Liberation Sans."""
+    conf = os.path.join(fonts, 'fonts.conf')
+    with open(conf, encoding='utf-8') as f:
+        text = f.read()
+    if FONT_SETTINGS not in text:
+        raise SystemExit('%s does not say %s' % (conf, FONT_SETTINGS))
+    names = sorted(n for n in os.listdir(os.path.join(fonts, 'conf.d')) if re.fullmatch(r'[0-9].*\.conf', n))
+    with open(conf, 'w', encoding='utf-8') as f:
+        f.write(text.replace(FONT_SETTINGS, '\n\t'.join(
+            FONT_SETTINGS.replace('conf.d', 'conf.d/' + n) for n in names)))
+
+
 def finish(dest):
-    """What the installed system has and no package's files hold."""
+    """What the installed system has and no package's files hold, and what an
+    engine run under qemu-user needs."""
     os.symlink('usr/lib', os.path.join(dest, 'lib'))
     # An empty cache: without one the loader, run under qemu-user, reads this
     # machine's, which can name libraries of another processor
     open(os.path.join(dest, 'etc', 'ld.so.cache'), 'w').close()
+    fonts = os.path.join(dest, 'etc', 'fonts')
+    if os.path.exists(os.path.join(fonts, 'fonts.conf')):
+        name_font_settings(fonts)
 
 
 def check(dest, wanted):

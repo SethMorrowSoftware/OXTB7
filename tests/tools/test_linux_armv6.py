@@ -392,6 +392,26 @@ class FolderTest(Temp):
         self.assertEqual(os.readlink(os.path.join(self.tmp, 'lib')), 'usr/lib')
         self.assertEqual(os.path.getsize(os.path.join(self.tmp, 'etc', 'ld.so.cache')), 0)
 
+    @unittest.skipUnless(os.name == 'posix', 'needs links')
+    def test_fontconfigs_settings_are_named_one_by_one(self):
+        # Raspberry Pi OS 11's fontconfig cannot list their folder under
+        # qemu-user, and then Helvetica is not Liberation Sans
+        fonts = os.path.join(self.tmp, 'etc', 'fonts')
+        write(os.path.join(fonts, 'fonts.conf'),
+              '<fontconfig>\n\t<dir>~/.fonts</dir>\n\t<include ignore_missing="yes">conf.d</include>\n</fontconfig>\n')
+        for name in ('60-latin.conf', '30-metric-aliases.conf', 'README', '50-user.conf.bak'):
+            write(os.path.join(fonts, 'conf.d', name))
+        rs.finish(self.tmp)
+        self.assertEqual(read(fonts, 'fonts.conf'),
+                         '<fontconfig>\n\t<dir>~/.fonts</dir>\n'
+                         '\t<include ignore_missing="yes">conf.d/30-metric-aliases.conf</include>\n'
+                         '\t<include ignore_missing="yes">conf.d/60-latin.conf</include>\n</fontconfig>\n')
+        # a release that says it another way is not passed over
+        write(os.path.join(fonts, 'fonts.conf'), '<fontconfig/>\n')
+        with self.assertRaises(SystemExit) as cm:
+            rs.name_font_settings(fonts)
+        self.assertIn('does not say', str(cm.exception))
+
 
 class Response(io.BytesIO):
     def __enter__(self):

@@ -190,13 +190,16 @@ them into `prebuilt/` (the build scripts do this for you;
 (for example `GH_TOKEN=$(gh auth token)`) the download goes through the
 GitHub API; CI passes its own token.
 
-The current set, `prebuilts-3`, has OpenSSL 3.5 and Curl 8 built from their
+The current set, `prebuilts-4`, has OpenSSL 3.5 and Curl 8 built from their
 official sources (pinned by SHA-256 in `prebuilt/versions/sources`) by
 `tools/build_prebuilts.py`, which the **Prebuilt libraries** workflow runs
 for every desktop platform; run it by hand with a release name to publish a
-new set. FreeBSD and Haiku are built the same way, cross-compiled on Linux
-against the sysroots above. ICU, and the RISC-V libraries, are still the
-ones OXT Lite 7 was built with. The OpenSSL headers are in
+new set, and with platforms named to build only those and keep every other
+file of the set as it is. FreeBSD and Haiku are built the same way,
+cross-compiled on Linux against the sysroots above, and so are the libraries
+for the Raspberry Pi 1 and Zero, their ICU too. ICU for the other platforms,
+and the RISC-V libraries, are still the ones OXT Lite 7 was built with. The
+OpenSSL headers are in
 `thirdparty/libopenssl/include/openssl`, with one `configuration-*.h` per
 platform chosen by `configuration.h`.
 
