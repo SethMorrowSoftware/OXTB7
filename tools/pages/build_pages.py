@@ -47,6 +47,7 @@ PLATFORMS = [
     ('linux-x86', 'Linux, 32-bit (x86)', 'Linux'),
     ('linux-arm64', 'Linux on ARM, 64-bit (arm64)', 'Linux'),
     ('linux-arm', 'Linux on ARM, 32-bit (armhf)', 'Linux'),
+    ('linux-armv6', 'Raspberry Pi 1 and Zero, 32-bit (ARMv6)', 'Linux'),
     ('freebsd-x86_64', 'FreeBSD, 64-bit', 'Other systems'),
     ('haiku-x86_64', 'Haiku, 64-bit', 'Other systems'),
     ('runtimes', 'Standalone runtimes (to build apps for other platforms)', 'Other files'),

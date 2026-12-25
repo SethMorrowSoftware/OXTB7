@@ -35,6 +35,11 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 #define OXTB7_GLIBC_TIME64 1
 #endif
 #endif
+#if defined(__GLIBC__) && !defined(__LP64__)
+#if !__GLIBC_PREREQ(2, 34)
+#define OXTB7_GLIBC_TIME64_LOOKUP 1
+#endif
+#endif
 #ifdef OXTB7_GLIBC_TIME64
 // OXTB7: where time_t has 32 bits (x86, arm) it holds only 1901 to 2038,
 //   and a date outside those years came back as one of the two ends. glibc
@@ -55,6 +60,58 @@ extern "C"
 #define sys_mktime __mktime64
 #define sys_gmtime __gmtime64
 #define sys_timegm __timegm64
+#elif defined(OXTB7_GLIBC_TIME64_LOOKUP)
+// OXTB7: linked with an older glibc, so that the engine runs on systems that
+//   have one (the ARMv6 build, on the Raspberry Pi 1 and Zero). The same
+//   conversions are looked up when the engine runs, and used where the
+//   system has them. Where it does not, dates are held to 1901 to 2038, as
+//   LiveCode 7 has them: a time outside becomes one of the two ends, and a
+//   date outside does not convert.
+#include <dlfcn.h>
+
+typedef long long sys_time_t;
+
+typedef struct tm *(*sys_time_to_tm_proc_t)(const sys_time_t *);
+typedef sys_time_t (*sys_tm_to_time_proc_t)(struct tm *);
+
+static time_t sys_time_in_32_bits(sys_time_t p_time)
+{
+	if (p_time > INT32_MAX)
+		return INT32_MAX;
+	if (p_time < INT32_MIN)
+		return INT32_MIN;
+	return (time_t)p_time;
+}
+
+static struct tm *sys_localtime(const sys_time_t *p_time)
+{
+	static sys_time_to_tm_proc_t s_localtime64 = (sys_time_to_tm_proc_t)dlsym(RTLD_DEFAULT, "__localtime64");
+	if (s_localtime64 != NULL)
+		return s_localtime64(p_time);
+	time_t t_time = sys_time_in_32_bits(*p_time);
+	return localtime(&t_time);
+}
+
+static struct tm *sys_gmtime(const sys_time_t *p_time)
+{
+	static sys_time_to_tm_proc_t s_gmtime64 = (sys_time_to_tm_proc_t)dlsym(RTLD_DEFAULT, "__gmtime64");
+	if (s_gmtime64 != NULL)
+		return s_gmtime64(p_time);
+	time_t t_time = sys_time_in_32_bits(*p_time);
+	return gmtime(&t_time);
+}
+
+static sys_time_t sys_mktime(struct tm *x_tm)
+{
+	static sys_tm_to_time_proc_t s_mktime64 = (sys_tm_to_time_proc_t)dlsym(RTLD_DEFAULT, "__mktime64");
+	return s_mktime64 != NULL ? s_mktime64(x_tm) : mktime(x_tm);
+}
+
+static sys_time_t sys_timegm(struct tm *x_tm)
+{
+	static sys_tm_to_time_proc_t s_timegm64 = (sys_tm_to_time_proc_t)dlsym(RTLD_DEFAULT, "__timegm64");
+	return s_timegm64 != NULL ? s_timegm64(x_tm) : timegm(x_tm);
+}
 #else
 #define sys_time_t time_t
 #define sys_localtime localtime

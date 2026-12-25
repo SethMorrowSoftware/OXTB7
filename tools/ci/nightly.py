@@ -95,7 +95,8 @@ PLATFORMS = (
     ('windows', 'build-windows.yml', ('OXTB7-windows-x64', 'OXTB7-windows-x86')),
     ('mac', 'build-mac.yml', ('OXTB7-mac',)),
     ('linux', 'build-linux.yml', ('OXTB7-linux-x86_64', 'OXTB7-linux-arm64',
-                                  'OXTB7-linux-x86', 'OXTB7-linux-arm')),
+                                  'OXTB7-linux-x86', 'OXTB7-linux-arm',
+                                  'OXTB7-linux-armv6')),
     ('freebsd', 'build-freebsd.yml', ('OXTB7-freebsd-x86_64',)),
     ('haiku', 'build-haiku.yml', ('OXTB7-haiku-x86_64',)),
 )

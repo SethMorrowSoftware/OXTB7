@@ -6,12 +6,14 @@
     python3 tools/ci/check_build_output.py freebsd-x86_64-bin
 
 The folder's name says the platform. A missing file fails the check, so a
-build that silently skipped a target does not pass CI. With --server-test the
-server engine also runs every tests/smoke/*.lc, and each must print what
-its .expected file says (server-smoke: the language; crypto-compat:
-encrypt, decrypt and the digests, as OpenSSL 1.1.1 gave them;
-damaged-images: pictures that crashed or hung OXT Lite 7). A script finds
-its input files under $OXTB7_SMOKE_DIR, the tests/smoke folder.
+build that silently skipped a target does not pass CI. A file of
+linux-armv6-bin fails it too when it holds code that the Raspberry Pi 1 and
+Zero do not run, or does not start on Raspbian 9 (tools/armv6_check.py). With
+--server-test the server engine also runs every tests/smoke/*.lc, and each
+must print what its .expected file says (server-smoke: the language;
+crypto-compat: encrypt, decrypt and the digests, as OpenSSL 1.1.1 gave them;
+damaged-images: pictures that crashed or hung OXT Lite 7). A script finds its
+input files under $OXTB7_SMOKE_DIR, the tests/smoke folder.
 """
 
 import os
@@ -39,6 +41,7 @@ MAC_ONLY = ['revbrowser', 'revfont', 'revspeech']
 
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(1, os.path.join(ROOT, 'tools'))
 
 
 def expected_files(folder):
@@ -108,6 +111,12 @@ def main(argv):
     ok = not missing
     if ok:
         print('%s: all %d engines and externals are there' % (folder, len(expected_files(folder))))
+    if ok and os.path.basename(os.path.normpath(folder)) == 'linux-armv6-bin':
+        # (not above: the FreeBSD and Haiku machines are not given it)
+        import armv6_check
+        ok = armv6_check.check([os.path.join(folder, f) for f in expected_files(folder)])
+        if ok:
+            print('%s: only ARMv6 code, for Raspbian 9 and later' % folder)
     if ok and '--server-test' in argv:
         ok = server_test(folder)
     return 0 if ok else 1

@@ -463,9 +463,9 @@ class TheFiles(unittest.TestCase):
         out = os.path.join(self.dir, 'out')
         self.assertEqual(nightly.assemble(self.artifacts, out, log=lambda *a: None), [])
         names = sorted(os.listdir(out))
-        self.assertEqual(len(names), 9)
+        self.assertEqual(len(names), 10)
         for name in ('OXTB7-windows-x64.zip', 'OXTB7-mac.zip', 'OXTB7-linux-arm.tar.gz',
-                     'OXTB7-freebsd-x86_64.tar.gz', 'OXTB7-haiku-x86_64.tar.gz'):
+                     'OXTB7-linux-armv6.tar.gz', 'OXTB7-freebsd-x86_64.tar.gz', 'OXTB7-haiku-x86_64.tar.gz'):
             self.assertIn(name, names)
 
     def test_a_missing_or_extra_file_is_refused(self):
@@ -489,7 +489,7 @@ class TheFiles(unittest.TestCase):
             os.rmdir(folder)
         out = os.path.join(self.dir, 'out')
         self.assertEqual(nightly.assemble(self.artifacts, out, log=lambda *a: None), [])
-        self.assertEqual(len(os.listdir(out)), 9)
+        self.assertEqual(len(os.listdir(out)), 10)
 
     def test_a_package_downloaded_twice_is_refused(self):
         shutil.copy(os.path.join(self.artifacts, 'OXTB7-mac', 'OXTB7-mac.zip'), self.artifacts)

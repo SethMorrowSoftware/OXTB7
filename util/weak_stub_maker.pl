@@ -90,6 +90,22 @@ output "#else";
 output "#define STUB_VISIBILITY __attribute__((visibility(\"hidden\")))";
 output "#endif";
 
+# OXTB7: on ARMv6 (the Raspberry Pi 1 and Zero) a stub is a plain jump that
+# leaves every register as its caller set it, as a stub is on x86. The types
+# in a .stubs file are not always the function's own: some leave an argument
+# out, and GLX's give a window number, 32 bits there, 64. The register that
+# holds such an argument looks free to a compiler, and clang, which builds
+# the engines for ARMv6, loads the address to jump to into it.
+output ;
+output "#if defined(__arm__) && !defined(__thumb__) && __ARM_ARCH < 7";
+output "#define STUB_JUMP(m_pointer) \\";
+output "  __asm__(\".hidden \" #m_pointer \"\\n\" \\";
+output "          \"  ldr ip, 1f\\n\" \\";
+output "          \"0: ldr ip, [pc, ip]\\n\" \\";
+output "          \"  bx ip\\n\" \\";
+output "          \"1: .word \" #m_pointer \" - (0b + 8)\\n\")";
+output "#endif";
+
 output ;
 output "typedef void *module_t;";
 output "typedef void *handler_t;";
@@ -413,6 +429,12 @@ sub generateModule
 			substr($args, -2) = "";
 		}
 		
+		output "#ifdef STUB_JUMP";
+		output "STUB_VISIBILITY __attribute__((naked)) $outputs" . symbolName($symbol) . "($inputs)";
+		output "{";
+		output "  STUB_JUMP(" . symbolName($symbol) . "_ptr);";
+		output "}";
+		output "#else";
 		output "STUB_VISIBILITY $outputs" . symbolName($symbol) . "($inputs)";
 		output "{";
 		if (symbolName($symbol) =~ /gdk_(?!pixbuf)/)
@@ -428,6 +450,7 @@ sub generateModule
 			output "  " . symbolName($symbol) . "_ptr($args);";
 		}
 		output "}";
+		output "#endif";
 		output ;
 	}
 }

@@ -87,6 +87,15 @@ class Files(unittest.TestCase):
         self.assertEqual([g for g in build_pages.GROUPS if g in set(r[0] for r in rows)],
                          list(dict.fromkeys(r[0] for r in rows)))
 
+    def test_the_raspberry_pi_1_and_zero_have_a_file_of_their_own(self):
+        # beside the other 32-bit ARM one, which does not start on them
+        rows = build_pages.files(release('v7.4.6', names=[
+            'OXTB7-linux-armv6.tar.gz', 'OXTB7-linux-arm.tar.gz', 'OXTB7-linux-x86_64.tar.gz']))
+        self.assertEqual([r[2] for r in rows], ['OXTB7-linux-x86_64.tar.gz', 'OXTB7-linux-arm.tar.gz',
+                                                'OXTB7-linux-armv6.tar.gz'])
+        self.assertEqual({r[0] for r in rows}, {'Linux'})
+        self.assertIn('Raspberry Pi 1 and Zero', rows[2][1])
+
     def test_the_repositorys_name_in_any_case(self):
         r = release('v7.4.3')
         r['assets'][0]['browser_download_url'] = r['assets'][0]['browser_download_url'].replace('OXTB7/', 'oxtb7/')

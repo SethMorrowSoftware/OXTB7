@@ -55,6 +55,32 @@ the `armhf` architecture (on Ubuntu its packages come from
 `tools/build-linux.sh --arch arm`. With `qemu-user-static` the ARM engines
 also run on that machine, which is how CI tests them.
 
+The Raspberry Pi 1 and Zero have an older processor, ARMv6, which runs
+neither that build nor anything else that toolchain links. They have a build
+of their own, made with clang against Raspberry Pi OS's own packages. The
+script fetches those and checks their signature (`tools/raspbian_sysroot.py`,
+into `prebuilt/raspbian-sysroot`):
+
+```sh
+sudo apt-get install build-essential python3 perl bison flex \
+  clang-18 binutils-arm-linux-gnueabihf qemu-user-static
+tools/build-linux.sh --arch armv6
+```
+
+It runs on Raspbian 9 (Stretch, 2017) and later, which is as far back as the
+C++ library it uses goes. The packages it is built with are of Raspberry Pi
+OS 11, the oldest there still are; `tools/armv6_glibc.c` has the few
+functions that would need a C library as new. To run its engines on the
+machine that built them, as the board would:
+
+```sh
+export QEMU_CPU=arm1176 QEMU_LD_PREFIX=$PWD/prebuilt/raspbian-sysroot
+linux-armv6-bin/server-community script.lc
+```
+
+Without `QEMU_CPU`, qemu stands in for a newer processor, and a program that
+does not start on a Raspberry Pi Zero runs all the same.
+
 The engines and externals end up in `linux-<arch>-bin/`.
 
 ## Running the IDE
@@ -164,13 +190,16 @@ them into `prebuilt/` (the build scripts do this for you;
 (for example `GH_TOKEN=$(gh auth token)`) the download goes through the
 GitHub API; CI passes its own token.
 
-The current set, `prebuilts-3`, has OpenSSL 3.5 and Curl 8 built from their
+The current set, `prebuilts-4`, has OpenSSL 3.5 and Curl 8 built from their
 official sources (pinned by SHA-256 in `prebuilt/versions/sources`) by
 `tools/build_prebuilts.py`, which the **Prebuilt libraries** workflow runs
 for every desktop platform; run it by hand with a release name to publish a
-new set. FreeBSD and Haiku are built the same way, cross-compiled on Linux
-against the sysroots above. ICU, and the RISC-V libraries, are still the
-ones OXT Lite 7 was built with. The OpenSSL headers are in
+new set, and with platforms named to build only those and keep every other
+file of the set as it is. FreeBSD and Haiku are built the same way,
+cross-compiled on Linux against the sysroots above, and so are the libraries
+for the Raspberry Pi 1 and Zero, their ICU too. ICU for the other platforms,
+and the RISC-V libraries, are still the ones OXT Lite 7 was built with. The
+OpenSSL headers are in
 `thirdparty/libopenssl/include/openssl`, with one `configuration-*.h` per
 platform chosen by `configuration.h`.
 

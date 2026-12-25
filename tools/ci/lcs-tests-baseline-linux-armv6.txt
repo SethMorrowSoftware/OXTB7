@@ -1,0 +1,14 @@
+# LiveCode Script tests that fail with the engine for the Raspberry Pi 1 and
+# Zero only (tools/ci/lcs_tests.py --platform linux-armv6), written as the
+# baseline is. All of them come from running it under qemu on a 64-bit x86
+# machine, as CI does; the ARMv7 engine fails the same ones there.
+
+# shell("uname -m") runs the machine's own program, which answers x86_64
+core/engine/engine: TestProcessor
+
+# They load a small library into the engine that the machine's own compiler
+# builds, for x86_64; and a SIGABRT from outside ends qemu, not the engine
+core/engine/crashexit: TestCrashEndsAsBefore
+core/engine/crashexit: TestCrashRunsNoExitHandlers
+core/engine/crashexit: TestCrashAfterQuitKillsNothing
+core/engine/crashexit: TestTermWhileQuittingEndsQuietly

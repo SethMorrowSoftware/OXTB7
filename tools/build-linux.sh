@@ -11,7 +11,7 @@
 # The engines and externals land in linux-<arch>-bin/ at the top of the tree;
 # tools/package.py makes the IDE folder you run from them.
 #
-# Usage: tools/build-linux.sh [--arch x86_64|x86|arm64|arm|riscv64]
+# Usage: tools/build-linux.sh [--arch x86_64|x86|arm64|arm|armv6|riscv64]
 #                             [--debug] [--jobs N] [--skip-fetch] [--asan]
 #                             [targets...]
 # With no targets, everything is built ("all").
@@ -26,6 +26,8 @@
 #   libx11-dev libxext-dev libxrender-dev libxft-dev libxinerama-dev libxv-dev
 #   libxcursor-dev libfreetype6-dev libfontconfig1-dev libexpat1-dev
 #   libgtk2.0-dev libpopt-dev libgl-dev libglu1-mesa-dev
+# (--arch armv6: clang-18 and binutils-arm-linux-gnueabihf in place of the
+# libraries, which tools/raspbian_sysroot.py fetches)
 
 set -eu
 
@@ -36,6 +38,7 @@ ARCH="$(uname -m)"
 case "$ARCH" in
     i?86) ARCH=x86 ;;
     aarch64) ARCH=arm64 ;;
+    armv6*) ARCH=armv6 ;;
     armv*) ARCH=arm ;;
 esac
 BUILDTYPE=Release
@@ -82,6 +85,36 @@ if [ "$ARCH" = arm ] && [ "$(uname -m)" = x86_64 ]; then
 fi
 
 echo "== OXTB7 Linux build: $ARCH $BUILDTYPE, $JOBS jobs"
+
+# 32-bit ARM for the Raspberry Pi 1 and Zero (armv6, hard float), on any other
+# machine: cross-compile with clang against Raspberry Pi OS's own libraries
+# (Debian/Ubuntu: clang-18, binutils-arm-linux-gnueabihf). Not with the
+# arm-linux-gnueabihf compiler: its start-up files and libgcc, which go into
+# every program, are ARMv7 code that these processors do not run
+# (tools/raspbian_sysroot.py says more). tools/ci/check_build_output.py holds
+# every file made to ARMv6.
+if [ "$ARCH" = armv6 ] && [ "$(uname -m)" != armv6l ]; then
+    echo "== The Raspberry Pi OS sysroot"
+    SYSROOT="${RASPBIAN_SYSROOT:-$ROOT/prebuilt/raspbian-sysroot}"
+    [ -n "${RASPBIAN_SYSROOT:-}" ] || python3 tools/raspbian_sysroot.py
+    T=arm-linux-gnueabihf
+    PI="--target=$T --sysroot=$SYSROOT -mcpu=arm1176jzf-s -mfpu=vfp -mfloat-abi=hard -marm"
+    export CC="${CC:-clang-18}" CXX="${CXX:-clang++-18}" LINK="${LINK:-clang++-18}" AR="${AR:-$T-ar}"
+    export OBJCOPY="${OBJCOPY:-$T-objcopy}" STRIP="${STRIP:-$T-strip}"
+    export CC_host="${CC_host:-gcc}" CXX_host="${CXX_host:-g++}" LINK_host="${LINK_host:-g++}" AR_host="${AR_host:-ar}"
+    # What Ubuntu's gcc does unasked in the other Linux builds: without
+    # --as-needed even the server engine would need libX11 to start. (And
+    # clang stops at two things in old C code that gcc only warns about.)
+    export CFLAGS="$PI -fstack-protector-strong -Wno-implicit-function-declaration -Wno-int-conversion ${CFLAGS:-}"
+    export CXXFLAGS="$PI -fstack-protector-strong ${CXXFLAGS:-}"
+    # The few functions that need a newer C library than Raspbian 9's go to
+    # the ones in tools/armv6_glibc.c: its __wrap_exp stands in for exp, ...
+    GLIBC="$ROOT/build-linux-armv6/armv6_glibc.o"
+    mkdir -p "$(dirname "$GLIBC")"
+    $CC $PI -O2 -fPIC -fvisibility=hidden -c tools/armv6_glibc.c -o "$GLIBC"
+    WRAP="$("$T-nm" "$GLIBC" | sed -n 's/.* T __wrap_/-Wl,--wrap=/p' | tr '\n' ' ')"
+    export LDFLAGS="$PI -Wl,--as-needed -Wl,--build-id $GLIBC $WRAP ${LDFLAGS:-}"
+fi
 
 if [ "$FETCH" = 1 ]; then
     echo "== Fetching prebuilt libraries"

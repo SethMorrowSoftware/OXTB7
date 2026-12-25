@@ -1,11 +1,13 @@
 """Tests for tools/steamos_runtime.py and tools/ci/standalone_smoke.py:
 python3 -m unittest discover -s tests/tools"""
 
+import io
 import os
 import re
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -162,6 +164,15 @@ class Report(unittest.TestCase):
     def test_no_gtk_fails(self):
         problems = standalone_smoke.check_report('7.4.3\nLinux\n', True)
         self.assertEqual(len(problems), 2)
+
+    def test_only_a_steamos_standalone_brings_its_own_gtk(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, 'report.txt')
+            with open(path, 'w', encoding='utf-8') as f:
+                f.write('7.4.3\nLinux\nlib\t/usr/lib/libgtk-x11-2.0.so.0\nlib\t/usr/lib/libgdk-x11-2.0.so.0\n')
+            for target, status in ((['Linux armv6-hf'], 0), (['SteamOS arm64'], 1), ([], 1)):
+                with redirect_stdout(io.StringIO()):
+                    self.assertEqual(standalone_smoke.main(['', 'check', d, path] + target), status, target)
 
     def test_an_empty_report_fails(self):
         self.assertEqual(len(standalone_smoke.check_report('', True)), 1)

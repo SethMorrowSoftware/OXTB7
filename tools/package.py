@@ -43,6 +43,7 @@ RUNTIME_FOLDERS = {
     ('linux', 'x86'): ('Linux', 'x86-32'),
     ('linux', 'arm64'): ('Linux', 'arm64'),
     ('linux', 'arm'): ('Linux', 'armv7-hf'),
+    ('linux', 'armv6'): ('Linux', 'armv6-hf'),
     ('linux', 'riscv64'): ('Linux', 'riscv64'),
     ('freebsd', 'x86_64'): ('FreeBSD', 'x86-64'),
     ('haiku', 'x86_64'): ('Haiku', 'x86_64'),

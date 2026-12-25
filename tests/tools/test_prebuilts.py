@@ -78,6 +78,46 @@ class PrebuiltsTest(unittest.TestCase):
         second = self.quiet(prebuilts.pack, src, os.path.join(self.tmp, 'b'))
         self.assertEqual(first, second)
 
+    def fetched_release(self):
+        """The release of pack_and_version, fetched, with another platform's
+        libraries laid beside it."""
+        _, versions, sums = self.pack_and_version()
+        dest = os.path.join(self.tmp, 'prebuilt')
+        self.quiet(prebuilts.fetch, prebuilts.released(versions), versions, dest)
+        write(os.path.join(dest, 'lib', 'linux', 'armv6', 'libcurl.a'), 'curl-armv6')
+        return versions, sums, dest
+
+    def test_a_release_can_add_a_platform_and_change_no_other(self):
+        versions, sums, src = self.fetched_release()
+        out = os.path.join(self.tmp, 'next')
+        # an asset is copied as it is, not made again: a changed file under
+        # prebuilt/ does not reach it
+        write(os.path.join(src, 'lib', 'win32', 'x64', 'libcurl_a.lib'), 'changed here')
+        new = self.quiet(prebuilts.pack, src, out, ['linux-armv6'], versions)
+        added = new.pop('prebuilt-linux-armv6.tar.xz')
+        self.assertEqual(new, sums)
+        self.assertEqual(sorted(os.listdir(out)), sorted(list(sums) + ['prebuilt-linux-armv6.tar.xz']))
+        for name, want in list(sums.items()) + [('prebuilt-linux-armv6.tar.xz', added)]:
+            self.assertEqual(prebuilts.sha256(os.path.join(out, name)), want)
+        with tarfile.open(os.path.join(out, 'prebuilt-linux-armv6.tar.xz')) as tar:
+            self.assertIn('lib/linux/armv6/libcurl.a', tar.getnames())
+
+    def test_adding_to_a_release_needs_its_assets_and_the_new_libraries(self):
+        versions, _, src = self.fetched_release()
+        out = os.path.join(self.tmp, 'next')
+        with self.assertRaises(SystemExit) as cm:
+            self.quiet(prebuilts.pack, src, out, ['mac'], versions)
+        self.assertIn('has no lib/mac', str(cm.exception))
+        write(os.path.join(src, 'downloads', 'prebuilt-win32-x64.tar.xz'), 'not the asset')
+        with self.assertRaises(SystemExit) as cm:
+            self.quiet(prebuilts.pack, src, out, ['linux-armv6'], versions)
+        self.assertIn('prebuilt-win32-x64.tar.xz', str(cm.exception))
+
+    def test_all_means_the_platforms_the_release_has(self):
+        # not one in PLATFORMS whose first libraries are still to be made
+        _, versions, _ = self.pack_and_version()
+        self.assertEqual(prebuilts.released(versions), ['linux-x86_64', 'win32-x64'])
+
     def test_fetch_unpacks_the_platform_and_include(self):
         _, versions, _ = self.pack_and_version()
         dest = os.path.join(self.tmp, 'prebuilt')
