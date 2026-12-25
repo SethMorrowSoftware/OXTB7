@@ -1,6 +1,6 @@
 """Linux text drawn at LiveCode 7.1.4's sizes, and a quiet library loader.
 
-OXT Lite 7 (7.4.1, Tom Perry; imported in 3464cd7) changed three things in
+OXT Lite 7 (7.4.1; imported in 3464cd7) changed three things in
 how the Linux engine sets text, each away from LiveCode 7.1.4:
 
   - a textSize became points, which libgraphics/src/lnxtext.cpp draws and

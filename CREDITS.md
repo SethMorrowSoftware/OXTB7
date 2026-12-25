@@ -13,8 +13,10 @@ exception for OpenSSL and ATL (see [LICENSE](LICENSE)). Source:
 
 ## OXT Lite 7
 
-Tom Perry ported and modernised LiveCode Community 7.1.4 as OXT Lite 7
-(versioned 7.4.1), the tree OXTB7 starts from. His work includes:
+OXT Lite 7 (versioned 7.4.1) ported and modernised LiveCode Community
+7.1.4. It is the tree OXTB7 starts from;
+[NOTICE-OF-MODIFICATIONS.md](NOTICE-OF-MODIFICATIONS.md) says whose work
+it is. It includes:
 
 - 64-bit macOS on Intel and Apple Silicon, and builds for Linux x86, x64,
   ARM, ARM64 and RISC-V, Windows x86 and x64, Haiku and FreeBSD.

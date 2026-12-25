@@ -1,7 +1,7 @@
 #!/bin/bash
 #
 # build-remote-mac32.sh - Sync this Linux tree to the legacy Intel Mac
-# (macOS 10.13.6 / Xcode 10.1 @ 192.168.40.43) and run build-mac32.sh
+# (macOS 10.13.6 / Xcode 10.1) named in MAC_HOST and run build-mac32.sh
 # there remotely — produces a 32-bit (i386) build of oxtl7.app.
 #
 # This machine is the source of truth. Changes are pushed one-way:
@@ -14,7 +14,7 @@
 #
 # Output (on the Mac): _build/mac32/Release/oxtl7.app
 #
-# Usage:
+# Usage (with MAC_HOST=user@host set):
 #   bash build-remote-mac32.sh                # sync + release build
 #   bash build-remote-mac32.sh debug          # sync + debug build
 #   bash build-remote-mac32.sh --no-sync      # build only, skip sync
@@ -24,7 +24,8 @@
 set -e
 
 # --- Configuration -------------------------------------------------------
-MAC_HOST="tom@192.168.40.43"
+# The Mac to build on, as user@host
+MAC_HOST="${MAC_HOST:?set MAC_HOST to the Mac to build on, as user@host}"
 SSH_KEY="$HOME/.ssh/mac_vm_key"
 LOCAL_TREE="/home/user/CascadeProjects/Livecode-Community-7.4.1"
 REMOTE_TREE="Desktop/Livecode-Community-7.4.1-mac32-build"   # relative to ~
