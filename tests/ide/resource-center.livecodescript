@@ -590,10 +590,11 @@ end checkTheButtonWords
 
 -- A page's words, laid out as resizeStack lays them out (contentUpdate),
 -- end short of its scroll bar. Each field was 15 pixels narrower than the
--- page and centred on it, so its words ran under the scroll bar, 20 wide,
--- and lost their last letters ("supplied" was "supplie").
+-- page and centred on it, so its words ran under the scroll bar, 20 wide
+-- on Linux and Windows, and lost their last letters ("supplied" was
+-- "supplie"). On macOS the scroll bar is the system's, narrower.
 command checkThePageWidths
-   local tStack, tGroup, tField, tError, tWrong, tLimit, tCount, tPage
+   local tStack, tGroup, tField, tError, tWrong, tLimit, tCount, tPage, tNeed
    put the long id of stack "revResourceCenter" into tStack
    put 200 into sPrefs["treeSplit"]
    repeat for each item tPage in "Arrays,FilesandFolders,Textmenu:populatingwithcontent,Hangman"
@@ -623,14 +624,21 @@ command checkThePageWidths
       end repeat
       check tPage & ": it has words", tCount > 0
    end repeat
-   check "the page's scroll bar is 20 wide", the scrollbarWidth of tGroup is 20
+   check "the page has a scroll bar", the vScrollbar of tGroup and the scrollbarWidth of tGroup >= 10
    check "a page's words end short of its scroll bar", tWrong is empty
    if tWrong is not empty then put "  " & tWrong & return after sOut
-   -- a field 20 pixels narrower than the page, no more, where its scroll
-   -- bar is 20 wide and its margin 8
+   -- a field as much narrower than the page as its scroll bar needs, no
+   -- more: twice the scroll bar and a gap of 3, less the field's margin
+   -- (8), and never less than the 15 it was. Where the scroll bar is 20
+   -- wide, that is 30.
    put the long id of field "Arrays_title" of card "Arrays" of tStack into tField
-   check "a page's words lose 30 pixels of its width", \
-         the width of group "mainContent" of card "Arrays" of tStack - the width of tField is among the items of "30,31"
+   put max(15, 2 * (the scrollbarWidth of tGroup + 3 - the rightMargin of tField)) into tNeed
+   check "a page's words lose only the width its scroll bar needs", \
+         the width of group "mainContent" of card "Arrays" of tStack - the width of tField is among the items of (tNeed & comma & tNeed + 1)
+   if the platform is not "MacOS" then
+      check "the page's scroll bar is 20 wide, off macOS", the scrollbarWidth of tGroup is 20
+      check "a page's words lose 30 pixels of its width, off macOS", tNeed is 30
+   end if
    lock messages
    go card "GettingStarted" of stack "revResourceCenter"
    unlock messages
