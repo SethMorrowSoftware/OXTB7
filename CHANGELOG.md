@@ -172,4 +172,4 @@ Every platform builds from a clean checkout with one script and current compiler
 
 ### Thanks
 
-OXTB7 builds on LiveCode Community 7.1.4 by LiveCode Ltd and its contributors, and on Tom Perry's OXT Lite 7. It is a community effort.
+OXTB7 builds on LiveCode Community 7.1.4 by LiveCode Ltd and its contributors, and on OXT Lite 7. It is a community effort.

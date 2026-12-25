@@ -50,10 +50,10 @@ list, under Compatibility, anything a stack could see differently.
   that release, unmodified, from
   [github.com/livecode/livecode](https://github.com/livecode/livecode/tree/7.1.4)
   with its `ide` and `thirdparty` submodules in place.
-- **OXT Lite 7** by Tom Perry, which carries 7.1.4 forward as version
+- **OXT Lite 7**, which carries 7.1.4 forward as version
   7.4.1: 64-bit and Apple Silicon macOS work, Linux on ARM and RISC-V,
   Haiku and FreeBSD ports, a PowerPC Mac OS X 10.4 port, `webDownload` and
-  other engine additions. The second commit is his work.
+  other engine additions. The second commit is that work.
 
 See [CREDITS.md](CREDITS.md) and
 [NOTICE-OF-MODIFICATIONS.md](NOTICE-OF-MODIFICATIONS.md).
@@ -126,5 +126,5 @@ section 7(b) of the GPLv3: whoever passes it on keeps its attribution
 notices, and keeps the credit to OXTB7 and its contributors, with the
 link to this repository, in the About box or whatever shows the
 program's legal notices. It covers only their own work, not LiveCode
-Ltd's, Tom Perry's or anyone else's code, and asks nothing of apps made
+Ltd's, OXT Lite 7's or anyone else's code, and asks nothing of apps made
 with OXTB7. See [ADDITIONAL-TERMS.md](ADDITIONAL-TERMS.md).

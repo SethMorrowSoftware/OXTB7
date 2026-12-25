@@ -1,4 +1,4 @@
-"""Bugs that came with OXT Lite 7 (7.4.1, Tom Perry; imported in 3464cd7).
+"""Bugs that came with OXT Lite 7 (7.4.1; imported in 3464cd7).
 
 The engine-run checks are in tools/ci/ide_checks.py, which the Linux build
 runs on the IDE it packs: every IDE script compiles, and the IDE tests in

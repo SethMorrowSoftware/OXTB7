@@ -28,8 +28,8 @@ class TheTerms(unittest.TestCase):
         self.assertIn('section 7(b)', text)
         self.assertIn(URL, text)
         self.assertIn('OXTB7 contributors', text)
-        # limited to the contributors' own material; LiveCode Ltd's and Tom
-        # Perry's code, and the apps people make, are left alone
+        # limited to the contributors' own material; LiveCode Ltd's and OXT
+        # Lite 7's code, and the apps people make, are left alone
         self.assertIn('does **not** apply', text)
         self.assertIn("LiveCode Ltd's", text)
         self.assertIn('OXT Lite 7', text)
@@ -54,6 +54,21 @@ class TheTerms(unittest.TestCase):
         self.assertTrue(any(b'section 7(b)' in line for line in lines))
         # the attribution is the community's
         self.assertNotIn(b'Seth Morrow', read(TERMS))
+
+    def test_the_credits_lead_to_the_notice_of_modifications(self):
+        # CREDITS.md says what OXT Lite 7 added; whose work it is stays in
+        # the notice GPLv3 section 5(a) asks for
+        credits = read('CREDITS.md')
+        self.assertIn(b'## OXT Lite 7', credits)
+        self.assertIn(b'](NOTICE-OF-MODIFICATIONS.md)', credits)
+        notice = read('NOTICE-OF-MODIFICATIONS.md').decode('utf-8')
+        self.assertRegex(notice, r"\w+ \w+'s \*\*OXT Lite 7\*\*")
+        self.assertIn('section 5(a)', notice)
+
+    def test_the_remote_mac_build_names_no_computer(self):
+        script = read('build-remote-mac32.sh').decode('utf-8')
+        self.assertIn('MAC_HOST="${MAC_HOST:?', script)
+        self.assertNotRegex(script, r'\w+@\d+\.\d+')
 
 
 if __name__ == '__main__':

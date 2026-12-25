@@ -12,7 +12,7 @@ file changes. A stack that has changed in another way stops the script
 instead of being changed blindly. The old and the new handler are in
 scripts/, so a review reads the change as text.
 
-The bugs, all from OXT Lite 7 (7.4.1) by Tom Perry, imported in 3464cd7:
+The bugs, all from OXT Lite 7 (7.4.1), imported in 3464cd7:
 
   - Application Overview, Cards and Controls: the right-click menu of the
     controls list did nothing at all. Lite 7 added "Export to file..." to
