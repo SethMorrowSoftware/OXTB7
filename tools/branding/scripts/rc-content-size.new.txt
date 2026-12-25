@@ -1,0 +1,10 @@
+private command contentUpdateSize pObject
+   -- OXTB7
+   local tTopLeft, tGroup
+   if word 1 of the name of pObject is not "field" then exit contentUpdateSize
+   put the topLeft of pObject into tTopLeft
+   put the long id of group "mainContent" of this card of me into tGroup
+   set the width of pObject to max(0, the width of tGroup - max(15, 2 * (the scrollbarWidth of tGroup + 3 - the rightMargin of pObject)))
+   set the height of pObject to the formattedHeight of pObject
+   set the topLeft of pObject to tTopLeft
+end contentUpdateSize

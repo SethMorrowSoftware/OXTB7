@@ -13,7 +13,8 @@ downloads from RunRev's servers, which are gone; the stacks that come
 with OXTB7 open from Resources, and a page with no file offers none. Its
 pages, the sample scripts' and the Tutorials', name OXTB7, the engine or
 RunRev where they named Revolution and Transcript (the engine test
-checks each page's words; this one, that each phrase can be reached).
+checks each page's words; this one, that each phrase can be reached),
+and their words keep clear of the page's scroll bar.
 """
 import os
 import re
@@ -129,6 +130,21 @@ class ItsStacks(unittest.TestCase):
             self.assertIn(new.rsplit(b'\n', 1)[0], data, name)
         self.assertIn(b'dispatch "oxtbResourceOffer" to stack "oxtbHelp"', data)
         self.assertNotIn(b'put resourceGetFolder("stack", true) & slash & tTag into tFile', data)
+
+    def test_its_words_keep_clear_of_the_scroll_bar(self):
+        # contentUpdateSize made each field of a page 15 pixels narrower
+        # than the page and centred it, so with the page's scroll bar 20
+        # wide its words ran under it; the field is narrower by what the
+        # page's scroll bar and the field's margin take (the engine test
+        # lays pages out and measures them)
+        data = read(PALETTES, 'revresourcecenter.rev')
+        old = read(SCRIPTS, 'rc-content-size.old.txt').replace(b'\r\n', b'\n')
+        new = read(SCRIPTS, 'rc-content-size.new.txt').replace(b'\r\n', b'\n')
+        self.assertIn(b'of this card of me - 15 into tNewWidth', old)
+        self.assertNotIn(old, data)
+        self.assertIn(new.rsplit(b'\n', 1)[0], data)
+        self.assertIn(b'max(15, 2 * (the scrollbarWidth of tGroup + 3 - the rightMargin of pObject))', new)
+        self.assertEqual(data.count(b'private command contentUpdateSize pObject'), 1)
 
     def test_the_library_answers_both(self):
         text = read(LIBRARY).decode('utf-8')
