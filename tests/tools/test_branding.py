@@ -107,6 +107,7 @@ OLDER_FORMATS = {
     '../Resources/Start Center/samples/sample_4/balloon.livecode': b'REVO5500',
     # MetaCard 2.4's format, which starts with a shell script's lines
     '../Plugins/revexample.rev': b'#!/bin/s',
+    '../Plugins/Navigator.rev': b'REVO2700',
 }
 
 
@@ -167,6 +168,26 @@ class Names(unittest.TestCase):
         self.assertIn(b'repeat for each item tIcon in "icon,disabledicon,hilitedicon,visitedicon,armedicon"', builder)
         self.assertIn(b'put "revGeneralIcons" & return', builder)
         self.assertIn(b'revEnumerateIcons tLine', builder)
+
+    def test_navigators_notes_name_oxtb7(self):
+        # Development > Plugins > Navigator, Geoff Canyon's of 2003: its
+        # notes name OXTB7 or the 2.0 IDE, not Revolution, and no longer
+        # say its DO command needs a licensed copy (not the Starter Kit).
+        # The one Revolution left is a script's answer on an engine older
+        # than 2.5, kept as every script is; what he wrote of himself stays.
+        # (tests/ide/navigator-notes.livecodescript reads the notes in the
+        # engine: no bold word moved, no line of padding.)
+        navigator = read('ide', 'Tools', 'Plugins', 'Navigator.rev')
+        self.assertEqual(navigator[:8], b'REVO2700')
+        self.assertEqual(navigator.count(b'Revolution'), 1)
+        self.assertIn(b'\n    if the version < 2.5 then\n'
+                      b'      answer "This features works only with version 2.0 or newer of Revolution"', navigator)
+        for gone in (b'Starter Kit', b'licensed copy', b'Revolution/MetaCard'):
+            self.assertNotIn(gone, navigator)
+        self.assertEqual(navigator.count(b'in the OXTB7 (or MetaCard) environment'), 2)
+        self.assertEqual(navigator.count(b'This feature works only with OXTB7.'), 2)
+        for kept in (b'Geoff Canyon', b'www.inspiredlogic.com', b'If you need this to work in 1.1.1'):
+            self.assertIn(kept, navigator)
 
     def test_the_start_centers_samples_name_oxtb7(self):
         # what a reader of the four samples sees: the Book Library's

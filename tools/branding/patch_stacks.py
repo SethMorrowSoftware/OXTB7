@@ -135,6 +135,10 @@ sets):
     where it named Revolution, its label "Transcript message" says
     "xTalk message", and its Help card points to the OpenXTalk forums in
     place of RunRev's use-revolution mailing list;
+  - Navigator (Development > Plugins), Geoff Canyon's plugin of 2003: its
+    notes name OXTB7 or the 2.0 IDE where they named Revolution, and no
+    longer say its DO command needs a licensed copy of Revolution. His
+    name, his site and his dated notes are kept, and so is every script;
   - the Message Watcher's Message Type field starts after its label's
     words (REGIONS): it started 10 pixels inside the label, where Linux's
     fonts put the colon, so the words touched its border. Where they are
@@ -338,6 +342,31 @@ SAMPLE_SQL_NEW = ('You do need some knowledge of SQL to work with databases in O
                   'experienced with SQL there are lots of great resources available.')
 
 
+# Navigator's notes, the parts of a paragraph that stay as he wrote them
+NAV_GET_SCRIPTS = (b'Get Scripts -- If a script window is open, captures the script from it, bookmarks the object '
+                   b'the script is for, and stores the script-in-progress. Reverts the script to the last saved, '
+                   b'and closes the script window.  Captured script objects are automatically bookmarked. Re-edit '
+                   b'to restore the captured script. Hold down the option key to get all open script windows. ')
+NAV_EDIT_PROPERTIES = (b'Edit Properties -- Opens a new properties window for each of the selected objects. Windows '
+                       b'are arranged, and locked to the objects they are opened for. NOTE: this will work even for '
+                       b'controls that are not currently displayed. You can examine the properties for a control in '
+                       b'any stack by selecting the stack on the stack menu, selecting the control you want, and '
+                       b'selecting Edit Properties. ')
+NAV_EDIT_PROPERTIES_2 = NAV_EDIT_PROPERTIES.replace(b'selected objects. Windows are arranged, and locked to the '
+                                                    b'objects', b'selected object(s). Windows are arranged, and '
+                                                    b'locked to the object')
+NAV_TOOLS = (b"You can always Navigator's tools: the Properties contextual menu, the Custom Properties contextual "
+             b"menu, and the Set command in the Command Panel, to change any object's properties.")
+NAV_DO = (b'DO -- runs the code in the Command field against each of the selected objects. This is extremely '
+          b'flexible. All looping and references are taken care of for you.')
+NAV_KNOWN = (b"-- KNOWN ISSUE -- Script capture only works in %s, and  only works reliably if you are using the "
+             b"default view of scripts -- not single-handler view. I put in some code to try to switch to the "
+             b"default view, and it doesn't always succeed. In addition, sometimes the script doesn't seem to "
+             b"revert properly, so the current script gets applied as well as bookmarked (I've seen this even "
+             b"when the script contains errors.) Use at your own risk, your mileage may vary, etc. If you need "
+             b"this to work in 1.1.1, let me know. Also if you have any suggestions to make this work more "
+             b"reliably. ")
+
 PATCHES = {
     '../Resources/Start Center/samples/sample_4/balloon.livecode': [
         # the Balloon Game sample's scripts, as its readers see them
@@ -411,6 +440,69 @@ PATCHES = {
                   b'various environment messages. For example, whenever you select a different object, a message is sent.\n',
                   b'This stack demonstrates OXTB7 plugins.  Continue work as normal and watch this stack receive '
                   b'various environment messages. For example, whenever you select a different object, a message is sent.\n'),
+    ],
+    '../Plugins/Navigator.rev': [
+        # Development > Plugins > Navigator, Geoff Canyon's of 2003: its
+        # About card's notes (field "aboutBody"), a paragraph each, name
+        # OXTB7 or the 2.0 IDE (whose script window Get Scripts read) where
+        # they named Revolution, with MetaCard beside it as before. His
+        # name, his site and his dated notes ("If you need this to work in
+        # 1.1.1") are kept. The DO command's note that it needs a licensed
+        # copy, not the Starter Kit, is gone, as neither is OXTB7's. A
+        # paragraph's styles are kept by where they start and end, so a
+        # change made before a bold word keeps its length ("OXTB7 (or
+        # MetaCard)" for "Revolution/MetaCard"), and only one after the
+        # last is padded (tests/ide/navigator-notes.livecodescript). The
+        # script that answers "version 2.0 or newer of Revolution" runs
+        # only on an engine older than 2.5, and is kept, as every script is.
+        same(b' -- Navigator displays lists of Revolution objects: stacks, cards, groups, and controls. ',
+             b' -- Navigator displays lists of OXTB7 objects: stacks, cards, groups, and controls. '),
+        same(NAV_GET_SCRIPTS + b'This feature works only with Revolution 2.0. See the issue below.',
+             NAV_GET_SCRIPTS + b'This feature works only in the old 2.0 IDE.  See the issue below.'),
+        same(NAV_EDIT_PROPERTIES + b'This feature works only with Revolution.',
+             NAV_EDIT_PROPERTIES + b'This feature works only with OXTB7.'),
+        same(NAV_EDIT_PROPERTIES_2 + b'This feature works only with Revolution.',
+             NAV_EDIT_PROPERTIES_2 + b'This feature works only with OXTB7.'),
+        same(b'Show Properties -- Opens one property window for all the selected objects. In Revolution, only '
+             b'properties all the objects have in common are active. In MetaCard, if more than one control is '
+             b'selected the alignment palette will be displayed.',
+             b'Show Properties -- Opens one property window for all the selected objects. In OXTB7, only '
+             b'properties all the objects have in common are active. In MetaCard, if more than one control is '
+             b'selected the alignment palette will be displayed.'),
+        same(b'NOTE: this works on the selected controls in the Revolution/MetaCard environment -- you can only '
+             b'use the Show Properties command for controls in "this card" of the topStack. In Revolution, you '
+             b'can use Edit Properties to edit the properties for controls that are not currently displayed. '
+             + NAV_TOOLS,
+             b'NOTE: this works on the selected controls in the OXTB7 (or MetaCard) environment -- you can only '
+             b'use the Show Properties command for controls in "this card" of the topStack. In OXTB7, you '
+             b'can use Edit Properties to edit the properties for controls that are not currently displayed. '
+             + NAV_TOOLS),
+        same(b'Show Properties -- Opens one properties window for all selected object(s). Only properties all '
+             b'the objects have in common are active. NOTE: this works on the selected controls in the '
+             b'Revolution/MetaCard environment -- you can only use the Show Properties command for controls '
+             b'in "this card" of the topStack.',
+             b'Show Properties -- Opens one properties window for all selected object(s). Only properties all '
+             b'the objects have in common are active. NOTE: this works on the selected controls in the '
+             b'OXTB7 (or MetaCard) environment -- you can only use the Show Properties command for controls '
+             b'in "this card" of the topStack.'),
+        same(b'The menu is alphabetized by default; you can display the menu in the order returned by '
+             b'Revolution/MetaCard by holding down the Shift key while clicking the menu.',
+             b'The menu is alphabetized by default; you can display the menu in the order returned by '
+             b'OXTB7 (or MetaCard) by holding down the Shift key while clicking the menu.'),
+        same(NAV_DO + b' This command is only available when using a licensed copy of Revolution -- it '
+             b"won't work in the Starter Kit.",
+             NAV_DO),
+        same(NAV_KNOWN % b'Revolution 2.0', NAV_KNOWN % b'the 2.0 IDE'),
+        same(b"-- POSSIBLE ISSUE -- Show Properties doesn't perform the same checks the Revolution development "
+             b'environment does before sending the command to open a properties palette. This might lead to '
+             b"problems, or maybe it won't...",
+             b"-- POSSIBLE ISSUE -- Show Properties doesn't perform the same checks the OXTB7 IDE "
+             b'does before sending the command to open a properties palette. This might lead to '
+             b"problems, or maybe it won't..."),
+        same(b'If it helps you develop in Revolution or MetaCard, please go to www.inspiredlogic.com and '
+             b'purchase this copy.',
+             b'If it helps you develop in OXTB7 or with MetaCard, please go to www.inspiredlogic.com and '
+             b'purchase this copy.'),
     ],
     'palettes/revimagelibrary.rev': [
         # the Object Library's description field as it was saved: the Mac

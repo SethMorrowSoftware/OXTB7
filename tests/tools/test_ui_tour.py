@@ -723,18 +723,17 @@ class BaselineTest(unittest.TestCase):
     def test_liveCodes_name_is_kept_only_where_it_is_the_right_one(self):
         # the About box's copyright and credits, LiveCode 7.1.4's release
         # notes in the Help menu, the names of libraries a stack's
-        # settings keep, the Script Editor's colour scheme a user's
-        # preferences keep by name, and the notes of a plugin someone
-        # else wrote (Navigator); any other is a window still LiveCode's.
+        # settings keep, and the Script Editor's colour scheme a user's
+        # preferences keep by name; any other is a window still LiveCode's.
         # (The Resource Center's tutorials name OXTB7 since they were
-        # given its words, Hangman's, which the tour pictures, included.)
+        # given its words, Hangman's, which the tour pictures, included,
+        # and so do the notes of Navigator, the plugin Geoff Canyon wrote.)
         brand = sorted(tuple(l.split('\t')[1:3]) for l in self.lines if l.startswith('BRAND'))
         self.assertEqual(brand, sorted([
             ('about', 'field "Copyright" (1)'),
             ('about', 'field "Credits" (3)'),
             ('about', 'field "Credits" (3)'),
             ('menu-Help', 'menu "Help"'),
-            ('plugins-revnavigator', 'field "aboutBody" (9)'),
             ('preferences-script-editor', 'button "Colorization Scheme" (10)'),
             ('standalone-settings-general', 'field "scriptlibraries" (4)'),
             ('toolbar', 'button "Help" (10)')]))

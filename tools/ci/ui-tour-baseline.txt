@@ -28,12 +28,6 @@ BRAND	about	field "Credits" (3)	OXT Lite
 BRAND	standalone-settings-general	field "scriptlibraries" (4)	Revolution
 BRAND	preferences-script-editor	button "Colorization Scheme" (10)	Revolution
 
-# The plugins OXTB7 ships that others wrote (Development > Plugins), left
-# as their authors wrote them: Navigator's notes, Geoff Canyon's of 2003,
-# on Revolution's objects. (The sample plugin, revExample, is the IDE's
-# own and names OXTB7.)
-BRAND	plugins-revnavigator	field "aboutBody" (9)	Revolution
-
 # Fields that scroll by script: the About box's credits and the Script
 # Editor's line numbers
 FIT	linux	about	field "Credits" (3)
