@@ -11,8 +11,9 @@ the engine.
 Its Tutorials' and Sample Projects' pages offered their stacks as
 downloads from RunRev's servers, which are gone; the stacks that come
 with OXTB7 open from Resources, and a page with no file offers none. Its
-sample scripts' pages name OXTB7 where they named Revolution and
-Transcript (the engine test checks each page's words).
+pages, the sample scripts' and the Tutorials', name OXTB7, the engine or
+RunRev where they named Revolution and Transcript (the engine test
+checks each page's words; this one, that each phrase can be reached).
 """
 import os
 import re
@@ -132,12 +133,35 @@ class ItsStacks(unittest.TestCase):
     def test_the_library_answers_both(self):
         text = read(LIBRARY).decode('utf-8')
         for handler in ('command oxtbResourceFind pType, pTag', 'command oxtbResourceOffer pType, pTag',
-                        'command oxtbResourceCenterSampleWords pStack'):
+                        'command oxtbResourceCenterPageWords pStack'):
             self.assertIn(handler, text)
-        self.assertIn('      oxtbResourceCenterSampleWords tStack\n', text)
+        self.assertIn('      oxtbResourceCenterPageWords tStack\n', text)
         # the samples' buttons' words, light on the system's dark face
         self.assertIn('command oxtbResourceCenterButtonWords pStack', text)
         self.assertIn('      oxtbResourceCenterButtonWords tStack\n', text)
+
+    def test_each_phrase_can_be_reached(self):
+        # oxtbResourceCenterPhrases are tried in order: a phrase whose old
+        # words hold an earlier phrase's would never be found, and a
+        # phrase whose new words hold a later phrase's old ones would be
+        # changed again. No new words name Revolution, Rev or Transcript,
+        # so nothing of them is left and a second time changes nothing.
+        text = read(LIBRARY).decode('utf-8')
+        body = text[text.index('function oxtbResourceCenterPhrases'):text.index('end oxtbResourceCenterPhrases')]
+        phrases = re.findall(r'(?m)^   put "([^"]*)" & tab & "([^"]*)"(?: & return)? after tPhrases$', body)
+        self.assertEqual(len(phrases), body.count(' after tPhrases'))
+        self.assertGreater(len(phrases), 30)
+        for i, (old, new) in enumerate(phrases):
+            for later_old, _ in phrases[i + 1:]:
+                self.assertNotIn(old, later_old, '%r comes before %r' % (old, later_old))
+                self.assertNotIn(later_old, new, '%r is in %r' % (later_old, new))
+            for word in ('Revolution', 'revolution', 'Transcript'):
+                self.assertNotIn(word, new, new)
+            self.assertNotRegex(new, r'\bRev\b')
+        # the bare words come last, the whole table but the last ending in
+        # return
+        self.assertEqual(phrases[-2:], [('Transcript', 'OXTB7'), ('Revolution', 'OXTB7')])
+        self.assertEqual(body.count('& return after tPhrases'), len(phrases) - 1)
 
     def test_its_constants_come_before_their_use(self):
         # a constant read before its line is its own name (engine note 1.2)

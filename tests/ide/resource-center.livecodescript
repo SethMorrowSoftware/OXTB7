@@ -20,11 +20,13 @@ script "oxtb7ResourceCenterTest"
 -- the download failed and it then tried to open the file it had not got.
 -- The stacks that come with OXTB7 open from its Resources folder, a file
 -- downloaded before opens as it did, and a page with neither offers no
--- button (oxtbResourceOffer, oxtbResourceFind). Its sample scripts' pages
--- explained the language as Revolution's ("Remember that in Revolution,
--- menus are implemented as buttons", "Transcript treats everything as
--- text"); they name OXTB7, the language or the engine, styles kept. The
--- Tutorials' articles are left as their authors wrote them. The samples'
+-- button (oxtbResourceOffer, oxtbResourceFind). Its pages explained the
+-- language as Revolution's: the sample scripts' ("Remember that in
+-- Revolution, menus are implemented as buttons", "Transcript treats
+-- everything as text") and the Tutorials', articles from RunRev's
+-- newsletter ("Having worked at Runtime Revolution"). No page names
+-- Revolution or Transcript: they name OXTB7, the language, the engine or
+-- RunRev, styles and links kept. The samples'
 -- push buttons and option menus, drawn with the system's face (dark while
 -- the IDE is dark), took the stack's dark grey words; while the IDE is
 -- dark they take its own light colour.
@@ -51,7 +53,7 @@ on startup
       checkTheMenu
       checkTheHeaderAndFooter
       checkTheCeilingSample
-      checkTheSampleWords
+      checkThePageWords
       checkThePages
       checkTheFirstPage
       checkTheStacks
@@ -374,65 +376,130 @@ function tagCount pHtml
    return tCount
 end tagCount
 
--- The sample scripts' words, as oxtbResourceCenterSetup leaves them
-command checkTheSampleWords
-   local tStack, tField, tBefore, tAfter, tText, tError, tWrong, tHello
+-- Whether pText has Rev as a word of its own ("in Rev?", not "RevDB")
+function hasRev pText
+   set the caseSensitive to true
+   repeat for each word tWord in pText
+      repeat while tWord is not empty and last char of tWord is not among the chars of "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+         delete last char of tWord
+      end repeat
+      if tWord is "Rev" then return true
+   end repeat
+   return false
+end hasRev
+
+-- pText's new words, as oxtbResourceCenterPageText gives them
+function pageWords pText
+   return value("oxtbResourceCenterPageText(" & literal(pText) & ")", stack "oxtbHelp")
+end pageWords
+
+-- Every page's words, html and all, to tell whether any changed
+function allPages
+   local tStack, tGroup, tAll
+   put the long id of stack "revResourceCenter" into tStack
+   repeat with c = 1 to the number of cards of tStack
+      if there is not a group "mainContent" of card c of tStack then next repeat
+      put the long id of group "mainContent" of card c of tStack into tGroup
+      repeat with f = 1 to the number of fields of tGroup
+         put the htmlText of field f of tGroup & return after tAll
+      end repeat
+   end repeat
+   return tAll
+end allPages
+
+-- The pages' words, as oxtbResourceCenterSetup leaves them
+command checkThePageWords
+   local tStack, tField, tBefore, tAfter, tText, tError, tWrong, tHello, tLink, tLinkBefore, tFirst
    put the long id of stack "revResourceCenter" into tStack
    -- the phrases
-   check "a Revolution message is a built-in one", \
-         value("oxtbResourceCenterSampleText(" & quote & "is a Revolution message rather" & quote & ")", stack "oxtbHelp") \
-         is "is a built-in message rather"
-   check "the Revolution engine is the engine", \
-         value("oxtbResourceCenterSampleText(" & quote & "The Revolution engine must" & quote & ")", stack "oxtbHelp") \
-         is "The engine must"
-   check "Transcript is OXTB7", \
-         value("oxtbResourceCenterSampleText(" & quote & "Transcript treats everything as text" & quote & ")", stack "oxtbHelp") \
-         is "OXTB7 treats everything as text"
-   check "the Revolution mailing list keeps its name", \
-         value("oxtbResourceCenterSampleText(" & quote & "on the Revolution mailing list with Revolution" & quote & ")", stack "oxtbHelp") \
-         is "on the Revolution mailing list with OXTB7"
+   check "a Revolution message is a built-in one", pageWords("is a Revolution message rather") is "is a built-in message rather"
+   check "the Revolution engine is the engine", pageWords("The Revolution engine must") is "The engine must"
+   check "Transcript is OXTB7", pageWords("Transcript treats everything as text") is "OXTB7 treats everything as text"
+   check "the Revolution mailing list is RunRev's", \
+         pageWords("on the Revolution mailing list with Revolution") is "on the RunRev mailing list with OXTB7"
+   check "Runtime Revolution is RunRev", pageWords("Having worked at Runtime Revolution for") is "Having worked at RunRev for"
+   check "the rna prefix still stands for its words", \
+         pageWords("the prefix rna to stand for Revolution Newsletter Article") is "the prefix rna to stand for RunRev Newsletter Article"
+   check "a Revolution version is the engine's", \
+         pageWords("because pre-2.5 versions of Revolution would crash") is "because pre-2.5 versions of the engine would crash"
+   check "a Revolution external is an external", pageWords("which is a Revolution external used") is "which is an external used"
+   check "a Revolution program is an OXTB7 program", pageWords("making a Revolution program that") is "making an OXTB7 program that"
+   check "the Revolution dictionary is the Dictionary", pageWords("see the Revolution dictionary.") is "see the Dictionary."
+   check "My Revolution is My OXTB", pageWords("inside your My Revolution folder") is "inside your My OXTB folder"
+   check "a sentence's lowercase revolution is the engine", \
+         pageWords("it causes revolution to check the events queue") is "it causes the engine to check the events queue"
+   check "a tag is kept, a link's address and all", \
+         pageWords("<p>Revolution <a href=" & quote & "http://example.com/Revolution/Transcript.htm" & quote & ">Revolution tips</a></p>") \
+         is "<p>OXTB7 <a href=" & quote & "http://example.com/Revolution/Transcript.htm" & quote & ">OXTB7 tips</a></p>"
+   check "words before the first tag are changed", pageWords("Revolution <b>Revolution</b>") is "OXTB7 <b>OXTB7</b>"
+   check "words with no tag are changed", pageWords("Transcript") is "OXTB7"
+   check "a revolution that is no phrase is left as it is", pageWords("a revolution in computing") is "a revolution in computing"
+   check "Rev, short for Revolution, is OXTB7", \
+         pageWords("use them <b>really </b>easily in Rev? No?") is "use them <b>really </b>easily in OXTB7? No?"
+   check "a library keeps its name", pageWords("a database using RevDB, or RevZip") is "a database using RevDB, or RevZip"
    -- a page's words, before and after: only the phrases change, and the
    -- page's styles are kept
    put pageField("Textmenu:populatingwithcontent", "Remember that in Revolution, menus") into tField
    check "a page said: Remember that in Revolution", tField is not empty
    if tField is not empty then put the htmlText of tField into tBefore
+   -- a tutorial's paragraph with a link to an address with revolution in it
+   put pageField("WindowsVista", "his excellent Revolution tips") into tLink
+   check "a tutorial said: his excellent Revolution tips, a link", tLink is not empty
+   if tLink is not empty then put the htmlText of tLink into tLinkBefore
    try
       dispatch "oxtbResourceCenterSetup" to stack "oxtbHelp"
       -- a second time changes nothing more
+      put allPages() into tFirst
       dispatch "oxtbResourceCenterSetup" to stack "oxtbHelp"
    catch tError
    end try
-   check "the sample scripts' words are set without an error", tError is empty
+   check "the pages' words are set without an error", tError is empty
    if tError is not empty then put "  " & line 1 of tError & return after sOut
+   check "a second time changes nothing", tFirst is allPages() and tFirst is not empty
    if tField is not empty then put the htmlText of tField into tAfter
    check "it says: Remember that in OXTB7, menus are implemented as buttons", \
          "Remember that in OXTB7, menus are implemented as buttons" is in the text of tField
-   check "only the phrases change", tAfter is value("oxtbResourceCenterSampleText(" & literal(tBefore) & ")", stack "oxtbHelp") \
-         and tAfter is not tBefore
+   check "only the phrases change", tAfter is pageWords(tBefore) and tAfter is not tBefore
    check "its styles are kept", tagCount(tAfter) is tagCount(tBefore) and tagCount(tBefore) > 2
+   if tLink is not empty then put the htmlText of tLink into tAfter
+   check "a tutorial: only the phrases change", tAfter is pageWords(tLinkBefore) and tAfter is not tLinkBefore
+   check "a tutorial: its styles and links are kept", tagCount(tAfter) is tagCount(tLinkBefore) and tagCount(tLinkBefore) > 2
+   check "a tutorial: its link to sonsothunder.com is kept", \
+         "href=" & quote & "http://www.sonsothunder.com/devres/revolution/revolution.htm" & quote is in tAfter
+   check "a tutorial says: his excellent xTalk tips, tricks and tutorials", \
+         "his excellent xTalk tips, tricks and tutorials online" is in the text of tLink
    put the short name of card id 91444 of tStack into tHello
    check "Display Hello World's page: OXTB7 sends a mouseUp message", "OXTB7 sends a mouseUp message" is in pageText(tHello)
    check "a page says: The engine must receive the keyDown message", \
          "The engine must receive the keyDown message" is in pageText("Limitingthenumberofcharactersduringdataentry")
    check "a page says: OXTB7 treats everything as text", \
          "OXTB7 treats everything as text" is in pageText("Printingallthefieldsonacard")
-   -- no sample script page names Revolution, but its mailing list, or
-   -- Transcript
+   check "a page says: the RunRev mailing list", "the RunRev mailing list" is in pageText("Displayingacountdown(blocking)")
+   check "a tutorial says: Having worked at RunRev", "Having worked at RunRev for" is in pageText("Arrays")
+   check "a tutorial says: The Word Finder has two options", "The Word Finder has two options" is in pageText("Arrays")
+   check "a tutorial says: OXTB7 has a very simple way", "OXTB7 has a very simple way" is in pageText("FilesandFolders")
+   check "a tutorial says: rna to stand for RunRev Newsletter Article", \
+         "rna to stand for RunRev Newsletter Article" is in pageText("ExternalsPartOne")
+   check "a tutorial says: your My OXTB folder", "your My OXTB folder" is in pageText("LinuxExternals")
+   check "a tutorial says: you will need: OXTB7 up and running", "OXTB7 up and running on a recent Linux" is in pageText("LinuxExternals")
+   check "a tutorial says: Inks were added in version 2.7 of the engine", \
+         "Inks were added in version 2.7 of the engine" is in pageText("Inks/Windows")
+   check "a tutorial's title: OXTB7 Basics", "OXTB7 Basics" is in pageText("RevolutionBasics")
+   check "a tutorial says: use them really easily in OXTB7?, its bold kept", \
+         "use them really easily in OXTB7?" is in pageText("InternetImages") \
+         and "<b>really </b>easily in OXTB7?" is in the htmlText of pageField("InternetImages", "really easily in OXTB7?")
+   check "a tutorial keeps RevDB's name", "using RevDB" is in pageText("ImageProcessing")
+   -- no page names Revolution, in any case, Rev or Transcript
    repeat with tCard = 1 to the number of cards of tStack
-      if not value("oxtbResourceCenterSamplePage(the long id of card" && tCard && "of stack" && quote & "revResourceCenter" & quote & ")", stack "oxtbHelp") then next repeat
+      if there is not a group "mainContent" of card tCard of tStack then next repeat
       put pageText(the short name of card tCard of tStack) into tText
-      replace "Revolution mailing list" with empty in tText
-      if "Revolution" is in tText or "Transcript" is in tText then put the short name of card tCard of tStack & " " after tWrong
+      if "Revolution" is in tText or "Transcript" is in tText or hasRev(tText) then put the short name of card tCard of tStack & " " after tWrong
    end repeat
-   check "no sample script's page names Revolution or Transcript", tWrong is empty
+   check "no page names Revolution, Rev or Transcript", tWrong is empty
    if tWrong is not empty then put "  " & tWrong & return after sOut
-   check "a page keeps the Revolution mailing list", "the Revolution mailing list" is in pageText("Displayingacountdown(blocking)")
-   check "the sample pages are found", \
-         value("oxtbResourceCenterSamplePage(the long id of card id 91444 of stack" && quote & "revResourceCenter" & quote & ")", stack "oxtbHelp") \
-         and not value("oxtbResourceCenterSamplePage(the long id of card" && quote & "Arrays" & quote && "of stack" && quote & "revResourceCenter" & quote & ")", stack "oxtbHelp")
-   -- a tutorial is an article, left as it was written
-   check "a tutorial's article is left as it was written", "Runtime Revolution" is in pageText("Arrays")
-end checkTheSampleWords
+   -- its cards keep their names, which its list and preferences use
+   check "the cards keep their names", there is a card "RevolutionBasics" of tStack and there is a card "Arrays" of tStack
+end checkThePageWords
 
 -- The samples' buttons: the system's face, and words that read on it
 command checkTheButtonWords

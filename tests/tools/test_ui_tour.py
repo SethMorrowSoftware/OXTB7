@@ -724,10 +724,10 @@ class BaselineTest(unittest.TestCase):
         # the About box's copyright and credits, LiveCode 7.1.4's release
         # notes in the Help menu, the names of libraries a stack's
         # settings keep, the Script Editor's colour scheme a user's
-        # preferences keep by name, a Resource Center tutorial, an
-        # article written for Revolution's newsletter, and the notes of a
-        # plugin someone else wrote (Navigator); any other is a window
-        # still LiveCode's
+        # preferences keep by name, and the notes of a plugin someone
+        # else wrote (Navigator); any other is a window still LiveCode's.
+        # (The Resource Center's tutorials name OXTB7 since they were
+        # given its words, Hangman's, which the tour pictures, included.)
         brand = sorted(tuple(l.split('\t')[1:3]) for l in self.lines if l.startswith('BRAND'))
         self.assertEqual(brand, sorted([
             ('about', 'field "Copyright" (1)'),
@@ -736,7 +736,6 @@ class BaselineTest(unittest.TestCase):
             ('menu-Help', 'menu "Help"'),
             ('plugins-revnavigator', 'field "aboutBody" (9)'),
             ('preferences-script-editor', 'button "Colorization Scheme" (10)'),
-            ('resource-center-hangman', 'field "Field" (104)'),
             ('standalone-settings-general', 'field "scriptlibraries" (4)'),
             ('toolbar', 'button "Help" (10)')]))
 
