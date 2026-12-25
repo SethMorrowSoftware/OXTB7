@@ -26,13 +26,18 @@ ENGINES = ['oxtb7', 'standalone-community', 'installer', 'server-community']
 EXTERNALS = ['revsecurity', 'revdb', 'revxml', 'revzip', 'revpdfprinter',
              'dbsqlite', 'dbmysql', 'dbodbc', 'dbpostgresql']
 WINDOWS_ONLY = ['revbrowser', 'revfont', 'revspeech', 'revvideograbber']
-# The libraries tools/build-haiku.sh builds into lib/, which the Haiku
-# engines load when they run
+# What tools/build-haiku.sh puts in lib/: the libraries the Haiku engines
+# load when they run
 HAIKU_HELPERS = ['libhaiku_file_dialog.so', 'libhaiku_color_dialog.so',
                  'libhaiku_menus.so', 'libhaiku_ui_color.so', 'libhaiku_audio.so',
                  'libhaiku_video.so',
                  # thirdparty/haiku-runtime, as the engine asks for them
-                 'libX11.so.6', 'libgdk-x11-2.0.so.0', 'libgtk-x11-2.0.so.0', 'libatk-1.0.so.0']
+                 'libX11.so.6', 'libgdk-x11-2.0.so.0', 'libgtk-x11-2.0.so.0', 'libatk-1.0.so.0',
+                 'libX11_supplement.so', 'libXrender_supplement.so', 'libcairo_xlib_stubs.so',
+                 'libXrender.so', 'libXft.so', 'libXinerama.so',
+                 # and the licences they go with
+                 'licenses/README.txt', 'licenses/GTK.txt', 'licenses/ATK.txt',
+                 'licenses/Xlibe.txt', 'licenses/LGPL-2.1.txt']
 # On macOS the GUI engines are app bundles and the externals loadable
 # bundles, as the gyp files name them; revsecurity is a plain dylib.
 MAC_ENGINES = ['oxtb7.app', 'Standalone-Community.app', 'Installer.app', 'server-community']

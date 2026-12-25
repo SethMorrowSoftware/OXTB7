@@ -4,6 +4,7 @@ python3 -m unittest discover -s tests/tools"""
 import io
 import os
 import re
+import shutil
 import sys
 import tempfile
 import unittest
@@ -101,6 +102,153 @@ class Loaders(unittest.TestCase):
         self.assertNotIn('svg', text)
 
 
+GTK_COPYRIGHT = """Copyright: 1997-2013 Red Hat, Inc
+On Debian systems, the text of the GNU Library General Public License is in
+`/usr/share/common-licenses/LGPL-2'. The tests: /usr/share/common-licenses/GPL-2.
+"""
+
+
+class Machine:
+    """A build machine whose packages are made up: {file name: package}, each
+    with a copyright file, and the common licences."""
+
+    def __init__(self, folder, owners, notices, common=('LGPL-2', 'GPL-2')):
+        self.owners = owners
+        self.doc = os.path.join(folder, 'doc')
+        self.common = os.path.join(folder, 'common-licenses')
+        self.os_release = os.path.join(folder, 'os-release')
+        for package, text in notices.items():
+            write(os.path.join(self.doc, package, 'copyright'),
+                  text.replace('/usr/share/common-licenses', self.common))
+        for name in common:
+            write(os.path.join(self.common, name), 'the text of ' + name)
+        write(self.os_release, 'NAME="Ubuntu"\nID=ubuntu\nID_LIKE=debian\n')
+
+    def package_of(self, path):
+        return self.owners.get(os.path.basename(path))
+
+    def patched(self):
+        return mock.patch.multiple(sr, package_of=self.package_of, DOC_DIR=self.doc,
+                                   COMMON_LICENCES=self.common, OS_RELEASE=self.os_release)
+
+
+class Licences(unittest.TestCase):
+    """lib/licenses: what the LGPL and the X libraries' licences ask of whoever
+    hands their libraries on."""
+    GTK = ('libgtk2.0-0t64', 'gtk+2.0', '2.24.33-4ubuntu1.1')
+    XV = ('libxv1', 'libxv', '2:1.0.11-1.1build1')
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = tmp.name
+        self.lib = os.path.join(self.tmp, 'lib')
+        self.files = {}
+        for name in ('libgtk-x11-2.0.so.0', 'libgdk-x11-2.0.so.0', 'libXv.so.1'):
+            self.files[name] = os.path.join(self.tmp, 'usr', name)
+            write(self.files[name], name)
+        self.owners = {'libgtk-x11-2.0.so.0': self.GTK, 'libgdk-x11-2.0.so.0': self.GTK,
+                       'libXv.so.1': self.XV}
+        self.notices = {'libgtk2.0-0t64': GTK_COPYRIGHT, 'libxv1': 'Copyright 2005 Red Hat, Inc.\n'}
+
+    def licences(self, **machine):
+        with Machine(self.tmp, self.owners, self.notices, **machine).patched():
+            return sr.write_licences(self.lib, self.files)
+
+    def read(self, name):
+        with open(os.path.join(self.lib, 'licenses', name), encoding='utf-8') as f:
+            return f.read()
+
+    def test_the_readme_says_what_each_file_is_and_where_its_source_is(self):
+        self.assertEqual(self.licences(), ['libgtk2.0-0t64', 'libxv1'])
+        readme = self.read('README.txt')
+        self.assertIn('libgtk2.0-0t64\n'
+                      '  libgdk-x11-2.0.so.0\n'
+                      '  libgtk-x11-2.0.so.0\n'
+                      '  Copyright and license: libgtk2.0-0t64.txt\n'
+                      '  Source: gtk+2.0 2.24.33-4ubuntu1.1\n'
+                      '          https://launchpad.net/ubuntu/+source/gtk+2.0/2.24.33-4ubuntu1.1\n', readme)
+        self.assertIn('https://launchpad.net/ubuntu/+source/libxv/2:1.0.11-1.1build1\n', readme)
+        self.assertIn("Ubuntu's, unchanged", readme)
+
+    def test_the_notices_and_the_licence_texts_they_name(self):
+        self.licences()
+        self.assertEqual(sorted(os.listdir(os.path.join(self.lib, 'licenses'))),
+                         ['GPL-2.txt', 'LGPL-2.txt', 'README.txt', 'libgtk2.0-0t64.txt', 'libxv1.txt'])
+        self.assertIn('1997-2013 Red Hat, Inc', self.read('libgtk2.0-0t64.txt'))
+        self.assertEqual(self.read('LGPL-2.txt'), 'the text of LGPL-2')
+        self.assertIn('GPL-2.txt, LGPL-2.txt', self.read('README.txt'))
+
+    def test_a_library_that_came_from_no_package_stops_it(self):
+        del self.owners['libXv.so.1']
+        with self.assertRaises(SystemExit) as e:
+            self.licences()
+        self.assertIn('libXv.so.1 came from no package', str(e.exception))
+
+    def test_a_package_without_its_notice_stops_it(self):
+        del self.notices['libxv1']
+        with self.assertRaises(SystemExit) as e:
+            self.licences()
+        self.assertIn('libxv1 has no copyright file', str(e.exception))
+
+    def test_a_licence_text_that_is_not_there_stops_it(self):
+        with self.assertRaises(SystemExit) as e:
+            self.licences(common=('GPL-2',))
+        self.assertIn('LGPL-2', str(e.exception))
+
+    def test_the_source_page_is_the_build_machines_own(self):
+        path = os.path.join(self.tmp, 'os-release')
+        with mock.patch.object(sr, 'OS_RELEASE', path):
+            for text, name in (('ID=ubuntu\nID_LIKE=debian\n', 'Ubuntu'), ('ID=debian\n', 'Debian'),
+                               ('ID=linuxmint\nID_LIKE="ubuntu debian"\n', 'Ubuntu')):
+                write(path, text)
+                self.assertEqual(sr.distribution()[0], name)
+            write(path, 'ID=fedora\n')
+            with self.assertRaises(SystemExit) as e:
+                sr.distribution()
+            self.assertIn('not for fedora', str(e.exception))
+            os.remove(path)
+            with self.assertRaises(SystemExit):
+                sr.distribution()
+
+
+class PackageOf(unittest.TestCase):
+    def ask(self, path, answers):
+        with mock.patch.object(sr, '_query', lambda *c: answers.get(c[-1], '')):
+            return sr.package_of(path)
+
+    def test_the_package_and_its_source(self):
+        path = '/usr/lib/x86_64-linux-gnu/libgtk-x11-2.0.so.0.2400.33'
+        answers = {path: 'libgtk2.0-0t64:amd64: %s\n' % path,
+                   'libgtk2.0-0t64:amd64': 'gtk+2.0 2.24.33-4ubuntu1.1'}
+        self.assertEqual(self.ask(path, answers), ('libgtk2.0-0t64', 'gtk+2.0', '2.24.33-4ubuntu1.1'))
+
+    def test_a_package_that_still_says_lib(self):
+        answers = {'/lib/x86_64-linux-gnu/libfoo.so.1.2': 'libfoo1:amd64: /lib/x86_64-linux-gnu/libfoo.so.1.2\n',
+                   'libfoo1:amd64': 'foo 1.2-3'}
+        self.assertEqual(self.ask('/usr/lib/x86_64-linux-gnu/libfoo.so.1.2', answers), ('libfoo1', 'foo', '1.2-3'))
+
+    def test_a_diversion_or_another_file_is_not_an_owner(self):
+        path = '/usr/lib/libfoo.so.1'
+        self.assertIsNone(self.ask(path, {path: 'diversion by bar from: %s\n' % path}))
+        self.assertIsNone(self.ask(path, {path: 'foo-dbg: %s.debug\n' % path, 'foo-dbg': 'foo 1'}))
+        self.assertIsNone(self.ask(path, {}))
+
+    @unittest.skipUnless(shutil.which('dpkg') and os.path.isfile('/var/lib/dpkg/status'), 'needs dpkg')
+    def test_dpkg_itself(self):
+        path = os.path.realpath(shutil.which('dpkg'))
+        package = sr.package_of(path)
+        self.assertEqual(package[:2], ('dpkg', 'dpkg'))
+        self.assertRegex(package[2], r'^\d')
+        self.assertIsNone(sr.package_of('/usr/lib/no-such-library.so.1'))
+
+    def test_a_machine_without_dpkg(self):
+        with mock.patch.object(sr.subprocess, 'run', side_effect=FileNotFoundError):
+            with self.assertRaises(SystemExit) as e:
+                sr.package_of('/usr/lib/libfoo.so.1')
+        self.assertIn('no dpkg here', str(e.exception))
+
+
 class Make(unittest.TestCase):
     def test_runtime_is_the_linux_runtime_plus_lib(self):
         with tempfile.TemporaryDirectory() as d:
@@ -116,7 +264,11 @@ class Make(unittest.TestCase):
             write(os.path.join(libdir, sr.LOADER_DIR, 'loaders.cache'),
                   CACHE.replace('/usr/lib/x86_64-linux-gnu', libdir))
             graph = {'libgtk-x11-2.0.so.0': ['libextra.so.1', 'libglib-2.0.so.0']}
-            with mock.patch.object(sr, 'needed', lambda p: graph.get(os.path.basename(p), [])):
+            owners = {n: ('libgtk2', 'gtk+2.0', '2.24') for n in sr.ROOTS + ['libextra.so.1']}
+            owners['libpixbufloader-bmp.so'] = ('libpixbuf', 'gdk-pixbuf', '2.42')
+            machine = Machine(d, owners, {'libgtk2': GTK_COPYRIGHT, 'libpixbuf': 'LGPL'})
+            with mock.patch.object(sr, 'needed', lambda p: graph.get(os.path.basename(p), [])), \
+                    machine.patched():
                 target, libs, loaders = sr.make(pkg, libdir)
             self.assertEqual(target, os.path.join(pkg, 'Runtime', 'SteamOS', 'x86-64'))
             self.assertTrue(os.path.isfile(os.path.join(target, 'Standalone')))
@@ -128,6 +280,16 @@ class Make(unittest.TestCase):
             self.assertEqual(loaders, ['libpixbufloader-bmp.so'])
             with open(os.path.join(target, 'lib', sr.LOADER_DIR, 'loaders.cache')) as f:
                 self.assertNotIn(libdir, f.read())
+            # every file it brings is in the licences' README, by its name in lib
+            with open(os.path.join(target, 'lib', 'licenses', 'README.txt')) as f:
+                named = {line.strip() for line in f if line.startswith('  lib') or line.startswith('  gdk')}
+            brought = set()
+            for folder, _, names in os.walk(os.path.join(target, 'lib')):
+                for name in names:
+                    path = os.path.relpath(os.path.join(folder, name), os.path.join(target, 'lib'))
+                    brought.add(path.replace(os.sep, '/'))
+            brought = {p for p in brought if not p.startswith('licenses/')}
+            self.assertEqual(brought - {sr.LOADER_DIR + '/loaders.cache'}, named)
             # the Linux runtime itself is untouched
             self.assertFalse(os.path.exists(os.path.join(linux, 'lib')))
 
