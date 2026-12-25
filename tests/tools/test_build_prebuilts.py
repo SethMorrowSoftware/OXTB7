@@ -353,6 +353,31 @@ class BuildPrebuiltsTest(unittest.TestCase):
             if 'setup' in row:
                 self.assertTrue(os.path.isfile(os.path.join(ROOT, row['setup'])), row['setup'])
 
+    @unittest.skipUnless(os.name == 'posix', 'runs bash')
+    def test_the_workflow_finds_what_was_built(self):
+        # The download action gives each platform's artifact a folder, but
+        # unpacks a single one into built/ itself
+        workflow = read(os.path.join(ROOT, '.github', 'workflows', 'prebuilts.yml'))
+        step = workflow.split('      - name: Assemble and pack\n', 1)[1].split('      - ', 1)[0]
+        script = re.sub('^ {10}', '', step.split('        run: |\n', 1)[1], flags=re.M)
+        bin_, log = os.path.join(self.tmp, 'bin'), os.path.join(self.tmp, 'log')
+        write(os.path.join(bin_, 'python3'), '#!/bin/sh\necho "$*" >> "$LOG"\n')
+        os.chmod(os.path.join(bin_, 'python3'), 0o755)
+        for made, platforms, given in (
+                (['include/x'], 'linux-armv6', 'add prebuilt {built}'),
+                (['built-a/include/x', 'built-b/include/x'], 'a b', 'add prebuilt {built}/built-a {built}/built-b'),
+                (['built-a/include/x', 'built-b/include/x'], '',
+                 'assemble prebuilt {temp}/prebuilt-new {built}/built-a {built}/built-b')):
+            temp = tempfile.mkdtemp(dir=self.tmp)
+            for path in made:
+                write(os.path.join(temp, 'built', path), '')
+            open(log, 'w').close()
+            subprocess.run(['bash', '-e', '-c', script], check=True, cwd=temp, stdout=subprocess.DEVNULL,
+                           env=dict(os.environ, PATH=bin_ + os.pathsep + os.environ['PATH'], LOG=log,
+                                    RUNNER_TEMP=temp, PLATFORMS=platforms))
+            self.assertEqual(read(log).splitlines()[0], 'tools/build_prebuilts.py ' +
+                             given.format(temp=temp, built=os.path.join(temp, 'built')))
+
     def test_plan_prints_the_platforms_named(self):
         out = io.StringIO()
         with redirect_stdout(out):

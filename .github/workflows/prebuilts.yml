@@ -132,12 +132,16 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p "$RUNNER_TEMP/dist"
+          # a folder for each platform; when only one was built, the action
+          # unpacks it into built/ itself
+          built=("$RUNNER_TEMP"/built/built-*)
+          [ -d "${built[0]}" ] || built=("$RUNNER_TEMP/built")
           if [ -n "$PLATFORMS" ]; then
             new=prebuilt
-            python3 tools/build_prebuilts.py add "$new" "$RUNNER_TEMP"/built/built-*
+            python3 tools/build_prebuilts.py add "$new" "${built[@]}"
           else
             new="$RUNNER_TEMP/prebuilt-new"
-            python3 tools/build_prebuilts.py assemble prebuilt "$new" "$RUNNER_TEMP"/built/built-*
+            python3 tools/build_prebuilts.py assemble prebuilt "$new" "${built[@]}"
           fi
           python3 tools/prebuilts.py pack "$new" "$RUNNER_TEMP/dist" $PLATFORMS | tee "$RUNNER_TEMP/dist/SHA256SUMS.txt"
           cp prebuilt/licenses/* "$RUNNER_TEMP/dist/" 2>/dev/null || true
