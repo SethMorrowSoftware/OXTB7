@@ -495,6 +495,19 @@ IO_stat MCStack::load_stack(IO_handle stream, uint32_t version)
             // IM-2013-09-30: [[ FullscreenMode ]] ensure old_rect is initialized for fullscreen stacks
             old_rect = rect;
 			
+            // OXTB7: a stack with no card gets one from the template card, as
+            //   a script only stack does (setasscriptonly). The engine always
+            //   writes a card, so only a damaged file has none, and anything
+            //   that then went through the current card (the number of images
+            //   of the stack) went through none, and the engine crashed (a
+            //   fuzzed stack file, December 2026:
+            //   tests/smoke/damaged-stacks/no-card.rev). As in OXT-Beyond.
+            if (cards == nil)
+            {
+                curcard = cards = MCtemplatecard->clone(False, False);
+                cards->setparent(this);
+            }
+
             return IO_NORMAL;
 		}
 	}
