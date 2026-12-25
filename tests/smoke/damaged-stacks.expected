@@ -5,5 +5,6 @@ set-index-past-the-end.livecode: refused: stack is corrupted, check for ~ backup
 unreadable-array-key.livecode: refused: stack is corrupted, check for ~ backup file
 button-tagged-as-eps.rev: refused: stack is corrupted, check for ~ backup file
 eps-of-4-gib.rev: refused: stack is corrupted, check for ~ backup file
+no-card.rev: LiveCodeExternalTestHarness, cards 1, sets cREVGeneral, card 1: 0 controls
 revprinterchooser.rev: Printer Chooser, cards 1, sets cREVGeneral, card 1: 11 controls 8 0
 revrestore.livecode: revRestore, cards 1, sets cREVGeneral, card 1: 4 controls

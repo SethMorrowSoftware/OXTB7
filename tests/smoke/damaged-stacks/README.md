@@ -1,17 +1,18 @@
 # Damaged stack files
 
 Input for `tests/smoke/damaged-stacks.lc`, which the server engine runs in
-CI. All but the two EPS ones are OXT-Beyond's (its
+CI. All but the two EPS ones and `no-card.rev` are OXT-Beyond's (its
 `tests/lcs-input-files/damaged-stacks`): a mutation fuzzer changed small
 stacks of LiveCode's IDE at random, and each is its stack with only the
 change that crashed the engine. `button-tagged-as-eps.rev` has the change
 that OXTB7's own nightly fuzzing found on 24 December 2026 (in
 `revxml/revxmltest.rev`), made in the smaller `revprinterchooser.rev`, and
-`eps-of-4-gib.rev` is that file with one length changed. Like the IDE
-stacks they were made from, they are under the GPL. The fixes are
-OXT-Beyond's too, ported to OXTB7's engine (`engine/src/objectpropsets.cpp`,
+`eps-of-4-gib.rev` is that file with one length changed. `no-card.rev` has
+the change that the fuzzing found on 25 December 2026, one byte of
+`lcidlc/test_harness.rev`. Like the stacks they were made from, they are
+under the GPL. The fixes are OXT-Beyond's too, ported to OXTB7's engine (`engine/src/objectpropsets.cpp`,
 `object.cpp`, `objectstream.cpp`, `cdata.cpp` and `mcio.cpp`); the EPS
-ones are in `eps.cpp`.
+ones are in `eps.cpp`, and the one with no card is in `stack3.cpp`.
 
 | File | The damage | OXT Lite 7 | Now |
 | --- | --- | --- | --- |
@@ -20,6 +21,7 @@ ones are in `eps.cpp`.
 | `effects-on-a-stack.rev` | a stack given bitmap effects and a layerMode, which only a control has | crashed (written over the stack's substacks) | refused as corrupted |
 | `eps-of-4-gib.rev` | the button again, and 4,294,967,295 bytes of PostScript in it | crashed (the rest of the file read past the end of an empty block) | refused as corrupted |
 | `named-set-first.rev` | a card's named custom property set without the set with no name | crashed (went on through nil) | opens |
+| `no-card.rev` | the stack's only card says that it is a group, so the stack has no card | crashed (counting its controls went to its current card, which it did not have) | opens, with an empty card |
 | `set-index-past-the-end.livecode` | a custom property set index of 1,836,077,923 | used memory until it was killed | refused as corrupted |
 | `unreadable-array-key.livecode` | an array key 2 GB long | refused as corrupted where 2 GB could be had; crashed where it could not (the 32-bit Windows engine, or Linux with its address space limited) | refused as corrupted, before memory is asked for |
 
