@@ -67,16 +67,20 @@ sets):
     libraries/oxtbhelp, so its User Guide is OXTB7's too; Preferences, the Standalone Settings and the
     Application Browser say OXTB7 where they said Revolution or LiveCode;
   - the Resource Center's preOpenStack has the same library give its
-    Getting Started, User Guide and sample script pages OXTB7's words
-    (oxtbResourceCenterSetup), and its links, and the toolbar's hidden
-    Tutorials button, go to www.openxtalk.org in place of LiveCode's
-    lessons portal, which is gone. Its pages' stacks open from the files
-    the same library finds (oxtbResourceFind: the Sample Projects' and
-    two Tutorials' stacks come with OXTB7, in Resources), and a page
-    whose file is not there offers none (actionUpdate, resourceAvailable
-    and resourceLaunch, REGIONS): each offered a download from RunRev's
-    servers, which are gone, and then tried to open the file it had not
-    got;
+    pages OXTB7's words (oxtbResourceCenterSetup), and its links, and the
+    toolbar's hidden Tutorials button, go to www.openxtalk.org in place of
+    LiveCode's lessons portal, which is gone. Its pages' stacks open from
+    the files the same library finds (oxtbResourceFind: the Sample
+    Projects' and two Tutorials' stacks come with OXTB7, in Resources),
+    and a page whose file is not there offers none (actionUpdate,
+    resourceAvailable and resourceLaunch, REGIONS): each offered a
+    download from RunRev's servers, which are gone, and then tried to
+    open the file it had not got. A page's words keep clear of its scroll
+    bar (contentUpdateSize, REGIONS): each field was made 15 pixels
+    narrower than the page and centred on it, so its words ran under the
+    scroll bar, 20 pixels wide, and lost their last letters. It is
+    narrower by twice what it takes for the words to end 3 pixels short
+    of the scroll bar, and by 15 at least, as before;
   - Preferences' Updates pane opens on a first start (REGIONS): it set each
     checkbox's hilite to its setting, which a first start has not, and the
     error stopped the pane's preOpenCard; one not set is unchecked.
@@ -794,7 +798,8 @@ REGIONS = {
                                          ('startcenter-launch.old.txt', 'startcenter-launch.new.txt')],
     'palettes/revresourcecenter.rev': [('rc-action-update.old.txt', 'rc-action-update.new.txt'),
                                        ('rc-available.old.txt', 'rc-available.new.txt'),
-                                       ('rc-launch.old.txt', 'rc-launch.new.txt')],
+                                       ('rc-launch.old.txt', 'rc-launch.new.txt'),
+                                       ('rc-content-size.old.txt', 'rc-content-size.new.txt')],
     'palettes/revstandalonesettings.rev': [('settings-windows-hidpi.old.txt', 'settings-windows-hidpi.new.txt')],
     'palettes/reverrordisplay.rev': [('errordisplay-words.old.txt', 'errordisplay-words.new.txt'),
                                      ('errordisplay-line-colours.old.txt', 'errordisplay-line-colours.new.txt')],

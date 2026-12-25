@@ -1,0 +1,18 @@
+private command contentUpdateSize pObject
+   if word 1 of the name of pObject is not "field" then
+      exit contentUpdateSize
+   end if
+   local tTopLeft
+   put the topLeft of pObject into tTopLeft
+   
+   local tNewWidth
+   put the width of group "mainContent" of this card of me - 15 into tNewWidth
+   if tNewWidth >= 0 then
+      set the width of pObject to tNewWidth
+   else
+      set the width of pObject to 0
+   end if
+   
+   set the height of pObject to the formattedHeight of pObject
+   set the topLeft of pObject to tTopLeft
+end contentUpdateSize
