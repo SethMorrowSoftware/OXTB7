@@ -67,8 +67,11 @@ sudo apt-get install build-essential python3 perl bison flex \
 tools/build-linux.sh --arch armv6
 ```
 
-It runs on Raspberry Pi OS 11 (Bullseye) and later. To run its engines on
-the machine that built them, as the board would:
+It runs on Raspbian 9 (Stretch, 2017) and later, which is as far back as the
+C++ library it uses goes. The packages it is built with are of Raspberry Pi
+OS 11, the oldest there still are; `tools/armv6_glibc.c` has the few
+functions that would need a C library as new. To run its engines on the
+machine that built them, as the board would:
 
 ```sh
 export QEMU_CPU=arm1176 QEMU_LD_PREFIX=$PWD/prebuilt/raspbian-sysroot

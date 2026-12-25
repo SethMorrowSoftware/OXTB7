@@ -165,8 +165,10 @@ jobs:
         timeout-minutes: 20
         run: python3 tools/ci/lcs_tests.py linux-${{ matrix.arch }}-bin/standalone-community --platform linux-${{ matrix.arch }} --log lcs-tests.log
 
-      # The other steps run armv6 on the oldest Raspberry Pi OS it is for;
-      # this one, and one that starts the IDE, on the newest. Dates after
+      # The other steps run armv6 on Raspberry Pi OS 11, whose packages it
+      # is built with (that it starts on older ones, back to Raspbian 9, is
+      # for tools/armv6_check.py, above, to say); this one, and one that
+      # starts the IDE, on the newest. Dates after
       # 2038 convert there as in the other builds (sysunxdate.cpp looks up
       # the C library's conversions when the engine runs), and Debian 13
       # gave its 32-bit ARM libraries 64-bit times.

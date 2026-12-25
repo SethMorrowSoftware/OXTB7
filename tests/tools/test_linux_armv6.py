@@ -11,6 +11,7 @@ import hashlib
 import io
 import lzma
 import os
+import platform
 import re
 import shutil
 import struct
@@ -71,22 +72,36 @@ def uleb128(value):
             return out
 
 
-def elf(attributes, machine=40, bits=1):
+def elf(attributes, machine=40, bits=1, versions=()):
     """An ELF file with these ARM build attributes ([(tag, value)]), or with
-    no such section for None."""
+    no such section for None, that asks for these versions, a list for each
+    library ([['GLIBC_2.4', ...], ...])."""
     body = b''
     for tag, value in attributes or []:
         body += uleb128(tag) + (uleb128(value) if isinstance(value, int) else value.encode() + b'\0')
     body = b'\x01' + struct.pack('<I', len(body) + 5) + body
     body = b'aeabi\0' + body
-    section = b'A' + struct.pack('<I', len(body) + 4) + body
-    header = (b'\x7fELF' + bytes([bits, 1, 1]) + bytes(9) +
-              struct.pack('<HHIIIIIHHHHHH', 3, machine, 1, 0, 0, 52, 0, 52, 32, 0, 40,
-                          1 if attributes is None else 2, 0))
-    sections = bytes(40)
+    # (type, contents, link, info) of each section after the empty first one
+    sections = []
     if attributes is not None:
-        sections += struct.pack('<IIIIIIIIII', 0, 0x70000003, 0, 0, 52 + 80, len(section), 0, 0, 1, 0)
-    return header + sections + (section if attributes is not None else b'')
+        sections.append((0x70000003, b'A' + struct.pack('<I', len(body) + 4) + body, 0, 0))
+    if versions:
+        names, asked = b'\0lib.so\0', b''
+        for i, wanted in enumerate(versions):
+            size = 16 + 16 * len(wanted)
+            asked += struct.pack('<HHIII', 1, len(wanted), 1, 16, size if i + 1 < len(versions) else 0)
+            for j, version in enumerate(wanted):
+                asked += struct.pack('<IHHII', 0, 0, 2, len(names), 16 if j + 1 < len(wanted) else 0)
+                names += version.encode() + b'\0'
+        sections += [(0x6ffffffe, asked, len(sections) + 2, len(versions)), (3, names, 0, 0)]
+    header = (b'\x7fELF' + bytes([bits, 1, 1]) + bytes(9) +
+              struct.pack('<HHIIIIIHHHHHH', 3, machine, 1, 0, 0, 52, 0, 52, 32, 0, 40, len(sections) + 1, 0))
+    table, contents = bytes(40), b''
+    start = 52 + 40 * (len(sections) + 1)
+    for kind, data, link, info in sections:
+        table += struct.pack('<IIIIIIIIII', 0, kind, 0, 0, start + len(contents), len(data), link, info, 1, 0)
+        contents += data
+    return header + table + contents
 
 
 # As readelf -A shows OXTB7's own files: made for an ARM1176, and for the
@@ -126,6 +141,15 @@ class ProcessorCheckTest(Temp):
                            ((42, 1), 'the multiprocessing extension'), ((44, 2), 'divide instructions')):
             asked = [(t, v) for t, v in ARM1176 if t != more[0]] + [more]
             self.assertEqual(armv6_check.needs(elf(asked)), [said])
+
+    def test_what_starts_on_raspbian_9(self):
+        old = [['GLIBC_2.4', 'GLIBC_2.17', 'GLIBC_2.24', 'GCC_3.5'], ['GLIBCXX_3.4', 'GLIBCXX_3.4.22', 'CXXABI_1.3.10']]
+        self.assertEqual(armv6_check.versions(elf(ARM1176, versions=old)), sorted(old[0] + old[1]))
+        self.assertEqual(armv6_check.needs(elf(ARM1176, versions=old)), [])
+        # another library's versions are its own
+        self.assertEqual(armv6_check.needs(elf(ARM1176, versions=[['OPENSSL_3.5', 'LIBXML2_2.99']])), [])
+        for new in ('GLIBC_2.25', 'GLIBC_2.38', 'GLIBC_3.0', 'GLIBC_PRIVATE', 'GLIBCXX_3.4.23', 'CXXABI_1.3.11', 'GCC_7.0.0'):
+            self.assertEqual(armv6_check.needs(elf(ARM1176, versions=[['GLIBC_2.4'], ['GLIBC_2.7', new]])), [new])
 
     def test_attributes_with_text_are_read_past(self):
         # a tag above 32 holds text when it is odd, and Tag_compatibility
@@ -587,6 +611,83 @@ class StubTest(Temp):
         # where there is none Mesa draws with the processor
         text = read('engine', 'src', 'lnxglx.cpp')
         self.assertRegex(text, r'\n#if [^\n]*&& !\(defined\(__arm__\) && __ARM_ARCH < 7\)\n#define MCLINUX_USE_GLX 1\n')
+
+
+# --- starting on a system from 2017 --------------------------------------------------
+
+# Calls each of the functions tools/armv6_glibc.c stands in for, and prints
+# what the mathematical ones answer
+OLD_CALLER = '''
+#define _GNU_SOURCE
+#include <errno.h>
+#include <fcntl.h>
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+
+int main(int count, char **names)
+{
+    double x = count + 0.5;
+    printf("%a %a %a %a %a %a\\n", exp(x), exp2(x), log(x), pow(x, x), (double)expf(x), (double)powf(x, x));
+    errno = 0;
+    printf("%d", isinf(exp(x * 1000)) && errno == ERANGE);
+    errno = 0;
+    printf("%d", isnan(log(-x)) && errno == EDOM);
+    printf("%d", isinf(pow(x - x, -1)) != 0);
+
+    int file = open(names[0], O_RDONLY), copy = fcntl(file, F_DUPFD, 100);
+    printf("%d", copy >= 100 && fcntl(copy, F_SETFD, FD_CLOEXEC) == 0 && fcntl(copy, F_GETFD) == FD_CLOEXEC);
+    struct flock64 lock;
+    memset(&lock, 0, sizeof lock);
+    lock.l_type = F_RDLCK;
+    lock.l_start = 1LL << 33;
+    printf("%d", fcntl64(copy, F_SETLK64, &lock) == 0 && fcntl64(copy, F_GETLK64, &lock) == 0 && lock.l_type == F_UNLCK);
+
+    unsigned char secret[300] = {0}, zeros[300] = {0};
+    printf("%d", getentropy(secret, 256) == 0 && memcmp(secret, zeros, 256) != 0 && memcmp(secret + 256, zeros, 44) == 0);
+    errno = 0;
+    printf("%d", getentropy(secret, 257) == -1 && errno == EIO);
+    explicit_bzero(secret, 256);
+    printf("%d\\n", memcmp(secret, zeros, 300) == 0);
+    return 0;
+}
+'''
+
+
+class OldSystemTest(Temp):
+
+    @unittest.skipUnless(LINUX and platform.machine() == 'x86_64' and platform.libc_ver()[0] == 'glibc'
+                         and shutil.which('gcc') and shutil.which('nm'), 'needs gcc on x86_64 Linux')
+    def test_what_stands_in_for_newer_functions_does_what_they_do(self):
+        # on this machine, whose glibc keeps the old versions as well
+        place = lambda name: os.path.join(self.tmp, name)  # noqa: E731
+        write(place('caller.c'), OLD_CALLER)
+        subprocess.run(['gcc', '-O2', '-fno-builtin', '-c', place('caller.c'), '-o', place('caller.o')], check=True)
+        subprocess.run(['gcc', '-O2', '-Wall', '-Werror', '-DFIRST_GLIBC="GLIBC_2.2.5"', '-c',
+                        os.path.join(ROOT, 'tools', 'armv6_glibc.c'), '-o', place('glibc.o')], check=True)
+        symbols = subprocess.run(['nm', place('glibc.o')], check=True, capture_output=True, text=True).stdout
+        wrapped = re.findall(r' T __wrap_(\w+)', symbols)
+        self.assertEqual(sorted(wrapped), ['exp', 'exp2', 'expf', 'explicit_bzero', 'fcntl', 'fcntl64',
+                                           'getentropy', 'log', 'pow', 'powf'])
+        said = []
+        for wraps in ([], ['-Wl,--wrap=' + f for f in wrapped]):
+            subprocess.run(['gcc', '-o', place('caller'), place('caller.o'), place('glibc.o')] + wraps + ['-lm'], check=True)
+            said.append(subprocess.run([place('caller')], check=True, capture_output=True, text=True).stdout)
+            asked = subprocess.run(['nm', '-D', place('caller')], check=True, capture_output=True, text=True).stdout
+            newer = [int(v) for v in re.findall(r'@GLIBC_2\.(\d+)', asked)]
+            if wraps:
+                self.assertNotRegex(asked, r' U (getentropy|explicit_bzero|fcntl64)\b')
+                self.assertNotRegex(asked, r' U (exp2?f?|log|powf?|fcntl)@GLIBC_2\.2\d')
+            else:
+                self.assertIn(29, newer)
+        self.assertEqual(said[0].splitlines()[1], '11111111')
+        self.assertEqual(said[1], said[0])
+
+    def test_the_build_links_them_into_every_file(self):
+        script = read('tools', 'build-linux.sh')
+        self.assertIn('-fPIC -fvisibility=hidden -c tools/armv6_glibc.c -o "$GLIBC"\n', script)
+        self.assertRegex(script, r'export LDFLAGS="\$PI [^"\n]*\$GLIBC \$WRAP ')
 
 
 # --- the places that must agree ---------------------------------------------------

@@ -48,8 +48,9 @@ import urllib.request
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_DEST = os.path.join(ROOT, 'prebuilt', 'raspbian-sysroot')
 
-# The oldest Raspberry Pi OS the ARMv6 build runs on. A program linked with
-# its libraries runs on every later release as well, not the other way round.
+# The oldest release still in the archive (Raspberry Pi OS 11). A program
+# linked with its libraries runs on every later one as well; for the ones
+# before it, back to Raspbian 9, there is tools/armv6_glibc.c.
 SUITE = 'bullseye'
 
 # Raspbian's archive, Raspberry Pi OS's own copy of it, and where Raspbian

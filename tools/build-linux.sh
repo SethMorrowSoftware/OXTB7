@@ -107,7 +107,13 @@ if [ "$ARCH" = armv6 ] && [ "$(uname -m)" != armv6l ]; then
     # clang stops at two things in old C code that gcc only warns about.)
     export CFLAGS="$PI -fstack-protector-strong -Wno-implicit-function-declaration -Wno-int-conversion ${CFLAGS:-}"
     export CXXFLAGS="$PI -fstack-protector-strong ${CXXFLAGS:-}"
-    export LDFLAGS="$PI -Wl,--as-needed -Wl,--build-id ${LDFLAGS:-}"
+    # The few functions that need a newer C library than Raspbian 9's go to
+    # the ones in tools/armv6_glibc.c: its __wrap_exp stands in for exp, ...
+    GLIBC="$ROOT/build-linux-armv6/armv6_glibc.o"
+    mkdir -p "$(dirname "$GLIBC")"
+    $CC $PI -O2 -fPIC -fvisibility=hidden -c tools/armv6_glibc.c -o "$GLIBC"
+    WRAP="$("$T-nm" "$GLIBC" | sed -n 's/.* T __wrap_/-Wl,--wrap=/p' | tr '\n' ' ')"
+    export LDFLAGS="$PI -Wl,--as-needed -Wl,--build-id $GLIBC $WRAP ${LDFLAGS:-}"
 fi
 
 if [ "$FETCH" = 1 ]; then

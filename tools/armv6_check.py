@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Check that ARM programs and libraries hold only code an ARMv6 processor runs.
+"""Check that ARM programs and libraries run on a Raspberry Pi 1 and Zero: that
+they hold only code an ARMv6 processor runs, and start on Raspbian 9.
 
     python3 tools/armv6_check.py linux-armv6-bin
     python3 tools/armv6_check.py prebuilt/lib/linux/armv6/libcurl.a
@@ -15,6 +16,12 @@ Compilers and assemblers write into every ARM file what processor it is for
 Architecture"), and the linker gives a program the most of what its parts ask
 for. This reads those of each ELF file named, of the files in a folder and of
 a static library's members (.a), and lists what an ARM1176 does not have.
+
+Many of those boards still have the system they were set up with, so a program
+must also start on Raspbian 9 (Stretch, 2017). It does when it asks the C and
+C++ libraries for no version of a function that came after theirs; what the
+engines would need newer ones for, tools/armv6_glibc.c makes. A static library
+asks for no versions: the linker chooses them.
 """
 
 import os
@@ -23,6 +30,7 @@ import sys
 
 EM_ARM = 40
 SHT_ARM_ATTRIBUTES = 0x70000003
+SHT_GNU_VERNEED = 0x6ffffffe
 
 TAG_FILE = 1
 TAG_CPU_NAMES = (4, 5)
@@ -40,6 +48,10 @@ ARMV6 = set(range(8)) | {9}
 ARCHITECTURES = {8: 'ARMv6T2', 10: 'ARMv7', 11: 'ARMv6-M', 12: 'ARMv6S-M', 13: 'ARMv7E-M'}
 VFPV2 = 2
 FLOATING_POINT = {3: 'VFPv3', 4: 'VFPv3-D16', 5: 'VFPv4', 6: 'VFPv4-D16'}
+
+# The newest versions Raspbian 9's libraries have: glibc 2.24, and the
+# libstdc++ and libgcc of GCC 6
+RASPBIAN_9 = {'GLIBC': (2, 24), 'GLIBCXX': (3, 4, 22), 'CXXABI': (1, 3, 10), 'GCC': (6,)}
 
 
 def _uleb128(data, at):
@@ -86,22 +98,57 @@ def _file_attributes(section):
     return found
 
 
-def attributes(elf):
-    """{tag: value} of an ARM ELF file's build attributes, or None when it
-    has none."""
+def _sections(elf):
+    """(type, offset, size, link, info) of each section of a 32-bit ELF file."""
     offset, = struct.unpack_from('<I', elf, 32)
     size, count = struct.unpack_from('<HH', elf, 46)
     for i in range(count):
-        kind, = struct.unpack_from('<I', elf, offset + i * size + 4)
+        entry = struct.unpack_from('<IIIIIIII', elf, offset + i * size)
+        yield entry[1], entry[4], entry[5], entry[6], entry[7]
+
+
+def attributes(elf):
+    """{tag: value} of an ARM ELF file's build attributes, or None when it
+    has none."""
+    for kind, start, length, _, _ in _sections(elf):
         if kind == SHT_ARM_ATTRIBUTES:
-            start, length = struct.unpack_from('<II', elf, offset + i * size + 16)
             return _file_attributes(elf[start:start + length])
     return None
 
 
+def versions(elf):
+    """The versions a program or shared library asks other libraries for
+    (GLIBC_2.4, ...), sorted."""
+    sections, found = list(_sections(elf)), set()
+    for kind, at, _, link, count in sections:
+        if kind != SHT_GNU_VERNEED:
+            continue
+        names = sections[link][1]
+        for _ in range(count):
+            _, entries, _, entry, following = struct.unpack_from('<HHIII', elf, at)
+            entry += at
+            for _ in range(entries):
+                name, further = struct.unpack_from('<II', elf, entry + 8)
+                found.add(_text(elf, names + name)[0])
+                entry += further
+            at += following
+    return sorted(found)
+
+
+def too_new(version):
+    """Whether Raspbian 9 lacks this version of its library."""
+    library, _, number = version.rpartition('_')
+    newest = RASPBIAN_9.get(library)
+    if newest is None:
+        return False
+    # (GLIBC_PRIVATE: what glibc's own parts use, another in each release)
+    parts = number.split('.')
+    return not all(p.isdigit() for p in parts) or tuple(int(p) for p in parts) > newest
+
+
 def needs(elf):
-    """What an ELF file asks for that an ARM1176 does not have: a list of
-    names, empty when it runs there."""
+    """What an ELF file asks for that an ARM1176, or Raspbian 9, does not
+    have: a list of names, empty when it runs there."""
     # 32-bit, little-endian
     if elf[4:6] != b'\x01\x01' or struct.unpack_from('<H', elf, 18)[0] != EM_ARM:
         return ['a processor that is not 32-bit ARM']
@@ -124,7 +171,7 @@ def needs(elf):
         out.append('the multiprocessing extension')
     if found.get(TAG_DIVIDE, 0) == 2:
         out.append('divide instructions')
-    return out
+    return out + [v for v in versions(elf) if too_new(v)]
 
 
 def members(archive):
@@ -146,8 +193,8 @@ def members(archive):
 
 
 def problems(path):
-    """What keeps a file from running on an ARM1176: a list of sentences. A
-    file that is neither ELF nor a static library has none."""
+    """What keeps a file from running on a Raspberry Pi 1 or Zero: a list of
+    sentences. A file that is neither ELF nor a static library has none."""
     with open(path, 'rb') as f:
         data = f.read()
     if data[:4] == b'\x7fELF':
@@ -171,7 +218,7 @@ def check(paths):
             files.append(path)
     wrong = [p for path in files if os.path.isfile(path) for p in problems(path)]
     for problem in wrong:
-        print('not for ARMv6: ' + problem)
+        print('not for a Raspberry Pi 1 or Zero: ' + problem)
     return not wrong
 
 
@@ -185,7 +232,7 @@ def main(argv):
         raise SystemExit('not there: ' + ', '.join(missing))
     if not check(paths):
         return 1
-    print('only ARMv6 code: ' + ', '.join(paths))
+    print('only ARMv6 code, for Raspbian 9 and later: ' + ', '.join(paths))
     return 0
 
 
