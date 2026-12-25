@@ -125,6 +125,8 @@ prebuilt/fetched
 /ios-bin/
 /OXTB7-*/
 prebuilt/downloads/
-# made by tools/freebsd_sysroot.py and tools/haiku_sysroot.py
+# made by tools/freebsd_sysroot.py, tools/haiku_sysroot.py and
+# tools/raspbian_sysroot.py
 thirdparty/BSD/freebsd-sysroot/
 prebuilt/haiku-additional-support/haiku-cross/
+prebuilt/raspbian-sysroot/

@@ -55,6 +55,29 @@ the `armhf` architecture (on Ubuntu its packages come from
 `tools/build-linux.sh --arch arm`. With `qemu-user-static` the ARM engines
 also run on that machine, which is how CI tests them.
 
+The Raspberry Pi 1 and Zero have an older processor, ARMv6, which runs
+neither that build nor anything else that toolchain links. They have a build
+of their own, made with clang against Raspberry Pi OS's own packages. The
+script fetches those and checks their signature (`tools/raspbian_sysroot.py`,
+into `prebuilt/raspbian-sysroot`):
+
+```sh
+sudo apt-get install build-essential python3 perl bison flex \
+  clang-18 binutils-arm-linux-gnueabihf qemu-user-static
+tools/build-linux.sh --arch armv6
+```
+
+It runs on Raspberry Pi OS 11 (Bullseye) and later. To run its engines on
+the machine that built them, as the board would:
+
+```sh
+export QEMU_CPU=arm1176 QEMU_LD_PREFIX=$PWD/prebuilt/raspbian-sysroot
+linux-armv6-bin/server-community script.lc
+```
+
+Without `QEMU_CPU`, qemu stands in for a newer processor, and a program that
+does not start on a Raspberry Pi Zero runs all the same.
+
 The engines and externals end up in `linux-<arch>-bin/`.
 
 ## Running the IDE

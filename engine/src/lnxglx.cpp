@@ -28,8 +28,10 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 
 // GLX is only used on the Linux / FreeBSD desktop engine. Haiku's X11
 // compatibility layer (Xlibe) does not provide GLX, and server builds have
-// no display connection.
-#if defined(_LINUX_DESKTOP) && !defined(__HAIKU__) && !defined(_SERVER)
+// no display connection. On the Raspberry Pi 1 and Zero (ARMv6), which have
+// little memory for an OpenGL driver, or no driver but Mesa's slow software
+// one, stacks are drawn without OpenGL, as in LiveCode 7.
+#if defined(_LINUX_DESKTOP) && !defined(__HAIKU__) && !defined(_SERVER) && !(defined(__arm__) && __ARM_ARCH < 7)
 #define MCLINUX_USE_GLX 1
 #endif
 

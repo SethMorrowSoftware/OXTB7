@@ -69,13 +69,14 @@ all: all-$(guess_platform)
 # Linux rules
 ################################################################
 
-LINUX_ARCHS = x86_64 x86 arm arm64
+LINUX_ARCHS = x86_64 x86 arm armv6 arm64
 
 guess_linux_arch_script := \
 	case `uname -m` in \
 		x86_64) echo x86_64 ;; \
 		x86|i*86) echo x86 ;; \
-		armv6l|armv7l|arm) echo arm ;; \
+		armv6l) echo armv6 ;; \
+		armv7l|arm) echo arm ;; \
 		aarch64|arm64) echo arm64 ;; \
 		*) echo x86_64 ;; \
 	esac

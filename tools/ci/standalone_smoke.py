@@ -4,6 +4,7 @@
     python3 tools/ci/standalone_smoke.py build OXTB7-linux-x86_64 linux-x86_64-bin "SteamOS x64" out
     python3 tools/ci/standalone_smoke.py build OXTB7-linux-x86_64 linux-x86_64-bin "SteamOS x64" out user
     python3 tools/ci/standalone_smoke.py check out report.txt
+    python3 tools/ci/standalone_smoke.py check out report.txt "Linux armv6-hf"
 
 With "user" the engine is taken from the user's Runtime folder instead of
 the IDE's, as when the other platforms' engines come from OXTB7-runtimes.
@@ -22,7 +23,7 @@ GDK libraries the process has loaded (from /proc/self/maps), then quits.
 "check" reads such a report and fails unless the engine ran and, for a
 SteamOS standalone, GTK 2 and GDK 2 came from the app's own lib/ folder:
 the host is meant to have no GTK 2 (CI runs it in an Arch Linux container,
-SteamOS's base, with GTK 3 and no GTK 2).
+SteamOS's base, with GTK 3 and no GTK 2). With no target named it is one.
 """
 
 import os
@@ -220,8 +221,8 @@ def check(out, report_path, steamos=True):
 def main(argv):
     if len(argv) in (6, 7) and argv[1] == 'build':
         return build(*argv[2:])
-    if len(argv) == 4 and argv[1] == 'check':
-        return check(argv[2], argv[3])
+    if len(argv) in (4, 5) and argv[1] == 'check':
+        return check(argv[2], argv[3], len(argv) == 4 or argv[4].startswith('SteamOS'))
     print(__doc__)
     return 2
 

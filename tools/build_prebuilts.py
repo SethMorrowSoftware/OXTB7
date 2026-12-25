@@ -9,11 +9,15 @@ prebuilt/libcurl.gyp link them:
 
     python3 tools/build_prebuilts.py build <platform> <out-folder>
     python3 tools/build_prebuilts.py assemble <old-prebuilt> <out> <built>...
+    python3 tools/build_prebuilts.py add <prebuilt> <built>...
+    python3 tools/build_prebuilts.py plan [<platform>...]
 
 Platforms: linux-x86_64, linux-arm64 (natively), linux-x86 (gcc -m32),
-linux-arm (the arm-linux-gnueabihf cross compiler), mac (x86_64 and arm64,
-joined by lipo), win32-x64 and win32-x86 (in a Visual Studio developer
-prompt of that architecture, with Perl, NASM and CMake on PATH),
+linux-arm (the arm-linux-gnueabihf cross compiler), linux-armv6 (clang-18
+and binutils-arm-linux-gnueabihf, against the Raspberry Pi OS sysroot
+tools/raspbian_sysroot.py makes, or $RASPBIAN_SYSROOT), mac (x86_64 and
+arm64, joined by lipo), win32-x64 and win32-x86 (in a Visual Studio
+developer prompt of that architecture, with Perl, NASM and CMake on PATH),
 freebsd-x86_64 (clang-18 and lld-18 on Linux, against the FreeBSD sysroot
 prebuilt/fetch-freebsd-sysroot.sh makes, or $FREEBSD_SYSROOT) and
 haiku-x86_64 (Haiku's cross compiler on Linux, from $HAIKU_CROSS_DIR: its
@@ -23,7 +27,9 @@ The options are OXT-Beyond's (its prebuilt/scripts/build-openssl.sh and
 build-curl.sh): static libraries, the legacy provider compiled into
 libcrypto (encrypt still offers Blowfish, DES, RC2, RC4 and CAST), and curl
 with HTTP(S) and FTP(S) only. macOS uses the system's libcurl, as before,
-so only OpenSSL is built there.
+so only OpenSSL is built there. For linux-armv6 ICU 58.2, the ICU of
+LiveCode 7, is built too: the other platforms have had theirs since the
+first prebuilt release, and none of those runs on an ARMv6 processor.
 
 "assemble" lays the new libraries over an unpacked copy of the previous
 prebuilt release (ICU is kept as it was), removes the OpenSSL and curl
@@ -31,9 +37,15 @@ files they replace, and writes the shared include/openssl, whose
 configuration.h picks the configuration of the platform being compiled
 (the headers are otherwise the same everywhere). tools/prebuilts.py pack
 then makes the release assets.
+
+"add" lays only some platforms' libraries into an unpacked release and
+leaves everything else in it, the headers included, as it is; it refuses
+libraries built with other headers. "plan" prints the platforms (or those
+named) as the matrix of .github/workflows/prebuilts.yml.
 """
 
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -41,6 +53,10 @@ import subprocess
 import sys
 import tarfile
 import urllib.request
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import armv6_check  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SOURCES = os.path.join(ROOT, 'prebuilt', 'versions', 'sources')
@@ -85,9 +101,27 @@ CURL_CMAKE = [
     '-DCURL_DISABLE_FILE=ON', '-DCURL_DISABLE_COOKIES=ON',
 ]
 
+# As build-pi-armv7-hf.sh built the other platforms' ICU 58.2, static and
+# with its data in libicudata.a, but optimized
+ICU_CONFIGURE = [
+    '--disable-shared', '--enable-static', '--with-data-packaging=static',
+    '--disable-samples', '--disable-tests', '--disable-extras',
+]
+ICU_FLAGS = ('-O2 -DU_USING_ICU_NAMESPACE=0 -DUNISTR_FROM_CHAR_EXPLICIT=explicit'
+             ' -DUNISTR_FROM_STRING_EXPLICIT=explicit')
+ICU_LIBRARIES = ['libicudata.a', 'libicui18n.a', 'libicuio.a', 'libicutu.a', 'libicuuc.a']
+# prebuilt/libicu.gyp links these two as well. ICU 58 has no layout engine
+# any more; every platform has them empty.
+ICU_EMPTY = ['libicule.a', 'libiculx.a']
+
+# The processor of the Raspberry Pi 1 and Zero, as in tools/build-linux.sh
+ARMV6 = ['--target=arm-linux-gnueabihf', '--sysroot={raspbian_sysroot}', '-mcpu=arm1176jzf-s',
+         '-mfpu=vfp', '-mfloat-abi=hard', '-marm', '-fstack-protector-strong']
+
 # platform -> how to build it. 'folder' is the one under prebuilt/lib;
 # 'arches' is a list of (OpenSSL target, extra Configure arguments,
-# curl's environment, curl's configure --host) to build and lipo together (mac only).
+# curl's (and ICU's) environment, their configure --host) to build and lipo
+# together (mac only). 'icu' builds ICU too.
 TARGETS = {
     'linux-x86_64': {'folder': 'linux/x86_64', 'kind': 'unix',
                      'arches': [('linux-x86_64', [], {}, None)]},
@@ -101,6 +135,17 @@ TARGETS = {
                               ['--cross-compile-prefix=arm-linux-gnueabihf-'],
                               {'CC': 'arm-linux-gnueabihf-gcc'},
                               'arm-linux-gnueabihf')]},
+    # Not with that cross compiler, whose own libraries are ARMv7 code
+    # (tools/raspbian_sysroot.py)
+    'linux-armv6': {'folder': 'linux/armv6', 'kind': 'unix', 'icu': True,
+                    'arches': [('linux-armv4',
+                                ['CC=clang-18', 'AR=arm-linux-gnueabihf-ar',
+                                 'RANLIB=arm-linux-gnueabihf-ranlib'] + ARMV6,
+                                {'CC': ' '.join(['clang-18'] + ARMV6),
+                                 'CXX': ' '.join(['clang++-18'] + ARMV6),
+                                 'AR': 'arm-linux-gnueabihf-ar',
+                                 'RANLIB': 'arm-linux-gnueabihf-ranlib'},
+                                'arm-linux-gnueabihf')]},
     # config/mac.gypi: 10.15, and 11.0 for arm64
     'mac': {'folder': 'mac', 'kind': 'mac', 'curl': False,
             'arches': [('darwin64-x86_64-cc', ['-mmacosx-version-min=10.15'],
@@ -111,8 +156,9 @@ TARGETS = {
                   'arches': [('VC-WIN64A', [], {}, None)]},
     'win32-x86': {'folder': 'win32/x86', 'kind': 'win',
                   'arches': [('VC-WIN32', [], {}, None)]},
-    # Cross-compiled on Linux. {freebsd_sysroot}, {haiku_tools} and
-    # {haiku_sysroot} are filled in by cross_paths() when the build runs.
+    # Cross-compiled on Linux. {raspbian_sysroot}, {freebsd_sysroot},
+    # {haiku_tools} and {haiku_sysroot} are filled in by cross_paths() when
+    # the build runs.
     'freebsd-x86_64': {'folder': 'freebsd/x86_64', 'kind': 'unix',
                        'arches': [('BSD-x86_64',
                                    ['CC=clang-18', 'AR=llvm-ar-18',
@@ -166,15 +212,41 @@ CONFIG_DISPATCH = [
     ('defined(__i386__)', 'linux-x86'),
     ('defined(__arm__)', 'linux-arm'),
 ]
+# A platform whose configuration.h is another's, word for word: OpenSSL
+# writes the same one for every 32-bit ARM Linux. assemble and add check it,
+# so the headers all platforms share need nothing new for the second.
+SAME_CONFIGURATION = {'linux-armv6': 'linux-arm'}
+
+# How .github/workflows/prebuilts.yml builds each platform: the runner, the
+# packages it installs, the tool that makes the sysroot to build against,
+# and the Visual Studio developer prompt
+CI_ROWS = {
+    'linux-x86_64': {'os': 'ubuntu-24.04'},
+    'linux-arm64': {'os': 'ubuntu-24.04-arm'},
+    'linux-x86': {'os': 'ubuntu-24.04', 'apt': 'gcc-multilib'},
+    'linux-arm': {'os': 'ubuntu-24.04', 'apt': 'gcc-arm-linux-gnueabihf libc6-dev-armhf-cross'},
+    'linux-armv6': {'os': 'ubuntu-24.04', 'apt': 'clang-18 binutils-arm-linux-gnueabihf',
+                    'setup': 'tools/raspbian_sysroot.py'},
+    'mac': {'os': 'macos-15'},
+    'win32-x64': {'os': 'windows-2022', 'msvc': 'x64'},
+    'win32-x86': {'os': 'windows-2022', 'msvc': 'amd64_x86'},
+    # Cross-compiled on Linux: FreeBSD with clang against a FreeBSD 14.2
+    # sysroot, Haiku with Haiku's GCC against R1/beta5
+    'freebsd-x86_64': {'os': 'ubuntu-24.04', 'apt': 'clang-18 lld-18 llvm-18 zstd',
+                       'setup': 'tools/freebsd_sysroot.py'},
+    'haiku-x86_64': {'os': 'ubuntu-24.04', 'apt': 'zstd', 'setup': 'tools/haiku_sysroot.py'},
+}
 
 
 def cross_paths(environ=None):
-    """The folders the cross-compiled targets name: {freebsd_sysroot},
-    {haiku_tools} and {haiku_sysroot}."""
+    """The folders the cross-compiled targets name: {raspbian_sysroot},
+    {freebsd_sysroot}, {haiku_tools} and {haiku_sysroot}."""
     environ = os.environ if environ is None else environ
     haiku = environ.get('HAIKU_CROSS_DIR') or os.path.join(
         ROOT, 'prebuilt', 'haiku-additional-support', 'haiku-cross')
     return {
+        'raspbian_sysroot': environ.get('RASPBIAN_SYSROOT') or os.path.join(
+            ROOT, 'prebuilt', 'raspbian-sysroot'),
         'freebsd_sysroot': environ.get('FREEBSD_SYSROOT') or os.path.join(
             ROOT, 'thirdparty', 'BSD', 'freebsd-sysroot'),
         'haiku_tools': os.path.join(haiku, 'cross-tools-x86_64'),
@@ -306,6 +378,39 @@ def build_curl_win(src, build, install, openssl):
     run(['cmake', '--install', build], src)
 
 
+def build_icu(src, work, lib_out, host, env):
+    """Cross-compile ICU's static libraries into lib_out."""
+    source = os.path.join(src, 'source')
+    # glibc 2.26 took this header away; what ICU uses of it is in locale.h
+    path = os.path.join(source, 'i18n', 'digitlst.cpp')
+    with open(path, encoding='utf-8') as f:
+        text = f.read()
+    with open(path, 'w', encoding='utf-8') as f:
+        f.write(text.replace('#   include <xlocale.h>', '#   include <locale.h>'))
+    # ICU's own tools make its data, so they are built for this machine first
+    tools, target = os.path.join(work, 'tools'), os.path.join(work, 'target')
+    for folder in (tools, target):
+        if os.path.exists(folder):
+            shutil.rmtree(folder)
+        os.makedirs(folder)
+    flags = {'CFLAGS': ICU_FLAGS, 'CXXFLAGS': ICU_FLAGS}
+    configure = os.path.join(source, 'configure')
+    run([configure] + ICU_CONFIGURE, tools, flags)
+    run(['make', '-j' + jobs()], tools)
+    run([configure] + ICU_CONFIGURE + ['--host=' + host, '--with-cross-build=' + tools],
+        target, dict(env, **flags))
+    run(['make', '-j' + jobs()], target)
+    for name in ICU_LIBRARIES:
+        found = [os.path.join(target, d, name) for d in ('lib', 'stubdata')
+                 if os.path.isfile(os.path.join(target, d, name))]
+        if not found:
+            raise SystemExit('the ICU build made no ' + name)
+        shutil.copyfile(found[0], os.path.join(lib_out, name))
+    for name in ICU_EMPTY:
+        with open(os.path.join(lib_out, name), 'wb') as f:
+            f.write(b'!<arch>\n')
+
+
 def build(platform, out, work):
     if platform not in TARGETS:
         raise SystemExit('unknown platform %s (one of %s)' % (platform, ', '.join(TARGETS)))
@@ -315,6 +420,7 @@ def build(platform, out, work):
     out = os.path.abspath(out)
     openssl_tgz = fetch_source('openssl', work)
     curl_tgz = fetch_source('curl', work) if spec.get('curl', True) else None
+    icu_tgz = fetch_source('icu', work) if spec.get('icu') else None
     lib_out = os.path.join(out, 'lib', *spec['folder'].split('/'))
     os.makedirs(lib_out, exist_ok=True)
 
@@ -340,6 +446,9 @@ def build(platform, out, work):
                                install, install)
             else:
                 build_curl_unix(csrc, install, install, host, env)
+        if icu_tgz:
+            isrc = unpack(icu_tgz, os.path.join(work, 'src', 'icu-' + tag))
+            build_icu(isrc, os.path.join(work, 'build', 'icu-' + tag), lib_out, host, env)
         installs.append((target, install))
 
     names = OUTPUT_NAMES[kind]
@@ -356,6 +465,8 @@ def build(platform, out, work):
             raise SystemExit('expected one curl library in %s, found %s' % (lib, found))
         shutil.copyfile(os.path.join(lib, found[0]),
                         os.path.join(lib_out, 'libcurl_a.lib' if kind == 'win' else 'libcurl.a'))
+    if platform == 'linux-armv6' and not armv6_check.check([lib_out]):
+        raise SystemExit('built for more than the Raspberry Pi 1 and Zero have')
 
     # Headers: the platform's configuration.h under its own name, so that
     # assemble can put every platform's side by side.
@@ -466,6 +577,67 @@ def _same_tree(a, b):
     return sorted(diff)
 
 
+def _lay_libraries(built, out):
+    """Put a build's libraries in the prebuilt folder out, in place of the
+    OpenSSL and curl files there."""
+    lib = os.path.join(built, 'lib')
+    for d, _, names in os.walk(lib):
+        if not names:
+            continue
+        dest = os.path.join(out, 'lib', os.path.relpath(d, lib))
+        os.makedirs(dest, exist_ok=True)
+        for n in os.listdir(dest):
+            if n in REPLACED:
+                os.remove(os.path.join(dest, n))
+        for n in names:
+            shutil.copyfile(os.path.join(d, n), os.path.join(dest, n))
+
+
+def _configurations(include):
+    """{platform: path} of the configuration-<platform>.h files in a folder."""
+    found = {}
+    for n in os.listdir(include):
+        m = re.fullmatch(r'configuration-(.+)\.h', n)
+        if m:
+            found[m.group(1)] = os.path.join(include, n)
+    return found
+
+
+def _check_same_configuration(name, path, configs):
+    """Refuse a configuration.h that is not the one its platform is to take
+    (SAME_CONFIGURATION)."""
+    other = configs.get(SAME_CONFIGURATION.get(name, name))
+    if other is None:
+        raise SystemExit("no OpenSSL configuration for %s to take" % name)
+    with open(path, 'rb') as x, open(other, 'rb') as y:
+        if _header_text(x.read()) != _header_text(y.read()):
+            raise SystemExit("%s's OpenSSL configuration is not the one in %s" % (name, os.path.basename(other)))
+
+
+def add(prebuilt, built):
+    """Lay some platforms' libraries into an unpacked prebuilt release that
+    keeps everything else as it is.
+
+    They must have been built with the headers the release has: the same
+    OpenSSL and curl, and a configuration.h the shared one already takes."""
+    include = os.path.join(prebuilt, 'include')
+    configs = _configurations(os.path.join(include, 'openssl'))
+    for b in built:
+        for part in ('openssl', 'curl'):
+            new = os.path.join(b, 'include', part)
+            if not os.path.isdir(new):
+                continue
+            diff = [n for n in _same_tree(os.path.join(include, part), new)
+                    if not re.fullmatch(r'configuration(-.+)?\.h', n)]
+            if diff:
+                raise SystemExit("%s was built with other %s headers than the release's: %s"
+                                 % (b, part, ', '.join(diff[:10])))
+        for name, path in _configurations(os.path.join(b, 'include')).items():
+            _check_same_configuration(name, path, configs)
+    for b in built:
+        _lay_libraries(b, prebuilt)
+
+
 def assemble(old, out, built):
     """Lay the built libraries over a copy of the previous prebuilt folder."""
     if os.path.exists(out):
@@ -475,23 +647,9 @@ def assemble(old, out, built):
     configs = {}
     curl = None
     for b in built:
-        lib = os.path.join(b, 'lib')
-        for d, _, names in os.walk(lib):
-            if not names:
-                continue
-            rel = os.path.relpath(d, lib)
-            dest = os.path.join(out, 'lib', rel)
-            os.makedirs(dest, exist_ok=True)
-            for n in os.listdir(dest):
-                if n in REPLACED:
-                    os.remove(os.path.join(dest, n))
-            for n in names:
-                shutil.copyfile(os.path.join(d, n), os.path.join(dest, n))
+        _lay_libraries(b, out)
         inc = os.path.join(b, 'include')
-        for n in os.listdir(inc):
-            m = re.fullmatch(r'configuration-(.+)\.h', n)
-            if m:
-                configs[m.group(1)] = os.path.join(inc, n)
+        configs.update(_configurations(inc))
         if headers is None:
             headers = os.path.join(inc, 'openssl')
         else:
@@ -506,6 +664,10 @@ def assemble(old, out, built):
                 raise SystemExit('curl headers differ between builds')
     if headers is None:
         raise SystemExit('nothing built to assemble')
+    for name in SAME_CONFIGURATION:
+        if name in configs:
+            _check_same_configuration(name, configs[name], configs)
+            del configs[name]
     write_headers(headers, configs, os.path.join(out, 'include', 'openssl'))
     if curl:
         dest = os.path.join(out, 'include', 'curl')
@@ -525,12 +687,26 @@ def write_headers(headers, configs, dest):
         f.write(configuration_dispatch(configs))
 
 
+def plan(names=()):
+    """The workflow's matrix: every platform, or those named."""
+    unknown = [n for n in names if n not in CI_ROWS]
+    if unknown:
+        raise SystemExit('unknown platform: ' + ', '.join(unknown))
+    return [dict({'platform': p}, **row) for p, row in CI_ROWS.items() if not names or p in names]
+
+
 def main(argv):
     if len(argv) == 4 and argv[1] == 'build':
         build(argv[2], argv[3], os.path.join(os.path.abspath(argv[3]), '..', 'work-' + argv[2]))
         return
     if len(argv) >= 5 and argv[1] == 'assemble':
         assemble(argv[2], argv[3], argv[4:])
+        return
+    if len(argv) >= 4 and argv[1] == 'add':
+        add(argv[2], argv[3:])
+        return
+    if len(argv) >= 2 and argv[1] == 'plan':
+        print(json.dumps(plan(argv[2:])))
         return
     print(__doc__)
     raise SystemExit(2)

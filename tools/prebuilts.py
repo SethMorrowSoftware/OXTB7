@@ -9,16 +9,20 @@ downloads, checks and unpacks the ones a platform needs:
 
     python3 tools/prebuilts.py fetch win32-x64
     python3 tools/prebuilts.py fetch linux-x86_64
+    python3 tools/prebuilts.py fetch --all
     python3 tools/prebuilts.py list
 
 Each asset is a .tar.xz holding lib/<platform>/<arch>/ (and the shared
 include/ in prebuilt-include.tar.xz), unpacked over prebuilt/. An asset
 already unpacked at the same checksum is not fetched again.
 
-    python3 tools/prebuilts.py pack <prebuilt-folder> <out-folder>
+    python3 tools/prebuilts.py pack <prebuilt-folder> <out-folder> [platform...]
 
 makes the assets from a prebuilt/ folder that holds them, and prints the
-lines for prebuilt/versions/oxtb7.
+lines for prebuilt/versions/oxtb7. With platforms named, only theirs are
+made; every other asset of the release prebuilt/versions/oxtb7 names is
+copied from <prebuilt-folder>/downloads as it is, so its line stays the
+same. That is how a release adds a platform and changes none.
 
 OXTB7_PREBUILTS_URL, when set, is a folder URL to download the assets from
 instead of the GitHub release (a mirror, or file:///path for an offline
@@ -34,6 +38,7 @@ redirects the download to.
 import hashlib
 import json
 import os
+import shutil
 import sys
 import tarfile
 import urllib.request
@@ -51,6 +56,7 @@ PLATFORMS = {
     'linux-x86': 'linux/x86',
     'linux-arm64': 'linux/arm64',
     'linux-arm': 'linux/arm',
+    'linux-armv6': 'linux/armv6',
     'linux-riscv64': 'linux/riscv64',
     'mac': 'mac',
     'haiku-x86_64': 'haiku/x86_64',
@@ -199,6 +205,13 @@ def fetch_asset(tag, name, expected, prebuilt=PREBUILT):
     print('%s: unpacked into prebuilt/' % name)
 
 
+def released(versions=VERSIONS):
+    """The platforms the release has an asset for: all of PLATFORMS, but for
+    one that is being added."""
+    _, sums = read_versions(versions)
+    return [p for p in sorted(PLATFORMS) if asset_name(p) in sums]
+
+
 def fetch(platforms, versions=VERSIONS, prebuilt=PREBUILT):
     tag, sums = read_versions(versions)
     for name in ['prebuilt-include.tar.xz'] + [asset_name(p) for p in platforms]:
@@ -221,14 +234,33 @@ def _pack_filter(info):
     return info
 
 
-def pack(src, out):
+def carry(src, out, platforms, versions=VERSIONS):
+    """Copy the release's assets, but those of platforms, from src/downloads
+    to out, each checked; return {name: sha256}."""
+    _, sums = read_versions(versions)
+    new = {asset_name(p) for p in platforms}
+    kept = {name: want for name, want in sums.items() if name not in new}
+    for name, want in sorted(kept.items()):
+        path = os.path.join(src, 'downloads', name)
+        if not os.path.isfile(path) or sha256(path) != want:
+            raise SystemExit('%s is not the asset %s names; run "fetch --all" first' % (path, versions))
+        shutil.copyfile(path, os.path.join(out, name))
+        print('%s %s' % (want, name))
+    return kept
+
+
+def pack(src, out, platforms=(), versions=VERSIONS):
     """Make the assets from src (a prebuilt/ folder); return {name: sha256}."""
     os.makedirs(out, exist_ok=True)
-    jobs = [('prebuilt-include.tar.xz', ['include'])]
+    jobs = [] if platforms else [('prebuilt-include.tar.xz', ['include'])]
     for platform, folder in sorted(PLATFORMS.items()):
+        if platforms and platform not in platforms:
+            continue
         if os.path.isdir(os.path.join(src, 'lib', folder)):
             jobs.append((asset_name(platform), ['lib/' + folder]))
-    sums = {}
+        elif platforms:
+            raise SystemExit('%s has no lib/%s' % (src, folder))
+    sums = carry(src, out, platforms, versions) if platforms else {}
     for name, members in jobs:
         path = os.path.join(out, name)
         with tarfile.open(path, 'w:xz', format=tarfile.PAX_FORMAT) as tar:
@@ -239,19 +271,27 @@ def pack(src, out):
     return sums
 
 
+def known(platforms):
+    unknown = [p for p in platforms if p not in PLATFORMS]
+    if unknown:
+        raise SystemExit('unknown platform: %s (see "list")' % ', '.join(unknown))
+
+
 def main(argv):
     if len(argv) >= 2 and argv[1] == 'list':
         for platform in sorted(PLATFORMS):
             print(platform)
         return
+    if argv[1:] == ['fetch', '--all']:
+        fetch(released())
+        return
     if len(argv) >= 3 and argv[1] == 'fetch':
-        unknown = [p for p in argv[2:] if p not in PLATFORMS]
-        if unknown:
-            raise SystemExit('unknown platform: %s (see "list")' % ', '.join(unknown))
+        known(argv[2:])
         fetch(argv[2:])
         return
-    if len(argv) == 4 and argv[1] == 'pack':
-        pack(argv[2], argv[3])
+    if len(argv) >= 4 and argv[1] == 'pack':
+        known(argv[4:])
+        pack(argv[2], argv[3], argv[4:])
         return
     print(__doc__)
     raise SystemExit(2)

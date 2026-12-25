@@ -2,6 +2,7 @@
 
 import hashlib
 import io
+import json
 import os
 import re
 import subprocess
@@ -9,6 +10,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools'))
 import build_prebuilts as bp  # noqa: E402
@@ -51,11 +53,15 @@ class BuildPrebuiltsTest(unittest.TestCase):
 
     def test_sources_file_names_official_https_downloads(self):
         sources = bp.read_sources()
-        self.assertEqual(set(sources), {'openssl', 'curl'})
+        self.assertEqual(set(sources), {'openssl', 'curl', 'icu'})
         version, url, _ = sources['openssl']
         self.assertTrue(version.startswith('3.5.'), version)
         self.assertTrue(url.startswith('https://github.com/openssl/openssl/releases/download/'))
         self.assertTrue(sources['curl'][1].startswith('https://github.com/curl/curl/releases/download/'))
+        # the ICU the other platforms' libraries are, and the engine's
+        # functions are named after (u_strToUpper_58)
+        self.assertEqual(sources['icu'][0], '58.2')
+        self.assertTrue(sources['icu'][1].startswith('https://github.com/unicode-org/icu/releases/download/'))
 
     def test_sources_file_refuses_a_line_without_a_checksum(self):
         path = os.path.join(self.tmp, 'sources')
@@ -233,6 +239,130 @@ class BuildPrebuiltsTest(unittest.TestCase):
         with self.assertRaises(SystemExit):
             bp.assemble(self._old(), out, [self._built('a', 'linux/x86', ['libcurl.a'], 'linux-x86')])
 
+    def _armv6(self, conf='conf linux-arm', header=b'same'):
+        b = self._built('v6', 'linux/armv6', ['libcustomcrypto.a', 'libcurl.a', 'libicuuc.a'], 'linux-armv6',
+                        header=header)
+        write(os.path.join(b, 'include', 'configuration-linux-armv6.h'), conf)
+        return b
+
+    def test_assemble_shares_the_arm_configuration_with_armv6(self):
+        # The headers every platform compiles against stay as they are: a
+        # compiler for ARMv6 takes linux-arm's configuration, the same file
+        out = os.path.join(self.tmp, 'out')
+        bp.assemble(self._old(), out, [
+            self._built('v7', 'linux/arm', ['libcustomcrypto.a'], 'linux-arm'), self._armv6()])
+        inc = os.path.join(out, 'include', 'openssl')
+        self.assertEqual(sorted(os.listdir(inc)), ['configuration-linux-arm.h', 'configuration.h', 'evp.h'])
+        self.assertNotIn('armv6', read(os.path.join(inc, 'configuration.h')))
+        self.assertEqual(readb(os.path.join(out, 'lib', 'linux', 'armv6', 'libicuuc.a')), b'new libicuuc.a')
+
+    def test_assemble_refuses_an_armv6_configuration_of_its_own(self):
+        arm = self._built('v7', 'linux/arm', ['libcustomcrypto.a'], 'linux-arm')
+        with self.assertRaises(SystemExit) as cm:
+            bp.assemble(self._old(), os.path.join(self.tmp, 'a'), [arm, self._armv6(conf='other')])
+        self.assertIn('is not the one in configuration-linux-arm.h', str(cm.exception))
+        # nor can there be one platform without the other
+        with self.assertRaises(SystemExit) as cm:
+            bp.assemble(self._old(), os.path.join(self.tmp, 'b'), [self._armv6()])
+        self.assertIn('no OpenSSL configuration for linux-armv6', str(cm.exception))
+
+    # --- add -----------------------------------------------------------
+
+    def _release(self):
+        """An unpacked release made of a 32-bit ARM and a 32-bit x86 build."""
+        out = os.path.join(self.tmp, 'release')
+        bp.assemble(self._old(), out, [
+            self._built('v7', 'linux/arm', ['libcustomcrypto.a'], 'linux-arm'),
+            self._built('lx86', 'linux/x86', ['libcustomcrypto.a', 'libcustomssl.a', 'libcurl.a'], 'linux-x86')])
+        return out
+
+    def _files(self, folder):
+        return {os.path.relpath(os.path.join(d, n), folder): readb(os.path.join(d, n))
+                for d, _, names in os.walk(folder) for n in names}
+
+    def test_add_changes_nothing_but_the_platform_it_adds(self):
+        release = self._release()
+        before = self._files(release)
+        bp.add(release, [self._armv6()])
+        after = self._files(release)
+        lib = os.path.join('lib', 'linux', 'armv6')
+        self.assertEqual({n: d for n, d in after.items() if not n.startswith(lib + os.sep)}, before)
+        self.assertEqual(sorted(os.listdir(os.path.join(release, lib))),
+                         ['libcurl.a', 'libcustomcrypto.a', 'libicuuc.a'])
+
+    def test_add_refuses_libraries_built_with_other_headers(self):
+        release = self._release()
+        before = self._files(release)
+        for other, said in (({'header': b'OpenSSL 3.6'}, 'other openssl headers'),
+                            ({'conf': 'other'}, 'is not the one in configuration-linux-arm.h')):
+            with self.assertRaises(SystemExit) as cm:
+                bp.add(release, [self._armv6(**other)])
+            self.assertIn(said, str(cm.exception))
+            self.assertEqual(self._files(release), before)
+
+    # --- ICU -----------------------------------------------------------
+
+    def test_icu_is_built_with_tools_made_for_this_machine_first(self):
+        src, work = os.path.join(self.tmp, 'icu'), os.path.join(self.tmp, 'work')
+        lib = os.path.join(self.tmp, 'lib')
+        os.makedirs(lib)
+        write(os.path.join(src, 'source', 'i18n', 'digitlst.cpp'),
+              '#if U_USE_STRTOD_L\n#   include <xlocale.h>\n#endif\n')
+        ran = []
+
+        def run(cmd, cwd, env=None):
+            ran.append((cmd, os.path.basename(cwd), env or {}))
+            if cmd[0] == 'make' and os.path.basename(cwd) == 'target':
+                for name in bp.ICU_LIBRARIES:
+                    write(os.path.join(cwd, 'lib', name), b'built ' + name.encode())
+        self.addCleanup(setattr, bp, 'run', bp.run)
+        bp.run = run
+        bp.build_icu(src, work, lib, 'arm-linux-gnueabihf', {'CC': 'clang-18 -mcpu=arm1176jzf-s'})
+        self.assertEqual([where for _, where, _ in ran], ['tools', 'tools', 'target', 'target'])
+        (native, _, native_env), (cross, _, cross_env) = ran[0], ran[2]
+        self.assertNotIn('CC', native_env)
+        self.assertEqual(cross_env['CC'], 'clang-18 -mcpu=arm1176jzf-s')
+        self.assertIn('--host=arm-linux-gnueabihf', cross)
+        self.assertIn('--with-cross-build=' + os.path.join(work, 'tools'), cross)
+        self.assertNotIn('--host=arm-linux-gnueabihf', native)
+        # glibc 2.26 and later has no xlocale.h
+        self.assertNotIn('xlocale.h', read(os.path.join(src, 'source', 'i18n', 'digitlst.cpp')))
+        # what prebuilt/libicu.gyp links: the empty ones are valid archives
+        gyp = read(os.path.join(ROOT, 'prebuilt', 'libicu.gyp'))
+        self.assertEqual(sorted(os.listdir(lib)), sorted(bp.ICU_LIBRARIES + bp.ICU_EMPTY))
+        for name in bp.ICU_LIBRARIES + bp.ICU_EMPTY:
+            self.assertIn('-l' + name[3:-2], gyp)
+        self.assertEqual(readb(os.path.join(lib, 'libicuuc.a')), b'built libicuuc.a')
+        self.assertEqual(readb(os.path.join(lib, 'libicule.a')), b'!<arch>\n')
+
+    def test_an_icu_library_that_was_not_made_is_an_error(self):
+        src = os.path.join(self.tmp, 'icu')
+        write(os.path.join(src, 'source', 'i18n', 'digitlst.cpp'), '')
+        self.addCleanup(setattr, bp, 'run', bp.run)
+        bp.run = lambda *args: None
+        with self.assertRaises(SystemExit):
+            bp.build_icu(src, os.path.join(self.tmp, 'work'), self.tmp, 'arm-linux-gnueabihf', {})
+
+    # --- the workflow --------------------------------------------------
+
+    def test_every_platform_has_a_row_in_the_workflow(self):
+        self.assertEqual(sorted(bp.CI_ROWS), sorted(bp.TARGETS))
+        self.assertEqual([r['platform'] for r in bp.plan()], list(bp.CI_ROWS))
+        for row in bp.plan():
+            self.assertRegex(row['os'], r'^(ubuntu|macos|windows)-')
+            if 'setup' in row:
+                self.assertTrue(os.path.isfile(os.path.join(ROOT, row['setup'])), row['setup'])
+
+    def test_plan_prints_the_platforms_named(self):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            bp.main(['build_prebuilts.py', 'plan', 'linux-armv6'])
+        rows = json.loads(out.getvalue())
+        self.assertEqual([r['platform'] for r in rows], ['linux-armv6'])
+        self.assertEqual(rows[0]['setup'], 'tools/raspbian_sysroot.py')
+        with self.assertRaises(SystemExit):
+            bp.plan(['linux-armv6', 'amiga'])
+
     # --- targets -------------------------------------------------------
 
     def test_every_target_lands_where_the_gyp_files_link(self):
@@ -255,7 +385,7 @@ class BuildPrebuiltsTest(unittest.TestCase):
             if spec['kind'] == 'mac':
                 self.assertTrue({'mac-x86_64', 'mac-arm64'} <= dispatched)
             else:
-                self.assertIn(platform, dispatched)
+                self.assertIn(bp.SAME_CONFIGURATION.get(platform, platform), dispatched)
 
     def test_unknown_platform_is_refused(self):
         with self.assertRaises(SystemExit):

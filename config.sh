@@ -56,6 +56,7 @@ The currently-supported PLATFORMs are:
   linux-x86
   linux-x86_64
   linux-arm
+  linux-armv6
   linux-arm64
   linux-riscv64
   haiku-x86_64
@@ -81,7 +82,10 @@ guess_platform () {
         i*86|x86)
           echo "linux-x86"
           return 0 ;;
-        armv6l|armv7l|arm)
+        armv6l)
+          echo "linux-armv6"
+          return 0 ;;
+        armv7l|arm)
           echo "linux-arm"
           return 0 ;;
         aarch64|arm64)
@@ -185,6 +189,7 @@ case ${PLATFORM} in
   linux-x86) ;;
   linux-x86_64) ;;
   linux-arm) ;;
+  linux-armv6) ;;
   linux-arm64) ;;
   linux-riscv64) ;;
   haiku-x86_64) ;;

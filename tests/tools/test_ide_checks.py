@@ -85,6 +85,18 @@ class TheStartTest(unittest.TestCase):
         self.assertEqual(ide_smoke.where_it_is(1, platform='win32'), '')
         self.assertGreater(ide_smoke.IDE_TIMEOUT, ide_smoke.SAMPLE_BEFORE + 60)
 
+    def test_it_looks_once_the_toolbar_and_the_palette_have_their_places(self):
+        # on an emulated Raspberry Pi Zero it looked before that, and said
+        # that the toolbar's buttons overlap
+        import ide_smoke
+        report = re.search(r'\non smokeReport\n.*?\nend smokeReport\n', ide_smoke.SMOKE_SCRIPT, re.S).group(0)
+        waited = re.findall(r'the pendingMessages contains ",(\w+),"', report)
+        with open(os.path.join(ROOT, 'ide', 'Tools', 'Toolset', 'libraries', 'oxtbtoolbar.livecodescript'),
+                  encoding='utf-8') as f:
+            sent = re.findall(r'^ *send "(\w+)" to me in 0 milliseconds$', f.read(), re.M)
+        self.assertEqual(sorted(waited), sorted(sent))
+        self.assertLess(report.index('pendingMessages'), report.index('OXTB7_SMOKE_OUT'))
+
     def test_an_ide_that_ends_gives_its_log_and_code(self):
         import ide_smoke
         log, code = ide_smoke.run_ide(sys.executable, os.getcwd(), dict(os.environ, OXTB7_SMOKE_STACK='-V'))

@@ -7,6 +7,10 @@
 # also publishes them as that release of this repository; then put the
 # printed lines in prebuilt/versions/oxtb7.
 #
+# Run by hand with platforms named, it builds only those: the new release
+# takes every other asset from the previous one as it is, so their lines in
+# prebuilt/versions/oxtb7, and every other platform's builds, do not change.
+#
 # Safe: the only right it holds beyond reading is contents: write, and only
 # the publish job (run by hand from a branch of this repository) gets it.
 # Nothing from a fork's pull request runs with it.
@@ -25,6 +29,10 @@ on:
         description: 'Publish as this release (prebuilts-N); empty only builds'
         required: false
         default: ''
+      platforms:
+        description: 'Build only these (linux-armv6, ...) and keep the others as they are; empty builds all'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -34,25 +42,31 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The platforms to build, each with its runner and what to install on it
+  # (CI_ROWS in tools/build_prebuilts.py)
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      rows: ${{ steps.plan.outputs.rows }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - id: plan
+        env:
+          PLATFORMS: ${{ inputs.platforms }}
+        run: |
+          rows="$(python3 tools/build_prebuilts.py plan $PLATFORMS)"
+          echo "rows=$rows" | tee -a "$GITHUB_OUTPUT"
+
   build:
+    needs: plan
     name: ${{ matrix.platform }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { platform: linux-x86_64, os: ubuntu-24.04 }
-          - { platform: linux-arm64, os: ubuntu-24.04-arm }
-          - { platform: linux-x86, os: ubuntu-24.04, apt: gcc-multilib }
-          - { platform: linux-arm, os: ubuntu-24.04, apt: gcc-arm-linux-gnueabihf libc6-dev-armhf-cross }
-          - { platform: mac, os: macos-15 }
-          - { platform: win32-x64, os: windows-2022, msvc: x64 }
-          - { platform: win32-x86, os: windows-2022, msvc: amd64_x86 }
-          # Cross-compiled on Linux: FreeBSD with clang against a FreeBSD
-          # 14.2 sysroot, Haiku with Haiku's GCC against R1/beta5
-          - { platform: freebsd-x86_64, os: ubuntu-24.04, apt: clang-18 lld-18 llvm-18 zstd, setup: tools/freebsd_sysroot.py }
-          - { platform: haiku-x86_64, os: ubuntu-24.04, apt: zstd, setup: tools/haiku_sysroot.py }
+        include: ${{ fromJSON(needs.plan.outputs.rows) }}
     steps:
       - uses: actions/checkout@v7
 
@@ -105,7 +119,7 @@ jobs:
       - name: The previous prebuilt release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 tools/prebuilts.py fetch $(python3 tools/prebuilts.py list)
+        run: python3 tools/prebuilts.py fetch --all
 
       - uses: actions/download-artifact@v7
         with:
@@ -113,10 +127,19 @@ jobs:
           path: ${{ runner.temp }}/built
 
       - name: Assemble and pack
+        env:
+          PLATFORMS: ${{ inputs.platforms }}
         run: |
-          python3 tools/build_prebuilts.py assemble prebuilt "$RUNNER_TEMP/prebuilt-new" "$RUNNER_TEMP"/built/built-*
+          set -o pipefail
           mkdir -p "$RUNNER_TEMP/dist"
-          python3 tools/prebuilts.py pack "$RUNNER_TEMP/prebuilt-new" "$RUNNER_TEMP/dist" | tee "$RUNNER_TEMP/dist/SHA256SUMS.txt"
+          if [ -n "$PLATFORMS" ]; then
+            new=prebuilt
+            python3 tools/build_prebuilts.py add "$new" "$RUNNER_TEMP"/built/built-*
+          else
+            new="$RUNNER_TEMP/prebuilt-new"
+            python3 tools/build_prebuilts.py assemble prebuilt "$new" "$RUNNER_TEMP"/built/built-*
+          fi
+          python3 tools/prebuilts.py pack "$new" "$RUNNER_TEMP/dist" $PLATFORMS | tee "$RUNNER_TEMP/dist/SHA256SUMS.txt"
           cp prebuilt/licenses/* "$RUNNER_TEMP/dist/" 2>/dev/null || true
 
       - uses: actions/upload-artifact@v7
@@ -141,11 +164,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.release }}
+          PLATFORMS: ${{ inputs.platforms }}
         run: |
           case "$TAG" in prebuilts-[0-9]*) ;; *) echo "release must be prebuilts-N"; exit 1 ;; esac
+          made="built by tools/build_prebuilts.py from prebuilt/versions/sources at $GITHUB_SHA"
+          if [ -n "$PLATFORMS" ]; then
+            notes="The libraries for $PLATFORMS are $made; every other asset is the previous release's, unchanged."
+          else
+            notes="OpenSSL and curl $made; ICU as in the previous release."
+          fi
           gh release create "$TAG" dist/*.tar.xz dist/SHA256SUMS.txt \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
             --title "Prebuilt libraries $TAG" \
-            --notes "OpenSSL and curl built by tools/build_prebuilts.py from prebuilt/versions/sources at $GITHUB_SHA; ICU as in the previous release. SHA-256 of each asset in SHA256SUMS.txt."
+            --notes "$notes SHA-256 of each asset in SHA256SUMS.txt."
           echo "Put these lines in prebuilt/versions/oxtb7, with: release $TAG"
           cat dist/SHA256SUMS.txt

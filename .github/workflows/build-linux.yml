@@ -1,12 +1,14 @@
-# Builds the OXTB7 engines and externals for Linux x86_64, arm64, x86 and arm with
+# Builds the OXTB7 engines and externals for Linux x86_64, arm64, x86, arm and
+# armv6 (the Raspberry Pi 1 and Zero) with
 # tools/build-linux.sh, the script developers run, makes the portable IDE
 # folder with tools/package.py, starts that IDE under a virtual display
 # (tools/ci/ide_smoke.py), compiles its scripts and runs the IDE tests
 # with its engine (tools/ci/ide_checks.py), and keeps both as artifacts.
-# On x86_64, arm64 and x86 it also runs LiveCode 7's engine tests, tests/lcs
-# (tools/ci/lcs_tests.py).
+# On x86_64, arm64, x86 and armv6 it also runs LiveCode 7's engine tests,
+# tests/lcs (tools/ci/lcs_tests.py).
 #
-# Ubuntu 24.04 with GCC 13, the toolchain OXT Lite 7's Linux builds used.
+# Ubuntu 24.04 with GCC 13, the toolchain OXT Lite 7's Linux builds used;
+# armv6 with clang 18, against Raspberry Pi OS's packages.
 # The prebuilt OpenSSL, Curl and ICU libraries come from the release named
 # in prebuilt/versions/oxtb7.
 
@@ -61,9 +63,16 @@ jobs:
             multiarch: armhf
             ports: true
             extra: gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf qemu-user-static binfmt-support
+          # 32-bit ARM for the Raspberry Pi 1 and Zero (armv6 hard float),
+          # which do not run the build above. Cross-compiled against the
+          # Raspberry Pi OS packages tools/raspbian_sysroot.py fetches.
+          - arch: armv6
+            runner: ubuntu-24.04
+            extra: clang-18 binutils-arm-linux-gnueabihf qemu-user-static binfmt-support
     steps:
       - name: Install the build tools and libraries
         env:
+          ARCH: ${{ matrix.arch }}
           MULTIARCH: ${{ matrix.multiarch }}
           PORTS: ${{ matrix.ports }}
           EXTRA: ${{ matrix.extra }}
@@ -85,6 +94,10 @@ jobs:
             fi
             sudo dpkg --add-architecture "$MULTIARCH"
             libs="$(for p in $libs; do printf '%s:%s ' "$p" "$MULTIARCH"; done)"
+          fi
+          if [ "$ARCH" = armv6 ]; then
+            # built and run with Raspberry Pi OS's libraries, none of Ubuntu's
+            libs=
           fi
           sudo apt-get update -qq
           # --force-overwrite: Ubuntu 24.04's i386 and amd64 pango -dev
@@ -110,6 +123,26 @@ jobs:
           path: prebuilt/downloads
           key: prebuilts-linux-${{ matrix.arch }}-${{ hashFiles('prebuilt/versions/oxtb7') }}
 
+      # The tests run the armv6 engines on the processor of the Raspberry Pi
+      # 1 and Zero, an ARM1176, with Raspberry Pi OS's libraries. (qemu by
+      # itself has the instructions of every ARM processor, and would run an
+      # engine that ends with "Illegal instruction" on those boards.)
+      - name: Run ARM programs as a Raspberry Pi Zero
+        if: matrix.arch == 'armv6'
+        run: |
+          ls /proc/sys/fs/binfmt_misc/qemu-arm
+          echo "QEMU_CPU=arm1176" >> "$GITHUB_ENV"
+          echo "QEMU_LD_PREFIX=$PWD/prebuilt/raspbian-sysroot" >> "$GITHUB_ENV"
+
+      - name: Cache the Raspberry Pi OS packages
+        if: matrix.arch == 'armv6'
+        uses: actions/cache@v6
+        with:
+          path: |
+            prebuilt/raspbian-sysroot
+            raspbian-newest
+          key: raspbian-${{ hashFiles('tools/raspbian_sysroot.py', 'tools/raspbian-archive-key.asc') }}
+
       - name: Build
         # The release that holds the prebuilt libraries is read with the
         # workflow's own read-only token while the repository is private.
@@ -125,11 +158,27 @@ jobs:
       # tools/ci/lcs-tests-baseline.txt and, for what fails with one
       # build's engine only, lcs-tests-baseline-linux-<arch>.txt. A
       # failure in neither fails the build. (Not on 32-bit ARM, whose
-      # engine runs under qemu, started again for each test file.)
+      # engine runs under qemu, started again for each test file; armv6's
+      # run in the next step.)
       - name: LiveCode Script tests
-        if: matrix.arch != 'arm'
+        if: matrix.arch != 'arm' && matrix.arch != 'armv6'
         timeout-minutes: 20
         run: python3 tools/ci/lcs_tests.py linux-${{ matrix.arch }}-bin/standalone-community --platform linux-${{ matrix.arch }} --log lcs-tests.log
+
+      # The other steps run armv6 on the oldest Raspberry Pi OS it is for;
+      # this one, and one that starts the IDE, on the newest. Dates after
+      # 2038 convert there as in the other builds (sysunxdate.cpp looks up
+      # the C library's conversions when the engine runs), and Debian 13
+      # gave its 32-bit ARM libraries 64-bit times.
+      - name: Server smoke test and LiveCode Script tests on the newest Raspberry Pi OS
+        if: matrix.arch == 'armv6'
+        timeout-minutes: 30
+        env:
+          QEMU_LD_PREFIX: ${{ github.workspace }}/raspbian-newest
+        run: |
+          python3 tools/raspbian_sysroot.py raspbian-newest --suite trixie
+          python3 tools/ci/check_build_output.py linux-armv6-bin --server-test
+          python3 tools/ci/lcs_tests.py linux-armv6-bin/standalone-community --platform linux-armv6 --log lcs-tests.log
 
       - name: Upload the LiveCode Script tests' log
         if: always() && matrix.arch != 'arm'
@@ -203,6 +252,26 @@ jobs:
           xvfb-run -a -s "-screen 0 1280x800x24"
           python3 tools/ci/ide_smoke.py OXTB7-linux-${{ matrix.arch }} linux-${{ matrix.arch }}-bin
           --shots screens
+
+      - name: Start the IDE on the newest Raspberry Pi OS
+        if: matrix.arch == 'armv6'
+        env:
+          QEMU_LD_PREFIX: ${{ github.workspace }}/raspbian-newest
+        run: >
+          xvfb-run -a -s "-screen 0 1280x800x24"
+          python3 tools/ci/ide_smoke.py OXTB7-linux-armv6 linux-armv6-bin
+          --shots screens/newest
+
+      # Save as Standalone, as a user would, for the Raspberry Pi 1 and Zero
+      - name: Build a standalone for the Raspberry Pi 1 and Zero and start it
+        if: matrix.arch == 'armv6'
+        run: |
+          xvfb-run -a -s "-screen 0 1280x800x24" python3 tools/ci/standalone_smoke.py \
+            build OXTB7-linux-armv6 linux-armv6-bin "Linux armv6-hf" pi-app
+          python3 tools/armv6_check.py pi-app
+          OXTB7_APP_REPORT="$PWD/pi-report.txt" \
+            timeout 120 xvfb-run -a pi-app/OXTB7Smoke/OXTB7Smoke
+          python3 tools/ci/standalone_smoke.py check pi-app/OXTB7Smoke pi-report.txt "Linux armv6-hf"
 
       # pictures of the toolbar, the Tools palette and the About box, in a
       # light and a dark desktop, to look at

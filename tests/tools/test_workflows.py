@@ -91,10 +91,13 @@ class DarkModeTest(unittest.TestCase):
                             ('linux', '--shots screens')):
             text = read('build-%s.yml' % name)
             smoke = [l for l in text.splitlines() if 'tools/ci/ide_smoke.py' in l and not l.lstrip().startswith('#')]
-            self.assertEqual(len(smoke), 1, name)
-            # (Linux's run goes on to the next line of a folded block)
-            at = text.index(smoke[0])
-            self.assertIn(flags, text[at:at + len(smoke[0]) + 80], name)
+            # (Linux's second is of the Raspberry Pi 1 and Zero's build, on
+            # another Raspberry Pi OS)
+            self.assertEqual(len(smoke), 2 if name == 'linux' else 1, name)
+            for line in smoke:
+                # (Linux's run goes on to the next line of a folded block)
+                at = text.index(line)
+                self.assertIn(flags, text[at:at + len(line) + 80], name)
             self.assertRegex(text, r'name: screens-%s' % name)
             self.assertIn('path: screens', text)
 

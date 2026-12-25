@@ -22,7 +22,8 @@ OXTB7 is released: the newest version for every platform is on
 [OXTB7's site](https://sethmorrowsoftware.github.io/OXTB7/), and
 [CHANGELOG.md](CHANGELOG.md) says what each release changed. It runs on
 Windows, macOS (Apple Silicon and Intel), Linux (x86_64, 32-bit x86, ARM64
-and 32-bit ARM, with a SteamOS runtime), FreeBSD and Haiku.
+and 32-bit ARM, the Raspberry Pi 1 and Zero included, with a SteamOS
+runtime), FreeBSD and Haiku.
 
 What every change is held to:
 

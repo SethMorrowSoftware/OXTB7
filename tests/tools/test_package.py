@@ -4,6 +4,7 @@ python3 -m unittest discover -s tests/tools"""
 import contextlib
 import io
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -12,6 +13,7 @@ from contextlib import redirect_stdout
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'tools'))
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'tools', 'ci'))
 import package  # noqa: E402
@@ -103,6 +105,20 @@ class PackageTest(unittest.TestCase):
         runtime = os.path.join(out, 'Runtime', 'Linux', 'arm64')
         self.assertEqual(read(os.path.join(runtime, 'Standalone')), 'built standalone-community')
         self.assertTrue(os.path.isfile(os.path.join(runtime, 'Support', 'revsecurity.so')))
+
+    def test_the_two_32_bit_arm_packages_have_the_runtime_folders_the_ide_reads(self):
+        # LiveCode's own name for the Raspberry Pi's engine is ARMv6-HF; the
+        # ARMv7 one, which a Raspberry Pi 1 or Zero cannot run, is another
+        with open(os.path.join(ROOT, 'ide', 'Tools', 'Toolset', 'libraries',
+                               'revsaveasstandalone.livecodescript'), encoding='utf-8', errors='replace') as f:
+            script = f.read()
+        for arch, folder in (('armv6', 'armv6-hf'), ('arm', 'armv7-hf')):
+            out = self.run_package(self.make_bin('linux-%s-bin' % arch))
+            runtime = os.path.join(out, 'Runtime', 'Linux')
+            self.assertEqual(os.listdir(runtime), [folder])
+            self.assertEqual(read(os.path.join(runtime, folder, 'Standalone')), 'built standalone-community')
+            self.assertIn('"/Linux/%s/Standalone"' % folder, script)
+            shutil.rmtree(out)
 
     def test_windows_package(self):
         out = self.run_package(self.make_bin('win-x64-bin'))

@@ -257,6 +257,14 @@ class PlatformBaseline(unittest.TestCase):
         self.assertEqual(lcs_tests.read_baseline(path),
                          {'core/engine/localproperties: TestCenturyCutOff': False})
 
+    def test_the_raspberry_pi_zeros_names_tests_there_are(self):
+        known = lcs_tests.read_baseline(lcs_tests.platform_baseline(lcs_tests.BASELINE, 'linux-armv6'))
+        self.assertIn('core/engine/engine: TestProcessor', known)
+        for name in known:
+            script, test = name.split(': ')
+            with open(os.path.join(ROOT, 'tests', 'lcs', script + '.livecodescript'), encoding='utf-8') as f:
+                self.assertIn('\non %s\n' % test, f.read(), name)
+
     def test_a_build_with_none_has_none(self):
         self.assertIsNone(lcs_tests.platform_baseline(lcs_tests.BASELINE, 'linux-x86_64'))
         self.assertIsNone(lcs_tests.platform_baseline(lcs_tests.BASELINE, None))

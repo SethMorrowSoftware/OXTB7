@@ -54,12 +54,22 @@ X11_PLATFORMS = ('linux', 'freebsd', 'haiku')
 #                        at each size, alone and with more text after them
 #                        in the same run: their glyphs must be the same
 SMOKE_SCRIPT = '''
+local sWaited = 0
+
 on openStack
   send "smokeReport" to me in 3 seconds
 end openStack
 
 on smokeReport
   local tOut
+  -- on a slow machine (an emulated Raspberry Pi Zero) 3 seconds are over
+  -- before the IDE has started: the messages in which the toolbar and the
+  -- Tools palette get their places are still waiting, behind this one
+  if sWaited < 60 and (the pendingMessages contains ",oxtbToolbarLayoutAll," or the pendingMessages contains ",oxtbToolsModern,") then
+    add 1 to sWaited
+    send "smokeReport" to me in 1 second
+    exit smokeReport
+  end if
   put the version & cr & the externals of stack "home" into tOut
   put tOut into URL ("binfile:" & $OXTB7_SMOKE_OUT)
   if $OXTB7_SMOKE_DARK is "1" then
