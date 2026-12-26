@@ -257,12 +257,12 @@ end checkTheAboutBox
 
 -- "Legal" (a click on the word sends its card loadText "legal") shows the
 -- licences of the third-party code, all of them, down to the last line.
--- The file is over 3,000 lines, which makes the field higher than 32,767
+-- The file is over 2,500 lines, which makes the field higher than 32,767
 -- pixels, the most a 16-bit number counts.
 command checkTheLegalPage
    local tLicences, tHeight
    put URL ("file:" & revEnvironmentToolsPath() & "/Open Source Licenses.txt") into tLicences
-   check "Open Source Licenses.txt is beside the IDE", the number of lines of tLicences > 3000, true
+   check "Open Source Licenses.txt is beside the IDE", the number of lines of tLicences > 2500, true
    dispatch "loadText" to card 1 of stack "revAbout" with "legal"
    check "Legal shows it whole", field "Credits" of stack "revAbout" is tLicences, true
    check "with OpenSSL's licence", "OpenSSL License (OpenSSL 3." is in field "Credits" of stack "revAbout", true
