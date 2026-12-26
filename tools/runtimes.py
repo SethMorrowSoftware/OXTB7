@@ -15,6 +15,9 @@ from there (revEngineCheck and revUserRuntimeFallback in
 revsaveasstandalone.livecodescript); the IDE's own engines stay as they
 are.
 
+The licences the engines are under come along, in Runtime/Licenses: the
+files each IDE download has at its top (LICENCES).
+
 File modes and symbolic links are kept, so the engines stay executable.
 The same file from two downloads (the macOS download has its universal
 Standalone.app under both x86-64 and arm64) is written once; two
@@ -28,6 +31,11 @@ import sys
 import tarfile
 import zipfile
 
+# The licence files at the top of an IDE download: the GPL (with LiveCode
+# Ltd's exception), and the licences of the third-party code in the engines.
+LICENCES = ('License Agreement.txt', 'Open Source Licenses.txt')
+LICENCE_FOLDER = 'Runtime/Licenses'
+
 README = '''Standalone engines for every platform OXTB7 builds for.
 
 Unzip this into your OXTB folder, so that its Runtime folder sits there:
@@ -40,12 +48,22 @@ Then File > Standalone Application Settings offers each platform below,
 and Save as Standalone builds from these engines. The engines that came
 with OXTB7 itself are used first for your own platform.
 
+OXTB7 is free software, under the GNU General Public License, version 3
+(Runtime/Licenses/License Agreement.txt). The licenses of the other code in
+these engines are in Runtime/Licenses/Open Source Licenses.txt. The source of
+OXTB7 is at the tag of each release in
+https://github.com/SethMorrowSoftware/OXTB7
+
 '''
 
 
 def _entry(platform_path):
-    """Runtime/... from a path in a download, or None when not in Runtime."""
+    """Runtime/... from a path in a download, or None when it is neither in
+    Runtime nor one of the download's licence files."""
     parts = platform_path.replace('\\', '/').split('/')
+    # at the top of the package's folder, or in the app's Contents/Tools
+    if parts[-1] in LICENCES and (len(parts) == 2 or parts[1:-1] == ['Contents', 'Tools']):
+        return '%s/%s' % (LICENCE_FOLDER, parts[-1])
     if 'Runtime' not in parts:
         return None
     i = parts.index('Runtime')
@@ -152,8 +170,11 @@ def main(argv):
         print(__doc__)
         return 2
     files = gather(argv[1])
-    if not files:
+    if not engines(files):
         raise SystemExit('no Runtime folder in any download in %s' % argv[1])
+    missing = [n for n in LICENCES if '%s/%s' % (LICENCE_FOLDER, n) not in files]
+    if missing:
+        raise SystemExit('no %s in any download in %s' % (' or '.join(missing), argv[1]))
     found = write(files, argv[2])
     print('%s: %d files, engines for %s' % (argv[2], len(files), ', '.join(found)))
     return 0

@@ -11,8 +11,8 @@ script "oxtb7HelpMenuTest"
 --    oxtb7 -ui tests/ide/help-menu.livecodescript
 --
 --    OXTB7_TOOLSET   the Toolset folder tested
---    OXTB7_TEST_OUT  file to write the results to: a PASS or FAIL line
---                    for each check, then DONE
+--    OXTB7_TEST_OUT  file to write the results to: a PASS, FAIL or SKIP
+--                    line for each check, then DONE
 
 local sOut, sPicked, sNoDocumentation
 
@@ -252,7 +252,41 @@ command checkTheAboutBox
    check "About is in the look's colour", the textColor of char 1 to 5 of field "displayData" of stack "revAbout", \
          value("oxtbAccent()", stack "oxtbHelp")
    check "and not LiveCode's green", "135,183,43" is in the htmlText of field "displayData" of stack "revAbout", false
+   checkTheLegalPage
 end checkTheAboutBox
+
+-- "Legal" (a click on the word sends its card loadText "legal") shows the
+-- licences of the third-party code, all of them, down to the last line.
+-- The file is over 3,000 lines, which makes the field higher than 32,767
+-- pixels, the most a 16-bit number counts.
+command checkTheLegalPage
+   local tLicences, tHeight
+   put URL ("file:" & revEnvironmentToolsPath() & "/Open Source Licenses.txt") into tLicences
+   check "Open Source Licenses.txt is beside the IDE", the number of lines of tLicences > 3000, true
+   dispatch "loadText" to card 1 of stack "revAbout" with "legal"
+   check "Legal shows it whole", field "Credits" of stack "revAbout" is tLicences, true
+   check "with OpenSSL's licence", "OpenSSL License (OpenSSL 3." is in field "Credits" of stack "revAbout", true
+   if measureText("Words to measure", me) > 0 then
+      -- (a field has a height to scroll only while its stack is open)
+      lock messages
+      go invisible stack "revAbout"
+      put the formattedHeight of field "Credits" of stack "revAbout" into tHeight
+      set the vScroll of field "Credits" of stack "revAbout" to tHeight
+      check "it is higher than 32,767 pixels", tHeight > 32767, true
+      check "and scrolls to its end", the vScroll of field "Credits" of stack "revAbout" > \
+            tHeight - the height of field "Credits" of stack "revAbout" - 32, true
+      set the vScroll of field "Credits" of stack "revAbout" to 0
+      close stack "revAbout"
+      unlock messages
+   else
+      -- with -ui the engine on Windows loads no fonts, and no line has a
+      -- height (tools/ci/ide_checks.py takes a SKIP on Windows only)
+      put "SKIP and scrolls to its end: this engine measures no text with -ui" & return after sOut
+   end if
+   dispatch "loadText" to card 1 of stack "revAbout" with "about"
+   check "and About brings the credits back", \
+         "https://github.com/SethMorrowSoftware/OXTB7" is in field "Credits" of stack "revAbout", true
+end checkTheLegalPage
 
 -- whether a field's text, unwrapped, is no wider than the field
 function fitsOnOneLine pField

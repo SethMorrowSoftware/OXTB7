@@ -25,9 +25,16 @@ changes to that folder first).
 
 The build machine's libraries are used (CI installs libgtk2.0-0), so the
 runtime matches the engine it was built with.
+
+Those libraries are other people's, and a SteamOS standalone hands them on
+again, so lib/licenses goes with them: the copyright file of the Ubuntu (or
+Debian) package each came from, the licence texts those files name, and a
+README.txt that says which package that is and where its source is. A
+library whose package or licence cannot be found stops the script.
 """
 
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -88,6 +95,18 @@ STEAMOS_HAS = {
 LOADERS = ('ani', 'bmp', 'gif', 'ico', 'jpeg', 'png', 'pnm', 'qtif', 'tga',
            'xbm', 'xpm')
 LOADER_DIR = 'gdk-pixbuf-2.0/2.10.0'
+
+# lib/licenses, and where a Debian or Ubuntu machine keeps what goes in it.
+LICENCE_DIR = 'licenses'
+DOC_DIR = '/usr/share/doc'
+COMMON_LICENCES = '/usr/share/common-licenses'
+OS_RELEASE = '/etc/os-release'
+# Where each distribution keeps the source of every version of its packages:
+# os-release ID -> (its name, the page of a source package and version)
+SOURCE_PAGES = {
+    'ubuntu': ('Ubuntu', 'https://launchpad.net/ubuntu/+source/%s/%s'),
+    'debian': ('Debian', 'https://snapshot.debian.org/package/%s/%s/'),
+}
 
 
 def needed(path):
@@ -162,6 +181,104 @@ def relative_cache(cache_text, kept):
     return '\n'.join(out)
 
 
+def distribution():
+    """(name, source page pattern) of the build machine's distribution, from
+    SOURCE_PAGES: its own, or that of the one it is made from."""
+    ids = []
+    try:
+        with open(OS_RELEASE, encoding='utf-8') as f:
+            values = dict(re.findall(r'^(ID|ID_LIKE)="?([^"\n]*)"?$', f.read(), re.M))
+        ids = (values.get('ID', '') + ' ' + values.get('ID_LIKE', '')).split()
+    except OSError:
+        pass
+    for i in ids:
+        if i in SOURCE_PAGES:
+            return SOURCE_PAGES[i]
+    raise SystemExit('the source of the GTK 2 stack is known for %s only, not for %s'
+                     % (' and '.join(name for name, _ in SOURCE_PAGES.values()),
+                        ids[0] if ids else 'this machine'))
+
+
+def _query(*command):
+    try:
+        return subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                              universal_newlines=True).stdout
+    except FileNotFoundError:
+        raise SystemExit('no %s here: the packages the libraries came from cannot be read'
+                         % command[0])
+
+
+def package_of(path):
+    """(package, source package, source version) of the Debian or Ubuntu
+    package a file came from, or None when it came from none."""
+    names = [path]
+    if path.startswith('/usr/lib/'):
+        names.append(path[len('/usr'):])  # a package from before /lib moved into /usr
+    for name in names:
+        for line in _query('dpkg', '-S', name).splitlines():
+            owner, sep, owned = line.partition(': ')
+            if not sep or owned != name or owner.startswith('diversion '):
+                continue
+            owner = owner.split(', ')[0]
+            source = _query('dpkg-query', '-W', '-f', '${source:Package} ${source:Version}', owner)
+            if len(source.split()) == 2:
+                return (owner.split(':')[0],) + tuple(source.split())
+    return None
+
+
+def write_licences(lib, files):
+    """Write lib/licenses for the files copied into lib: {name in lib: the
+    path it was copied from}. Returns the names of the packages."""
+    name, page = distribution()
+    packages = {}
+    for file, path in sorted(files.items()):
+        package = package_of(os.path.realpath(path))
+        if package is None:
+            raise SystemExit('%s came from no package: its licence is not known' % path)
+        packages.setdefault(package, []).append(file)
+
+    folder = os.path.join(lib, LICENCE_DIR)
+    os.makedirs(folder)
+    readme = [
+        'The libraries in this lib folder',
+        '',
+        'SteamOS has no GTK 2, so OXTB7 brings it here for its standalones. OXTB7 did not',
+        "build these libraries: they are %s's, unchanged. A standalone for SteamOS" % name,
+        'carries them, so leave this folder in it.',
+        '',
+        'Each entry names a package, the files that came from it, the file here with its',
+        'copyright and license, and where its source is.',
+        '',
+    ]
+    texts = set()
+    for package, source, version in sorted(packages):
+        notice = os.path.join(DOC_DIR, package, 'copyright')
+        if not os.path.isfile(notice):
+            raise SystemExit('%s has no copyright file: %s' % (package, notice))
+        with open(notice, encoding='utf-8') as f:
+            text = f.read()
+        # (a name that ends a sentence has its full stop)
+        texts.update(m.rstrip('.') for m in
+                     re.findall(re.escape(COMMON_LICENCES) + r'/([\w.+-]+)', text))
+        with open(os.path.join(folder, package + '.txt'), 'w', encoding='utf-8', newline='\n') as f:
+            f.write(text)
+        readme += [package] + ['  ' + n for n in packages[(package, source, version)]]
+        readme += ['  Copyright and license: %s.txt' % package,
+                   '  Source: %s %s' % (source, version),
+                   '          ' + page % (source, version), '']
+    for text in sorted(texts):
+        path = os.path.join(COMMON_LICENCES, text)
+        if not os.path.isfile(path):
+            raise SystemExit('the licence text %s is not here' % path)
+        shutil.copyfile(path, os.path.join(folder, text + '.txt'))
+    if texts:
+        readme += ['The licenses that those files say are in %s are here:' % COMMON_LICENCES,
+                   ', '.join(t + '.txt' for t in sorted(texts)) + '.', '']
+    with open(os.path.join(folder, 'README.txt'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write('\n'.join(readme))
+    return sorted(package for package, _, _ in packages)
+
+
 def runtime_arch(package):
     linux = os.path.join(package, 'Runtime', 'Linux')
     if not os.path.isdir(linux):
@@ -217,6 +334,10 @@ def make(package, libdir=None):
     with open(os.path.join(lib, LOADER_DIR, 'loaders.cache'), 'w', encoding='utf-8',
               newline='\n') as f:
         f.write(relative_cache(text, kept))
+    files = dict(libs)
+    for loader in loaders:
+        files['%s/loaders/%s' % (LOADER_DIR, os.path.basename(loader))] = loader
+    write_licences(lib, files)
     standalone = os.path.join(target, 'Standalone')
     os.chmod(standalone, os.stat(standalone).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
     return target, sorted(libs), sorted(kept)

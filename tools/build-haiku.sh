@@ -120,20 +120,24 @@ helper haiku_ui_color.cpp libhaiku_ui_color.so "" "-lbe -lroot"
 helper haiku_audio_player.cpp libhaiku_audio.so "" "-lmedia -lbe -lroot"
 helper haiku_video_player.cpp libhaiku_video.so "" "-lmedia -lbe -lroot"
 
-# OXT Lite 7's X11 and XRender supplements for Xlibe (from the prebuilt
-# release's src/ folder)
-for supp in x11_supplement:libX11_supplement.so xrender_supplement:libXrender_supplement.so \
-            cairo_xlib_stubs:libcairo_xlib_stubs.so; do
-    src="$PREBUILT/src/${supp%%:*}.c"
-    if [ -f "$src" ]; then
-        "$CC" -fPIC -shared -O2 --sysroot="$SYSROOT" $HAIKU_INCLUDES \
-            -I"$ROOT/thirdparty/headers/linux/include" \
-            -I"$ROOT/thirdparty/headers/linux/include/cairo" \
-            -I"$ROOT/thirdparty/libcairo/src" -I"$ROOT/thirdparty/libfreetype/include" \
-            -o "$LIB/${supp##*:}" "$src"
-        echo "   lib/${supp##*:}"
-    fi
-done
+# What Xlibe does not have of X11 (thirdparty/haiku-runtime/src): OXT Lite
+# 7's supplements, and stand-ins for XRender, Xft and Xinerama
+x11_library() {
+    local src="$1" out="$2"
+    shift 2
+    "$CC" -fPIC -shared -O2 --sysroot="$SYSROOT" $HAIKU_INCLUDES \
+        -I"$ROOT/thirdparty/headers/linux/include" \
+        -I"$ROOT/thirdparty/headers/linux/include/cairo" \
+        -I"$ROOT/thirdparty/libcairo/src" -I"$ROOT/thirdparty/libfreetype/include" \
+        "$@" -o "$LIB/$out" "$ROOT/thirdparty/haiku-runtime/src/$src"
+    echo "   lib/$out"
+}
+x11_library x11_supplement.c libX11_supplement.so
+x11_library xrender_supplement.c libXrender_supplement.so
+x11_library cairo_xlib_stubs.c libcairo_xlib_stubs.so
+x11_library xrender_stub.c libXrender.so -Wl,-soname,libXrender.so
+x11_library xft_stub.c libXft.so
+x11_library xinerama_stub.c libXinerama.so
 
 # OXT Lite 7's X11 and GTK 2 libraries for Haiku (thirdparty/haiku-runtime),
 # under the names the engine and each other ask for
@@ -147,6 +151,12 @@ done
   ln -sf libatk-1.0.so libatk-1.0.so.0
   ln -sf libgdk-x11-2.0.so libgdk-x11-2.0.so.0
   ln -sf libgtk-x11-2.0.so libgtk-x11-2.0.so.0 )
+
+# Their licences, and where their sources are. A standalone carries lib/, so
+# they go in it: Save as Standalone copies the whole folder
+mkdir -p "$LIB/licenses"
+cp "$ROOT"/thirdparty/haiku-runtime/licenses/*.txt "$LIB/licenses/"
+cp "$ROOT/thirdparty/libcairo/docs/COPYING-LGPL-2.1" "$LIB/licenses/LGPL-2.1.txt"
 
 # The engines' icon in Tracker and Deskbar
 RDEF="$ROOT/engine/rsrc/oxtb7-icon.rdef"

@@ -8,6 +8,7 @@ import tarfile
 import tempfile
 import unittest
 import zipfile
+from contextlib import redirect_stdout
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'tools'))
@@ -36,9 +37,13 @@ class Gather(unittest.TestCase):
             add_tar(tar, 'OXTB7-linux-x86_64/Runtime/Linux/x86-64/Standalone', b'lin', 0o755)
             add_tar(tar, 'OXTB7-linux-x86_64/Runtime/SteamOS/x86-64/Standalone', b'lin', 0o755)
             add_tar(tar, 'OXTB7-linux-x86_64/Runtime/SteamOS/x86-64/lib/libgtk-x11-2.0.so.0', b'gtk', 0o755)
+            add_tar(tar, 'OXTB7-linux-x86_64/Runtime/SteamOS/x86-64/lib/licenses/README.txt', b'whose')
+            add_tar(tar, 'OXTB7-linux-x86_64/License Agreement.txt', b'the GPL')
+            add_tar(tar, 'OXTB7-linux-x86_64/Open Source Licenses.txt', b'the others')
         with zipfile.ZipFile(os.path.join(self.dist, 'OXTB7-windows-x64.zip'), 'w') as z:
             z.writestr('OXTB7-windows-x64/oxtb7.exe', b'ide')
             z.writestr('OXTB7-windows-x64\\Runtime\\Windows\\x86-64\\Standalone.exe', b'win')
+            z.writestr('OXTB7-windows-x64/License Agreement.txt', b'the GPL')
         with zipfile.ZipFile(os.path.join(self.dist, 'OXTB7-mac.zip'), 'w') as z:
             for arch in ('x86-64', 'arm64'):
                 base = 'oxtb7.app/Contents/Tools/Runtime/Mac OS X/%s/Standalone.app/Contents/' % arch
@@ -52,6 +57,9 @@ class Gather(unittest.TestCase):
                 z.writestr(link, b'A')
             # a Runtime folder deeper in the IDE is not the package's
             z.writestr('oxtb7.app/Contents/Tools/Toolset/x/Runtime/y/Standalone', b'no')
+            z.writestr('oxtb7.app/Contents/Tools/Open Source Licenses.txt', b'the others')
+            # nor is a licence file there
+            z.writestr('oxtb7.app/Contents/Tools/Toolset/x/License Agreement.txt', b'no')
         bsd = os.path.join(self.dist, 'runtime-freebsd-x86_64', 'Runtime', 'FreeBSD', 'x86-64')
         os.makedirs(bsd)
         with open(os.path.join(bsd, 'Standalone'), 'wb') as f:
@@ -86,6 +94,42 @@ class Gather(unittest.TestCase):
             self.assertIn('FreeBSD/x86-64', readme)
         # a second run reads its own zip as no download
         self.assertEqual(runtimes.engines(runtimes.gather(self.dist))[0], 'FreeBSD/x86-64')
+
+    def test_the_licences_come_along(self):
+        out = os.path.join(self.dist, 'OXTB7-runtimes.zip')
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(runtimes.main(['', self.dist, out]), 0)
+        with zipfile.ZipFile(out) as z:
+            self.assertEqual(z.read('Runtime/Licenses/License Agreement.txt'), b'the GPL')
+            self.assertEqual(z.read('Runtime/Licenses/Open Source Licenses.txt'), b'the others')
+            # and the ones that travel with the GTK 2 of a SteamOS standalone
+            self.assertEqual(z.read('Runtime/SteamOS/x86-64/lib/licenses/README.txt'), b'whose')
+            readme = z.read('README.txt').decode()
+            for name in runtimes.LICENCES:
+                self.assertIn('Runtime/Licenses/' + name, readme)
+            self.assertIn('https://github.com/SethMorrowSoftware/OXTB7', readme)
+        # they are the files every package has at its top (tools/package.py
+        # copies all of ide/Tools)
+        for name in runtimes.LICENCES:
+            self.assertTrue(os.path.isfile(os.path.join(HERE, '..', '..', 'ide', 'Tools', name)), name)
+
+    def test_engines_without_the_licences_stop_it(self):
+        with tempfile.TemporaryDirectory() as dist:
+            with tarfile.open(os.path.join(dist, 'OXTB7-linux-x86_64.tar.gz'), 'w:gz') as tar:
+                add_tar(tar, 'OXTB7-linux-x86_64/Runtime/Linux/x86-64/Standalone', b'lin', 0o755)
+                add_tar(tar, 'OXTB7-linux-x86_64/License Agreement.txt', b'the GPL')
+            with self.assertRaises(SystemExit) as e:
+                runtimes.main(['', dist, os.path.join(dist, 'OXTB7-runtimes.zip')])
+            self.assertIn('no Open Source Licenses.txt in any download', str(e.exception))
+
+    def test_a_folder_with_no_engines_stops_it(self):
+        with tempfile.TemporaryDirectory() as dist:
+            with tarfile.open(os.path.join(dist, 'OXTB7-linux-x86_64.tar.gz'), 'w:gz') as tar:
+                for name in runtimes.LICENCES:
+                    add_tar(tar, 'OXTB7-linux-x86_64/' + name, b'text')
+            with self.assertRaises(SystemExit) as e:
+                runtimes.main(['', dist, os.path.join(dist, 'OXTB7-runtimes.zip')])
+            self.assertIn('no Runtime folder', str(e.exception))
 
     def test_two_different_files_at_one_place_stop_it(self):
         with tarfile.open(os.path.join(self.dist, 'OXTB7-linux-arm64.tar.gz'), 'w:gz') as tar:

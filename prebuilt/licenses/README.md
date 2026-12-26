@@ -11,7 +11,11 @@ OXTB7's engines link statically. Their licences:
 
 OpenSSL and curl are built by `tools/build_prebuilts.py` from the official
 sources named, with their SHA-256, in `prebuilt/versions/sources`, by the
-"Prebuilt libraries" workflow. ICU is still the set OXT Lite 7 was built
-with. The Haiku, FreeBSD and Linux RISC-V folders of the release also still
-hold the OpenSSL 1.1.1 libraries OXT Lite 7 had: nothing builds those
-platforms yet, and they need OpenSSL 3 built for them first.
+"Prebuilt libraries" workflow, and so is ICU for the Raspberry Pi 1 and Zero
+(ARMv6). ICU for the other platforms is still the set OXT Lite 7 was built
+with. The Linux RISC-V folder of the release also still holds the OpenSSL
+1.1.1 libraries OXT Lite 7 had: nothing builds that platform yet, and it
+needs OpenSSL 3 built for it first.
+
+`ide/Tools/Open Source Licenses.txt`, which every download carries, has these
+texts too.

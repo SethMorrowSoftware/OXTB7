@@ -5,10 +5,12 @@ virtual machine runners tools/ci/freebsd_vm.py and tools/ci/haiku_vm.py.
 
     python3 -m unittest discover -s tests/tools"""
 
+import ctypes
 import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -226,12 +228,86 @@ class PackageLayoutTest(Temp):
         haiku = check_build_output.expected_files('haiku-x86_64-bin')
         self.assertIn('lib/libhaiku_file_dialog.so', haiku)
         self.assertIn('lib/libhaiku_menus.so', haiku)
+        self.assertIn('lib/licenses/README.txt', haiku)
         self.assertFalse([f for f in freebsd if f.startswith('lib/')])
 
     def test_the_ide_smoke_test_treats_them_as_x11_platforms(self):
         self.assertTrue('freebsd14'.startswith(ide_smoke.X11_PLATFORMS))
         self.assertTrue('haiku1'.startswith(ide_smoke.X11_PLATFORMS))
         self.assertFalse('darwin'.startswith(ide_smoke.X11_PLATFORMS))
+
+
+class HaikuRuntimeTest(Temp):
+    """thirdparty/haiku-runtime: the X11 and GTK 2 libraries that go in lib/ on
+    Haiku, the source of those built here, and the licences of all of them."""
+    FOLDER = os.path.join(ROOT, 'thirdparty', 'haiku-runtime')
+
+    def setUp(self):
+        super().setUp()
+        self.build = read(os.path.join(ROOT, 'tools', 'build-haiku.sh'))
+        # {source file: library} that the build makes of src/
+        self.built = dict(re.findall(r'^x11_library (\S+\.c) (\S+\.so)', self.build, re.M))
+        self.readme = read(os.path.join(self.FOLDER, 'licenses', 'README.txt'))
+
+    def source(self, name):
+        return os.path.join(self.FOLDER, 'src', name)
+
+    def test_every_source_is_built_and_every_library_is_asked_for(self):
+        self.assertEqual(sorted(self.built), sorted(os.listdir(os.path.join(self.FOLDER, 'src'))))
+        for library in self.built.values():
+            self.assertIn(library, check_build_output.HAIKU_HELPERS)
+
+    def test_a_library_built_here_is_not_kept_ready_built_too(self):
+        kept = set(os.listdir(os.path.join(self.FOLDER, 'x86_64')))
+        self.assertEqual(kept & set(self.built.values()), set())
+
+    def test_every_ready_built_library_has_its_licence_and_source(self):
+        entries = [e.split('\n  ') for e in self.readme.split('\n\n') if '\n  Source: https://' in e]
+        named = [lib for e in entries for lib in e[0].split(' and ')]
+        self.assertEqual(sorted(named), sorted(os.listdir(os.path.join(self.FOLDER, 'x86_64'))))
+        there = set(os.listdir(os.path.join(self.FOLDER, 'licenses')))
+        # the one text the build takes from elsewhere
+        self.assertIn('"$ROOT/thirdparty/libcairo/docs/COPYING-LGPL-2.1" "$LIB/licenses/LGPL-2.1.txt"', self.build)
+        self.assertTrue(os.path.isfile(os.path.join(ROOT, 'thirdparty', 'libcairo', 'docs', 'COPYING-LGPL-2.1')))
+        there.add('LGPL-2.1.txt')
+        for entry in entries:
+            files = [line for line in entry if line.startswith('Copyright and license: ')]
+            self.assertEqual(len(files), 1, entry[0])
+            for name in files[0].split(': ')[1].split(', '):
+                self.assertIn(name, there)
+        self.assertEqual({'lib/licenses/' + n for n in there},
+                         {f for f in check_build_output.expected_files('haiku-x86_64-bin')
+                          if f.startswith('lib/licenses/')})
+
+    def test_gdk_finds_every_call_that_xlibe_and_haikus_cairo_lack(self):
+        with open(os.path.join(self.FOLDER, 'x86_64', 'libgdk-x11-2.0.so'), 'rb') as f:
+            wanted = set(re.findall(rb'\0((?:XRender|cairo_xlib)\w+)(?=\0)', f.read()))
+        self.assertGreater(len(wanted), 10)
+        sources = ''.join(read(self.source(name)) for name in self.built)
+        for name in sorted(wanted):
+            self.assertRegex(sources, r'(?m)^(?:[\w *]*[ *])?%s\(' % name.decode())
+
+    @unittest.skipUnless(os.name == 'posix' and shutil.which('cc'), 'needs a C compiler')
+    def test_the_stand_ins_say_that_there_is_nothing(self):
+        for stem in ('xrender', 'xft', 'xinerama'):
+            out = os.path.join(self.tmp, stem + '.so')
+            subprocess.run(['cc', '-Wall', '-Wextra', '-Wno-unused-parameter', '-Werror', '-fPIC',
+                            '-shared', '-o', out, self.source(stem + '_stub.c')], check=True)
+        numbers = [ctypes.c_int(7), ctypes.c_int(7)]
+        xrender = ctypes.CDLL(os.path.join(self.tmp, 'xrender.so'))
+        self.assertEqual(xrender.XRenderQueryExtension(None, None, None), 0)
+        self.assertEqual(xrender.XRenderQueryVersion(None, *map(ctypes.byref, numbers)), 0)
+        self.assertEqual([n.value for n in numbers], [0, 0])
+        xft = ctypes.CDLL(os.path.join(self.tmp, 'xft.so'))
+        xft.XftFontOpenName.restype = xft.XftDrawCreate.restype = ctypes.c_void_p
+        self.assertIsNone(xft.XftFontOpenName(None, 0, b'Sans'))
+        self.assertIsNone(xft.XftDrawCreate(None, 0, None, 0))
+        xinerama = ctypes.CDLL(os.path.join(self.tmp, 'xinerama.so'))
+        xinerama.XineramaQueryScreens.restype = ctypes.c_void_p
+        self.assertEqual(xinerama.XineramaIsActive(None), 0)
+        number = ctypes.c_int(7)
+        self.assertIsNone(xinerama.XineramaQueryScreens(None, ctypes.byref(number)))
+        self.assertEqual(number.value, 0)
 
 
 class VirtualMachineTest(Temp):
