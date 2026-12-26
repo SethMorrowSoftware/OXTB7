@@ -660,13 +660,15 @@ IO_stat MCObject::loadarraypropsets_legacy(MCObjectInputStream& p_stream)
 			break;
 
 		// OXTB7 (from OXT-Beyond): each set up to t_new_index is made here,
-		//   empty, for a named set later in the object to name, and each of
-		//   those takes at least a byte of the object's data. So an index
-		//   further on than the data has bytes left is damage: refuse it,
-		//   rather than make empty sets (up to four billion) until memory
-		//   runs out.
+		//   empty, for a named set later in the file to name, and each of
+		//   those takes at least a byte of the file. So an index further on
+		//   than the file has bytes left is damage: refuse it, rather than
+		//   make empty sets (up to four billion) until memory runs out. (Not
+		//   the bytes left of this block: the named sets come after it, so
+		//   an object with many of them was refused, and a damaged length
+		//   let any index through.)
 		if (t_stat == IO_NORMAL && t_new_index > t_index &&
-			t_new_index - t_index > p_stream . GetRemaining())
+			t_new_index - t_index > p_stream . GetFileRemaining())
 			t_stat = IO_ERROR;
 
 		if (t_stat == IO_NORMAL)

@@ -43,9 +43,16 @@ MCObjectInputStream::~MCObjectInputStream(void)
 	delete (char *)m_buffer;
 }
 
-uint64_t MCObjectInputStream::GetRemaining(void)
+// OXTB7 (from OXT-Beyond): m_bound - m_frontier bytes are read from the file
+//   but not yet from this stream; the file is at their end.
+uint64_t MCObjectInputStream::GetFileRemaining(void)
 {
-	return uint64_t(m_bound - m_frontier) + m_remaining;
+	uint64_t t_left;
+	t_left = IO_bytes_left(m_stream);
+	if (t_left == UINT64_MAX)
+		return UINT64_MAX;
+
+	return t_left + (m_bound - m_frontier);
 }
 
 // Flushing reads and discards the rest of the stream
