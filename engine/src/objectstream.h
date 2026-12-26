@@ -47,10 +47,11 @@ public:
 	IO_stat Skip(uint32_t p_amount);
 	IO_stat Flush(void);
 
-	// OXTB7: the bytes of this object's data not read yet (what is in the
-	// buffer and what is left in the file for it). A count read from a
-	// damaged stack file that would need more is damage.
-	uint64_t GetRemaining(void);
+	// OXTB7 (from OXT-Beyond): the most bytes left to read in the file this
+	//   stream reads, past the read head: those this stream holds and those
+	//   still in the file. Where the file cannot say its size or place,
+	//   UINT64_MAX, so that a bound made from it never refuses a file.
+	uint64_t GetFileRemaining(void);
 
 protected:
 	virtual IO_stat Fill(void);

@@ -401,6 +401,39 @@ on TestStyledRunsKeepTheirFontsThroughASave
    delete file tFile
 end TestStyledRunsKeepTheirFontsThroughASave
 
+-- A stack with many custom property sets, one of the last with an array in
+-- it, saved in a format before 7.0, opens again. The names of the sets are
+-- after the object's own block in the file, and 7.4.5 refused the file as
+-- corrupted when there were more sets than bytes left in that block.
+on TestManyPropertySetsWithAnArrayOpenFromAnOldFormat
+   local tFile, tSet, tArray, tVersion
+   put specialFolderPath("temporary") & "/oxtb7-many-sets-" & the milliseconds & ".rev" into tFile
+   create stack "ManySets"
+   -- (each set goes before the others as it is set: "s1" ends up last)
+   put "kept" into tArray["key"]
+   set the customPropertySet of stack "ManySets" to "s1"
+   set the uValue of stack "ManySets" to tArray
+   repeat with tSet = 2 to 300
+      set the customPropertySet of stack "ManySets" to "s" & tSet
+      set the uValue of stack "ManySets" to tSet
+   end repeat
+   set the customPropertySet of stack "ManySets" to empty
+   put the stackFileVersion into tVersion
+   set the stackFileVersion to "5.5"
+   save stack "ManySets" as tFile
+   TestAssert "the stack is saved (" & the result & ")", there is a file tFile
+   set the stackFileVersion to tVersion
+   delete stack "ManySets"
+   TestAssert "the stack opens", there is a stack tFile
+   TestAssert "with every set", the number of lines of the customPropertySets of stack tFile is 300
+   put the customProperties["s1"] of stack tFile into tArray
+   TestAssert "the array of the last set is kept", tArray["uValue"]["key"] is "kept"
+   put the customProperties["s300"] of stack tFile into tArray
+   TestAssert "the value of the first set is kept", tArray["uValue"] is 300
+   delete stack "ManySets"
+   delete file tFile
+end TestManyPropertySetsWithAnArrayOpenFromAnOldFormat
+
 -- A stack file whose styled run is longer than the paragraph's text (the
 -- text made shorter by hand, the runs left as they were: the About box's
 -- own file was so) opens with its runs kept inside the text. 7.4.5 read

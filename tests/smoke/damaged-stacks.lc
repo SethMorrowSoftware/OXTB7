@@ -6,7 +6,8 @@
 local sSmoke
 put $OXTB7_SMOKE_DIR into sSmoke
 repeat for each item tFile in "damaged-stacks/card-id-with-the-compact-bit.rev,damaged-stacks/effects-on-a-stack.rev," & \
-      "damaged-stacks/named-set-first.rev,damaged-stacks/set-index-past-the-end.livecode," & \
+      "damaged-stacks/named-set-first.rev,damaged-stacks/set-index-and-length.livecode," & \
+      "damaged-stacks/set-index-past-the-end.livecode," & \
       "damaged-stacks/unreadable-array-key.livecode,damaged-stacks/button-tagged-as-eps.rev," & \
       "damaged-stacks/eps-of-4-gib.rev,damaged-stacks/no-card.rev," & \
       "../../ide/Tools/Toolset/palettes/revprinterchooser.rev," & \
