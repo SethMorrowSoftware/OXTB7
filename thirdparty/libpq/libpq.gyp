@@ -164,6 +164,18 @@
 									},
 								}
 							],
+							[
+								# OXTB7: crypt() is in a library of its own on Linux and FreeBSD, whose name
+								# differs from one system to the next (libcrypt.so.1, .so.2, .so.5). The driver
+								# has PostgreSQL's own copy instead, as on Windows, and needs no other library.
+								'OS == "linux" or OS == "freebsd"',
+								{
+									'sources/':
+									[
+										['include', '^src/crypt\\.c$'],
+									],
+								},
+							],
 						],
 					},
 					{

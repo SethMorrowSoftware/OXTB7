@@ -19,7 +19,9 @@ to say that it was modified, and when. This file says so.
   `gyp/` and `util/invoke-unix.bat` come from
   [OpenXTalk-Beyond](https://github.com/SethMorrowSoftware/OpenXTalk-Beyond),
   which modified them from LiveCode Community and says so at the top of
-  each file; its history shows those changes.
+  each file; its history shows those changes. The MySQL client library in
+  `thirdparty/libmysql/` (MariaDB Connector/C) comes from there too, and its
+  `ORIGIN` file lists the changes made there and here.
 - **Other projects' libraries** in `thirdparty/` keep their own licences.
   Changes to them are listed in the history in the same way.
 

@@ -191,6 +191,14 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      # The MySQL driver's tests again (the step above skips those that need
+      # a server) against MySQL 8.0, MySQL 8.4 and MariaDB 11.4, in
+      # containers that the check starts and removes: under a minute.
+      - name: MySQL driver on real servers
+        if: matrix.arch == 'x86_64'
+        timeout-minutes: 15
+        run: python3 tools/ci/mysql_checks.py linux-x86_64-bin/standalone-community
+
       # The smoke scripts again under Valgrind's memcheck
       # (tools/ci/memcheck_smoke.py), which reports a value used before
       # anything was put in it; the damaged pictures and stacks are among

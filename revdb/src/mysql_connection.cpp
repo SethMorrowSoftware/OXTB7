@@ -15,34 +15,12 @@ You should have received a copy of the GNU General Public License
 along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 
 #include "dbmysql.h"
-static bool s_ssl_loaded = false;
 
-#if !defined(_SERVER)
-// On Windows and Apple targets dbmysql links OpenSSL statically
-// (-lcustomcrypto/-lcustomssl), so the weak-link initializers generated for
-// dynamically-loaded revsecurity are unnecessary — return success directly.
-#if defined(_WINDOWS) || defined(__APPLE__)
-extern "C" int initialise_weak_link_crypto(void) { return 1; }
-extern "C" int initialise_weak_link_ssl(void) { return 1; }
-#else
-extern "C" int initialise_weak_link_crypto(void);
-extern "C" int initialise_weak_link_ssl(void);
-#endif
-bool load_ssl_library()
-{
-	if (s_ssl_loaded)
-		return true;
-
-	s_ssl_loaded = initialise_weak_link_crypto() && initialise_weak_link_ssl();
-
-	return s_ssl_loaded;
-}
-#elif defined(_SERVER)
-bool load_ssl_library()
-{
-	return true;
-}
-#endif
+// The driver links OpenSSL itself on every platform (libmysql's build file,
+// thirdparty/libmysql/libmysql.gyp, asks for it), so there is no SSL library
+// to load. The client library calls OpenSSL only once this says that it may
+// (thirdparty/libmysql/include/ma_crypt.h).
+extern "C" int ma_oxt_openssl_loaded;
 
 #ifdef TARGET_SUBPLATFORM_IPHONE
 #if defined(__i386__) || defined(__x86_64__)
@@ -131,11 +109,7 @@ Bool DBConnection_MYSQL::connect(char **args, int numargs)
 	else
 		t_use_ssl = 0;
 		
-	if (t_use_ssl && !load_ssl_library())
-	{
-		errorMessageSet("Unable to load SSL library");
-		return false;
-	}
+	ma_oxt_openssl_loaded = 1;
 	
 	//initialize mysql data structure for connection
 	if (!mysql_init(getMySQL()))
@@ -155,27 +129,82 @@ Bool DBConnection_MYSQL::connect(char **args, int numargs)
 	int t_read_write_timeout;
 	if(numargs < 7 || args[6] == NULL || strlen(args[6]) == 0 || sscanf(args[6], "%d", &t_read_write_timeout) == 0 || t_read_write_timeout < 0)
 		t_read_write_timeout = 20;
-	if (mysql_options(getMySQL(), MYSQL_OPT_READ_TIMEOUT, &t_read_write_timeout) ||
-		mysql_options(getMySQL(), MYSQL_OPT_WRITE_TIMEOUT, &t_read_write_timeout))
-		return false;
+
+	// MariaDB Connector/C waits once, for as long as it is told. MySQL
+	// Connector/C 6.0 tried three times everywhere but on Windows (what the
+	// note above says), so there the driver asks for three times the value.
+	// The library keeps milliseconds in an int, so a very long wait is cut to
+	// the 24 days that fit.
+#if defined(_WIN32)
+	const int k_tries = 1;
+#else
+	const int k_tries = 3;
+#endif
+	const int k_max_seconds = 2147483;
+	int t_total_timeout;
+	if (t_read_write_timeout > k_max_seconds / k_tries)
+		t_total_timeout = k_max_seconds;
+	else
+		t_total_timeout = t_read_write_timeout * k_tries;
+	if (mysql_options(getMySQL(), MYSQL_OPT_READ_TIMEOUT, &t_total_timeout) ||
+		mysql_options(getMySQL(), MYSQL_OPT_WRITE_TIMEOUT, &t_total_timeout))
+		return connectFailed();
 	
 	// MM-2011-09-09: Allow the user to specify the auto-reconnect option.  If connection to the server has been lost,
 	//	the driver will automatically try to reconnect.  To prevent the reconnect hanging, set the reconnect timeout also.
 	bool t_auto_reconnect;
 	t_auto_reconnect = (numargs >= 8 && args[7] != NULL && strlen(args[7]) != 0 && strcasecmp(args[7], "true") == 0);
 	if (t_auto_reconnect)
+	{
+		int t_connect_timeout;
+		t_connect_timeout = t_read_write_timeout > k_max_seconds ? k_max_seconds : t_read_write_timeout;
 		if (mysql_options(getMySQL(), MYSQL_OPT_RECONNECT, &t_auto_reconnect) ||
-			mysql_options(getMySQL(), MYSQL_OPT_CONNECT_TIMEOUT, &t_read_write_timeout))
-			return false;	
+			mysql_options(getMySQL(), MYSQL_OPT_CONNECT_TIMEOUT, &t_connect_timeout))
+			return connectFailed();	
+	}
 	
+	// LOAD DATA LOCAL INFILE, which sends a file of this computer to the
+	// server, works on Windows only, as with MySQL Connector/C 6.0.
+#if !defined(_WIN32)
+	unsigned int t_local_infile;
+	t_local_infile = 0;
+	if (mysql_options(getMySQL(), MYSQL_OPT_LOCAL_INFILE, &t_local_infile))
+		return connectFailed();
+#endif
+
+	// TLS when the script asks for it, without checking the server's
+	// certificate, as MySQL Connector/C 6.0 did: if the server does not
+	// offer TLS the connection is made without it. Connector/C 3.4 would
+	// otherwise use TLS for every connection and check the certificate
+	// (thirdparty/libmysql/include/ma_config.h leaves that default off; this
+	// says so for this driver whatever the library's default).
+	my_bool t_ssl_enforce;
+	t_ssl_enforce = t_use_ssl > 0 ? 1 : 0;
+	my_bool t_ssl_verify;
+	t_ssl_verify = 0;
+	if (mysql_optionsv(getMySQL(), MYSQL_OPT_SSL_VERIFY_SERVER_CERT, &t_ssl_verify) ||
+		mysql_optionsv(getMySQL(), MYSQL_OPT_SSL_ENFORCE, &t_ssl_enforce))
+		return connectFailed();
+
 	//connect to mysql database.
-	if (!mysql_real_connect(getMySQL(), t_host, t_user, t_password, t_dbname, t_port, t_socket, t_use_ssl > 0 ? CLIENT_SSL : 0))
-		return False;
+	if (!mysql_real_connect(getMySQL(), t_host, t_user, t_password, t_dbname, t_port, t_socket, 0))
+		return connectFailed();
 
 	connectionType = CT_MYSQL,
 	isConnected = True;
 	
 	return True;
+}
+
+/* Closes a handle that mysql_init set up and that got no connection, and keeps
+   the reason for getErrorMessage. MariaDB Connector/C holds memory with every
+   handle until mysql_close, also when connecting failed, which MySQL
+   Connector/C 6.0 did not. */
+Bool DBConnection_MYSQL::connectFailed()
+{
+	errorMessageSet(mysql_error(getMySQL()));
+	mysql_close(getMySQL());
+	return False;
 }
 
 const char *DBConnection_MYSQL::getconnectionstring()

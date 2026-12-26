@@ -228,6 +228,16 @@ failure that is not in the baseline fails the check; a baseline entry that
 passed is listed, to be removed. CI runs it on Linux x86_64.
 
 ```sh
+python3 tools/ci/mysql_checks.py linux-x86_64-bin/standalone-community
+```
+
+runs the MySQL driver's tests (most of which the command above skips, as they
+need a server) against MySQL 8.0, MySQL 8.4 and MariaDB 11.4. It starts each
+in a container of its own and removes it again, so it needs Docker;
+`--server HOST:PORT` uses a server that is running instead. CI runs it on
+Linux x86_64.
+
+```sh
 xvfb-run -a python3 tools/ci/ide_smoke.py OXTB7-linux-x86_64 linux-x86_64-bin
 ```
 

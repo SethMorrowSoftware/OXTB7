@@ -20,9 +20,9 @@ along with LiveCode.  If not see <http://www.gnu.org/licenses/>.  */
 
 #include "dbdrivercommon.h"
 
+// MariaDB Connector/C (thirdparty/libmysql): mysql.h brings in what
+// MySQL Connector/C's mysql_com.h and mysql_version.h gave
 #include <mysql.h>
-#include <mysql_com.h>
-#include <mysql_version.h>
 #include <errmsg.h>
 
 #define DB_MYSQL_STRING "MYSQL";
@@ -69,6 +69,7 @@ public:
 protected:
 	bool BindVariables(MYSQL_STMT *p_statement, DBString *p_arguments, int p_argument_count, int *p_placeholders, int p_placeholder_count, MYSQL_BIND **p_bind);
 	bool ExecuteQuery(char *p_query, DBString *p_arguments, int p_argument_count);
+	Bool connectFailed();
 	MYSQL mysql;
 };
 #endif

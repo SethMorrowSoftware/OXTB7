@@ -77,9 +77,13 @@ Bool DBConnection_POSTGRESQL::connect(char **args, int numargs)
 	}
 
 	// If the connection failed, return the standard postgres error message.
+	// libpq holds memory with it until PQfinish, which disconnect calls only
+	// for a connection that was made.
 	if (PQstatus(dbconn) == CONNECTION_BAD)
 	{
 		errorMessageSet(PQerrorMessage(dbconn));
+		PQfinish(dbconn);
+		dbconn = NULL;
 		return false;
 	}
 

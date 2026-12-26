@@ -12,7 +12,9 @@ Once the IDE has started, the stack writes the engine version and the
 externals the IDE loaded to a file, reports the toolbar and draws a word
 twice, then quits. The check passes when the IDE started at all (an engine
 that cannot find its Toolset stops with "Startup error"), loaded every
-external the package lists in Externals.txt, the toolbar shows OXTB7's
+external the package lists in Externals.txt, loads each of the package's
+four database drivers when a script asks for it (check_drivers), the
+toolbar shows OXTB7's
 pictures with no button or menu cut or overlapping (check_toolbar), the
 About box's words have a colour in the IDE's dark look (check_about), and the
 last glyph of a word is drawn whole (check_text).
@@ -48,6 +50,8 @@ X11_PLATFORMS = ('linux', 'freebsd', 'haiku')
 #                        (smokeAbout); with OXTB7_SMOKE_DARK 1, only the
 #                        look, the toolbar library's picture folders and
 #                        the About box (smokeDark)
+#   OXTB7_SMOKE_DRIVERS  for each database driver, its name and what
+#                        revOpenDatabase answered (smokeDrivers)
 #   OXTB7_SMOKE_SHOTS    with --shots: the folder and start of the name of
 #                        the pictures of the windows (smokeShot)
 #   OXTB7_SMOKE_TEXT     <size>-a.png and <size>-b.png, words on the screen
@@ -91,6 +95,7 @@ on smokeReport
   try
     smokeText
   end try
+  smokeDrivers
   smokeStep "windows"
   smokeWindows
   smokeStep "quit"
@@ -279,6 +284,35 @@ on smokeToolbar
   smokeStep "toolbar: written"
 end smokeToolbar
 
+-- Each database driver, asked for a database: SQLite for a new file, the
+-- others for one that is not there (no server has port 1 of this computer).
+-- A driver that is missing, or that lacks a function it needs, cannot be
+-- loaded, and revOpenDatabase says "invalid database type"
+on smokeDrivers
+  local tType, tAnswer, tOut
+  repeat for each item tType in "mysql,odbc,postgresql,sqlite"
+    smokeStep "database driver:" && tType
+    try
+      if tType is "sqlite" then
+        put revOpenDatabase(tType, $OXTB7_SMOKE_DRIVERS & ".sqlite", empty, empty, empty) into tAnswer
+        if tAnswer is an integer then
+          revCloseDatabase tAnswer
+        end if
+      else if tType is "odbc" then
+        put revOpenDatabase(tType, "oxtb7-no-such-source", empty, "nobody", "nothing") into tAnswer
+      else
+        put revOpenDatabase(tType, "127.0.0.1:1", "nothing", "nobody", "nothing") into tAnswer
+      end if
+    catch tError
+      put "error" && tError into tAnswer
+    end try
+    replace numToChar(13) with space in tAnswer
+    replace cr with space in tAnswer
+    put tType & tab & tAnswer & cr after tOut
+  end repeat
+  put tOut into URL ("binfile:" & $OXTB7_SMOKE_DRIVERS)
+end smokeDrivers
+
 -- OXTB7_SMOKE_STEPS: a line for each step as it starts, so that an IDE that
 -- ends before it writes its report says where it was (on Windows x64 the
 -- 7.4.4 release build once wrote the first report and never the toolbar's)
@@ -374,6 +408,30 @@ def check_report(report, externals):
     for name in externals:
         if name not in loaded:
             problems.append('the IDE did not load the external %s' % name)
+    return problems
+
+
+DATABASE_DRIVERS = ('mysql', 'odbc', 'postgresql', 'sqlite')
+
+
+def check_drivers(report):
+    """Problems with the drivers report: each driver loads. Until 7.4.5
+    MySQL's and PostgreSQL's did not on Linux (each lacked a function), and
+    a script only heard "invalid database type"."""
+    answers = {}
+    for line in report.replace('\r\n', '\n').replace('\r', '\n').split('\n'):
+        name, tab, answer = line.partition('\t')
+        if tab:
+            answers[name] = answer.strip()
+    problems = []
+    for name in DATABASE_DRIVERS:
+        answer = answers.get(name)
+        if answer is None:
+            problems.append('the smoke stack did not try the database driver db%s' % name)
+        elif 'invalid database type' in answer:
+            problems.append('the database driver db%s cannot be loaded (it is missing, or lacks a function it needs)' % name)
+        elif answer.startswith('error') or (name == 'sqlite' and not answer.isdigit()):
+            problems.append('the database driver db%s answered: %s' % (name, answer or '(nothing)'))
     return problems
 
 
@@ -851,6 +909,7 @@ def main(argv):
                OXTB7_SMOKE_OUT=place('report.txt'),
                OXTB7_SMOKE_TOOLBAR=place('toolbar.txt'),
                OXTB7_SMOKE_TEXT=place('text-'),
+               OXTB7_SMOKE_DRIVERS=place('drivers.txt'),
                OXTB7_SMOKE_STEPS=place('steps.txt'))
     if shots:
         os.makedirs(shots, exist_ok=True)
@@ -893,6 +952,13 @@ def main(argv):
         problems += check_toolbar(toolbar_report)
     else:
         problems.append('the IDE wrote no toolbar report (%s)' % describe_end(code, read_steps(env)))
+    if os.path.isfile(env['OXTB7_SMOKE_DRIVERS']):
+        with open(env['OXTB7_SMOKE_DRIVERS'], encoding='utf-8', errors='replace') as f:
+            drivers_report = f.read()
+        problems += check_drivers(drivers_report)
+    else:
+        drivers_report = '(none)'
+        problems.append('the IDE wrote no report on the database drivers (%s)' % describe_end(code, read_steps(env)))
     # (the text is drawn by lnxtext.cpp on Linux alone; Windows and macOS
     # draw it their own way, and their light grey edges of glyphs would
     # make a pixel's count a matter of taste)
@@ -943,10 +1009,12 @@ def main(argv):
             log += '\n--- log in a dark theme\n' + dark_log
     if problems:
         print('IDE smoke test failed:\n  ' + '\n  '.join(problems))
-        print('--- report\n' + report + '\n--- toolbar report\n' + toolbar_report + '\n--- log\n' + log)
+        print('--- report\n' + report + '\n--- toolbar report\n' + toolbar_report +
+              '\n--- drivers report\n' + drivers_report + '\n--- log\n' + log)
         return 1
-    print('IDE smoke test passed: version %s, externals %s; the toolbar, the About box and the text look right'
-          % (report.splitlines()[0].strip(), ', '.join(declared_externals(package))))
+    print('IDE smoke test passed: version %s, externals %s, database drivers %s; '
+          'the toolbar, the About box and the text look right'
+          % (report.splitlines()[0].strip(), ', '.join(declared_externals(package)), ', '.join(DATABASE_DRIVERS)))
     return 0
 
 
