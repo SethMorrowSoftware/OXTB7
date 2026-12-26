@@ -63,13 +63,13 @@ private function __Connect pTLS, pTimeout, pReconnect, pPassword
 end __Connect
 
 private command __Open pWhat
-   __Load pWhat
-   if not sHave then exit __Open
    if $OXT_TEST_MYSQL_HOST is empty then
       TestSkip pWhat, "no server (OXT_TEST_MYSQL_HOST is not set)"
       put false into sHave
       exit __Open
    end if
+   __Load pWhat
+   if not sHave then exit __Open
    put __Connect() into sDb
    put sDb is an integer into sHave
    TestAssert "connects" && __Shown(sDb), sHave
