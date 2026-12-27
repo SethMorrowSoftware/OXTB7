@@ -72,6 +72,9 @@ static void __MCStringUnnativize(MCStringRef self);
 // This method marks the string as changed.
 static void __MCStringChanged(MCStringRef string, uindex_t simple = kMCStringFlagNoChange, uindex_t combined = kMCStringFlagNoChange, uindex_t native = kMCStringFlagNoChange);
 
+// This method marks the string as simple and as uncombined, if it is.
+static void __MCStringCheck(MCStringRef string);
+
 // Creates an indirect mutable string with contents.
 static bool __MCStringCreateIndirect(__MCString *contents, __MCString*& r_string);
 
@@ -1361,34 +1364,30 @@ char_t MCStringGetNativeCharAtIndex(MCStringRef self, uindex_t p_index)
 	return '?';
 }
 
+// OXTB7: the index is that of a code unit, as in OXT-Beyond: every caller has
+//   such an index. (It was mapped as if it were the index of a codepoint. That was
+//   right after a surrogate pair only because the mapping counted in code units,
+//   and not even then on a string that was not checked yet.)
 codepoint_t MCStringGetCodepointAtIndex(MCStringRef self, uindex_t p_index)
 {
 	__MCAssertIsString(self);
 
-	// Calculate the code unit index for the given codepoint
-	MCRange t_codepoint_idx, t_codeunit_idx;
-    t_codepoint_idx = MCRangeMake(p_index, 1);
-    if (!MCStringMapCodepointIndices(self, t_codepoint_idx, t_codeunit_idx))
-        return 0;
- 
     if (__MCStringIsIndirect(self))
         self = self -> string;
     
+    if (p_index >= __MCStringGetLength(self))
+        return 0;
+
     if (__MCStringIsNative(self))
-    {
-        char_t native_char = self -> native_chars[p_index];
-        return MCUnicodeCharMapFromNative(native_char);
-    }
+        return MCUnicodeCharMapFromNative(self -> native_chars[p_index]);
+
+    // This marks the string, as it always did
+    __MCStringCheck(self);
     
-    // Get the codepoint at this index
-    unichar_t t_lead, t_trail;
-    t_lead = self -> chars[t_codeunit_idx.offset];
-    if (t_codeunit_idx.length == 1)
-        return t_lead;
+    if (MCStringIsValidSurrogatePair(self, p_index))
+        return MCStringSurrogatesToCodepoint(self -> chars[p_index], self -> chars[p_index + 1]);
     
-    // We have a surrogate pair
-    t_trail = self -> chars[t_codeunit_idx.offset + 1];
-    return MCStringSurrogatesToCodepoint(t_lead, t_trail);
+    return self -> chars[p_index];
 }
 
 uindex_t MCStringGetChars(MCStringRef self, MCRange p_range, unichar_t *p_chars)
@@ -1524,6 +1523,48 @@ bool MCStringIsUncombined(MCStringRef self)
     return __MCStringIsUncombined(self);
 }
 
+// OXTB7: mark the string as simple if it has no surrogate pairs, and as
+//   uncombined if it has no combining characters. All of it is looked at, once
+//   after a change. (The two functions below used to set the marks on their way,
+//   and on a string that was checked already they went no further than the end of
+//   the range. So the marks came to be about that part alone: a string of "e" and
+//   U+0301 had two characters, not one, once its codepoint 1 was read twice.)
+static void __MCStringCheck(MCStringRef self)
+{
+    MCAssert(!__MCStringIsIndirect(self));
+
+    // A native string has neither. A string that is marked as both stays that way
+    // when a part of it is removed, so there is no need to look at it again.
+    if (__MCStringIsNative(self) || __MCStringIsChecked(self) ||
+        (__MCStringIsSimple(self) && __MCStringIsUncombined(self)))
+        return;
+
+    bool t_is_simple = true;
+    bool t_is_uncombined = true;
+    for(uindex_t i = 0; i < self -> char_count; i++)
+    {
+        if (MCStringIsValidSurrogatePair(self, i))
+        {
+            t_is_simple = false;
+            i++;
+        }
+        else if (MCUnicodeGetIntegerProperty(self -> chars[i], kMCUnicodePropertyCanonicalCombiningClass))
+            t_is_uncombined = false;
+    }
+
+    if (t_is_simple)
+        self -> flags |= kMCStringFlagIsSimple;
+    else
+        self -> flags &= ~kMCStringFlagIsSimple;
+
+    if (t_is_uncombined)
+        self -> flags |= kMCStringFlagIsUncombined;
+    else
+        self -> flags &= ~kMCStringFlagIsUncombined;
+
+    self -> flags |= kMCStringFlagIsChecked;
+}
+
 bool MCStringMapCodepointIndices(MCStringRef self, MCRange p_in_range, MCRange &r_out_range)
 {
 	__MCAssertIsString(self);
@@ -1533,8 +1574,10 @@ bool MCStringMapCodepointIndices(MCStringRef self, MCRange p_in_range, MCRange &
     
     MCAssert(self != nil);
     
+    __MCStringCheck(self);
+
     // Shortcut for strings containing only BMP characters
-    if (__MCStringIsNative(self) || (__MCStringIsSimple(self) && __MCStringIsUncombined(self)))
+    if (__MCStringIsNative(self) || __MCStringIsSimple(self))
     {
         __MCStringClampRange(self, p_in_range);
         r_out_range = p_in_range;
@@ -1543,70 +1586,38 @@ bool MCStringMapCodepointIndices(MCStringRef self, MCRange p_in_range, MCRange &
     
     uindex_t char_count = __MCStringGetLength(self);
     
-    // If the string has not yet been scanned for simplicity, scan the whole
-    // thing (assuming multiple mapping requests will be made)
-    uindex_t t_scan_end;
-    if (__MCStringIsChecked(self))
-        t_scan_end = p_in_range.offset + p_in_range.length;
-    else
-    {
-        t_scan_end = char_count;
-        // The whole string is going to be checked for simplicity
-        self -> flags |= kMCStringFlagIsChecked;
-    }
-    
     // Scan through the string, counting the number of codepoints
-    bool t_is_simple = true;
-    bool t_is_uncombined = true;
+    // OXTB7: the range is in codepoints, so they decide where it starts and
+    //   ends, as in OXT-Beyond. (The code units were compared with it, so after
+    //   a surrogate pair each codepoint was the wrong one, or two, or none.)
     uindex_t t_cp_counter = 0;
     uindex_t t_codeunit_pos = 0;
     MCRange t_units = MCRangeMake(0, 0);
-    // If we are scanning the whole string, the end comes when all the codeunits have been processed
-    // Otherwise, we have an amount of codepoints to read, not codeunits
-    while (t_codeunit_pos < t_scan_end)
+    while (t_codeunit_pos < char_count)
     {
+        if (t_cp_counter >= p_in_range.offset &&
+            t_cp_counter - p_in_range.offset >= p_in_range.length)
+            break;
+
         // Is this a single code unit or a valid surrogate pair?
         uindex_t t_length;
         if (MCStringIsValidSurrogatePair(self, t_codeunit_pos))
-            t_length = 2, t_is_simple = false;
+            t_length = 2;
         else
             t_length = 1;
         
-        if (MCUnicodeGetIntegerProperty(MCStringGetCharAtIndex(self, t_codeunit_pos), kMCUnicodePropertyCanonicalCombiningClass))
-            t_is_uncombined = false;
-            
         // Update the appropriate field of the output
-        if (t_codeunit_pos < p_in_range.offset)
+        if (t_cp_counter < p_in_range.offset)
             t_units.offset += t_length;
-        else if (t_cp_counter < p_in_range.offset + p_in_range.length)
+        else
             t_units.length += t_length;
-        
-        // Make sure we haven't exceeded the length of the string
-        if (t_units.offset > char_count)
-        {
-            t_units = MCRangeMake(char_count, 0);
-            break;
-        }
-        if ((t_units.offset + t_units.length) > char_count)
-        {
-            t_units.length = char_count - t_units.offset;
-            break;
-        }
         
         ++t_cp_counter;
         t_codeunit_pos += t_length;
     }
     
-    // If no surrogates were found, mark the string as simple
-    if (t_is_simple && t_scan_end == char_count)
-        self -> flags |= kMCStringFlagIsSimple;
-    
-    if (t_is_uncombined)
-        self -> flags |= kMCStringFlagIsUncombined;
-    else
-        self -> flags &= ~kMCStringFlagIsUncombined;
-    
-    // All done
+    // All done. (A range that starts after the last codepoint is the empty one
+    // at the end of the string.)
     r_out_range = t_units;
     return true;
 }
@@ -1619,8 +1630,10 @@ bool MCStringUnmapCodepointIndices(MCStringRef self, MCRange p_in_range, MCRange
     if (__MCStringIsIndirect(self))
         self = self -> string;
     
+    __MCStringCheck(self);
+
     // Shortcut for strings containing only BMP characters
-    if (__MCStringIsNative(self) || (__MCStringIsSimple(self) && __MCStringIsUncombined(self)))
+    if (__MCStringIsNative(self) || __MCStringIsSimple(self))
     {
         __MCStringClampRange(self, p_in_range);
         r_out_range = p_in_range;
@@ -1634,9 +1647,6 @@ bool MCStringUnmapCodepointIndices(MCStringRef self, MCRange p_in_range, MCRange
         return false;
     
     // Scan through the string, counting the number of code points
-    bool t_is_simple = true;
-    bool t_is_uncombined = true;
-    
     uindex_t t_counter = 0;
     MCRange t_codepoints = MCRangeMake(0, 0);
     while (t_counter < p_in_range.offset + p_in_range.length)
@@ -1644,12 +1654,9 @@ bool MCStringUnmapCodepointIndices(MCStringRef self, MCRange p_in_range, MCRange
         // Is this a single code unit or a valid surrogate pair?
         uindex_t t_length;
         if (MCStringIsValidSurrogatePair(self, t_counter))
-            t_length = 2, t_is_simple = false;
+            t_length = 2;
         else
             t_length = 1;
-        
-        if (MCUnicodeGetIntegerProperty(MCStringGetCharAtIndex(self, t_counter), kMCUnicodePropertyCanonicalCombiningClass))
-            t_is_uncombined = false;
         
         // Increment the counters
         if (t_counter < p_in_range.offset)
@@ -1659,17 +1666,6 @@ bool MCStringUnmapCodepointIndices(MCStringRef self, MCRange p_in_range, MCRange
         t_counter += t_length;
     }
     
-    // If no surrogates were found, mark the string as simple
-    if (t_is_simple && p_in_range.offset + p_in_range.length >= char_count)
-        self -> flags |= kMCStringFlagIsSimple;
-            
-    if (t_is_uncombined)
-        self -> flags |= kMCStringFlagIsUncombined;
-    else
-        self -> flags &= ~kMCStringFlagIsUncombined;
-    
-    // The string has been checked
-    self -> flags |= kMCStringFlagIsChecked;
     // All done
     r_out_range = t_codepoints;
     return true;

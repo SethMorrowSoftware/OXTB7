@@ -1703,6 +1703,10 @@ void MCInterfaceExecType(MCExecContext& ctxt, MCStringRef p_typing, uint2 p_modi
 	for (i = 0 ; i < MCStringGetLength(p_typing); i++)
 	{
 		KeySym keysym = MCStringGetCodepointAtIndex(p_typing, i);
+		// OXTB7: a surrogate pair is one character, so it is one key. (Its second
+		//   half was looked up as another one, and sent a key nobody typed.)
+		if (keysym > 0xFFFF)
+			i++;
         MCAutoStringRef t_char;
 		if (keysym < 0x20 || keysym == 0xFF)
 		{
