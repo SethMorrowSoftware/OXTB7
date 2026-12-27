@@ -43,10 +43,11 @@ same scripts.
     (`python3 -m unittest discover -s tests/tools`).
 - **The IDE's stacks are binary files.** A script in one is changed by
   `tools/ide_fixes/fix_stacks.py` or `tools/branding/patch_stacks.py`,
-  which replace a handler with one of the same length, so that a review
-  reads the old and the new handler as text and nothing else in the file
-  moves. The IDE's own libraries
-  (`ide/Tools/Toolset/libraries/*.livecodescript`) are text.
+  which replace a handler with one of the same length (or several of one
+  script with as many that are as long together), so that a review reads
+  the old and the new handler as text and nothing else in the file moves.
+  The IDE's own libraries (`ide/Tools/Toolset/libraries/*.livecodescript`)
+  are text.
 - After changing any file under `ide/Tools/Toolset`, run
   `python3 tools/update_baseline.py`: the updater's record of the
   Toolset must match it.

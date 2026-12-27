@@ -1,0 +1,265 @@
+on openStack
+   # Populate the dictionary data grid after the stack is fully open
+   if the short name of this card of me is "Index" then
+      # Set FilterList background color based on system appearance
+      try
+         if _isDarkMode() then
+            set the backgroundColor of field "FilterList" of me to "68,68,68"
+         else
+            set the backgroundColor of field "FilterList" of me to "210,210,210"
+         end if
+      end try
+      
+      send "updateDataview" to me in 100 milliseconds
+      send "updateDataStoreSort 'Keyword', 'text', 'ascending', 'false'" to me in 200 milliseconds
+   end if
+   
+   # Set Entry field and stack link colors based on system appearance
+   try
+      # Make the Entry field transparent (no fill)
+      set the opaque of field "Entry" of group "Content" of me to false
+      set the backgroundColor of field "Entry" of group "Content" of me to empty
+      if _isDarkMode() then
+         set the textColor of field "Entry" of group "Content" of me to "255,255,255"
+         # Set linkColor at stack level so htmlText doesn't override it
+         set the linkColor of me to "0,180,255"
+         set the visitedLinkColor of me to "0,180,255"
+      else
+         set the textColor of field "Entry" of group "Content" of me to "0,0,0"
+         set the linkColor of me to "0,0,0"
+         set the visitedLinkColor of me to "0,0,0"
+      end if
+   end try
+   
+   # Trigger geometry layout for Search group and toolbar-backing
+   try
+      send "resizeCard" to this card of me
+   end try
+   
+   pass openStack
+end openStack
+========================================================================
+command setFilter pFilter
+   put pFilter into sFilter
+   put filterGetType(pFilter) into sFilterType --LG 03-06-2008
+   --updateDataStore
+   updateDataStoreFilter
+   go card "Index"
+end setFilter
+========================================================================
+command updateDataStore pArrayKey, pSortType, pDirection, pCaseSensitive, pDontRefresh
+   updateDataStoreState pArrayKey, pSortType, pDirection, pCaseSensitive
+   
+   local tSearch
+   put sSearchText into tSearch
+   
+   # If nothing  has changed at all, there is no point updating.
+   local tCombinedSortKey
+   put sSortKey & sSortType & sSortDirection & pCaseSensitive & tSearch & sFilter & sFilterType into tCombinedSortKey
+   if tCombinedSortKey = sCombinedSortKey then
+      exit updateDataStore
+   else
+      put tCombinedSortKey into sCombinedSortKey
+   end if
+   
+   # The data store map lets you go from the actual row  number to the original row number in sData.
+   # Additionally, it only stores the mapping for the entries that are actually being displayed, i.e. not those
+   # which are filtered out by the search box / category list.
+   delete variable sDataStoreMap
+   
+   # If there is some sort of filter, apply it now. Otherwise leave sDataStoreMap empty, and the sort
+   # will assume that all the data is to be sorted.
+   local tFilterRequired
+   put (tSearch is not empty or sFilter is not empty) into tFilterRequired
+   
+   if tFilterRequired then
+      local tLineNumber
+      put 1 into tLineNumber
+      
+      repeat with x = 1 to (item 2 of line 1 of the extents of sData)
+         local tCategoryMatch
+         put categoryFilterMatch(sData[x])  into tCategoryMatch
+         
+         local tFilterMatch
+         put  searchFilterMatch(sData[x], tSearch) into tFilterMatch
+         
+         if tCategoryMatch and tFilterMatch then
+            put x into sDataStoreMap[tLineNumber]
+            add 1 to tLineNumber
+         end if
+      end repeat
+   end if
+   
+   dataStoreSort tFilterRequired
+   
+   if the short name of this card of me is "Index" then
+      set the dgNumberOfRecords of group "Grid" of card "Index" of me to (item 2 of line 1 of the extents of sDataStoreMap)
+      if not pDontRefresh then
+         dispatch "RefreshList" to group "Grid" of me
+      end if
+   end if
+end updateDataStore
+
+command updateDataStoreSort pArrayKey, pSortType, pDirection, pCaseSensitive
+   updateDataStore pArrayKey, pSortType, pDirection, pCaseSensitive
+end updateDataStoreSort
+
+command updateDataStoreFilter
+   updateDataStore empty, empty, empty, empty, true
+   if the short name of this card of me is "Index" then
+      dispatch "ResetList" to group "Grid" of me
+   end if
+end updateDataStoreFilter
+========================================================================
+private command dataStoreSort pUseExistingMap
+   local tMapAlreadyExists
+   put pUseExistingMap into tMapAlreadyExists
+   
+   local tKeys
+   if tMapAlreadyExists then
+      put the keys of sDataStoreMap into tKeys
+   else
+      put the keys of sData into tKeys
+   end if
+   
+   if sSortDirection is "descending" then
+      sort tKeys descending by qsGetSortKey(each, tMapAlreadyExists)
+   else
+      sort tKeys by qsGetSortKey(each, tMapAlreadyExists)
+   end if
+   
+   local tLineNumber
+   put 1 into tLineNumber
+   
+   local tNewMap
+   repeat for each line tKey in tKeys
+      if tMapAlreadyExists then
+         put sDataStoreMap[tKey] into tNewMap[tLineNumber]
+      else
+         put sData[tKey] into sDataStoreMap[tLineNumber]
+      end if
+      
+      --put xArray[tKey] into tNewArray[tLineNumber]
+      add 1 to tLineNumber
+   end repeat
+   
+   if tMapAlreadyExists then
+      put tNewMap into sDataStoreMap
+   end if
+end dataStoreSort
+
+private function stringInvert pString
+   local tString, tChar
+   repeat for each char tChar in toLower(pString)
+      put numToChar(127 - charToNum(tChar)) after tString
+   end repeat
+   return tString
+end stringInvert
+
+function qsGetSortKey pSortItem, pUseMap
+   # OK-2010-02-15: Bug 8583 - Add the keyword column as a secondary sort
+   local tSecondarySort
+   if pSortItem is not "Keyword" then
+      if pUseMap then
+         put sData[sDataStoreMap[pSortItem]]["Keyword"] into tSecondarySort
+      else
+         put sData[pSortItem]["Keyword"] into tSecondarySort
+      end if
+      
+      # Because we're using the built in sort command, a descending sort will result in Z-A secondary ordering of
+      # keywords, which is not what we want. To get around this, we invert the secondary keyword first, this is not
+      # perfect and will not produce the exact same order as an ascending sort, but it should do the trick for now.
+      if sSortDirection is "descending" then
+         put stringInvert(tSecondarySort) into tSecondarySort
+      end if
+   end if
+   
+   if pUseMap then
+      return sData[sDataStoreMap[pSortItem]][sSortKey] & tSecondarySort
+   else
+      return sData[pSortItem][sSortKey] & tSecondarySort
+   end if
+end qsGetSortKey
+========================================================================
+command updateDataview
+   put revDocumentationDictionaryIndex() into sData
+   updateDataStore
+   
+   set the dgProp["columns"] of group "Grid" of me to revDocumentationDictionaryIndexColumns()
+   
+   local tVisibility
+   if prefGet("mode") is "vertical" then
+      put "false,true,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false" into tVisibility
+   else
+      put prefGet("columnvisibility") into tVisibility
+      
+      # OK-2009-08-28 : The build must go out, so this is hacked for now, otherwise the data grid will throw errors due to us adding columns.
+      if the number of items of tVisibility <> the number of items of revDocumentationDefaultPref("columnvisibility") then
+         put revDocumentationDefaultPref("columnvisibility") into tVisibility
+      end if
+      
+      # Hidden ID column added in version 4.0
+      put "false" & comma before tVisibility
+   end if
+   
+   set the dgProp["column visibility"] of group "Grid" of me to tVisibility
+   
+   local tWidths
+   put prefGet("columnWidths") into tWidths
+   if the number of items of tWidths <> the number of items of revDocumentationDefaultPref("columnWidths") then
+      put revDocumentationDefaultPref("columnWidths") into tWidths
+   end if
+   
+   put "100," & tWidths into tWidths
+   set the dgProp["column widths"] of group "Grid" of me to tWidths
+   
+   set the dgProp["default column behavior"]  of group "Grid" of me to the long id of button "Custom Column Behavior" of card "Templates" of me
+   set the dgText of group "Grid" of card "Index" of me to empty
+   //set the dgNumberOfRecords of group "Grid" of card "Index" of me to (item 2 of line 1 of the extents of sDataStoreMap)
+   
+   --   local tVisibility
+   --   put revDocumentationPrefGet("columnvisibility") into tVisibility
+   
+   --   local tItemNumber
+   --   put 1 into tItemNumber
+   --   repeat for each item tColumn in revDocumentationDefaultPref("Columns")
+   --      set the dgColumnIsVisible[tColumn] of group "Grid" of card "Index" of me to item tItemNumber of tVisibility
+   --      add 1 to tItemNumber
+   --   end repeat
+   
+   # Old Code follows...
+   exit updateDataView
+   
+   if the short name of this card is not "Index" then
+      go to card "Index"
+   end if
+   
+   # Prevent the object updating until we've finished setting all its properties
+   set the lockUpdate of group "DataView" of me to true
+   
+   set the cCategoryCode of group "DataView" of me to (sFilterType & sFilter)
+   set the cFilter of group "Dataview" of me to the the text of field "Search Text" of group "Search" of me
+   set the cFontSize of group "DataView" of me to 11
+   set the cColumns of group "DataView" of me to prefGet("columns")
+   set the cMinColWidths of group "DataView" of me to prefGet("columnMinWidths")
+   
+   if prefGet("mode") is "horizontal" then
+      set the cColumnVisibility of group "DataView" of me to prefGet("columnVisibility")
+      set the cOriginalColWidths of group "DataView" of me to prefGetDefault("columnWidths")
+   else
+      # With vertical layout, the columns cannot be configured, only the keyword column is visible
+      set the cColumnVisibility of group "DataView" of me to "true,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false"
+   end if
+   
+   set the cColumnWidths of group "DataView" of me to prefGet("columnWidths")
+   
+   set the cData of group "DataView" of me to getIndexData()
+   
+   # The object will now update itself after we've finished setting all its properties. This is unfortunately rather slow.
+   # The bottleneck at the moment is setting the htmlText of the main field. We probably can't optimize this in the engine
+   # for Bernard without breaking the field object, so if the current horizontal table layout is to be kept, we're gonna have to 
+   # come up with some way of making this load faster. One obvious way is to add something to the documentation build step
+   # that pre-fills the dictionary, this would require some changes to how the DataView object works. This would speed up the first
+   # open, but would not solve the problem as sorting and adding / removing columns would still take ages.
+   set the lockUpdate of group "DataView" of me to false
+end updateDataview

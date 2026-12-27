@@ -1,0 +1,68 @@
+on menuPick pItemName
+   if the short name of the target is not "Column Menu" then
+      pass menuPick
+   end if
+   
+   if pItemName is "Auto Resize All Columns" then
+      local tWidths
+      put revDocumentationDefaultPref("columnWidths") into tWidths
+      
+      local tColumns
+      put revDocumentationDefaultPref("Columns") into tColumns
+      
+      local tItemNumber
+      put 1 into tItemNumber
+      repeat for each item tColumn in tColumns
+         set the dgColumnWidth[tColumn] of group "Grid" of me to (item tItemNumber of tWidths)
+         add 1 to tItemNumber
+      end repeat
+   end if
+   
+   local tFullLine
+   put line (the menuHistory of button "Column Menu" of me) of the text of button "Column Menu" of me into tFullLine
+   if char 1 to 2 of tFullLine is "!c" then
+      set the dgColumnIsVisible[char 4 to -1 of tFullLine] of group "Grid" of me to false
+   else if char 1 to 2 of tFullLine is "!n" then
+      set the dgColumnIsVisible[char 4 to -1 of tFullLine] of group "Grid" of me to true
+   end if
+   
+   saveGridSettings
+   createColumnMenu
+end menuPick
+========================================================================
+command createColumnMenu
+   if there is a button "Column Menu" of me then
+      # OXTB7: unless the IDE lists its own stacks, it is not told that this
+      # hidden button goes: that loaded the Script Editor, to tell it too
+      global gREVShowStacks
+      local tLocked
+      put the lockMessages into tLocked
+      if gREVShowStacks is not true then lock messages
+      delete button "Column Menu" of me
+      set the lockMessages to tLocked
+   end if
+   
+   local tColumns
+   put revDocumentationDefaultPref("Columns") into tColumns
+   
+   reset the templateButton
+   set the style of the templateButton to "menu"
+   set the menuMode of the templateButton to "popup"
+   set the borderColor of the templateButton to the cBorderColor of this stack
+   set the text of the templateButton to "Auto Resize all Columns" & return & "--" & return
+   repeat for each item tColumn in tColumns
+      if tColumn is "ID" or tColumn is "Keyword" then
+         next repeat
+      end if
+      if revDocumentationDictionaryIndexColumnVisible(tColumn) then
+         set the text of the templateButton to the text of the templateButton & "!c " & tColumn & return
+      else
+         set the text of the templateButton to the text of the templateButton & "!n " & tColumn & return
+      end if
+   end repeat
+   set the height of the templateButton to 18
+   set the top of the templateButton to the top of me
+   set the visible of the templateButton to false
+   create button "Column Menu"
+   reset the templateButton
+end createColumnMenu

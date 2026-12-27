@@ -1,0 +1,258 @@
+local sListIsOpening
+
+# The list opens sorted by its keywords: "'Keyword'", with these quotes, is no
+# column. If openCard has made it so already, this does nothing.
+command listHasOpened
+   put false into sListIsOpening
+   updateDataStoreSort "'Keyword'", "'text'", "'ascending'", "'false'"
+end listHasOpened
+
+on openStack
+   # Populate the dictionary data grid after the stack is fully open
+   if the short name of this card of me is "Index" then
+      # Set FilterList background color based on system appearance
+      try
+         if _isDarkMode() then
+            set the backgroundColor of field "FilterList" of me to "68,68,68"
+         else
+            set the backgroundColor of field "FilterList" of me to "210,210,210"
+         end if
+      end try
+      
+      # OXTB7: openCard makes the list next, in the order that it opens in
+      put true into sListIsOpening
+      if the platform is "MacOS" then
+         # and once more when the window is up, as before: until then a Mac's fields can measure 0
+         send "updateDataview" to me in 100 milliseconds
+      end if
+      send "listHasOpened" to me in 200 milliseconds
+   end if
+   
+   # Set Entry field and stack link colors based on system appearance
+   try
+      # Make the Entry field transparent (no fill)
+      set the opaque of field "Entry" of group "Content" of me to false
+      set the backgroundColor of field "Entry" of group "Content" of me to empty
+      if _isDarkMode() then
+         set the textColor of field "Entry" of group "Content" of me to "255,255,255"
+         # Set linkColor at stack level so htmlText doesn't override it
+         set the linkColor of me to "0,180,255"
+         set the visitedLinkColor of me to "0,180,255"
+      else
+         set the textColor of field "Entry" of group "Content" of me to "0,0,0"
+         set the linkColor of me to "0,0,0"
+         set the visitedLinkColor of me to "0,0,0"
+      end if
+   end try
+   
+   # Trigger geometry layout for Search group and toolbar-backing
+   try
+      send "resizeCard" to this card of me
+   end try
+   
+   pass openStack
+end openStack
+========================================================================
+command setFilter pFilter, pLater
+   put pFilter into sFilter
+   put filterGetType(pFilter) into sFilterType
+   if pLater is not true then updateDataStoreFilter
+   go card "Index"
+end setFilter
+========================================================================
+command updateDataStore pArrayKey, pSortType, pDirection, pCaseSensitive, pDontRefresh
+   updateDataStoreState pArrayKey, pSortType, pDirection, pCaseSensitive
+   
+   local tSearch
+   put sSearchText into tSearch
+   
+   # If nothing  has changed at all, there is no point updating.
+   local tCombinedSortKey
+   put sSortKey & sSortType & sSortDirection & pCaseSensitive & tSearch & sFilter & sFilterType into tCombinedSortKey
+   if tCombinedSortKey = sCombinedSortKey then
+      exit updateDataStore
+   else
+      put tCombinedSortKey into sCombinedSortKey
+   end if
+   
+   # The data store map lets you go from the actual row  number to the original row number in sData.
+   # Additionally, it only stores the mapping for the entries that are actually being displayed, i.e. not those
+   # which are filtered out by the search box / category list.
+   delete variable sDataStoreMap
+   
+   # If there is some sort of filter, apply it now. Otherwise leave sDataStoreMap empty, and the sort
+   # will assume that all the data is to be sorted.
+   local tFilterRequired
+   put (tSearch is not empty or sFilter is not empty) into tFilterRequired
+   
+   if tFilterRequired then
+      local tLineNumber, tEverything
+      put 1 into tLineNumber
+      put (sFilterType is "All" and tSearch is empty) into tEverything
+      
+      repeat with x = 1 to (item 2 of line 1 of the extents of sData)
+         if not tEverything then
+            if not searchFilterMatch(sData[x], tSearch) then next repeat
+            if not categoryFilterMatch(sData[x]) then next repeat
+         end if
+         put x into sDataStoreMap[tLineNumber]
+         add 1 to tLineNumber
+      end repeat
+   end if
+   
+   dataStoreSort tFilterRequired
+   
+   if the short name of this card of me is "Index" then
+      set the dgNumberOfRecords of group "Grid" of card "Index" of me to (item 2 of line 1 of the extents of sDataStoreMap)
+      if not pDontRefresh then
+         dispatch "RefreshList" to group "Grid" of me
+      end if
+   end if
+end updateDataStore
+
+command updateDataStoreSort pArrayKey, pSortType, pDirection, pCaseSensitive
+   updateDataStore pArrayKey, pSortType, pDirection, pCaseSensitive
+end updateDataStoreSort
+
+command updateDataStoreFilter
+   updateDataStore empty, empty, empty, empty, true
+   if the short name of this card of me is "Index" then
+      dispatch "ResetList" to group "Grid" of me
+   end if
+end updateDataStoreFilter
+========================================================================
+private command dataStoreSort pUseExistingMap
+   local tMapAlreadyExists
+   put pUseExistingMap into tMapAlreadyExists
+   
+   local tKeys
+   if tMapAlreadyExists then
+      put the keys of sDataStoreMap into tKeys
+   else
+      put the keys of sData into tKeys
+   end if
+   
+   if sSortDirection is "descending" then
+      sort tKeys descending by qsGetSortKey(each, tMapAlreadyExists)
+   else if tMapAlreadyExists then
+      # OXTB7: what qsGetSortKey returns here, without a call for each entry
+      sort tKeys by sData[sDataStoreMap[each]][sSortKey] & sData[sDataStoreMap[each]]["Keyword"]
+   else
+      sort tKeys by qsGetSortKey(each, tMapAlreadyExists)
+   end if
+   
+   local tLineNumber
+   put 1 into tLineNumber
+   
+   local tNewMap
+   repeat for each line tKey in tKeys
+      if tMapAlreadyExists then
+         put sDataStoreMap[tKey] into tNewMap[tLineNumber]
+      else
+         put sData[tKey] into sDataStoreMap[tLineNumber]
+      end if
+      
+      --put xArray[tKey] into tNewArray[tLineNumber]
+      add 1 to tLineNumber
+   end repeat
+   
+   if tMapAlreadyExists then
+      put tNewMap into sDataStoreMap
+   end if
+end dataStoreSort
+
+private function stringInvert pString
+   local tString, tChar
+   repeat for each char tChar in toLower(pString)
+      put numToChar(127 - charToNum(tChar)) after tString
+   end repeat
+   return tString
+end stringInvert
+
+function qsGetSortKey pSortItem, pUseMap
+   # OK-2010-02-15: Bug 8583 - Add the keyword column as a secondary sort
+   local tSecondarySort
+   if pSortItem is not "Keyword" then
+      if pUseMap then
+         put sData[sDataStoreMap[pSortItem]]["Keyword"] into tSecondarySort
+      else
+         put sData[pSortItem]["Keyword"] into tSecondarySort
+      end if
+      
+      # Because we're using the built in sort command, a descending sort will result in Z-A secondary ordering of
+      # keywords, which is not what we want. To get around this, we invert the secondary keyword first, this is not
+      # perfect and will not produce the exact same order as an ascending sort, but it should do the trick for now.
+      if sSortDirection is "descending" then
+         put stringInvert(tSecondarySort) into tSecondarySort
+      end if
+   end if
+   
+   if pUseMap then
+      return sData[sDataStoreMap[pSortItem]][sSortKey] & tSecondarySort
+   else
+      return sData[pSortItem][sSortKey] & tSecondarySort
+   end if
+end qsGetSortKey
+========================================================================
+command updateDataview
+   # OXTB7: the list is emptied first, its columns are set while it has no
+   # rows, and then it is sorted and drawn once. It was sorted and drawn up
+   # to five times each time the Dictionary opened, and laid out again for
+   # each of its columns, which took a Raspberry Pi Zero 20 seconds.
+   if the short name of this card of me is not "Index" then
+      # the list is made when its card opens
+      exit updateDataview
+   end if
+   
+   local tGrid
+   put the long id of group "Grid" of me into tGrid
+   set the dgNumberOfRecords of tGrid to 0
+   dispatch "RefreshList" to tGrid
+   
+   if the dgProp["columns"] of tGrid is not revDocumentationDictionaryIndexColumns() then
+      set the dgProp["columns"] of tGrid to revDocumentationDictionaryIndexColumns()
+   end if
+   
+   local tVisibility
+   if prefGet("mode") is "vertical" then
+      put "false,true,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false" into tVisibility
+   else
+      put prefGet("columnvisibility") into tVisibility
+      
+      # OK-2009-08-28 : The build must go out, so this is hacked for now, otherwise the data grid will throw errors due to us adding columns.
+      if the number of items of tVisibility <> the number of items of revDocumentationDefaultPref("columnvisibility") then
+         put revDocumentationDefaultPref("columnvisibility") into tVisibility
+      end if
+      
+      # Hidden ID column added in version 4.0
+      put "false" & comma before tVisibility
+   end if
+   
+   set the dgProp["column visibility"] of tGrid to tVisibility
+   
+   local tWidths
+   put prefGet("columnWidths") into tWidths
+   if the number of items of tWidths <> the number of items of revDocumentationDefaultPref("columnWidths") then
+      put revDocumentationDefaultPref("columnWidths") into tWidths
+   end if
+   
+   put "100," & tWidths into tWidths
+   set the dgProp["column widths"] of tGrid to tWidths
+   
+   set the dgProp["default column behavior"] of tGrid to the long id of button "Custom Column Behavior" of card "Templates" of me
+   
+   put revDocumentationDictionaryIndex() into sData
+   # these entries have not been sorted yet, whatever the last ones were
+   put empty into sCombinedSortKey
+   if sListIsOpening is true then
+      # in the order it opens in (listHasOpened)
+      updateDataStore "'Keyword'", "'text'", "'ascending'", "'false'", true
+   else
+      # by the column that its header shows
+      local tColumn, tColumns
+      put the dgProp["sort by column"] of tGrid into tColumn
+      put the dgProp["column properties"] of tGrid into tColumns
+      updateDataStore tColumn, tColumns[tColumn]["sort type"], tColumns[tColumn]["sort direction"], \
+            tColumns[tColumn]["sort is case sensitive"], true
+   end if
+end updateDataview

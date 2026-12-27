@@ -1,0 +1,47 @@
+                -- if there is not a theControl then
+                -- put "Control for index " & theControlIndex & " does not exist for column " & theColumn & cr & cr & \
+                        -- the executioncontexts & cr & cr &  \
+                        -- "theMasterControlList:" & cr & _PrintKeys(theMasterControlList) & cr & cr & \
+                        -- "sDataArray:" && _PrintKeys(sDataArray) after msg
+                -- end if
+========================================================================
+setprop dgColumnIsVisible [pColumn] pValue
+    put the dgProps["column properties"] of me into theColsA
+    if pColumn is not among the keys of theColsA then
+        _ThrowError kErrInvalidProperty, "column '" & pColumn & "' does not exist"
+    end if
+    if pValue is not a boolean then 
+        _ThrowError kErrInvalidBoolean, "invalid boolean value for column visibility '" & pValue & "'"
+    end if
+    
+    put tolower(pValue) into theColsA[pColumn]["visible"]
+    
+    lock messages
+    set the dgProps["column properties"] of me to theColsA
+    unlock messages
+    
+    if sTableObjectsA["columns"][pColumn]["group"] is not empty then
+        lock screen
+        set the visible of sTableObjectsA["columns"][pColumn]["group"] to pValue
+        set the visible of sTableObjectsA["columns"][pColumn]["header"]["group"] to pValue
+        set the visible of sTableObjectsA["columns"][pColumn]["divider control"] to pValue
+        
+        _table.RepositionHeadersAndColumns
+        
+        if sTableObjectsA["row control count"] > 0 then
+            _table.CreateControlsForColumns pColumn
+            _table.DrawColumns pColumn
+            
+            ## check for scrollbar show/hide
+            if the dgProps["show hscrollbar"] of me is "auto" then
+                ## todo: optimize so we don't toggle unless we need to
+                put the visible of group "dgHorizontalComponents" of me into theSetting
+                _AutoHideHScrollbar     
+                if the visible of group "dgHorizontalComponents" of me is not theSetting then
+                    _ToggleHScrollBarVisibility the visible of group "dgHorizontalComponents" of me
+                end if
+            end if
+        end if
+        unlock screen
+    end if
+end dgColumnIsVisible

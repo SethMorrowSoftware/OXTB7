@@ -1,0 +1,378 @@
+command resize
+   if sePrefGet("gutter,linenumbers") then
+      set the rect of field "Numbers" of me to the rect of me
+   else
+      set the right of field "Numbers" of me to the left of me + 500
+   end if
+   set the rect of field "Overlay" of me to the rect of me
+   set the rect of group "Mutables" of me to the rect of me
+end resize
+========================================================================
+private function updateGetContext pOffset, pSelectedLine, pOldNumber, pNewNumber, pTextChanged, pUpdateCompilationErrors, pForceBreakpointRedraw, @rContext
+   local tUpdateRequired
+   put false into tUpdateRequired
+   
+   # Get the object being edited, if there isnt one, the gutter doesn't need updating, so exit straight away.
+   local tObject
+   getObject
+   put the result into tObject
+   if tObject is empty then
+      return false
+   end if
+   
+   # Work out if the breakpoints need updating. This is only the case if either the object state has changed since last update, the scroll has changed
+   # since last update or lines have been added or removed from the script field. If pForceBreakpointRedraw is true, we assume the breakpoints need updating.
+   if pForceBreakpointRedraw then
+      put true into tUpdateRequired
+   end if
+   
+   try
+      local tScroll
+      put the vScroll of getScriptField() into tScroll
+   end try
+   
+   local tObjectState
+   put seGetObjectState(tObject) into tObjectState
+   
+   if (tObject is not sLastObject) or (tObjectState is not sLastState) or (tScroll <> sLastScroll) or (pTextChanged and (pOldNumber <> pNewNumber)) then
+      put true into tUpdateRequired
+   end if
+   
+   # Find out if the line numbers need updating. This is only the case if more lines have been added to the script
+   # than we have available in the line numbers field.
+   local tNewLineCount
+   if pTextChanged then
+      put pNewNumber - pOldNumber + the number of lines of field "Script" of the owner of me into tNewLineCount
+   else
+      put the number of lines of field "Script" of the owner of me into tNewLineCount
+   end if
+   
+   local tNumberOfAdditions
+   if tNewLineCount > sCurrentLineStore and sePrefGet("gutter,linenumbers") then
+      put ((pNewNumber - sCurrentLineStore) div kLineAdd) + 1 into tNumberOfAdditions
+      if tNumberOfAdditions > 0 then
+         put true into tUpdateRequired
+      end if
+   end if
+   
+   # Find out if the current line needs updating. It needs updating if either there is a current line image,
+   # or we are in debug mode.
+   # OK-2009-06-23: Bug 7954
+   local tArray
+   put revDebuggerParseExecutionContext(line 1 of seDebugContexts()) into tArray
+   
+   local tDefaultObject
+   put tArray["object"] into tDefaultObject
+   
+   --put item 2 to -3 of line 1 of seDebugContexts() into tDefaultObject
+   
+   local tMode
+   revSEGetMode
+   put the result into tMode
+   
+   if (there is an image "Current Line" of me) or ((tDefaultObject is not empty and (seGetRuggedId(tObject) is seGetRuggedId(tDefaultObject) and tMode is "debug"))) then
+      put true into tUpdateRequired
+   end if
+   
+   # Finally, work out if the compilation errors need updating. They need updating if either there is a compilation error image present in the gutter
+   # or there are compilation errors in the script.
+   local tErrorImages
+   repeat with x = the number of images of me down to 1
+      if the cError of image x of me then
+         put the id of image x of me & return after tErrorImages
+      end if
+   end repeat
+   delete the last char of tErrorImages
+   
+   if pUpdateCompilationErrors and (the number of lines of tErrorImages > 0) or (the number of lines of sErrors[seGetRuggedId(tObject)] > 0) then
+      put true into tUpdateRequired
+   end if
+   
+   put tScroll into rContext["scroll"]
+   put tObjectState into rContext["objectstate"]
+   put tObject into rContext["object"]
+   put tNumberOfAdditions into rContext["numberOfAdditions"]
+   put tErrorImages into rContext["errorImages"]
+   put tMode into rContext["mode"]
+   
+   return tUpdateRequired
+end updateGetContext
+========================================================================
+command updateScroll
+   set the vScroll of field "Numbers" of me to the vScroll of field "Script" of the owner of me
+end updateScroll
+========================================================================
+private command initializeCurrentLine
+   #set the loc of image "Current Line" of me to -500, -500
+   lock messages
+   if there is an image "Current Line" of me then
+      delete image "Current Line" of me
+   end if
+   unlock messages
+end initializeCurrentLine
+========================================================================
+private command initializeLineNumbers
+   lock messages
+   if there is a field "Numbers" of me then
+      delete field "Numbers" of me
+   end if
+   
+   clone field "Numbers Template" of me as "Numbers"
+   put kInitialLineStore into sCurrentLineStore
+   unlock messages
+end initializeLineNumbers
+========================================================================
+private command updateCurrentLine pContext
+   if there is an image "Current Line" of me then
+      delete image "Current Line" of me
+   end if
+   
+   if pContext["mode"] is not "debug" then
+      exit updateCurrentLine
+   end if
+   
+   # The current line indicator should stay tied to the current debugger line, rather than the line that the user
+   # is currently viewing in the script editor. To acheive this, we use the revDebuggerGetContext() and extract
+   # the line number from it.
+   --   local tLine
+   --   put getLastGoneToLine() into tLine
+   
+   local tDebugContext
+   put revDebuggerGetContext() into tDebugContext
+   
+   local tArray
+   put revDebuggerParseExecutionContext(tDebugContext) into tArray
+   
+   local tDebugObject
+   local tDebugLine
+   if tArray["behavior"] is not empty then
+      put tArray["behavior"] into tDebugObject
+      put tArray["line number"] into tDebugLine
+   else
+      put item 2 to -3 of tDebugContext into tDebugObject
+      put tArray["object"] into tDebugObject
+      put tArray["line number"] into tDebugLine
+   end if
+   
+   if (the long id of pContext["object"] is not the long id of tDebugObject) then
+      exit updateCurrentLine
+   end if
+   
+   local tId
+   put seGetIcon("gutterCurrentLine") into tId
+   copy control id tId of seIconStack() to me
+   set the name of it to "Current Line"
+   
+   if tDebugLine is not empty then
+      set the loc of image "Current Line" of me to (item 1 of the loc of me), lineNumberToVerticalLoc(tDebugLine)
+      
+      # Just for convenience, this saves having to calculate the line if the user clicks on the image.
+      set the cLine of image "Current Line" of me to tDebugLine
+   else
+      set the loc of image "Current Line" of me to -500, -500
+   end if
+end updateCurrentLine
+========================================================================
+command addLines pNumberToAdd
+   local tNewLines
+   repeat with x = (sCurrentLineStore + 1) to (sCurrentLineStore + pNumberToAdd)
+      put x & return after tNewLines
+   end repeat
+   delete the last char of tNewLines
+   
+   put return & tNewLines after field "Numbers" of me
+   put the last line of tNewLines into sCurrentLineStore
+end addLines
+========================================================================
+private command updateBreakpointPositions pObject, pOffset, pLine, pOldNumber, pNewNumber   
+   local tNumber, tInsertion
+   
+   if pOldNumber = pNewNumber then
+      exit updateBreakpointPositions
+   end if
+   
+   local tBreakpoints
+   put revDebuggerListBreakpoints(pObject) into tBreakpoints
+   
+   if pOldNumber < pNewNumber then
+      repeat for each line tBreakpoint in tBreakpoints
+         # In the case that the line that contained the breakpoint was where the text replacement
+         # started, we have to check for one of three options. This is slow :(
+         if item -1 of tBreakpoint = pLine then
+            local tContext
+            put char 1 to pOffset of getScriptField() into tContext
+            local tNextChar
+            put char -1 of tContext into tNextChar
+            
+            local tPreviousChars
+            repeat with x = the number of chars of tContext - 1 down to 1
+               if char x of tContext is empty or char x of tContext is return then
+                  exit repeat
+               end if
+               put char x of tContext after tPreviousChars
+            end repeat
+            
+            local tWhitespaceBefore
+            put matchText(tPreviousChars, "^\s*$") into tWhitespaceBefore
+            
+            local tEndofLine
+            put (tNextChar is return or tNextChar is empty) into tEndofLine
+            
+            # This means the user has split the line containing the breakpoint, in this case we leave the breakpoint as it was
+            if (not tWhitespaceBefore) and (not tEndofLine) then
+               next repeat
+            end if
+            
+            # This means that the user has added a return to the end of the line containing the breakpoint, again we ignore this
+            #if (tPreviousChar is not return and tPreviousChar is not empty) and (tNextChar is return or tNextChar is empty) then
+            if (not tWhitespaceBefore) and tEndofLine then
+               next repeat
+            end if
+            
+            # This means that the user has added a return before the beginning of the line containing the breakpoint. We move the breakpoint
+            # to follow the line.
+            if tWhitespaceBefore then
+               revDebuggerMoveBreakpoint item 1 to -2 of tBreakpoint, item -1 of tBreakpoint, item 1 to -2 of tBreakpoint, item -1 of tBreakpoint + (pNewNumber - pOldNumber)
+            end if
+         end if
+         
+         # If the line that contained the breakpoint was above the added text, leave it where it is
+         if item -1 of tBreakpoint < pLine then
+            next repeat
+         end if
+         
+         
+         # If the line that contained the breakpoint was below the added text, move the breakpoint down by the number of lines added.
+         if item -1 of tBreakpoint > pLine then
+            revDebuggerMoveBreakpoint item 1 to -2 of tBreakpoint, item -1 of tBreakpoint, item 1 to -2 of tBreakpoint, item -1 of tBreakpoint + (pNewNumber - pOldNumber)
+         end if
+      end repeat
+   else
+      local tScript
+      put textGetScript() into tScript
+      repeat for each line tBreakpoint in tBreakpoints
+         if (item -1 of tBreakpoint >= pLine and item -1 of tBreakpoint < (pLine - (pNewNumber - pOldNumber))) and revDebuggerNextAvailableBreakpoint(tScript, item -1 of tBreakpoint + (pNewNumber - pOldNumber)) <> item -1 of tBreakpoint + (pNewNumber - pOldNumber) then
+            revDebuggerRemoveBreakpoint item 1 to -2 of tBreakpoint, item -1 of tBreakpoint
+         else if item -1 of tBreakpoint > (pLine + pNewNumber - pOldNumber) then
+            # If the breakpoint was below the removed lines, move it up
+            revDebuggerMoveBreakpoint item 1 to -2 of tBreakpoint, item -1 of tBreakpoint, item 1 to -2 of tBreakpoint, item -1 of tBreakpoint + (pNewNumber - pOldNumber)
+         end if
+      end repeat
+   end if
+end updateBreakpointPositions
+========================================================================
+private function getErrorImageId
+   --return the long id of image "Compilation Error" of card "Templates"
+   local tId
+   put seGetIcon("gutterError") into tId
+   
+   return the long id of control id tId of seIconStack()
+end getErrorImageId
+========================================================================
+on mouseUp pButtonNumber
+   if pButtonNumber is not 1 then
+      exit mouseUp
+   end if
+   
+   local tObject
+   revSEGetCurrentObject
+   put the result into tObject
+   
+   if the cBreakpoint of the target or the short name of the target is "Current Line" then
+      # The current line image doesn't do anything itself, but it can be above a breakpoint.
+      # In this case we want it to be as though the user clicked on the breakpoint. This is done
+      # simply by changing the tTarget variable to contain a reference to the breakpoint image
+      # instead of the original target.
+      local tTarget
+      put the long id of the target into tTarget
+      
+      local tBreakpointImage
+      put breakpointCovered(tTarget) into tBreakpointImage
+      if tBreakpointImage is not empty then
+         put tBreakpointImage into tTarget
+      end if
+      
+      if the cState of tTarget is "active" then
+         revDebuggerRemoveBreakpoint tObject, (the cLine of tTarget)
+      else
+         # A breakpoint is invalid if it is not currently placed on a valid line of executable code,
+         # e.g. a commented line, variable declaration etc.
+         if the cInvalid of tTarget or not revDebuggerEnabled() or seGetObjectState(tObject) is not "applied" then
+            revDebuggerRemoveBreakpoint tObject, (the cLine of tTarget)
+         else
+            revDebuggerActivateBreakpoint tObject, (the cLine of tTarget)
+         end if
+      end if
+   else
+      local tLineNumber
+      put verticalLocToLineNumber(item 2 of the clickLoc) into tLineNumber
+      
+      if tLineNumber is not empty then
+         # Adjust the line number to find the next available breakpoint
+         local tScript
+         put textGetScript() into tScript
+         put revDebuggerNextAvailableBreakpoint(tScript, tLineNumber - 1) into tLineNumber
+         
+         # There may be no available lines left for a breakpoint
+         if tLineNumber <> 0 then
+            revDebuggerAddBreakpoint tObject, tLineNumber
+            revDebuggerActivateBreakpoint tObject, tLineNumber
+            # OK-2008-08-12 : Bug 6887 - Scroll down if breakpoint has been created off-screen
+            if lineNumberToVerticalLoc(tLineNumber) = 0 then
+               goLine tLineNumber, false
+            end if
+         end if
+      end if
+   end if
+   
+   lock screen
+   clearMutableObjects
+   updateBreakpoints 1, 1, 1, 1, false
+    # OK-2010-02-26: Avoid delays when updating breakpoints by only updating the breakpoints pane
+   --   sePanesUpdate
+   seRefreshCurrentPaneIfItsBreakpoints
+   unlock screen
+end mouseUp
+========================================================================
+on menuPick pItemName
+   # The target appears to be wrong in this case. As there is only currently one menu
+   # in the gutter group, we just ommit this check for now...
+   --  if the long id of the target is not the long id of button "Breakpoint Context Menu" of me then
+   --    exit menuPick
+   --  end if
+   
+   local tObject
+   revSEGetCurrentObject
+   put the result into tObject
+   
+   # The cTarget of the breakpoint menu will contain the long id of the breakpoint image the user clicked on.
+   local tImage
+   put the cTarget of the target into tImage
+   
+   switch pItemName
+      case "Disable"
+         revDebuggerDeactivateBreakpoint tObject, (the cLine of tImage)
+         break
+      case "Enable"
+         revDebuggerActivateBreakpoint tObject, (the cLine of tImage)
+         break
+      case "Remove"
+         revDebuggerRemoveBreakpoint tObject, (the cLine of tImage)
+         break
+      case "Condition..."
+         set the cObject of stack "revSEBreakpointCondition" to tObject
+         set the cLine of stack "revSEBreakpointCondition" to (the cLine of tImage)
+         modal stack "revSEBreakpointCondition"
+         exit menuPick
+         break
+   end switch
+   
+   lock screen
+   clearMutableObjects
+   updateBreakpoints 1, 1, 1, 1, false
+   
+   # OK-2010-02-26: Avoid delays when updating breakpoints by only updating the breakpoints pane
+   --   sePanesUpdate
+   seRefreshCurrentPaneIfItsBreakpoints
+   unlock screen
+end menuPick

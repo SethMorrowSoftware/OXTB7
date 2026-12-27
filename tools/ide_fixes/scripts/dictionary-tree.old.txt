@@ -1,0 +1,97 @@
+--command updateExpansions
+--   lock screen
+
+--   local tPreviousVisibleBranch
+--   local tLeft, tTop, tVisiblity, tBranch, tId, tExpanded
+--   repeat for each line tBranchDetail in sBranches
+--      get urlDecode(tBranchDetail) 
+--      put line 1 of it into tId
+--      put line 3 of it into tExpanded
+
+--      put branchReferenceFromId(tId) into tBranch
+
+--      put getBranchLeft(the cDepth of tBranch) into tLeft
+
+--      if tPreviousVisibleBranch is empty then
+--         put kMargin + the top of me into tTop
+--      else
+--         put the top of tPreviousVisibleBranch + item 2 of branchSize() into tTop
+--      end if
+
+--      local tBranchVisibility
+--      put getBranchVisibility(tBranch) into tBranchVisibility
+
+--      set the cExpanded of tBranch to tExpanded
+
+--      lock messages
+--      set the topleft of tBranch to tLeft, tTop
+--      set the visible of tBranch to tBranchVisibility
+--      unlock messages
+
+--      if tBranchVisibility then
+--         put tBranch into tPreviousVisibleBranch
+--      end if
+--   end repeat
+
+--   unlock screen
+--end updateExpansions
+========================================================================
+private command branchUpdateExpansion pBranch, pValue
+   if pValue is not among the items of "true,false" then
+      error "Invalid expansion valid, expected Boolean, got: " & pValue
+   end if
+   
+   local tId
+   put the cId of pBranch into tId
+   
+   local tEncodedId
+   put urlEncode(tId) into tEncodedId
+   
+   local tLineNumber
+   put lineOffset(tEncodedId, sBranches) into tLineNumber
+   if tLineNumber is 0 then
+      error "Can't locate branch id : " & tId
+   end if
+   
+   local tBranchDetails
+   put urlDecode(line tLineNumber of sBranches) into tBranchDetails
+   put pValue into line 3 of tBranchDetails
+   put urlEncode(tBranchDetails) into line tLineNumber of sBranches
+   updateExpansions
+end branchUpdateExpansion
+========================================================================
+command setTreeState pState
+   local tStateArray
+   put pState into tStateArray
+   split tStateArray with return and tab
+   
+   local tBranch
+   repeat with x = 1 to the number of controls of me
+      if not the cBranch of control x of me then 
+         next repeat
+      end if
+      put the long id of control x of me into tBranch
+      if the cExpanded of tBranch is not tStateArray[the cId of tBranch] then
+         branchUpdateExpansion tBranch, tStateArray[the cId of tBranch]
+      end if
+   end repeat
+   
+   local tHighlightBranch
+   if line 1 of pState is not empty then
+      put branchReferenceFromId (line 1 of pState) into tHighlightBranch
+      branchHilite tHighlightBranch
+      setFilter (the cInfo of tHighlightBranch)
+   end if
+end setTreeState
+========================================================================
+private command clearBranches
+   repeat with x = the number of groups of me down to 1
+      if the cBranch of group x of me then
+         delete group x of me
+      end if
+   end repeat
+   put empty into sLastBranch
+   put empty into sCurrentDepth
+   put empty into sBranchCount
+   put empty into sHilitedBranchId
+end clearBranches

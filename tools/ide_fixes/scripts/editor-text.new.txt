@@ -1,0 +1,257 @@
+
+========================================================================
+private function scriptProtected
+   # Prevent errors when editing the script editor.
+   if sObjectId is empty then
+      return false
+   end if
+   
+   local tStack
+   put revTargetStack(sObjectId)  into tStack
+   
+   try
+      get the script of stack tStack
+      return false
+   catch tError
+      return true
+   end try
+end scriptProtected
+========================================================================
+private command initializeFonts
+   set the textFont of field "Script" of me to sePrefGet("editor,font")
+   set the textSize of field "Script" of me to sePrefGet("editor,fontsize")
+   
+   # Note that the textSize and textFont properties are set on the group overall. The gutter has a
+   # numbers field and a template numbers field both of which should inherit this value. Other controls
+   # must have their textFont / textSize explicitly set if they need specific values.
+   set the textSize of group "Gutter" of me to sePrefGet("editor,fontsize")
+   set the textHeight of group "Gutter" of me to the effective textHeight of field "Script" of me
+   
+   # OXTB7: the fields with the numbers don't take the group's line height. On Linux their own comes
+   # from their font, so the numbers drifted away from the script's lines.
+   set the textHeight of field "Numbers Template" of group "Gutter" of me to the textHeight of group "Gutter" of me
+   set the textHeight of field "Numbers" of group "Gutter" of me to the textHeight of group "Gutter" of me
+   
+   # It is not possible to set the textSize and textFont of styled text that has already
+   # had its textSize / textFont set once. Therefore to allow textSize / textFont changes
+   # we have to remove all styling from the script field.  Although it seems rather weird, this
+   # does have to be done *after* the properties have been set to the value required.
+   set the textSize of char 1 to -1 of field "Script" of me to empty
+   set the textFont of char 1 to -1 of field "Script" of me to empty
+end initializeFonts
+========================================================================
+command textInitialize
+   put empty into field "Script" of me
+   put empty into sTextOperationOffsets
+   put empty into sTextOperationNewTexts
+   put empty into sTextOperationOldTexts
+   put 0 into sTextOperationIndex
+   put 0 into sTextOperationTop
+   
+   put empty into sTextGroupLabels
+   put empty into sTextGroupLengths
+   put 0 into sTextGroupIndex
+   put 0 into sTextGroupTop
+   
+   put empty into sTextMark
+   put empty into sScriptCache
+   
+   initializeFonts
+   textFormatInitialize
+   seColorizationEnsure
+   
+   colorizationUpdate
+   
+   textMark "Insert"
+end textInitialize
+========================================================================
+command resize
+   local tFindSplit
+   if sePrefGet("editor,findvisible") then
+      put the bottom of me - the height of group "Interactive Find" of me into tFindSplit
+   else
+      # Hide the find group by using group clipping.
+      put the bottom of me into tFindSplit
+   end if
+   
+   if scriptProtected() then
+      set the loc of group "Enter Password" of me to (item 1 of the loc of me), (item 2 of the loc of group "Enter Password" of me)
+      set the top of group "Enter Password" of me to the top of me + (the height of me div 3)
+      send "openControl" to group "Enter Password" of me
+   else
+      set the right of group "Enter Password" of me to the left of me - 20
+   end if
+   
+   set the right of button "revCompileObject" of me to the left of me - 500
+   
+   if sePrefGet("gutter,linenumbers") then
+      set the width of group "Gutter" of me to the max(formattedWidth of field "Numbers Template" of group "Gutter" of me, kMinGutterWidth)
+   else
+      set the width of group "Gutter" of me to kMinGutterWidth
+   end if
+   
+   set the right of button "Context Menu" of me to the left of me - 500
+   
+   set the width of group "Interactive Find" of me to the width of me - the width of group "Gutter" of me
+   set the left of group "Interactive Find" of me to the left of me + the width of group "Gutter" of me
+   set the top of group "Interactive Find" of me to tFindSplit
+   
+   set the rect of field "Script" of me to (the left of me + the width of group "Gutter" of me), the top of me, the right of me, tFindSplit
+   
+   # OK-2010-03-18: Bug 8523 - Adjust gutter to take horizontal scrollbar into account
+   if the hScrollbar of field "Script" of me then
+      subtract the scrollbarWidth of field "Script" of me from tFindSplit
+   end if
+   
+   set the rect of group "Gutter" of me to the left of me, the top of me, the left of me + the width of group "Gutter" of me, tFindSplit
+   send "resize" to group "Gutter" of me
+end resize
+========================================================================
+command loadScript
+   # When changing object, the gutter should update its compilation errors. The gutter is updated
+   # in the call to textSetScriptRaw, however this does not update these errors for efficiency reasons
+   # so an extra call is made here to make sure the errors are updated.
+   send "updateCompilationErrors" to group "Gutter" of me
+   
+   # OK-2008-07-07 : Bug 6746 - When loading a new script, we clear the handler list, this means that if the newly
+   # loaded script cannot be compiled, a empty handler list will be shown instead of the one from the previous object.
+   put empty into sHandlerList
+   put empty into sLastSelectedHandler
+   
+   # If the current object is password protected, show dialog and disable script field.
+   if scriptProtected() then
+      textSetScriptRaw empty
+      scriptLock
+      exit loadScript
+   end if
+   
+   # If the mode is edit then make sure the script is unlocked.
+   local tMode
+   revSEGetMode
+   put the result into tMode
+   if tMode is "edit" then
+      scriptUnlock
+   end if
+   
+   local tCachedScript
+   put sScriptCache[sObjectId] into tCachedScript
+   lock screen
+   if tCachedScript is not empty then
+      # If there is a cached script, this means that the user is coming back to this object from another tab.
+      textSetScriptRaw tCachedScript
+   else
+      # If the object has no script, get the default script for it, otherwise the current script is used
+      if the script of sObjectId is not empty then
+         local tScript
+         put the script of sObjectId into tScript
+         
+         textSetScriptRaw tScript
+         
+         # OK-2008-07-07 : Bug 6746
+         seUpdateCheckSum sObjectId, tScript
+      else
+         local tStyle
+         if word 1 of the name of sObjectId is among the words of "button field stack graphic scrollbar" then
+            put the style of sObjectId into tStyle
+         else -- groups, cards, images and players have no style property so just pass empty
+            put empty into tStyle
+         end if
+         
+         local tDefaultScript
+         put seDefaultScript(word 1 of the name of sObjectId, tStyle) into tDefaultScript
+         textSetScriptRaw tDefaultScript
+         
+         local tDefaultSelection
+         put seDefaultScriptSelection(word 1 of the name of sObjectId, tStyle) into tDefaultSelection
+         
+         # OK-2008-08-19 : When a default script is put into an object, the object should be marked as modified
+         # in the script editor, as the script in the field is not the same as the object's actual script.
+         if tDefaultScript is not empty then
+            seSetObjectState sObjectId, "edited"
+         end if
+         
+         # OK-2008-07-07 : Bug 6746 - When a default script was loaded, it means the object's actual script was empty,
+         # therefore the checksum should represent this. 
+         local tEmpty
+         put empty into tEmpty
+         seUpdateChecksum sObjectId, tEmpty
+         
+         if tDefaultSelection is not empty then
+            # Try is needed here to allow the IDE to add objects to a script editor before opening it
+            try
+               select char (item 1 of tDefaultSelection) to (item 2 of tDefaultSelection) of field "Script" of me
+               
+               # OK-2009-01-17 : Bug 7601 - When a script is first loaded, slastSelectedChunk may be empty
+               # or incorrect as the user has not yet done a selection to trigger selectedChanged and update it.
+               put tDefaultSelection into sLastSelectedChunk
+            end try
+         else
+            select before field "Script" of me
+         end if
+      end if
+   end if
+   
+   # Only load the previous context if we didn't use the default script and default selection,
+   # otherwise these will get overriden and the selection will be wrong.
+   if tDefaultSelection is empty then
+      # The lock messages is required, because otherwise an exitField is received before the contextLoad
+      # can execute, causing the context to be overwritten just before we load it. Not currently sure why 
+      # this happens...
+      lock messages
+      contextLoad
+      unlock messages
+   end if
+   
+   # OK-2008-08-14 : In this case, do the selection update immediately, not in time.
+   selectionUpdate
+end loadScript
+========================================================================
+private command textReplaceRaw pOffset, @pOldText, @pNewText, pDontUpdateBreakpoints
+   lock screen
+   lock messages
+   
+   local tSelectedLine
+   put word 2 of the selectedLine into tSelectedLine
+   
+   local tOldLength
+   put the length of pOldText into tOldLength
+   
+   _internal script replace char pOffset to pOffset + tOldLength - 1 of field "Script" of me with pNewText
+   
+   --Do some work to update the gutter.
+   local tOldLines, tNewLines
+   put the number of lines of pOldText into tOldLines
+   if pOldText is not return and (char -1 of pOldText is return or pOldText is empty) then
+      add 1 to tOldLines
+   end if
+   if pNewText is empty and pOldText is return then
+      put 0 into tNewLines
+   else
+      put the number of lines of pNewText into tNewLines
+      if char -1 of pNewText is return or pNewText is return or pNewText is empty then
+         add 1 to tNewLines
+      end if
+   end if
+   
+   if pDontUpdateBreakpoints then
+      # OXTB7: a new script, whose place is set later: its end need not be numbered now
+      set the vScroll of field "Script" of me to 0
+      updateGutterRequest empty, empty, tOldLines, tNewLines, false, false
+   else
+      updateGutterRequest pOffset, tSelectedLine, tOldLines, tNewLines, true, false
+   end if
+   
+   unlock messages
+   
+   # OK-2008-09-10 : Bug 7132 - Update the panes  and handler list everytime the text of the field is changed.
+   # OK-2009-01-19 : Don't do this here as it slows down the script editor on OS X. Instead do it in the individual
+   # cases where it may be needed, cut, paste, return, delete, backspace, undo and redo
+   
+   unlock screen
+end textReplaceRaw
+========================================================================
+on textSetScriptRaw pScript
+   local tOldText
+   put the text of field "Script" of me into tOldText
+   textReplaceRaw 1, tOldText, pScript, true
+end textSetScriptRaw

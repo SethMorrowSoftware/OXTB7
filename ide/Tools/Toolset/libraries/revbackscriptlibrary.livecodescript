@@ -2161,6 +2161,8 @@ command revEditScriptInNewWindow pObject, pSpecial
    --   put the tPropname of stack "revPreferences" into tRect
    
    local tEditor
+   # OXTB7: the clone takes half the time while the screen is locked
+   lock screen
    lock messages
    
    # MW-2012-02-21: If 'special' is set then we make sure the editor's stack script is set
@@ -2212,6 +2214,7 @@ command revEditScriptInNewWindow pObject, pSpecial
    # editor window has been opened otherwise doing the select command will throw an error and result
    # in char 1 to 0 being selected instead of what the user wants.
    send "revSESetCurrentObject pObject" to tEditor in 0 milliseconds
+   unlock screen
    unlock cursor
    
    set the allowInterrupts to tOldAllowInterrupts

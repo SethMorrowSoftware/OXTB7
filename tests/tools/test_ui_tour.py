@@ -453,6 +453,25 @@ class TourScriptTest(unittest.TestCase):
         self.assertIn('put revFilterStacksList(the mainStacks) into tLeft', step)
         self.assertIn('remove the script of tHook from front', step)
 
+    def test_the_dictionarys_list_is_looked_at_each_time_it_opens(self):
+        step = self.handler('tour_dictionary')
+        self.assertEqual(step.count('tourHelp "Dictionary"'), 2)
+        self.assertEqual(step.count('\n   tourDictionaryList\n'), 2)
+        look = self.handler('tourDictionaryList')
+        for words in ('has"', 'is not in the order of its keywords:"', 'shows"', 'has the column"'):
+            self.assertIn('then throw "the Dictionary\'s list ' + words, look)
+
+    def test_the_line_numbers_are_looked_at_far_down_a_script(self):
+        # on Linux they were a pixel further from their line with each line
+        self.assertIn('script-editor-lines', tour_constant('kSteps').split(','))
+        step = self.handler('tour_script_editor_lines')
+        self.assertIn('repeat with i = 1 to 1200\n', step)
+        self.assertIn('repeat for each item tScroll in "0,100000,7000"\n', step)
+        look = self.handler('tourLineNumbers')
+        # (the lines of pNumbers would be those of the field's id: one)
+        self.assertIn('put the text of pNumbers into tText', look)
+        self.assertNotRegex(look, r'the number of lines of p|(?<!formattedTop of )line i of p')
+
     def test_a_part_of_the_screen_is_pictured_with_windows_open(self):
         # on Windows 7.4.5 this stopped the engine once a stack had a window
         self.assertIn('screen-snapshot', tour_constant('kSteps').split(','))

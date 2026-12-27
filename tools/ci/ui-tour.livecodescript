@@ -44,6 +44,10 @@ script "oxtbUiTour"
 -- not there fails the tour, so a window cannot take LiveCode's name back,
 -- or cut its words, without someone seeing it.
 --
+-- Two windows are looked at for more than their words, as a picture would
+-- not show what is wrong: the Dictionary's list (tourDictionaryList) and
+-- the Script Editor's line numbers (tour_script_editor_lines).
+--
 -- A step still running after 20 seconds (a dialog it waits on) gets its
 -- dialogs pictured and closed. Script errors in the IDE's windows go to
 -- the log instead of a dialog.
@@ -67,7 +71,7 @@ script "oxtbUiTour"
 --    DONE
 -- The script leaves the IDE running; ui_tour.py ends it.
 
-constant kSteps = "toolbar,menus,tools,start-center,samples,user-stacks,about,dictionary,resource-center,message-box,inspector,field-inspector,image-inspector,card-inspector,stack-inspector,script-editor,application-browser,project-browser-empty,project-browser,preferences,standalone-settings,menu-builder,replicate,error-display,plugin-settings,plugins,icon-chooser,rulers,screen-snapshot,find-and-replace,message-watcher,object-library,image-library,answer,ask,interface-size,preferences-reset"
+constant kSteps = "toolbar,menus,tools,start-center,samples,user-stacks,about,dictionary,resource-center,message-box,inspector,field-inspector,image-inspector,card-inspector,stack-inspector,script-editor,script-editor-lines,application-browser,project-browser-empty,project-browser,preferences,standalone-settings,menu-builder,replicate,error-display,plugin-settings,plugins,icon-chooser,rulers,screen-snapshot,find-and-replace,message-watcher,object-library,image-library,answer,ask,interface-size,preferences-reset"
 -- the plugins OXTB7 ships (Plugins/), by the names the Development menu's
 -- Plugins items have (tour_plugins)
 constant kPlugins = "RegExBuilder,revExample,revNavigator,revSmartSave,revTabRuler,SmartProperties"
@@ -341,6 +345,7 @@ on tour_dictionary
    tourHelp "Dictionary"
    tourWait 1500
    tourShot "revDictionary", "dictionary"
+   tourDictionaryList
    put the long id of card "Index" of stack "revDictionary" into tCard
    put the long id of group "Grid" of tCard into tGrid
    put "answer" into field "Search Text" of group "Search" of tCard
@@ -352,8 +357,51 @@ on tour_dictionary
    dispatch "dataGridSelectedChanged" to tCard with the dgHilitedIndexes of tGrid
    tourWait 800
    tourShot "revDictionary", "dictionary-entry"
+   -- the search taken away and the window opened again: it opens on what
+   -- was searched for last, so on the whole list
+   put empty into field "Search Text" of group "Search" of tCard
+   send "setSearch" to tCard
+   tourWait 500
+   close stack "revDictionary"
+   tourHelp "Dictionary"
+   tourWait 1500
+   tourDictionaryList
    close stack "revDictionary"
 end tour_dictionary
+
+-- The list that the Dictionary opens with has each entry of its index, in
+-- the order of their keywords; its first rows show them, and its columns
+-- are beside each other, below their headers. (It is made once as the
+-- Dictionary opens; it was made up to five times, and laid out for each
+-- column.)
+command tourDictionaryList
+   local tCard, tGrid, tCount, tEntry, tWords, tSorted, tColumn, tLeft, tPlaces, i
+   put the long id of card "Index" of stack "revDictionary" into tCard
+   put the long id of group "Grid" of tCard into tGrid
+   put the dgNumberOfRecords of tGrid into tCount
+   if tCount is not the number of lines of the keys of revDocumentationDictionaryIndex() then throw "the Dictionary's list has" && tCount && "entries"
+   repeat with i = 1 to tCount
+      put value("dataStoreGetDataOfItem(" & i & ")", tCard) into tEntry
+      put tEntry["Keyword"] & return after tWords
+   end repeat
+   put tWords into tSorted
+   sort lines of tSorted
+   if tWords is not tSorted then throw "the Dictionary's list is not in the order of its keywords:" && tourJoin(line 1 to 5 of tWords)
+   repeat with i = 1 to 5
+      -- (the grid gives its cell as "control id <id> of me")
+      get value("ColumnControlOfIndex(" & quote & "Keyword" & quote & "," & i & ")", tGrid)
+      get the text of control id (word 3 of it) of tGrid
+      if it is not line i of tWords then throw "the Dictionary's list shows" && it && "in row" && i & ", not" && line i of tWords
+   end repeat
+   put the left of group "dgHeader" of tGrid into tLeft
+   repeat for each line tColumn in the dgProps["columns"] of tGrid
+      if the dgColumnIsVisible[tColumn] of tGrid is not true then next repeat
+      get value("ColumnControlOfIndex(" & quote & tColumn & quote & ",1)", tGrid)
+      put the left of group tColumn of group "dgHeader" of tGrid & comma & the left of control id (word 3 of it) of tGrid into tPlaces
+      if tPlaces is not tLeft & comma & tLeft then throw "the Dictionary's list has the column" && tColumn && "at" && tPlaces & ", not" && tLeft
+      add the dgColumnWidth[tColumn] of tGrid to tLeft
+   end repeat
+end tourDictionaryList
 
 -- its first card, and a card of each kind the tree on its left opens:
 -- Getting Started, the User Guide, a sample script, a sample project
@@ -525,13 +573,64 @@ on tour_script_editor
    tourSample
    edit the script of button "Hello" of card 1 of stack kSample
    tourWait 800
-   repeat for each line tEditor in the openStacks
-      if tEditor begins with "revNewScriptEditor" then exit repeat
-   end repeat
-   if not (tEditor begins with "revNewScriptEditor") then throw "the Script Editor did not open"
+   put tourScriptEditor() into tEditor
    tourShot tEditor, "script-editor"
    close stack tEditor
 end tour_script_editor
+
+function tourScriptEditor
+   local tStack
+   repeat for each line tStack in the openStacks
+      if tStack begins with "revNewScriptEditor" then return tStack
+   end repeat
+   throw "the Script Editor did not open"
+end tourScriptEditor
+
+-- The numbers beside a script's lines, at its top, its end and its middle.
+-- On Linux they drifted away from the lines: beside line 10,500 it said
+-- 9,844. No picture is taken: numbers a few lines off look right.
+on tour_script_editor_lines
+   local tEditor, tScript, tField, tNumbers, tProblems, tScroll, i
+   tourSample
+   repeat with i = 1 to 1200
+      put "-- line" && i & return after tScript
+   end repeat
+   set the script of card 1 of stack kSample to tScript
+   edit the script of card 1 of stack kSample
+   tourWait 800
+   put tourScriptEditor() into tEditor
+   put the long id of field "Script" of group "Editor" of card "Main" of stack tEditor into tField
+   put the long id of field "Numbers" of group "Gutter" of group "Editor" of card "Main" of stack tEditor into tNumbers
+   repeat for each item tScroll in "0,100000,7000"
+      set the vScroll of tField to tScroll
+      tourWait 300
+      put tourLineNumbers(tField, tNumbers) into tProblems
+      if tProblems is not empty then exit repeat
+   end repeat
+   close stack tEditor
+   set the script of card 1 of stack kSample to empty
+   if tProblems is not empty then throw "the Script Editor's line numbers, scrolled to" && tScroll & ":" && tProblems
+end tour_script_editor_lines
+
+-- What is wrong with the numbers beside the lines that show
+function tourLineNumbers pScript, pNumbers
+   local tHeight, tFirst, tLast, tOff, tText, i
+   put the effective textHeight of pScript into tHeight
+   put the vScroll of pScript div tHeight + 2 into tFirst
+   put the text of pScript into tText
+   put min(tFirst + the height of pScript div tHeight - 3, the number of lines of tText) into tLast
+   if tLast < tFirst + 5 then return "from" && tFirst && "to" && tLast & ": too few lines show"
+   put the text of pNumbers into tText
+   repeat with i = tFirst to tLast
+      if line i of tText is not i then return "the number" && i && "is" && quote & line i of tText & quote
+      put the formattedTop of line i of pNumbers - the formattedTop of line i of pScript into tOff
+      if abs(tOff) > 3 then return i && "is" && tOff && "pixels from its line"
+   end repeat
+   if the formattedWidth of pNumbers > the width of pNumbers then
+      return "they need" && the formattedWidth of pNumbers && "pixels and have" && the width of pNumbers
+   end if
+   return empty
+end tourLineNumbers
 
 on tour_application_browser
    tourSample
