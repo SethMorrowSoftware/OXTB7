@@ -255,8 +255,22 @@ static void export_html_emit_unicode_text(MCStringRef p_buffer, MCStringRef p_in
 {
 	for(uint32_t i = 0; i < p_range.length; i++)
 	{
+		codepoint_t t_char = MCStringGetCodepointAtIndex(p_input, p_range.offset+i);
+
+		// OXTB7: a surrogate pair (an emoji) is one character, so its second half is
+		//   stepped over. (It was looked up as a character of its own, which put a
+		//   wrong one after each emoji.) If the pair is only half in the range, its
+		//   halves have a style each, and each is written with its own.
+		if (t_char > 0xFFFF)
+		{
+			if (i + 1 < p_range.length)
+				i++;
+			else
+				t_char = MCStringGetCharAtIndex(p_input, p_range.offset+i);
+		}
+
 		char t_output[16];
-		export_html_emit_char(t_output, MCStringGetCodepointAtIndex(p_input, p_range.offset+i), p_escape);
+		export_html_emit_char(t_output, t_char, p_escape);
 		/* UNCHECKED */ MCStringAppendFormat(p_buffer, "%s", t_output);
 	}
 }

@@ -1639,7 +1639,7 @@ const char_t *MCStringGetNativeCharPtr(MCStringRef string);
 // The native length may be different from the string char count.
 const char_t *MCStringGetNativeCharPtrAndLength(MCStringRef self, uindex_t& r_native_length);
 
-// Returns the Unicode codepoint at the given codepoint index
+// Returns the Unicode codepoint that starts at the given code unit index
 codepoint_t MCStringGetCodepointAtIndex(MCStringRef string, uindex_t index);
 
 // Returns the char at the given index.
@@ -1648,7 +1648,8 @@ unichar_t MCStringGetCharAtIndex(MCStringRef string, uindex_t index);
 // Returns the native char at the given index.
 char_t MCStringGetNativeCharAtIndex(MCStringRef string, uindex_t index);
 
-// Returns the Unicode codepoint (not UTF-16 char) at the given codepoint index
+// Returns the Unicode codepoint (not UTF-16 char) that starts at the given code
+// unit index (OXTB7: it said "codepoint index", but no caller has one of those)
 codepoint_t MCStringGetCodepointAtIndex(MCStringRef string, uindex_t index);
 
 // Returns the sequence of chars making up the given range in 'chars' and returns
