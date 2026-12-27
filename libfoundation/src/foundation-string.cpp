@@ -132,11 +132,31 @@ static bool __MCStringCanBeNative(MCStringRef self)
     return (self -> flags & kMCStringFlagIsNotNative) == 0 || (self -> flags & kMCStringFlagCanBeNative) != 0;
 }
 
+// OXTB7: whether a string that isn't held as native has a character that isn't
+//   native. Its flags don't say: they stay as they were when the last such
+//   character is taken out of it.
+static bool __MCStringHasCharThatIsNotNative(MCStringRef self)
+{
+    MCAssert(!__MCStringIsIndirect(self) && !__MCStringIsNative(self));
+
+    for(uindex_t i = 0; i < self -> char_count; i++)
+    {
+        char_t t_native;
+        if (!MCUnicodeCharMapToNative(self -> chars[i], t_native))
+            return true;
+    }
+
+    return false;
+}
+
 static bool __MCStringCantBeEqualToNative(MCStringRef self, MCStringOptions p_options)
 {
     // If self can't be native, then we check the comparison options to see if
     // it could still be native after normalization.
-    if (!__MCStringCanBeNative(self))
+    // OXTB7: its characters are asked too. By the flags alone a text wasn't equal
+    //   to the same text any more once its last character that isn't native had
+    //   been deleted.
+    if (!__MCStringCanBeNative(self) && __MCStringHasCharThatIsNotNative(self))
     {
         // At this point self must contain unicode characters which don't directly
         // map to native. Thus the only way we could be equal to a native string is
@@ -4659,7 +4679,9 @@ bool MCStringFindAndReplace(MCStringRef self, MCStringRef p_pattern, MCStringRef
                 return MCStringFindAndReplaceNative(self, p_pattern, p_replacement, p_options);
         }
         else if (MCStringCantBeEqualToNative(p_pattern, p_options))
-            return false;
+            // OXTB7: there is nothing to replace, which is no error. (It was
+            // one: false stops the script.)
+            return true;
     }
     
     __MCStringUnnativize(self);
