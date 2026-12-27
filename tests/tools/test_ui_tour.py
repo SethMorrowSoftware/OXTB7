@@ -460,6 +460,14 @@ class TourScriptTest(unittest.TestCase):
         look = self.handler('tourDictionaryList')
         for words in ('has"', 'is not in the order of its keywords:"', 'shows"', 'has the column"'):
             self.assertIn('then throw "the Dictionary\'s list ' + words, look)
+        # a Mac has the entries that are only a sign ([], \ and ^) after
+        # the letters, the other systems before them, and each is held to
+        # its own order
+        mac, others = look.split('if the platform is "MacOS" then\n')[1].split('end if\n')[0].split('   else\n')
+        self.assertIn('set the caseSensitive to true\n      sort lines of tSorted by toUpper(each)\n', mac)
+        self.assertIn('sort lines of tSorted\n', others)
+        # and it says which row is wrong
+        self.assertIn('keywords:" && tourLineThatDiffers(tWords, tSorted)', look)
 
     def test_the_line_numbers_are_looked_at_far_down_a_script(self):
         # on Linux they were a pixel further from their line with each line

@@ -385,8 +385,17 @@ command tourDictionaryList
       put tEntry["Keyword"] & return after tWords
    end repeat
    put tWords into tSorted
-   sort lines of tSorted
-   if tWords is not tSorted then throw "the Dictionary's list is not in the order of its keywords:" && tourJoin(line 1 to 5 of tWords)
+   if the platform is "MacOS" then
+      -- (there the engine keeps these words as Unicode, and it sorts such
+      -- text by its capitals: the entries [], \ and ^ come after the
+      -- letters, not before them)
+      set the caseSensitive to true
+      sort lines of tSorted by toUpper(each)
+      set the caseSensitive to false
+   else
+      sort lines of tSorted
+   end if
+   if tWords is not tSorted then throw "the Dictionary's list is not in the order of its keywords:" && tourLineThatDiffers(tWords, tSorted)
    repeat with i = 1 to 5
       -- (the grid gives its cell as "control id <id> of me")
       get value("ColumnControlOfIndex(" & quote & "Keyword" & quote & "," & i & ")", tGrid)
@@ -402,6 +411,15 @@ command tourDictionaryList
       add the dgColumnWidth[tColumn] of tGrid to tLeft
    end repeat
 end tourDictionaryList
+
+-- The first line of pText that is not pRight's
+function tourLineThatDiffers pText, pRight
+   local i
+   repeat with i = 1 to max(the number of lines of pText, the number of lines of pRight)
+      if line i of pText is not line i of pRight then return "row" && i && "is" && quote & line i of pText & quote & ", not" && quote & line i of pRight & quote
+   end repeat
+   return "none differs"
+end tourLineThatDiffers
 
 -- its first card, and a card of each kind the tree on its left opens:
 -- Getting Started, the User Guide, a sample script, a sample project
