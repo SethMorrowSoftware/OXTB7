@@ -559,6 +559,9 @@ command oxtbInspectorDarkIcons pTarget, pDark
    if tError is not empty then throw tError
 end oxtbInspectorDarkIcons
 
+-- the light pictures made so far, each by its icon's id: made once
+local sOxtbLightIcons
+
 command oxtbDarkIconsMake pStack, pDark, pIcons
    local tChanged, tGroup, tCopy, tOriginal, tButton, tCards, tButtons, tIcon, tError, c, b
    if pIcons is empty then put kOxtbDarkIcons into pIcons
@@ -577,7 +580,8 @@ command oxtbDarkIconsMake pStack, pDark, pIcons
          set the width of tCopy to the width of tOriginal
          set the height of tCopy to the height of tOriginal
          set the topLeft of tCopy to 0,0
-         set the imageData of tCopy to oxtbLightIcon(the imageData of tOriginal)
+         if sOxtbLightIcons[tIcon] is empty then put oxtbLightIcon(the imageData of tOriginal) into sOxtbLightIcons[tIcon]
+         set the imageData of tCopy to sOxtbLightIcons[tIcon]
          set the alphaData of tCopy to the alphaData of tOriginal
          try
             set the id of tCopy to tIcon
@@ -672,6 +676,32 @@ command oxtbBrowserDarkIcons pTarget, pDark
    set the lockMessages to tLocked
    if tError is not empty then throw tError
 end oxtbBrowserDarkIcons
+
+# OXTB7: the arrows of the Script Editor's Undo and Redo, and of its Step
+# Into, Step Over and Step Out while a script is debugged, are dark blue,
+# with black lines beside the three steps' (revIcons' images 205006, 205007,
+# 205002, 205001 and 205000), for a light IDE. In a dark one they were hard
+# to see and the lines not at all. While the IDE is dark each new Script
+# Editor has a light copy of each, as the inspector has of its icons
+# (oxtbInspectorDarkIcons). revEditScriptInNewWindow sends this: the engine
+# sends no preOpenStack for the window, which is open, unseen, from its
+# clone on.
+constant kOxtbEditorIcons = "205006,205007,205002,205001,205000"
+
+command oxtbEditorDarkIcons pEditor, pDark
+   local tDefault, tLocked, tError
+   put the lockMessages into tLocked
+   put the defaultStack into tDefault
+   set the lockMessages to true
+   set the defaultStack to the short name of pEditor
+   try
+      oxtbDarkIconsMake the short name of pEditor, pDark, kOxtbEditorIcons
+   catch tError
+   end try
+   set the defaultStack to tDefault
+   set the lockMessages to tLocked
+   if tError is not empty then throw tError
+end oxtbEditorDarkIcons
 
 # OXTB7: the long id of pStack's light copy of icon pIcon
 # (oxtbInspectorDarkIcons), or empty: an image of that id in pStack, in

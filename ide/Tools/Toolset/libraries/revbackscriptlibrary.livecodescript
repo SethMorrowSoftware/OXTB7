@@ -2205,6 +2205,11 @@ command revEditScriptInNewWindow pObject, pSpecial
    local tTrueString
    put "true" into tTrueString
    
+   # OXTB7: its icons in a dark IDE
+   try
+      dispatch "oxtbEditorDarkIcons" to stack "revFrontScriptLibrary" with tEditor, the systemAppearance is "dark"
+   end try
+   
    call "revSEInitialize tTrueString" to tEditor
    call "revSEAddTargetObject pObject" to tEditor
    send "revGoScriptEditor tEditor" to me in 0 milliseconds
