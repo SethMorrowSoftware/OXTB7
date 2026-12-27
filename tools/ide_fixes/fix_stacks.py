@@ -10,7 +10,10 @@ to the old one's length with a comment line of spaces just above its
 "end", so no length stored in the stack file moves and nothing else in the
 file changes. A stack that has changed in another way stops the script
 instead of being changed blindly. The old and the new handler are in
-scripts/, so a review reads the change as text.
+scripts/, so a review reads the change as text. Where a script has more to
+change than one handler has room for, several of its handlers share the
+script's length (SHARED), and objects a window only threw away are taken
+out of its file (CUTS).
 
 The bugs, all from OXT Lite 7 (7.4.1), imported in 3464cd7:
 
@@ -72,9 +75,59 @@ And one addition, the way OXT-Beyond's dialogs took it (its #756):
     to hold them. With none set, every size and place is as before. Old
     comments of LiveCode's that said what the code says are taken out to
     make room; tests/ide/dialog-text-size.livecodescript checks both.
+
+And two windows that were slow to open on a small computer. A user of a
+Raspberry Pi Zero waited "a very, very long time" for them (LittleNemo,
+openxtalk.org p=27978). On an emulated one the Dictionary took 20 seconds,
+and 16 the second time; it takes 5, and 2. The Script Editor took 10, and
+5; it takes 4, and 2. What they show and do is as before:
+
+  - Dictionary: its list was made twice each time it opened, sorted up to
+    five times, with a function called for each of its 2,380 entries, and
+    laid out again for each of its 21 columns. It is now emptied first,
+    its columns are set while it has no rows, and it is sorted and drawn
+    once (updateDataview, listHasOpened; on a Mac it is still made again
+    once the window is up). A column that is as it should be is left alone
+    (dgColumnIsVisible, in the Dictionary's own copy of the data grid's
+    behavior). The tree of categories is laid out once, not once for each
+    branch that is open, and the IDE's lists and script editors are not
+    told of each branch the tree deletes, unless they show the IDE's own
+    stacks.
+  - Script Editor: a column of 3,000 line numbers was laid out again and
+    again. The gutter's field holds as many as are needed so far, and its
+    width comes from a few numbers as wide as the widest (fillNumbers,
+    widestNumbers). The words' colours are worked out when what they come
+    from has changed, not twice for each window (seColorizationEnsure). The
+    list of the Variables pane is made when the pane is shown. A script is
+    loaded and shown in one go (revSESetCurrentObject). The screen is locked
+    while a new window is made (revEditScriptInNewWindow in
+    libraries/revbackscriptlibrary.livecodescript).
+  - Documentation library: to find the word at the caret, the Script
+    Editor's documentation pane read and decoded the whole dictionary's
+    index. It now reads the list of its keywords,
+    Documentation/dict.keywords (dict-keywords.livecodescript makes it),
+    and the index as before when the two don't belong together.
+  - Both windows' files held objects from the last time LiveCode saved
+    them, which are deleted and made anew each time the window opens: a
+    tree of 36 categories in the Dictionary, 182 objects of a list of
+    variables, two columns of 3,000 numbers and an old error in the Script
+    Editor. They were nearly half of the first file and a third of the
+    second, and each opening loaded or copied them. They are taken out
+    (CUTS); the engine saves the same file when a script deletes them.
+
+  Two bugs of the Script Editor went with it. On Linux the line numbers
+  drifted away from their lines (beside line 10,500 it said 9,844): the
+  height of a line comes from its font there, and the numbers' font is
+  another one (initializeFonts). And when a script ran or was paused, the
+  Variables pane listed every global above the script's own variables,
+  though "Show Global Variables" was off: the names of the last list were
+  looked up in that script, which declared them there (updateDo).
+  Room was made by taking out code that LiveCode had commented out.
 """
 
+import hashlib
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -122,6 +175,63 @@ EDITS = {
 }
 
 
+# stack file (relative to Toolset) -> [group]: handlers of one script each, in scripts/<group>.old.txt
+# and .new.txt with a line of "=" between two of them. Each may change its length; together they keep
+# the script's, with the comment line of spaces in the last. An empty new one is code that was
+# commented out.
+SHARED = {
+    'palettes/revdictionary.rev': [
+        'dictionary-stack',
+        'dictionary-tree',
+        'dictionary-grid',
+        'dictionary-index',
+    ],
+    'palettes/revdocumentationlibrary.rev': [
+        'documentation-library',
+    ],
+    'palettes/revscripteditor.rev': [
+        'editor-stack',
+        'editor-text',
+        'editor-toolbar',
+        'editor-gutter',
+        'editor-window',
+        'editor-variables',
+    ],
+}
+BETWEEN = b'\n' + b'=' * 72 + b'\n'
+
+
+# stack file (relative to Toolset) -> [(what, the bytes before it, its first bytes, the bytes after it,
+# its size, its SHA-256)]: whole objects, or whole lines of a field, that the window deletes and makes
+# anew each time it opens. A stack file keeps no place or total size of an object, so what is left is
+# a file as the engine writes it.
+NUMBER_1 = b"\x0b\x00\x00\x03\xea\x0c\x00\x011\r'\x00\x00\x08\x00\x05\x00\x00\x00\x02"
+NUMBER_2 = b"\x0c\x00\x012\r'"
+NUMBERS_2_TO_3000 = '6b1f072e07f17ddd4696018fc8458b43613c7b2b03c8080994191403848abb5d'
+CUTS = {
+    'palettes/revdictionary.rev': [
+        ('the 36 branches of group "Tree"',
+         b'\x08\x00\r1213185423929', b'\x05\x00\x08\x17\x81\x00 ', b'\x06\x0e\x00\x00\x89\xb3', 684900,
+         '6c5a71fed57fb7b45aa8061d7661dd84ee8167545ee1e4cd390513a25a7cace4'),
+    ],
+    'palettes/revscripteditor.rev': [
+        ('the numbers 2 to 3000 of field "Numbers Template"',
+         b'7' + NUMBER_1, NUMBER_2, b'\n\x00\x00\xf6\xa7', 52878, NUMBERS_2_TO_3000),
+        ('the numbers 2 to 3000 of field "Numbers"',
+         b'4' + NUMBER_1, NUMBER_2, b'\x05\x00\x00\xf6\xa8', 52878, NUMBERS_2_TO_3000),
+        ('the three controls of the pane "Documentation"',
+         b'\x00\tbookmarks\x07', b'\n\x00\x00\xf7b\x00\x04View', b'\x06\x05\x00\x00\x04-\x00\x06Errors', 593,
+         '2f300519dc915d3be8feb2717dcd3d8274ff45bd58f4ab049e8eb49549933767'),
+        ('the error in the pane "Errors"',
+         b'\x00\tbookmarks\x07', b'\x05\x00\x00\xf7\x83\x00\x00', b'\x06\x06\x05\x00\x00\xd1\xff\x00\x0eSearch Results', 12636,
+         'c0f4233f97ae71d99568f9577784a2ac32cfc8820f2f120fbc8b9c1da60fea8c'),
+        ('group "Tree" of the pane "Variables"',
+         b'\x08\x00\r1215517104760', b'\x05\x00\x00\xf6\xab\x00\x04Tree', b'\x06\x06\x08\x00\x00\x04F\x00\x07Resizer', 554534,
+         '14de51a7acfd3782bc974b5538bf20c68905d8f36d0df8cfb76e99db12dc0d51'),
+    ],
+}
+
+
 def changes_for(name):
     changes = list(EDITS.get(name, []))
     for region in REGIONS.get(name, []):
@@ -131,16 +241,64 @@ def changes_for(name):
     return changes
 
 
+def shared_changes(group):
+    """[(old, new)] of a group of handlers, the last new one padded for the script's length."""
+    old, new = (patch_stacks.read(os.path.join(HERE, 'scripts', '%s.%s.txt' % (group, kind)))[:-1].split(BETWEEN)
+                for kind in ('old', 'new'))
+    if len(old) != len(new):
+        raise SystemExit('%s: %d old handlers and %d new ones' % (group, len(old), len(new)))
+    room = sum(map(len, old)) - sum(map(len, new))
+    if room:
+        new[-1] = patch_stacks.padded(b' ' * (len(new[-1]) + room), new[-1])
+    return list(zip(old, new))
+
+
+def patch_shared(data, changes, name):
+    found = [data.count(old) for old, _ in changes]
+    if not any(found) and all(data.count(new) == 1 for _, new in changes if new):
+        return data
+    for (old, _), count in zip(changes, found):
+        if count != 1:
+            raise SystemExit('%s: expected 1 of %r (or all of the new text), found %d' % (name, old[:60], count))
+    places = [data.index(old) for old, _ in changes]
+    if re.search(rb'[^\t\n\r -\xff]', data[min(places):max(places)]):
+        raise SystemExit('%s: %r and the handlers with it are not in one script' % (name, changes[0][0][:60]))
+    for old, new in changes:
+        data = data.replace(old, new)
+    return data
+
+
+def cut(data, what, before, first, after, size, digest, name):
+    if data.count(before + first) == 0 and data.count(before + after) == 1:
+        return data
+    start = data.find(before + first) + len(before)
+    end = start + size
+    if (data.count(before + first) != 1 or data[end:end + len(after)] != after
+            or hashlib.sha256(data[start:end]).hexdigest() != digest):
+        raise SystemExit('%s: %s has changed' % (name, what))
+    return data[:start] + data[end:]
+
+
+def fixed(data, name):
+    """The stack file with every change made to it."""
+    new = patch_stacks.patch(data, changes_for(name), name)
+    for group in SHARED.get(name, []):
+        new = patch_shared(new, shared_changes(group), name)
+    if len(new) != len(data):
+        raise SystemExit('%s: the size changed' % name)
+    for what in CUTS.get(name, []):
+        new = cut(new, *what, name=name)
+    return new
+
+
 def main(argv):
     check = '--check' in argv
     stale = []
-    for name in sorted(set(REGIONS) | set(EDITS)):
+    for name in sorted(set(REGIONS) | set(EDITS) | set(SHARED) | set(CUTS)):
         path = os.path.join(TOOLSET, name)
         with open(path, 'rb') as f:
             data = f.read()
-        new = patch_stacks.patch(data, changes_for(name), name)
-        if len(new) != len(data):
-            raise SystemExit('%s: the size changed' % name)
+        new = fixed(data, name)
         if new != data:
             if check:
                 stale.append(name)

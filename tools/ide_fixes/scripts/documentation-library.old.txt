@@ -1,0 +1,64 @@
+function revDocumentationDictionaryIndex
+   --   if sDictionaryIndex is an array then
+   --      return sDictionaryIndex
+   --   end if
+   
+   --   local tIndex
+   --   put url ("binfile:" & revDocumentationDictionaryIndexPath()) into tIndex
+   --   put arrayDecode(tIndex) into sDictionaryIndex
+   documentationDictionaryIndexEnsure
+   return sDictionaryIndex
+end revDocumentationDictionaryIndex
+========================================================================
+function revDocumentationGlossaryIndex
+   --   if sGlossaryIndex is an array then
+   --      return sGlossaryIndex
+   --   end if
+   
+   --   local tIndex
+   --   put url ("file:" & revDocumentationGlossaryIndexPath()) into tIndex
+   --   put tIndex into sGlossaryIndex
+   documentationGlossaryIndexEnsure
+   return sGlossaryIndex
+end revDocumentationGlossaryIndex
+========================================================================
+function revDocumentationDictionaryIndexColumns
+   --   if sIndexColumns is not empty then
+   --      return sIndexColumns
+   --   end if
+   
+   --   local tIndex
+   --   put revDocumentationDictionaryIndex() into tIndex
+   
+   --   put the keys of tIndex[1] into sIndexColumns
+   --   return sIndexColumns
+   
+   local tColumns
+   --put "ID,Keyword,Type,Syntax,Synonyms,Class,Platforms,Security,Version,Date,Notes,Library,Button,Field,Graphic,Scrollbar,Image,Player,Card,Stack,Group" into tColumns
+   put "ID,Keyword,Type,Syntax,Synonyms,Platforms,Operating Systems,Security,Version,Date,Notes,Library,Button,Field,Graphic,Scrollbar,Image,Player,Card,Stack,Group" into tColumns
+   replace comma with return in tColumns
+   return tColumns
+end revDocumentationDictionaryIndexColumns
+========================================================================
+function revDocumentationLookupKeyword pKeyword
+   revDocumentationEnsureLookupIndex
+   return sDictionaryLookupIndex[pKeyword]
+end revDocumentationLookupKeyword
+========================================================================
+command revDocumentationEnsureLookupIndex
+   if sDictionaryLookupIndex is an array then
+      exit revDocumentationEnsureLookupIndex
+   end if
+   
+   local tMainIndex
+   put revDocumentationDictionaryIndex() into tMainIndex
+   
+   repeat for each key tKey in tMainIndex
+      get sDictionaryLookupIndex[tMainIndex[tKey]["Keyword"]]
+      if it is not empty then
+         put return after it
+      end if
+      put tMainIndex[tKey]["ID"] & comma & tMainIndex[tKey]["Type"] after it
+      put it into sDictionaryLookupIndex[tMainIndex[tKey]["Keyword"]]
+   end repeat
+end revDocumentationEnsureLookupIndex

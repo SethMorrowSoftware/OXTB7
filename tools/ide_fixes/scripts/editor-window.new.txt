@@ -1,0 +1,63 @@
+command revSESetCurrentObject pObject, pStartingLine, pDontSendCallbacks
+   # Check that pObject is one of the target objects, if not then just do nothing
+   local tTargetObjects
+   revSEGetTargetObjects
+   put the result into tTargetObjects
+   
+   local tObject
+   put seGetRuggedId(pObject) into tObject
+   
+   if tObject is not among the lines of tTargetObjects then
+      exit revSESetCurrentObject
+   end if
+   
+   # OK-2009-03-16 : Bug 6620
+   # Don't allow this to be aborted halfway through or the script editor may be broken.
+   local tOldAllowInterrupts
+   put the allowInterrupts into tOldAllowInterrupts
+   set the allowInterrupts to false
+   lock screen
+   
+   # Tell the tabs group to highlight the tab associated with pObject
+   call "setCurrentTab tObject" to group "Script Tabs" of me
+   call "setObject tObject, pDontSendCallbacks" to group "Editor" of me
+   
+   # After a new object has been set we need to update the toolbar, as the compile, undo and redo buttons need to be
+   # updated.
+   call "update" to group "Toolbar" of me
+   call "update" to group "Left Bar" of me
+   
+   seUpdateWindowTitle tObject
+   unlock screen
+   set the allowInterrupts to tOldAllowInterrupts
+end revSESetCurrentObject
+========================================================================
+command sePanesUpdate
+   local tPane
+   send "getCurrentTab" to group "Pane Tabs" of me
+   put the result into tPane
+   
+   # OK-2008-12-10 : Bug 7512 - Always update the documentation prefs, this fixes the problem of the docs pane
+   # lagging behind.
+   
+   # For the documentation, get the last caret token from the editor group, and instruct the documentation
+   # pane to search for a matching entry for this.
+   local tToken
+   send "getCaretToken" to group "Editor" of me
+   put the result into tToken
+   
+   # OK-2008-09-11 : Refactored to prevent direct interaction with the Documentation pane. This needs further work
+   # as it will soon be possible to have multiple panes open.
+   if tToken is not empty then
+      local tMatch, tMatches
+      put revDocumentationLookupKeyword(tToken) into tMatches
+      put line 1 of tMatches into tMatch
+      
+      if tMatch is not empty and line 1 of tMatch is not "false" then
+         sePrefSet "documentation,lastLoadedDoc", tMatch
+         sePrefSet "documentation,lastMatchingSearch", tToken
+         sePrefSet "documentation,lastLoadedAlternativeDocs", line 2 to -1 of tMatches
+      end if
+   end if
+   send "refreshCurrentPane" to group "Panes" of me
+end sePanesUpdate

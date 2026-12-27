@@ -1,0 +1,63 @@
+function revDocumentationDictionaryIndex
+   documentationDictionaryIndexEnsure
+   return sDictionaryIndex
+end revDocumentationDictionaryIndex
+========================================================================
+function revDocumentationGlossaryIndex
+   documentationGlossaryIndexEnsure
+   return sGlossaryIndex
+end revDocumentationGlossaryIndex
+========================================================================
+function revDocumentationDictionaryIndexColumns
+   local tColumns
+   put "ID,Keyword,Type,Syntax,Synonyms,Platforms,Operating Systems,Security,Version,Date,Notes,Library,Button,Field,Graphic,Scrollbar,Image,Player,Card,Stack,Group" into tColumns
+   replace comma with return in tColumns
+   return tColumns
+end revDocumentationDictionaryIndexColumns
+========================================================================
+function revDocumentationLookupKeyword pKeyword
+   revDocumentationEnsureLookupIndex
+   get sDictionaryLookupIndex[pKeyword]
+   replace "|" with return in it
+   return it
+end revDocumentationLookupKeyword
+========================================================================
+command revDocumentationEnsureLookupIndex
+   if sDictionaryLookupIndex is an array then
+      exit revDocumentationEnsureLookupIndex
+   end if
+   
+   # OXTB7: made beforehand, unless the dictionary has changed since. The dictionary's index
+   # takes a small computer over a second to read.
+   local tList
+   put url ("binfile:" & environmentDocumentationPath() & "/dict.keywords") into tList
+   if line 1 of tList is dictionaryIndexSize() then
+      delete line 1 of tList
+      split tList by return and tab
+      put tList into sDictionaryLookupIndex
+      exit revDocumentationEnsureLookupIndex
+   end if
+   
+   local tMainIndex, tEntry, tKeyword
+   put revDocumentationDictionaryIndex() into tMainIndex
+   
+   repeat for each key tKey in tMainIndex
+      put tMainIndex[tKey] into tEntry
+      put tEntry["Keyword"] into tKeyword
+      if sDictionaryLookupIndex[tKeyword] is not empty then
+         put return after sDictionaryLookupIndex[tKeyword]
+      end if
+      put tEntry["ID"] & comma & tEntry["Type"] after sDictionaryLookupIndex[tKeyword]
+   end repeat
+end revDocumentationEnsureLookupIndex
+
+private function dictionaryIndexSize
+   local tFolder, tFiles
+   put the folder into tFolder
+   if there is no folder tFolder then return "unknown"
+   set the folder to environmentDocumentationPath()
+   put the detailed files into tFiles
+   set the folder to tFolder
+   filter tFiles with "dict.index,*"
+   return item 2 of tFiles
+end dictionaryIndexSize

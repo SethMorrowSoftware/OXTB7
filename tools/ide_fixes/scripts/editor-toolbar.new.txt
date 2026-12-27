@@ -1,0 +1,36 @@
+private function shortcutDescription pAction
+   local tShortcut
+   put seFriendlyShortcut(pAction) into tShortcut
+   if tShortcut is empty then
+      return empty
+   else
+      return " (" & tShortcut & ")"
+   end if
+end shortcutDescription
+========================================================================
+private command debugControlsUpdate pMode
+  local tFilteredContexts
+  put seDebugContexts() into tFilteredContexts
+  
+  local tShortContexts
+  repeat for each line tContextLine in tFilteredContexts
+    put debugContextShort(tContextLine) & return after tShortContexts
+  end repeat
+  delete the last char of tShortContexts
+  
+  set the text of button "Debug Context" of me to tShortContexts
+  
+  if pMode is "debug" then
+    local tLastContext
+    put seGetDebugContext() into tLastContext
+    if tLastContext is empty or tLastContext is not among the lines of tFilteredContexts then
+      set the label of button "Debug Context" of me to "TempLabel"
+      set the label of button "Debug Context" of me to line 1 of tShortContexts
+    else
+      set the label of button "Debug Context" of me to "TempLabel"
+      set the label of button "Debug Context" of me to debugContextShort(tLastContext)
+    end if
+  end if
+  
+  set the cContexts of button "Debug Context" of me to tFilteredContexts
+end debugControlsUpdate

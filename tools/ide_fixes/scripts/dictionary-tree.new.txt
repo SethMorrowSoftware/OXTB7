@@ -1,0 +1,72 @@
+
+========================================================================
+private command branchUpdateExpansion pBranch, pValue, pLater
+   if pValue is not among the items of "true,false" then
+      error "Invalid expansion valid, expected Boolean, got: " & pValue
+   end if
+   
+   local tId
+   put the cId of pBranch into tId
+   
+   local tEncodedId
+   put urlEncode(tId) into tEncodedId
+   
+   local tLineNumber
+   put lineOffset(tEncodedId, sBranches) into tLineNumber
+   if tLineNumber is 0 then
+      error "Can't locate branch id : " & tId
+   end if
+   
+   local tBranchDetails
+   put urlDecode(line tLineNumber of sBranches) into tBranchDetails
+   put pValue into line 3 of tBranchDetails
+   put urlEncode(tBranchDetails) into line tLineNumber of sBranches
+   if pLater is not true then updateExpansions
+end branchUpdateExpansion
+========================================================================
+command setTreeState pState
+   local tStateArray
+   put pState into tStateArray
+   split tStateArray with return and tab
+   
+   # OXTB7: the tree is laid out once, not once for each branch that is open
+   local tBranch, tChanged
+   repeat with x = 1 to the number of groups of me
+      if not the cBranch of group x of me then 
+         next repeat
+      end if
+      put the long id of group x of me into tBranch
+      if the cExpanded of tBranch is not tStateArray[the cId of tBranch] then
+         branchUpdateExpansion tBranch, tStateArray[the cId of tBranch], true
+         put true into tChanged
+      end if
+   end repeat
+   if tChanged is true then updateExpansions
+   
+   local tHighlightBranch
+   if line 1 of pState is not empty then
+      put branchReferenceFromId (line 1 of pState) into tHighlightBranch
+      branchHilite tHighlightBranch
+      # the list is made when the card opens
+      setFilter (the cInfo of tHighlightBranch), true
+   end if
+end setTreeState
+========================================================================
+private command clearBranches
+   # OXTB7: the IDE's lists and script editors hear of each branch deleted
+   # here only while they show the IDE's own stacks
+   global gREVShowStacks
+   local tLocked
+   put the lockMessages into tLocked
+   if gREVShowStacks is not true then lock messages
+   repeat with x = the number of groups of me down to 1
+      if the cBranch of group x of me then
+         delete group x of me
+      end if
+   end repeat
+   set the lockMessages to tLocked
+   put empty into sLastBranch
+   put empty into sCurrentDepth
+   put empty into sBranchCount
+   put empty into sHilitedBranchId
+end clearBranches

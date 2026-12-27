@@ -1,0 +1,105 @@
+command paneOpenControl
+   refresh
+end paneOpenControl
+========================================================================
+command update pEnvironmentChanged
+   local tCurrentContext
+   put seGetDebugContext() & the width of me & the height of me into tCurrentContext
+   
+   put tCurrentContext into sLastUpdateContext
+   updateDo pEnvironmentChanged
+   put true into sUpdateHasRun
+end update
+========================================================================
+private command updateDo pEnvironmentChanged
+   put seGetDebugContext() into sContext
+   
+   if pEnvironmentChanged is not "false" then
+      applyPreferences
+   end if
+   
+   local tOldStartLine
+   put the cStartLine of group "Tree" of me into tOldStartLine
+   
+   treeObjectEnsure
+   resize true
+   
+   local tMaxVisibleLines
+   put the cMaxLineCount of group "Tree" of me into tMaxVisibleLines
+   
+   if pEnvironmentChanged is not "false" then
+      get buildTree()
+   end if
+   
+   local tLineCount
+   put item 2 of line 1 of the extents of sTree into tLineCount
+   
+   local tNewStartLine
+   put min(tOldStartLine, max(1, (tLineCount - tMaxVisibleLines + 1))) into tNewStartLine
+   
+   set the cStartLine of group "Tree" of me to tNewStartLine
+   call "update" to group "Tree" of me
+   updateScrollbar
+   updateVisualizers
+end updateDo
+========================================================================
+private function listVisualizers
+   local tStacks
+   repeat for each line tStack in the mainstacks
+      if revMetadataGet(the name of stack tStack, "general", "visualizer") then
+         put the name of stack tStack & return after tStacks
+      end if
+   end repeat
+   delete the last char of tStacks
+   return tStacks
+end listVisualizers
+========================================================================
+private function arrayGetValueFromDebugger pVariableName, pElementsList, pOffset
+   # OK-2008-11-07 : Bug 6635 - Removed code in this function that was previously attempting 
+   # to cache values to prevent repeated requesting from the debugger. There may still be a way
+   # to optimize this, but using a simple cache actually slows it down significantly as it takes longer
+   # to retrieve data from the cache than to request it from the debugger.
+   local tElementsList
+   if pElementsList is an array and pOffset < item 2 of line 1 of the extents of pElementsList then
+      if pOffset = 0 then
+         put pElementsList into tElementsList
+      else
+         local tIterationCount
+         put 0 into tIterationCount
+         repeat with x = (pOffset + 1) to (item 2 of line 1 of the extents of pElementsList)
+            add 1 to tIterationCount
+            put pElementsList[x] into tElementsList[tIterationCount]
+         end repeat
+      end if
+   end if
+   
+   # If the variable is a global, don't get it in the debug context, as its no different to getting it
+   # in the context of this function in practice, and has the disadvantage of possibly interfering
+   # with the running code by introducing a new global declaration.
+   
+   # OK-2009-06-22 : Bug 8109 - In fact, we should always get the variable from the debugger,
+   # as we have no way of knowing if its a global or not because the user could have created a local
+   # variable with the same name as an existing global. revDebuggerGetValue should not pollute
+   # the user's script environment as its carefully written to avoid this.
+   
+   --   if pVariableName is among the items of the globalNames then
+   
+   --      local tCommand
+   --      put "global " & pVariableName & return & "put " & pVariableName into tCommand
+   --      if tElementsList is an array then
+   --         put "[tElementsList]" after tCommand
+   --      end if
+   
+   --      local tValue
+   --      put " into tValue" after tCommand
+   --      do tCommand
+   --      return tValue
+   --   else
+   
+   if pVariableName is among the lines of revDebuggerGlobalNames() then
+      return revDebuggerGetValue(pVariableName, sContext, tElementsList, true)
+   else
+      return revDebuggerGetValue(pVariableName, sContext, tElementsList)
+   end if
+   --end if
+end arrayGetValueFromDebugger

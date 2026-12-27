@@ -670,7 +670,10 @@ class TheDarkIconsTest(unittest.TestCase):
         text = self.body('oxtbDarkIconsMake')
         self.assertIn('put the long id of image id tIcon of stack "revIcons" into tOriginal', text)
         self.assertIn('create invisible image ("oxtbDarkIcon" && tIcon) in tGroup', text)
-        self.assertIn('set the imageData of tCopy to oxtbLightIcon(the imageData of tOriginal)', text)
+        # its light picture is made once, and each window's copy has it
+        self.assertIn('if sOxtbLightIcons[tIcon] is empty then '
+                      'put oxtbLightIcon(the imageData of tOriginal) into sOxtbLightIcons[tIcon]\n'
+                      '         set the imageData of tCopy to sOxtbLightIcons[tIcon]\n', text)
         self.assertIn('set the alphaData of tCopy to the alphaData of tOriginal', text)
         self.assertIn('set the id of tCopy to tIcon', text)
         # only the copies are set or deleted: no button's icon is another
@@ -690,6 +693,36 @@ class TheDarkIconsTest(unittest.TestCase):
 
     def test_the_engine_test_is_there(self):
         self.assertTrue(os.path.isfile(os.path.join(ROOT, 'tests', 'ide', 'dark-icons.livecodescript')))
+
+
+class TheEditorsDarkIconsTest(unittest.TestCase):
+    """The Script Editor's dark blue arrows (Undo, Redo, Step Into, Step
+    Over, Step Out) in a dark IDE: light copies, as the Inspector's icons
+    have (tests/ide/editor-dark-icons.livecodescript runs the handler, and
+    the screenshot tour's ICON check pictures the window)."""
+
+    def setUp(self):
+        self.front = library('revfrontscriptlibrary.livecodescript')
+
+    def test_only_the_editors_five_icons(self):
+        self.assertIn('constant kOxtbEditorIcons = "205006,205007,205002,205001,205000"', self.front)
+        text = re.search(r'(?ms)^command oxtbEditorDarkIcons\b.*?^end oxtbEditorDarkIcons\b', self.front).group(0)
+        # whatever happens, the caller's messages and defaultStack come back
+        self.assertIn('   try\n      oxtbDarkIconsMake the short name of pEditor, pDark, kOxtbEditorIcons\n   catch tError\n   end try\n'
+                      '   set the defaultStack to tDefault\n   set the lockMessages to tLocked\n', text)
+
+    def test_each_new_editor_has_them_before_it_shows(self):
+        back = library('revbackscriptlibrary.livecodescript')
+        text = re.search(r'(?ms)^command revEditScriptInNewWindow\b.*?^end revEditScriptInNewWindow\b', back).group(0)
+        # a fault of theirs does not keep the window from opening
+        made = ('   try\n      dispatch "oxtbEditorDarkIcons" to stack "revFrontScriptLibrary" '
+                'with tEditor, the systemAppearance is "dark"\n   end try\n')
+        self.assertIn(made, text)
+        self.assertLess(text.index('clone invisible stack'), text.index(made))
+        self.assertLess(text.index(made), text.index('send "revGoScriptEditor tEditor" to me'))
+
+    def test_the_engine_test_is_there(self):
+        self.assertTrue(os.path.isfile(os.path.join(ROOT, 'tests', 'ide', 'editor-dark-icons.livecodescript')))
 
 
 class TheMessageWatcherTest(unittest.TestCase):
