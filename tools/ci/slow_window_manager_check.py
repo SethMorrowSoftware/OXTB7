@@ -156,8 +156,10 @@ def run(engine):
     out = os.path.join(work, 'out.txt')
     env = dict(os.environ, DISPLAY=display, OXTB7_TEST_OUT=out)
     env.pop('WAYLAND_DISPLAY', None)
-    # 96 dpi, so that the engine draws at 100%
-    xvfb = subprocess.Popen(['Xvfb', display, '-screen', '0', '1280x1024x24', '-dpi', '96', '-nolisten', 'tcp'],
+    # A size that is a whole number of millimetres at 96 dpi (508 x 254), so
+    # that the engine's pixelScale is exactly 1: at 0.999, as on a screen of
+    # 1280 by 1024, a stack that asks for nothing opens a pixel smaller
+    xvfb = subprocess.Popen(['Xvfb', display, '-screen', '0', '1920x960x24', '-dpi', '96', '-nolisten', 'tcp'],
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     wm = child = None
     try:

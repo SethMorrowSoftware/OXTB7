@@ -98,6 +98,7 @@ void MCStack::view_init(void)
 	m_view_tilecache = nil;
 	m_view_bg_layer_id = 0;
 	m_view_tilecache_card = nil;
+	m_view_geom_asked = false;
 	
 	// MW-2011-08-19: [[ Redraw ]] Initialize the view's update region
 	m_view_update_region = nil;
@@ -128,6 +129,7 @@ void MCStack::view_copy(const MCStack &p_view)
 	m_view_tilecache = nil;
 	m_view_bg_layer_id = 0;
 	m_view_tilecache_card = nil;
+	m_view_geom_asked = false;
 
 	// MW-2011-08-19: [[ Redraw ]] Initialize the view's update region
 	m_view_update_region = nil;

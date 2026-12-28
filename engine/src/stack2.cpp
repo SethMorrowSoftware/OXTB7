@@ -2652,19 +2652,20 @@ Exec_stat MCStack::openrect(const MCRectangle &rel, Window_mode wm, MCStack *par
 			MCscreen->waitconfigure(window);
 			MCscreen->waitreparent(window);
 
-			// OXTB7: not on Linux and the BSDs, where the window manager
-			// answers later: what a script asked for in preOpenStack
-			// goes through it, and neither wait above waits there. Asked
-			// now, the window still says the place and size it was made
-			// with, and the stack took those back. The window got the
-			// size asked for a moment later, unless a script had moved the
-			// stack by then: the Tools palette of the Classic look was cut
-			// off on its right side on one start and not on the next, or
-			// had a black strip there (LittleNemo, on a Raspberry Pi Zero).
-			// The stack keeps its rect now, and what the window manager
-			// makes of it comes as its own event (GDK_CONFIGURE).
+			// OXTB7: not where the window was asked for another place or
+			// size since it was made (by a script in preOpenStack), on Linux
+			// and the BSDs: the window manager answers later there, and
+			// neither wait above waits. Asked now, the window still says the
+			// place and size it was made with, and the stack took those
+			// back. The window got the size asked for a moment later, unless
+			// a script had moved the stack by then: the Tools palette of the
+			// Classic look was cut off on its right side on one start and
+			// not on the next, or had a black strip there (LittleNemo, on a
+			// Raspberry Pi Zero). The stack keeps its rect now, and what the
+			// window manager makes of it comes as its own event
+			// (GDK_CONFIGURE).
 #if defined(_LINUX_DESKTOP) && !defined(_SERVER) && !defined(__HAIKU__)
-			if (window == NULL)
+			if (window == NULL || !(m_view_geom_asked || m_view_need_resize))
 #endif
 			// MW-2009-09-09: If this is a plugin window, then we need to send a resizeStack
 			//   as we have no control over the size of the window...
