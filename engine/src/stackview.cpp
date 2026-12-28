@@ -97,6 +97,7 @@ void MCStack::view_init(void)
 	// MW-2011-08-26: [[ TileCache ]] Stacks start off with no tilecache.
 	m_view_tilecache = nil;
 	m_view_bg_layer_id = 0;
+	m_view_tilecache_card = nil;
 	
 	// MW-2011-08-19: [[ Redraw ]] Initialize the view's update region
 	m_view_update_region = nil;
@@ -126,6 +127,7 @@ void MCStack::view_copy(const MCStack &p_view)
 	// MW-2011-08-26: [[ TileCache ]] Stacks start off with no tilecache.
 	m_view_tilecache = nil;
 	m_view_bg_layer_id = 0;
+	m_view_tilecache_card = nil;
 
 	// MW-2011-08-19: [[ Redraw ]] Initialize the view's update region
 	m_view_update_region = nil;
@@ -907,8 +909,16 @@ void MCStack::view_updatetilecache(void)
 		return;
 	
 	// If the tilecache is not valid, flush it.
-	if (!MCTileCacheIsValid(m_view_tilecache))
+	// OXTB7: and when its last frame was of another card, or the stack was
+	// to be drawn anew while it was hidden (see MCStack::dirtyall). The
+	// layers of a card keep their numbers from the last time it was drawn,
+	// which mean nothing in a frame of another card: with a number above
+	// that frame's last, the engine wrote past the end of the tilecache's
+	// map, and ended with a crash then or later. The Property Inspector
+	// goes to the card of another kind of object while it is hidden.
+	if (!MCTileCacheIsValid(m_view_tilecache) || m_view_tilecache_card != curcard)
 		MCTileCacheFlush(m_view_tilecache);
+	m_view_tilecache_card = curcard;
 	
 	MCTileCacheBeginFrame(m_view_tilecache);
 	curcard -> render();

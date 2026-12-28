@@ -1254,6 +1254,13 @@ void MCExecContext::UserThrow(MCStringRef p_error)
 MCObjectHandle *MCExecContext::GetObjectHandle(void) const
 {
     extern MCExecContext *MCECptr;
+	// OXTB7: there is no current context in a handler that the engine
+	// sent a message to, until it calls a command or a function: the
+	// engine ended with a null pointer when the handler itself had
+	// "_internal listen to", or on a phone "play" on a sound channel. The
+	// object is then the one whose handler this is.
+	if (MCECptr == NULL)
+		return m_object->gethandle();
 	return MCECptr->GetObject()->gethandle();
 }
 

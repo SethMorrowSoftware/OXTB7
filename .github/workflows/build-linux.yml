@@ -250,6 +250,14 @@ jobs:
         timeout-minutes: 5
         run: python3 tools/ci/palette_above_check.py --engine linux-${{ matrix.arch }}-bin/standalone-community
 
+      # A window opens at the place and size its stack asked for, also when
+      # the window manager answers late, as on a Raspberry Pi Zero, where
+      # the Tools palette was cut off (forum p27997). The check stands in
+      # for the window manager.
+      - name: Windows under a slow window manager
+        timeout-minutes: 5
+        run: python3 tools/ci/slow_window_manager_check.py --engine linux-${{ matrix.arch }}-bin/standalone-community
+
       - name: Make the portable IDE folder
         run: python3 tools/package.py linux-${{ matrix.arch }}-bin --out OXTB7-linux-${{ matrix.arch }}
 
