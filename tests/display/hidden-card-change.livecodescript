@@ -2,9 +2,10 @@ script "oxtb7HiddenCardChangeTest"
 -- The IDE ended at a click in the Property Inspector (LittleNemo, on a
 -- Raspberry Pi Zero, forum p27994). A window drawn with acceleratedRendering,
 -- as every window of the IDE is on Linux, went to another card while it was
--- hidden and got another size, which draws it there: the engine took the numbers that card's layers
--- had when it was last drawn, and wrote past the end of a table as long as
--- the last frame had layers (engine/src/stackview.cpp, view_updatetilecache).
+-- hidden and got another size, which draws it there: the engine took the
+-- numbers that card's layers had when it was last drawn, and wrote past the
+-- end of a table as long as the last frame had layers
+-- (engine/src/stackview.cpp, view_updatetilecache).
 --
 -- A card of 3,000 controls writes 6,000 bytes too far, which ends an engine
 -- without the repair here. What the window shows afterwards is read back
