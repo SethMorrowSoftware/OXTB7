@@ -265,6 +265,14 @@ protected:
 
 	// IM-2013-10-14: [[ FullscreenMode ]] The tilecache layer ID of the view background
 	uint32_t m_view_bg_layer_id;
+	// OXTB7: the card the tilecache's last frame was of, or nil if what it
+	// holds is to be thrown away before the next one.
+	MCCard *m_view_tilecache_card;
+
+	// OXTB7: whether the window has been asked, since it was made, to go to
+	// another place or size (Linux only: MCStack::view_device_setgeom,
+	// MCStack::openrect).
+	bool m_view_geom_asked;
 	
 	// MW-2011-08-19: [[ Redraw ]] The region of the view that needs to be
 	//   drawn to the screen on the next update.

@@ -1,0 +1,10 @@
+   send "resizeList" to group "object list" of card "treeView" of stack "revProjectBrowser"
+   set the thumbSize of scrollbar "objectListScrollbar" of stack "revProjectBrowser" to the height of group "object list" of stack "revProjectBrowser"
+   set the lineInc of scrollbar "objectListScrollbar" of stack "revProjectBrowser" to the height of group "line1" of group"object list" of stack "revProjectBrowser"
+
+   listVisibleObjects
+   // SN-2015-04-22: [[ Bug 14475 ]] Apply fix from Mikey, as described in 
+   // the bug report http://quality.runrev.com/show_bug.cgi?id=14475
+   moveStack
+   unlock screen
+end resizeStack

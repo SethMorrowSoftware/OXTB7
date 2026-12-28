@@ -13,6 +13,11 @@ script "oxtb7ProjectBrowserTest"
 -- saved with. It colours them too, from ideColorGet's table: in a light
 -- IDE the greys they were saved with, in a dark one dark greys.
 --
+-- While its window was resized, each step laid out all 50 rows again
+-- (slow on a Raspberry Pi Zero: LittleNemo, openxtalk.org p=27994), and
+-- ended with an error, "can't find handler", as it remembered the
+-- window's size. It lays out the rows that show, and ends without one.
+--
 -- Run by tools/ci/ide_checks.py with the IDE engine, no IDE:
 --
 --    oxtb7 -ui tests/ide/project-browser.livecodescript
@@ -28,6 +33,7 @@ on startup
       checkTheStack
       checkTheFilter
       checkTheRowLines
+      checkTheResize
    catch tError
       put "FAIL error:" && line 1 of tError & return after sOut
    end try
@@ -41,6 +47,10 @@ end startup
 function revEnvironmentToolsetPath
    return $OXTB7_TOOLSET
 end revEnvironmentToolsetPath
+
+-- and the one for the chosen objects: none are
+function revPaletteObjects
+end revPaletteObjects
 
 command checkTheStack
    local tFile
@@ -116,6 +126,33 @@ command checkTheRowLines
       end if
    end repeat
 end checkTheRowLines
+
+command checkTheResize
+   local tError, tRow, tList
+   put the long id of group "object list" of card "treeView" of stack "revProjectBrowser" into tList
+   lock messages
+   get the name of stack ($OXTB7_TOOLSET & "/palettes/revProjectInformationLibrary.livecode")
+   start using it
+   if there is not a stack "revPreferences" then create invisible stack "revPreferences"
+   set the cProjectBrowserRect of stack "revPreferences" to empty
+   create invisible stack "oxtb7RowCounter"
+   set the script of stack "oxtb7RowCounter" to "on layoutByType" & return & "global gRowsLaidOut" & return & \
+         "add 1 to gRowsLaidOut" & return & "pass layoutByType" & return & "end layoutByType"
+   unlock messages
+   global gRowsLaidOut
+   -- the rows' own script has layoutByType: count what is sent to them
+   put 0 into gRowsLaidOut
+   insert the script of stack "oxtb7RowCounter" into front
+   try
+      send "resizeStack 400,500,300,400" to stack "revProjectBrowser"
+   catch tError
+   end try
+   remove the script of stack "oxtb7RowCounter" from front
+   check "a resize ends without an error", line 1 of tError, empty
+   check "it does not lay out the rows that do not show", gRowsLaidOut < 50, true
+   check "it remembers the window's size", the cProjectBrowserRect of stack "revPreferences", the rect of stack "revProjectBrowser"
+   check "the scroll bar goes with the list", the thumbSize of scrollbar "objectListScrollbar" of stack "revProjectBrowser", the height of tList
+end checkTheResize
 
 command check pName, pGot, pWanted
    if pGot is pWanted then

@@ -288,6 +288,9 @@ void MCStack::realize()
         else
             view_device_setgeom(t_rect, minwidth, minheight, maxwidth, maxheight);
         
+        // OXTB7: that is the rect the window was made with
+        m_view_geom_asked = false;
+        
 		// This is necessary to be able to receive drag-and-drop events
         gdk_window_register_dnd(window);
         
@@ -868,6 +871,7 @@ MCRectangle MCStack::view_device_setgeom(const MCRectangle &p_rect,
     
     if ((!(flags & F_WM_PLACE) || state & CS_BEEN_MOVED) && (t_root_x != p_rect.x || t_root_y != p_rect.y))
     {
+        m_view_geom_asked = true;
         if (t_width != p_rect.width || t_height != p_rect.height)
             gdk_window_move_resize(window, p_rect.x, p_rect.y, p_rect.width, p_rect.height);
         else
@@ -876,7 +880,10 @@ MCRectangle MCStack::view_device_setgeom(const MCRectangle &p_rect,
     else
     {
         if (t_width != p_rect.width || t_height != p_rect.height)
+        {
+            m_view_geom_asked = true;
             gdk_window_resize(window, p_rect.width, p_rect.height);
+        }
     }
     
     // Set the fullscreen-ness of the window appropriately
