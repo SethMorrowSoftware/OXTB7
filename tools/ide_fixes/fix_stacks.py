@@ -51,6 +51,12 @@ The bugs, all from OXT Lite 7 (7.4.1), imported in 3464cd7:
     "backgroundColor", leaves out the lock of the screen its one caller
     holds already, and sets the script lines' words once (it set them
     twice, to two colours that are the same in both tables).
+  - Project Browser: while its window was resized, each step laid out all
+    50 rows of its list again, though only what fits the new height
+    changes (resizeList), and each step ended with an error that nothing
+    showed ("can't find handler"): it called its own moveStack to
+    remember the window's place, which then passed that on to nothing.
+    resizeStack now leaves the rows alone and remembers the place itself.
   - Application Browser, in a dark IDE: the names of its stacks, cards and
     controls are links, which Lite 7 drew in a bright blue
     ("0,180,255") while the words beside them are white; in a light IDE
@@ -93,6 +99,12 @@ and 16 the second time; it takes 5, and 2. The Script Editor took 10, and
     branch that is open, and the IDE's lists and script editors are not
     told of each branch the tree deletes, unless they show the IDE's own
     stacks.
+    And its search box: the entries are kept in order, so that a search
+    only takes the matching ones from them; the ones to show were sorted
+    at each letter, with two functions called for each entry
+    (updateDataStore, dataStoreSort). The list waits until no letter was
+    typed for 0.3 seconds, not 0.01, so a word typed at a normal speed is
+    one search and not one for each of its letters.
   - Script Editor: a column of 3,000 line numbers was laid out again and
     again. The gutter's field holds as many as are needed so far, and its
     width comes from a few numbers as wide as the widest (fillNumbers,
@@ -153,6 +165,7 @@ REGIONS = {
     ],
     'palettes/revProjectBrowser.livecode': [
         ('browser-recolor-list.old.txt', 'browser-recolor-list.new.txt'),
+        ('browser-resize.old.txt', 'browser-resize.new.txt'),
     ],
     'palettes/revpreferencesgui.rev': [
         ('prefs-colour-name.old.txt', 'prefs-colour-name.new.txt', 2),
@@ -171,6 +184,10 @@ EDITS = {
          b'         set the textSize of stack "Home" to 10\n',
          b'set the textFont of stack "Home" to "Helvetica"  \n'
          b'         set the textSize of stack "Home" to 12\n', 1),
+    ],
+    'palettes/revdictionary.rev': [
+        (b'send "setSearch tText" to this stack in 10 milliseconds\n',
+         b'send "setSearch tText" to this stack in 300 millisecs  \n', 1),
     ],
 }
 

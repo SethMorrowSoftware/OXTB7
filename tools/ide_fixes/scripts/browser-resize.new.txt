@@ -1,0 +1,9 @@
+   set the thumbSize of scrollbar "objectListScrollbar" of stack "revProjectBrowser" to the height of group "object list" of stack "revProjectBrowser"
+   set the lineInc of scrollbar "objectListScrollbar" of stack "revProjectBrowser" to the height of group "line1" of group"object list" of stack "revProjectBrowser"
+
+   -- lays out every row that shows
+   listVisibleObjects
+   // [[ Bug 14475 ]] keep the size, for the next time it opens
+   set the cProjectBrowserRect of stack "revPreferences" to the rect of me
+   unlock screen
+end resizeStack
