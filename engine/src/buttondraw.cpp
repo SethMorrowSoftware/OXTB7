@@ -409,14 +409,24 @@ void MCButton::draw(MCDC *dc, const MCRectangle& p_dirty, bool p_isolated, bool 
 			else
 				setforeground(dc, DI_TOP, False);
 		else
-			if (white && state & CS_KFOCUSED && !(state & CS_SUBMENU) ||
+		{
+			// OXTB7: an option menu that has the focus is filled with the
+			// hilite colour, and its label takes the colour for that. A GTK
+			// theme draws the whole menu over the fill, so there the label was
+			// white on its light grey, and stayed so after a choice, as the
+			// menu keeps the focus (LittleNemo, p=28025). With such a theme it
+			// is drawn as without the focus
+			bool t_theme_covers_fill = IsNativeGTK() && style == F_MENU && menumode == WM_OPTION
+			                           && MCcurtheme -> iswidgetsupported(WTHEME_TYPE_OPTIONBUTTON);
+			if (!t_theme_covers_fill && white && state & CS_KFOCUSED && !(state & CS_SUBMENU) ||
 				isstdbtn && noback && (MCcurtheme == NULL || MCcurtheme->getthemeid() != LF_NATIVEWIN && MCcurtheme->getthemeid() != LF_NATIVEGTK) && state & CS_HILITED && !MCaqua ||
-				MClook != LF_MOTIF && style == F_MENU && flags & F_OPAQUE && state & CS_ARMED && !(flags & F_SHOW_BORDER))
+				!t_theme_covers_fill && MClook != LF_MOTIF && style == F_MENU && flags & F_OPAQUE && state & CS_ARMED && !(flags & F_SHOW_BORDER))
 				setforeground(dc, DI_BACK, False, True);
 			else
 				setforeground(dc, DI_FORE, (state & CS_HILITED && flags & F_HILITE_FILL
 				                            || state & CS_ARMED && flags & F_ARM_FILL) && flags & F_OPAQUE && (MClook != LF_WIN95 && MClook != LF_DARK && !MCaqua
 				                            || style != F_STANDARD), False);
+		}
 			// OXTB7: the Dark look draws words white and fills a hilited face
 			// white (the hilite colour it gives where none is set), so the
 			// label of a hilited rectangle or round rect button, a table's
