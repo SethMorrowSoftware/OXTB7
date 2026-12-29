@@ -1822,6 +1822,10 @@ Exec_stat MCControl::setsbprop(Properties which, bool p_enable,
 			{
 				hsb = new MCScrollbar(*MCtemplatescrollbar);
 				hsb->setparent(this);
+				// OXTB7: redrawn through this control, as one loaded from a file or
+				//   copied is (MCScrollbar::redrawall): in a stack with
+				//   acceleratedRendering it was not redrawn when the text scrolled
+				hsb->setembedded();
 				hsb->setflag(False, F_TRAVERSAL_ON);
 				hsb->setflag(flags & F_3D, F_3D);
 				hsb->setflag(flags & F_DISABLED, F_DISABLED);
@@ -1868,6 +1872,7 @@ Exec_stat MCControl::setsbprop(Properties which, bool p_enable,
 			{
 				vsb = new MCScrollbar(*MCtemplatescrollbar);
 				vsb->setparent(this);
+				vsb->setembedded();
 				vsb->setflag(False, F_TRAVERSAL_ON);
 				vsb->setflag(flags & F_3D, F_3D);
 				vsb->setflag(flags & F_DISABLED, F_DISABLED);

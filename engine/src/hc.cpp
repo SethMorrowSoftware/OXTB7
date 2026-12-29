@@ -931,6 +931,7 @@ MCControl *MCHcfield::build(MCHcstak *hcsptr, MCStack *sptr)
 			fptr->flags |= F_VSCROLLBAR;
 			fptr->vscrollbar = new MCScrollbar(*MCtemplatescrollbar);
 			fptr->vscrollbar->setparent(fptr);
+			fptr->vscrollbar->setembedded();
 			fptr->vscrollbar->allowmessages(False);
 			fptr->vscrollbar->setflag(False, F_TRAVERSAL_ON);
 			fptr->setsbrects();
