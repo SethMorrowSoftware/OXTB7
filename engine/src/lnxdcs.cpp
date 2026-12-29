@@ -1667,6 +1667,13 @@ void MCScreenDC::hidebackdrop(bool p_hide)
 }
 
 
+// OXTB7: the screen has another size (a full screen window was given it by
+// the window manager)
+static void on_backdrop_screen_size_changed(GdkScreen *, gpointer p_context)
+{
+	static_cast<MCScreenDC *>(p_context) -> placebackdrop();
+}
+
 void MCScreenDC::createbackdrop_window(void)
 {
 	GdkWindowAttr gdkwa;
@@ -1681,8 +1688,62 @@ void MCScreenDC::createbackdrop_window(void)
     
     backdrop = gdk_window_new(getroot(), &gdkwa, GDK_WA_VISUAL);
     gdk_display_sync(MCdpy);
+
+    // (the backdrop is made once, and only hidden when it is turned off)
+    g_signal_connect(gdk_display_get_default_screen(dpy), "size-changed",
+                     G_CALLBACK(&on_backdrop_screen_size_changed), this);
 }
 
+
+// OXTB7: the backdrop covers the first monitor, and a pixel more at the
+// screen's edges. It was a full screen window. Openbox, the window manager
+// of LXDE (and DietPi), keeps such a window above the task bar, and above
+// every window it has not just put with it, while one of its windows has the
+// keyboard: the backdrop went over the task bar when its colour was changed,
+// and a dialog hid all of the stacks behind it (LittleNemo, forum p28022);
+// under Xfce it hid the palettes. A window without a border that is exactly
+// as large as a monitor is taken for a full screen one too, so this one is a
+// little larger where no other monitor is beside it.
+void MCScreenDC::placebackdrop(void)
+{
+	if (backdrop == DNULL)
+		return;
+
+	// The monitor at the screen's top left, as before
+	GdkScreen *t_screen;
+	t_screen = gdk_display_get_default_screen(dpy);
+	GdkRectangle t_monitor;
+	gdk_screen_get_monitor_geometry(t_screen, 0, &t_monitor);
+	gint t_monitor_count;
+	t_monitor_count = gdk_screen_get_n_monitors(t_screen);
+	for (gint i = 0; i < t_monitor_count; i++)
+	{
+		GdkRectangle t_rect;
+		gdk_screen_get_monitor_geometry(t_screen, i, &t_rect);
+		if (t_rect . x == 0 && t_rect . y == 0)
+			t_monitor = t_rect;
+	}
+
+	int32_t t_left, t_top, t_right, t_bottom;
+	t_left = t_monitor . x;
+	t_top = t_monitor . y;
+	t_right = t_left + t_monitor . width;
+	t_bottom = t_top + t_monitor . height;
+	if (t_left <= 0)
+		t_left -= 1;
+	if (t_top <= 0)
+		t_top -= 1;
+	if (t_right >= device_getwidth())
+		t_right += 1;
+	if (t_bottom >= device_getheight())
+		t_bottom += 1;
+
+	// (the place and size are ours: a window manager is not to choose them)
+	GdkGeometry t_geometry;
+	memset(&t_geometry, 0, sizeof(t_geometry));
+	gdk_window_set_geometry_hints(backdrop, &t_geometry, GdkWindowHints(GDK_HINT_USER_POS | GDK_HINT_USER_SIZE));
+	gdk_window_move_resize(backdrop, t_left, t_top, t_right - t_left, t_bottom - t_top);
+}
 
 void MCScreenDC::enablebackdrop(bool p_hard)
 {
@@ -1709,7 +1770,7 @@ void MCScreenDC::enablebackdrop(bool p_hard)
         gdk_window_set_decorations(backdrop, GdkWMDecoration(0));
         gdk_window_set_skip_taskbar_hint(backdrop, TRUE);
         gdk_window_set_skip_pager_hint(backdrop, TRUE);
-        gdk_window_fullscreen(backdrop);
+        placebackdrop();
         // Keep the backdrop below IDE windows so palettes and stacks
         // appear in front of it.
         gdk_window_set_keep_below(backdrop, TRUE);

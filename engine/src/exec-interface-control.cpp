@@ -151,6 +151,10 @@ void MCControl::DoSetHScrollbar(MCExecContext& ctxt, MCScrollbar*& hsb, uint2& s
 	{
 		hsb = new MCScrollbar(*MCtemplatescrollbar);
 		hsb->setparent(this);
+		// OXTB7: redrawn through this control, as one loaded from a file or
+		//   copied is (MCScrollbar::redrawall): in a stack with
+		//   acceleratedRendering it was not redrawn when the text scrolled
+		hsb->setembedded();
 		hsb->setflag(False, F_TRAVERSAL_ON);
 		hsb->setflag(flags & F_3D, F_3D);
 		hsb->setflag(flags & F_DISABLED, F_DISABLED);
@@ -187,6 +191,7 @@ void MCControl::DoSetVScrollbar(MCExecContext& ctxt, MCScrollbar*& vsb, uint2& s
 	{
 		vsb = new MCScrollbar(*MCtemplatescrollbar);
 		vsb->setparent(this);
+		vsb->setembedded();
 		vsb->setflag(False, F_TRAVERSAL_ON);
 		vsb->setflag(flags & F_3D, F_3D);
 		vsb->setflag(flags & F_DISABLED, F_DISABLED);

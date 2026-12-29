@@ -258,6 +258,13 @@ jobs:
         timeout-minutes: 5
         run: python3 tools/ci/slow_window_manager_check.py --engine linux-${{ matrix.arch }}-bin/standalone-community
 
+      # The backdrop is an ordinary window below all others. As a full screen
+      # one it covered the task bar of a Raspberry Pi's desktop, and hid the
+      # stacks behind a dialog (forum p28022).
+      - name: Backdrop below the stacks and the task bar
+        timeout-minutes: 5
+        run: python3 tools/ci/backdrop_check.py --engine linux-${{ matrix.arch }}-bin/standalone-community
+
       - name: Make the portable IDE folder
         run: python3 tools/package.py linux-${{ matrix.arch }}-bin --out OXTB7-linux-${{ matrix.arch }}
 
