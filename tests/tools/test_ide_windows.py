@@ -398,9 +398,11 @@ class TheDictionaryTest(unittest.TestCase):
         text = library('oxtbhelp.livecodescript')
         start = text.index('command oxtbDictionaryBars')
         bars = text[start:text.index('end oxtbDictionaryBars', start)]
-        for name in ('image "toolbar-backing"', 'image "Footbar"', 'group "dgHeaderMask" of group "Grid"'):
+        for name in ('image "toolbar-backing"', 'image "Footbar"',
+                     'graphic "dgBackground" of group "dgHeaderMask" of group "Grid"'):
             self.assertIn(name, bars)
-        self.assertIn('is among the items of "dgBackground,Background"', bars)
+        # not a column's own gradient, which the grid colours
+        self.assertNotIn('"Background"', bars)
         self.assertIn('set the ink of tObject to "notSrcCopy"', bars)
         self.assertIn('set the ink of tObject to "srcCopy"', bars)
         setup = text[text.index('command oxtbDictionarySetup'):text.index('end oxtbDictionarySetup')]

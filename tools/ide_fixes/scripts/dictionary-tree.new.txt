@@ -1,62 +1,136 @@
+constant kMargin = 2
 
+# OXTB7: the branches from the cBranches, by id: a line of ids in their order (sOrder), and for each
+# (sTree[id]) its depth, expanded, label, icon and info, the id of its parent, whether it is a leaf
+# and the last of its list, and its control. The Dictionary deleted and made all 36 each time it
+# opened. Now a branch is made when it is first to be seen, and openTree keeps the ones there are.
+local sOrder, sTree
+local sGiven
+local sHilitedBranchId
 ========================================================================
-private command branchUpdateExpansion pBranch, pValue, pLater
-   if pValue is not among the items of "true,false" then
-      error "Invalid expansion valid, expected Boolean, got: " & pValue
-   end if
-   
-   local tId
-   put the cId of pBranch into tId
-   
-   local tEncodedId
-   put urlEncode(tId) into tEncodedId
-   
-   local tLineNumber
-   put lineOffset(tEncodedId, sBranches) into tLineNumber
-   if tLineNumber is 0 then
-      error "Can't locate branch id : " & tId
-   end if
-   
-   local tBranchDetails
-   put urlDecode(line tLineNumber of sBranches) into tBranchDetails
-   put pValue into line 3 of tBranchDetails
-   put urlEncode(tBranchDetails) into line tLineNumber of sBranches
-   if pLater is not true then updateExpansions
-end branchUpdateExpansion
-========================================================================
-command setTreeState pState
-   local tStateArray
-   put pState into tStateArray
-   split tStateArray with return and tab
-   
-   # OXTB7: the tree is laid out once, not once for each branch that is open
-   local tBranch, tChanged
-   repeat with x = 1 to the number of groups of me
-      if not the cBranch of group x of me then 
-         next repeat
-      end if
-      put the long id of group x of me into tBranch
-      if the cExpanded of tBranch is not tStateArray[the cId of tBranch] then
-         branchUpdateExpansion tBranch, tStateArray[the cId of tBranch], true
-         put true into tChanged
-      end if
+setProp cBranches pBranches
+   local tBranch, tId, tDepth, tAbove, tUp, tDeepest = 0
+   put empty into sOrder
+   put empty into sTree
+   repeat for each line tBranch in pBranches
+      get urlDecode(tBranch)
+      put branchCreateId(it) into tId
+      put line 1 of it into tDepth
+      put tId & return after sOrder
+      put tDepth into sTree[tId]["depth"]
+      put line 2 of it into sTree[tId]["expanded"]
+      put line 3 of it into sTree[tId]["label"]
+      put line 4 of it into sTree[tId]["icon"]
+      put line 5 of it into sTree[tId]["info"]
+      put true into sTree[tId]["leaf"]
+      put true into sTree[tId]["final"]
+      # its parent is the last branch above it that is less deep
+      repeat with tUp = tDepth - 1 down to 0
+         if tAbove[tUp] is not empty then
+            put tAbove[tUp] into sTree[tId]["parent"]
+            put false into sTree[tAbove[tUp]]["leaf"]
+            exit repeat
+         end if
+      end repeat
+      if tAbove[tDepth] is not empty then put false into sTree[tAbove[tDepth]]["final"]
+      put tId into tAbove[tDepth]
+      repeat with tUp = tDepth + 1 to tDeepest
+         put empty into tAbove[tUp]
+      end repeat
+      put max(tDepth, tDeepest) into tDeepest
    end repeat
-   if tChanged is true then updateExpansions
-   
-   local tHighlightBranch
-   if line 1 of pState is not empty then
-      put branchReferenceFromId (line 1 of pState) into tHighlightBranch
-      branchHilite tHighlightBranch
-      # the list is made when the card opens
-      setFilter (the cInfo of tHighlightBranch), true
+   delete the last char of sOrder
+end cBranches
+
+# Sent as the Dictionary opens, with the branches (as the cBranches) and the state that getTreeState
+# gave when it was closed. The tree that is there is kept when it is that one.
+command openTree pBranches, pState
+   local tFirst
+   put branchReferenceFromId(line 1 of sOrder) into tFirst
+   if pBranches is sGiven and pState is treeState() and there is a tFirst then
+      set the vScroll of me to 0
+      # when a branch is opened or closed, the group can move all of them by a pixel
+      if the top of tFirst is not kMargin + the top of me then
+         updateExpansions
+      end if
+   else
+      set the cBranches of me to pBranches
+      put pBranches into sGiven
+      update
    end if
-end setTreeState
+   if pState is not empty then setTreeState pState
+end openTree
+========================================================================
+command updateExpansions
+   lock screen
+   layOut
+   hiliteShown sHilitedBranchId
+   updateScrollbar
+   unlock screen
+end updateExpansions
+
+command update
+   local tHilitedBranchId
+   put sHilitedBranchId into tHilitedBranchId
+   
+   lock screen
+   clearBranches
+   layOut
+   unlock screen
+   
+   if sTree[tHilitedBranchId]["depth"] is empty then put line 1 of sOrder into tHilitedBranchId
+   hiliteShown tHilitedBranchId
+   if sOrder is not empty then set the cInitial of branchReferenceFromId(line 1 of sOrder) to true
+   updateScrollbar
+end update
+
+# Puts the branches that are to be seen below each other, and hides the others that there are
+private command layOut
+   local tId, tBranch, tParent, tShown, tTop, tHeight
+   put kMargin + the top of me into tTop
+   put item 2 of branchSize() into tHeight
+   repeat for each line tId in sOrder
+      put sTree[tId]["parent"] into tParent
+      put tParent is empty or (tShown[tParent] and sTree[tParent]["expanded"] is true) into tShown[tId]
+      put branchReferenceFromId(tId) into tBranch
+      if tBranch is empty then
+         if not tShown[tId] then next repeat
+         put branchCreate(tId) into tBranch
+      end if
+      set the cExpanded of tBranch to sTree[tId]["expanded"]
+      lock messages
+      if tShown[tId] then
+         set the topleft of tBranch to getBranchLeft(sTree[tId]["depth"]), tTop
+         put the top of tBranch + tHeight into tTop
+      else
+         -- LG 2008-08-14
+         -- Bug 6882
+         set the topleft of tBranch to the right of me, tTop
+      end if
+      set the visible of tBranch to tShown[tId]
+      unlock messages
+   end repeat
+end layOut
+
+# Hilites a branch, or its parent while that is closed
+private command hiliteShown pId
+   local tParent
+   put sTree[pId]["parent"] into tParent
+   if tParent is not empty and sTree[tParent]["expanded"] is not true then put tParent into pId
+   if branchReferenceFromId(pId) is not empty then branchHilite branchReferenceFromId(pId)
+end hiliteShown
+========================================================================
+private function branchReferenceFromId pId
+   return sTree[pId]["branch"]
+end branchReferenceFromId
+========================================================================
+
 ========================================================================
 private command clearBranches
    # OXTB7: the IDE's lists and script editors hear of each branch deleted
    # here only while they show the IDE's own stacks
    global gREVShowStacks
-   local tLocked
+   local tLocked, tId
    put the lockMessages into tLocked
    if gREVShowStacks is not true then lock messages
    repeat with x = the number of groups of me down to 1
@@ -65,8 +139,73 @@ private command clearBranches
       end if
    end repeat
    set the lockMessages to tLocked
-   put empty into sLastBranch
-   put empty into sCurrentDepth
-   put empty into sBranchCount
+   repeat for each line tId in sOrder
+      put empty into sTree[tId]["branch"]
+   end repeat
    put empty into sHilitedBranchId
 end clearBranches
+========================================================================
+private function branchCreate pId
+   local tName, tBranch
+   put branchCreateName() into tName
+   lock messages
+   copy branchTemplate() to me
+   set the name of it to tName
+   unlock messages
+   put the long id of control tName of me into tBranch
+   
+   set the cBranch of tBranch to true
+   set the cLabel of tBranch to sTree[pId]["label"]
+   set the cIcon of tBranch to sTree[pId]["icon"]
+   set the cantDelete of tBranch to false
+   set the cLeaf of tBranch to sTree[pId]["leaf"]
+   set the cFinal of tBranch to sTree[pId]["final"]
+   set the cDepth of tBranch to sTree[pId]["depth"]
+   set the cId of tBranch to pId
+   set the cParent of tBranch to branchReferenceFromId(sTree[pId]["parent"])
+   set the cInfo of tBranch to sTree[pId]["info"]
+   put tBranch into sTree[pId]["branch"]
+   return tBranch
+end branchCreate
+
+private command branchUpdateExpansion pBranch, pValue
+   put pValue into sTree[the cId of pBranch]["expanded"]
+   updateExpansions
+end branchUpdateExpansion
+========================================================================
+command getTreeState
+   -- returns current state of the tree
+   return treeState()
+end getTreeState
+
+private function treeState
+   local tState, tId
+   put sHilitedBranchId & return into tState
+   repeat for each line tId in sOrder
+      put tId & tab & sTree[tId]["expanded"] & return after tState
+   end repeat
+   delete the last char of tState
+   return tState
+end treeState
+
+command setTreeState pState
+   local tStateArray, tId, tChanged
+   put pState into tStateArray
+   split tStateArray with return and tab
+   
+   # OXTB7: the tree is laid out once, not once for each branch that is open
+   repeat for each line tId in sOrder
+      if tStateArray[tId] is among the items of "true,false" and sTree[tId]["expanded"] is not tStateArray[tId] then
+         put tStateArray[tId] into sTree[tId]["expanded"]
+         put true into tChanged
+      end if
+   end repeat
+   if tChanged is true then updateExpansions
+   
+   put line 1 of pState into tId
+   if sTree[tId]["depth"] is not empty then
+      hiliteShown tId
+      # the list is made when the card opens
+      setFilter sTree[tId]["info"], true
+   end if
+end setTreeState

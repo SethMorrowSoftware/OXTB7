@@ -1,5 +1,249 @@
 
 ========================================================================
+local sFittedRect
+
+on preopenControl
+    if the target is not me then pass preopencontrol
+    put sControlIsOpen into isOpen
+    
+    try
+        ## OXTB7: a list that opens again with the size it had is laid out already
+        if not sInit or the rect of me is not sFittedRect then _Initialize
+        put true into sControlIsOpen
+         
+        if not isOpen then
+            _DrawAlternatingRows
+        end if
+    catch e
+        put e
+    end try
+    
+    pass preopenControl
+end preopenControl
+========================================================================
+local sResizingToFit
+local sResendResizeToFit
+
+
+command ResizeToFit
+    -----
+    local theError
+    local theLockLoc
+    local theOffset
+    local theRect
+    -----
+    ## Throttle just in case developer tries to call this from different timers
+    if sResizingToFit then
+        put true into sResendResizeToFit
+        return empty
+    end if
+    
+    put true into sResizingToFit
+    
+    lock screen
+    put the lockloc of me into theLockLoc
+    set the lockloc of me to true
+    put the lockmessages into msgsAreLocked
+    set the lockmessages to true
+     
+    try ## Try so we don't leave group locked
+        ## Clear cache
+        put empty into sControlsRequiredToFillSpace
+         
+        put _WorkingGroupRect(the long id of me) into theRect
+        
+        set the rect of button "dgEventCatcher" of me to theRect
+        set the rect of graphic "dgBackground" of me to theRect
+        
+        ## Account for table elements
+        if _ControlType() is "table" then
+            _table.LayoutDataArea
+        else
+            if the visible of scrollbar "dgScrollbar" of me then subtract the width of scrollbar "dgScrollbar" of me from item 3 of theRect
+            set the rect of group "dgListMask" of me to theRect
+            set the rect of group "dgAlternatingRowsMask" of me to theRect
+            set the topleft of group "dgList" of me to item 1 to 2 of theRect ## Shift all children of group along with group
+            set the rect of group "dgList" of me to theRect
+            if the visible of scrollbar "dgScrollbar" of me then
+                set the rect of scrollbar "dgScrollbar" of me to item 3 of theRect, \
+                        item 2 of theRect, item 3 of theRect + the width of scrollbar "dgScrollbar" of me, \
+                        item 4 of theRect - the dgProps["scrollbar corner offset"] of me
+            else
+                set the rect of scrollbar "dgScrollbar" of me to item 3 of theRect - the width of scrollbar "dgScrollbar" of me, \
+                        item 2 of theRect, item 3 of theRect, \
+                        item 4 of theRect - the dgProps["scrollbar corner offset"] of me
+            end if
+        end if
+         
+        ## Redo calculations
+        if the dgProps["cache controls"] of me then
+            _ResizeCachedControls
+        else if sFormattedHeight is empty or not the dgProps["fixed row height"] of me then
+            # Only recalculate if not fixed height or formatted height hasn't been calculated
+            # since teal-time drawing adjusts rect every time anyway.
+            _CalculateFormattedHeight
+        else
+            _AutoHideVScrollbar ## only works for fixed height
+        end if
+        
+        _ConfigureScrollbar
+        _ConfigureHScrollbar
+        
+        _RedrawList
+        put the rect of me into sFittedRect
+        
+    catch e
+        put e into theError
+        -- put e
+    finally
+        set the lockloc of me to theLockLoc
+    end try
+     
+    set the lockmessages to msgsAreLocked
+    unlock screen
+    
+    put false into sResizingToFit
+    
+    if theError is not empty then throw theError
+    
+    if sResendResizeToFit then
+        send "ResizeToFit" to me in 0 seconds
+        put false into sResendResizeToFit
+    end if
+end ResizeToFit
+========================================================================
+local sMeasuring
+
+private command _DrawList
+    lock screen
+    
+    put the keys of sDataArray is not empty into weHaveSomethingToDraw
+    if weHaveSomethingToDraw and sFormattedHeight is empty then
+        if the dgProps["cache controls"] of me then
+            _CacheControls
+        else
+            ## OXTB7: this scrolls the list, which drew it too, before it is drawn below
+            put true into sMeasuring
+            try
+                _CalculateFormattedHeight
+            catch e
+                put false into sMeasuring
+                throw e
+            end try
+            put false into sMeasuring
+        end if
+    end if
+    
+    ## Update column control cache each time drawing is specifically called
+    if _ControlType() is "table" then
+        _table.CacheCustomTemplateUsage
+    end if
+     
+    if weHaveSomethingToDraw then
+        _DrawListWithProperties empty, empty, true
+        _DrawAlternatingRows
+        _ShowAlternatingRows
+        
+    end if
+    
+    unlock screen
+end _DrawList
+
+
+## OXTB7: shows the list as one that has just been made, from its top and with nothing selected, but
+## with the rows that are there
+command ShowFromTop
+    if sHilitedIndexes is empty and the dgVScroll of me is 0 and the dgHScroll of me is 0 then return empty
+    lock screen
+    DeleteFieldEditor true
+    put empty into sHilitedIndexes
+    put empty into sFirstIndexClickedWithShiftKeyDown
+    put empty into sDeselectOnMouseUp
+    _ResetScrollsToZero
+    _DrawList
+    unlock screen
+end ShowFromTop
+
+
+## OXTB7: shows pNumber other records, as the dgNumberOfRecords and then ResetList do. ResetList
+## makes every column and row anew, and the list was drawn three times
+command ShowRecords pNumber
+    lock screen
+    put _GetVScrollPercent() into theVScroll
+    put _GetHScrollPercent() into theHScroll
+    DeleteFieldEditor true
+    _ResetInternalCaches
+    _ResetScrollsToZero
+    _ResetIndexesOnControls
+    set the dgNumberOfRecords of me to pNumber
+    if pNumber is 0 then ResetList
+    _SetHScrollPercent theHScroll
+    _SetVScrollPercent theVScroll
+    unlock screen
+end ShowRecords
+========================================================================
+private command _DrawListWithProperties pStartingSequence, pSetVScrollTo, pForceRefresh
+    if sMeasuring is true then return empty
+    lock screen
+    
+    ## For cases where user copied/pasted
+    if not sInit then _Initialize
+    
+    DeleteFieldEditor
+    
+    put the long id of the focusedobject into theControl
+    
+    put the lockmessages into msgsAreLocked
+    put the milliseconds into theStart
+    
+    if pStartingSequence is not an integer or pStartingSequence < 1 then put 1 into pStartingSequence
+    if pSetVScrollTo is not an integer then put 0 into pSetVScrollTo
+    
+    ## Store sequence that visible controls start drawing from
+    put pStartingSequence into sTableObjectsA["base sequence for visible controls"]
+     
+    switch _ControlType()
+        case "table"
+            _table.DrawWithProperties pSetVScrollTo, pForceRefresh
+            break
+        case "form"
+        default
+            _list.DrawWithProperties pSetVScrollTo, pForceRefresh
+    end switch
+     
+    ## Make sure focus stays with us
+    if the long id of me is in theControl then
+        lock messages
+        if there is not a theControl then
+            focus on graphic "dgBackground" of me
+        else
+            focus on theControl
+        end if
+        unlock messages
+    end if
+    -- put "time spent in" && param(0) & ":" && the milliseconds - theStart & cr after msg
+    
+    unlock screen
+    set the lockmessages to msgsAreLocked
+    -- put "time spent in" && param(0) & ":" && the milliseconds - theStart & cr after msg
+end _DrawListWithProperties
+========================================================================
+            ## force refresh should redraw all columns at once
+            cancel sPendingMsgsA["draw hidden columns"]
+            _table.DrawColumns _table.VisibleColumns()
+========================================================================
+
+========================================================================
+
+========================================================================
+
+========================================================================
+
+========================================================================
+
+========================================================================
+
+========================================================================
 setprop dgColumnIsVisible [pColumn] pValue
     put the dgProps["column properties"] of me into theColsA
     if pColumn is not among the keys of theColsA then

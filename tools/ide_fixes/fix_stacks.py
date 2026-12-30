@@ -127,6 +127,26 @@ and 16 the second time; it takes 5, and 2. The Script Editor took 10, and
     second, and each opening loaded or copied them. They are taken out
     (CUTS); the engine saves the same file when a script deletes them.
 
+  - Dictionary, once more: on that Raspberry Pi it still took ten seconds,
+    and seven the second time (p=28022). Emulated, a first opening went
+    from 2.7 seconds to 1.5, one after it from 1.7 to 0.2, and closing it
+    the first time from 0.9 to 0.1; a search or a category takes less than
+    half of what it took.
+    Its 2,380 entries, 22 values each, were read out of the array of the
+    index one by one: the list is made from the lines of
+    Documentation/dict.rows (dict-rows.livecodescript makes it, and the
+    library makes the lines from the index when the two don't belong
+    together), and an entry's values are taken from its line when it is
+    drawn (updateDataStore, dataStoreGetDataOfItem). The rows, columns and
+    menus of the list and the branches of the tree were deleted and made
+    anew at each opening and for each search; they are kept, and shown with
+    something else in them (ShowRecords and ShowFromTop of the data grid's
+    copy, openTree). A branch is made when it is first to be seen.
+    Drawing the list for a new number of entries or a new order is done
+    once, not three times. And as the Dictionary was first moved, resized
+    or closed, the library read the 8 MB of the Resource Center to ask
+    whether that was minimised (stackIsIconic).
+
   Two bugs of the Script Editor went with it. On Linux the line numbers
   drifted away from their lines (beside line 10,500 it said 9,844): the
   height of a line comes from its font there, and the numbers' font is
@@ -169,6 +189,9 @@ REGIONS = {
     ],
     'palettes/revpreferencesgui.rev': [
         ('prefs-colour-name.old.txt', 'prefs-colour-name.new.txt', 2),
+    ],
+    'palettes/revdictionary.rev': [
+        ('dictionary-comment-viewer.old.txt', 'dictionary-comment-viewer.new.txt', 2),
     ],
 }
 

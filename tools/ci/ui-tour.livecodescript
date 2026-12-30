@@ -341,11 +341,12 @@ end tour_about
 -- and an entry ("answer"), as a search for it and a click in its list
 -- show one
 on tour_dictionary
-   local tCard, tGrid, tData
+   local tCard, tGrid, tData, tParts
    tourHelp "Dictionary"
    tourWait 1500
    tourShot "revDictionary", "dictionary"
    tourDictionaryList
+   put tourDictionaryParts() into tParts
    put the long id of card "Index" of stack "revDictionary" into tCard
    put the long id of group "Grid" of tCard into tGrid
    put "answer" into field "Search Text" of group "Search" of tCard
@@ -357,6 +358,7 @@ on tour_dictionary
    dispatch "dataGridSelectedChanged" to tCard with the dgHilitedIndexes of tGrid
    tourWait 800
    tourShot "revDictionary", "dictionary-entry"
+   if tourDictionaryParts() is not tParts then throw "the Dictionary made its rows or its tree again for a search"
    -- the search taken away and the window opened again: it opens on what
    -- was searched for last, so on the whole list
    put empty into field "Search Text" of group "Search" of tCard
@@ -366,8 +368,28 @@ on tour_dictionary
    tourHelp "Dictionary"
    tourWait 1500
    tourDictionaryList
+   if tourDictionaryParts() is not tParts then throw "the Dictionary made its rows or its tree again as it opened again"
    close stack "revDictionary"
 end tour_dictionary
+
+-- The ids of the controls of the list's first row and of the branches of
+-- the tree. They stay the same while the Dictionary only shows something
+-- else in them; all were deleted and made again for each search and each
+-- opening, which took a Raspberry Pi seconds.
+function tourDictionaryParts
+   local tCard, tGrid, tTree, tParts, tId, i
+   put the long id of card "Index" of stack "revDictionary" into tCard
+   put the long id of group "Grid" of tCard into tGrid
+   put the long id of group "Tree" of tCard into tTree
+   get value("ColumnControlOfIndex(" & quote & "Keyword" & quote & ",1)", tGrid)
+   put word 3 of it into tParts
+   repeat with i = 1 to the number of groups of tTree
+      put the id of group i of tTree into tId
+      if the cBranch of group id tId of tTree is true then put comma & tId after tParts
+   end repeat
+   if the number of items of tParts < 2 then throw "the Dictionary shows no list or no tree"
+   return tParts
+end tourDictionaryParts
 
 -- The list that the Dictionary opens with has each entry of its index, in
 -- the order of their keywords; its first rows show them, and its columns
@@ -385,16 +407,13 @@ command tourDictionaryList
       put tEntry["Keyword"] & return after tWords
    end repeat
    put tWords into tSorted
-   if the platform is "MacOS" then
-      -- (there the engine keeps these words as Unicode, and it sorts such
-      -- text by its capitals: the entries [], \ and ^ come after the
-      -- letters, not before them)
-      set the caseSensitive to true
-      sort lines of tSorted by toUpper(each)
-      set the caseSensitive to false
-   else
-      sort lines of tSorted
-   end if
+   -- (each word as it is written small, on every platform: macOS's engine
+   -- sorts a text that is Unicode by its capitals, which puts the entries
+   -- [], \ and ^ after the letters. The list is sorted beforehand, in
+   -- Documentation/dict.rows)
+   set the caseSensitive to true
+   sort lines of tSorted by toLower(each)
+   set the caseSensitive to false
    if tWords is not tSorted then throw "the Dictionary's list is not in the order of its keywords:" && tourLineThatDiffers(tWords, tSorted)
    repeat with i = 1 to 5
       -- (the grid gives its cell as "control id <id> of me")

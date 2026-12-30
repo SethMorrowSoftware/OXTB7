@@ -1,3 +1,21 @@
+   ------   # 
+========================================================================
+   set the cBranches of group "Tree" to tBranches
+   send "update" to group "Tree"
+   
+   if the platform is "Linux" then
+      set the hiliteColor of field "Entry" of card "Index" of me to linuxHighlightColor()
+      set the hiliteColor of field "Entry" of card "Entry Viewer" of me to linuxHighlightColor()
+   end if
+   
+   -- make sure tree is as it was when closed the dictionary
+   local tState
+   put prefGet("lastTree") into tState
+   if tState is not empty then
+      send "setTreeState tState" to group "Tree" of me
+   end if
+   
+========================================================================
 on openStack
    # Populate the dictionary data grid after the stack is fully open
    if the short name of this card of me is "Index" then
@@ -46,6 +64,24 @@ command setFilter pFilter
    updateDataStoreFilter
    go card "Index"
 end setFilter
+========================================================================
+local sData
+
+
+local sSortKey = "Keyword"
+local sSortType
+local sSortDirection
+local sCaseSensitive = "false"
+local sCombinedSortKey
+local sDataStoreMap
+
+command GetDataForLine pLine, @rData
+   --if sData[sDataStoreMap[pLine]]["Keyword"] is empty then
+   --breakpoint
+   --end if
+   
+   put sData[sDataStoreMap[pLine]] into rData
+end GetDataForLine
 ========================================================================
 command updateDataStore pArrayKey, pSortType, pDirection, pCaseSensitive, pDontRefresh
    updateDataStoreState pArrayKey, pSortType, pDirection, pCaseSensitive
@@ -110,6 +146,58 @@ command updateDataStoreFilter
       dispatch "ResetList" to group "Grid" of me
    end if
 end updateDataStoreFilter
+
+function dataStoreGetDataOfItem pLineNumber
+   return sData[sDataStoreMap[pLineNumber]]
+end dataStoreGetDataOfItem
+
+function searchFilterMatch pLine, pSearchString
+   local tLineString
+   put pLine["Keyword"] into tLineString
+   
+   if pSearchString is empty then
+      return true
+   else
+      return (tLineString contains pSearchString)
+   end if
+end searchFilterMatch
+
+private function categoryFilterMatch pLineData
+   local tTickString
+   put "<img src=" & quote & "201233" & quote & " />" into tTickString
+   
+   if sFilterType is "Library" then
+      # The library column must match the filter term
+      return (pLineData["Library"] is sFilter)
+   else if sFilterType is "Object" then
+      # The column matching the filter term must contain a tick
+      --log "Checking for tick in column"
+      --log "pLineData[sFilter] = " & pLineData[sFilter]
+      --log "tTickString = " & tTickString
+      return (pLineData[sFilter] is tTickString)
+   else if sFilterType is "Language" then
+      # The type column must match the filter term
+      return (pLineData["Type"] is sFilter)
+   end if
+   
+   # If sFilterType is empty, it means that the user has clicked one of the top-level nodes in the trees. Eg they clicked on "Library" or "Object" etc.
+   if sFilterType is empty then
+      if sFilter is "Object Category" then
+         # Any line that has a tick for at least one object
+         repeat for each item tObject in revDocumentationDictionaryIndexObjects()
+            if pLineData[tObject] is tTickString then
+               return true
+            end if
+         end repeat
+         return false
+      else if sFilter is "Library Category" then
+         # Any line where the library column has something in it
+         return (pLineData["Library"] is not empty)
+      end if
+   end if
+   
+   return true
+end categoryFilterMatch
 ========================================================================
 private command dataStoreSort pUseExistingMap
    local tMapAlreadyExists

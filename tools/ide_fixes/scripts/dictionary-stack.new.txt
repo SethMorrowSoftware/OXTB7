@@ -1,9 +1,25 @@
-local sListIsOpening
+   # OXTB7: the branches are the same each time
+   if tBranches is empty then
+========================================================================
+   end if
+   
+   if the platform is "Linux" then
+      set the hiliteColor of field "Entry" of card "Index" of me to linuxHighlightColor()
+      set the hiliteColor of field "Entry" of card "Entry Viewer" of me to linuxHighlightColor()
+   end if
+   
+   -- make sure tree is as it was when closed the dictionary
+   # OXTB7: it is kept while it is; it was deleted and made anew each time
+   dispatch "openTree" to group "Tree" with tBranches, prefGet("lastTree")
+   
+========================================================================
+local sListIsOpening, sListHasOpened
 
 # The list opens sorted by its keywords: "'Keyword'", with these quotes, is no
 # column. If openCard has made it so already, this does nothing.
 command listHasOpened
    put false into sListIsOpening
+   put true into sListHasOpened
    updateDataStoreSort "'Keyword'", "'text'", "'ascending'", "'false'"
 end listHasOpened
 
@@ -60,6 +76,48 @@ command setFilter pFilter, pLater
    go card "Index"
 end setFilter
 ========================================================================
+# OXTB7: the Dictionary's entries (revDocumentationDictionaryRows), sorted by keyword as the list opens:
+# their columns (sColumns), with a tab between two. They were taken from the whole index, an array of
+# 52,000 values, and sorted, which took an emulated Pi Zero two seconds of each session.
+local sRows, sRowCount, sColumns
+
+local sSortKey = "Keyword"
+local sSortType
+local sSortDirection
+local sCaseSensitive = "false"
+local sCombinedSortKey
+
+# The number in sRows of the entry on each line of the list. When the list is every entry, sorted as
+# it opens (sAll), these are the same, and the map is empty.
+local sDataStoreMap, sAll
+
+command GetDataForLine pLine, @rData
+   put dataStoreGetDataOfItem(pLine) into rData
+end GetDataForLine
+
+private command dataStoreEnsure
+   if sRows is an array then exit dataStoreEnsure
+   put revDocumentationDictionaryIndexColumns() into sColumns
+   put revDocumentationDictionaryRows() into sRows
+   put the number of lines of sRows into sRowCount
+   split sRows by return
+end dataStoreEnsure
+
+private function columnNumber pColumn
+   set the wholeMatches to true
+   return lineOffset(pColumn, sColumns)
+end columnNumber
+
+# The numbers of all entries, for a repeat or a sort
+local sNumbers
+private function rowNumbers
+   if sNumbers is empty then
+      put the keys of sRows into sNumbers
+      sort sNumbers numeric
+   end if
+   return sNumbers
+end rowNumbers
+========================================================================
 local sOrder, sOrdered
 command updateDataStore pArrayKey, pSortType, pDirection, pCaseSensitive, pDontRefresh
    updateDataStoreState pArrayKey, pSortType, pDirection, pCaseSensitive
@@ -76,30 +134,48 @@ command updateDataStore pArrayKey, pSortType, pDirection, pCaseSensitive, pDontR
       put tCombinedSortKey into sCombinedSortKey
    end if
    
-   # The data store map lets you go from the actual row  number to the original row number in sData.
-   # Additionally, it only stores the mapping for the entries that are actually being displayed, i.e. not those
-   # which are filtered out by the search box / category list.
-   delete variable sDataStoreMap
-   
-   # OXTB7: the entries are kept in order (sOrdered), and the ones to show are taken from them. The
-   # ones to show were sorted at each letter typed in the search box, with two functions called for
-   # each of the 2,380 entries.
+   # OXTB7: the entries are kept in order (sOrdered, empty for the order of sRows), and the ones to
+   # show are taken from them. They were sorted at each letter typed in the search box.
+   dataStoreEnsure
    dataStoreSort
    
-   local tLineNumber, tFiltered
-   put 1 into tLineNumber
-   put (sFilter is not empty and sFilterType is not "All") into tFiltered
-   repeat for each line x in sOrdered
-      if tSearch is not empty and not (sData[x]["Keyword"] contains tSearch) then next repeat
-      if tFiltered and not categoryFilterMatch(sData[x]) then next repeat
-      put x into sDataStoreMap[tLineNumber]
-      add 1 to tLineNumber
-   end repeat
+   local tFrom, tTo, tWanted, tCount, tOrdered
+   categoryFilter tFrom, tTo, tWanted
+   put empty into sDataStoreMap
+   put tSearch is empty and tFrom is empty and sOrdered is empty into sAll
+   if sAll then
+      put sRowCount into tCount
+   else
+      set the itemDelimiter to tab
+      put 0 into tCount
+      put sOrdered into tOrdered
+      if tOrdered is empty then put rowNumbers() into tOrdered
+      repeat for each line x in tOrdered
+         if tSearch is not empty and not (item 2 of sRows[x] contains tSearch) then next repeat
+         if tFrom is not empty then
+            if tWanted is empty then
+               if item tFrom of sRows[x] is empty then
+                  next repeat
+               end if
+            else if not (tab & item tFrom to tTo of sRows[x] & tab contains tWanted) then
+               next repeat
+            end if
+         end if
+         add 1 to tCount
+         put x into sDataStoreMap[tCount]
+      end repeat
+   end if
    
    if the short name of this card of me is "Index" then
-      set the dgNumberOfRecords of group "Grid" of card "Index" of me to (item 2 of line 1 of the extents of sDataStoreMap)
-      if not pDontRefresh then
-         dispatch "RefreshList" to group "Grid" of me
+      if pDontRefresh is "new" then
+         dispatch "ShowRecords" to group "Grid" of me with tCount
+      else
+         if pDontRefresh is true or the dgNumberOfRecords of group "Grid" of me is not tCount then
+            set the dgNumberOfRecords of group "Grid" of me to tCount
+         end if
+         if not pDontRefresh then
+            dispatch "RefreshList" to group "Grid" of me
+         end if
       end if
    end if
 end updateDataStore
@@ -109,21 +185,77 @@ command updateDataStoreSort pArrayKey, pSortType, pDirection, pCaseSensitive
 end updateDataStoreSort
 
 command updateDataStoreFilter
-   updateDataStore empty, empty, empty, empty, true
-   if the short name of this card of me is "Index" then
-      dispatch "ResetList" to group "Grid" of me
-   end if
+   updateDataStore empty, empty, empty, empty, "new"
 end updateDataStoreFilter
+
+function dataStoreGetDataOfItem pLineNumber
+   local tData, tRow, tColumn, tNumber
+   if sAll is not true then put sDataStoreMap[pLineNumber] into pLineNumber
+   put sRows[pLineNumber] into tRow
+   if tRow is empty then return empty
+   set the itemDelimiter to tab
+   repeat for each line tColumn in sColumns
+      add 1 to tNumber
+      put item tNumber of tRow into tData[tColumn]
+   end repeat
+   return tData
+end dataStoreGetDataOfItem
+
+# Where the category chosen in the tree is looked for: the columns rFrom to rTo (none when every entry
+# is to show), and what one of them is to be, with a tab on either side (or empty, when it is only to
+# have something in it)
+private command categoryFilter @rFrom, @rTo, @rWanted
+   local tTickString, tObjects
+   put "<img src=" & quote & "201233" & quote & " />" into tTickString
+   put empty into rFrom
+   put empty into rWanted
+   if sFilter is empty or sFilterType is "All" then exit categoryFilter
+   
+   if sFilterType is "Library" then
+      # The library column must match the filter term
+      put columnNumber("Library") into rFrom
+      put tab & sFilter & tab into rWanted
+   else if sFilterType is "Object" then
+      # The column matching the filter term must contain a tick
+      put columnNumber(sFilter) into rFrom
+      put tab & tTickString & tab into rWanted
+   else if sFilterType is "Language" then
+      # The type column must match the filter term
+      put columnNumber("Type") into rFrom
+      put tab & sFilter & tab into rWanted
+   else if sFilter is "Object Category" then
+      # The user has clicked one of the top-level nodes in the tree
+      # Any line that has a tick for at least one object
+      put revDocumentationDictionaryIndexObjects() into tObjects
+      put columnNumber(item 1 of tObjects) into rFrom
+      put columnNumber(item -1 of tObjects) into rTo
+      put tab & tTickString & tab into rWanted
+      exit categoryFilter
+   else if sFilter is "Library Category" then
+      # Any line where the library column has something in it
+      put columnNumber("Library") into rFrom
+   end if
+   put rFrom into rTo
+end categoryFilter
 ========================================================================
 private command dataStoreSort
    if sOrder is (sSortKey & comma & sSortDirection) then exit dataStoreSort
    put sSortKey & comma & sSortDirection into sOrder
-   put the keys of sData into sOrdered
+   put empty into sOrdered
+   
+   local tColumn
+   put columnNumber(sSortKey) into tColumn
+   set the itemDelimiter to tab
+   # OK-2010-02-15: Bug 8583 - Add the keyword column as a secondary sort
    if sSortDirection is "descending" then
-      sort sOrdered descending by qsGetSortKey(each, false)
-   else
-      # what qsGetSortKey returns here, without a call for each entry
-      sort sOrdered by sData[each][sSortKey] & sData[each]["Keyword"]
+      # Because we're using the built in sort command, a descending sort will result in Z-A secondary ordering of
+      # keywords, which is not what we want. To get around this, we invert the secondary keyword first, this is not
+      # perfect and will not produce the exact same order as an ascending sort, but it should do the trick for now.
+      put rowNumbers() into sOrdered
+      sort sOrdered descending by item tColumn of sRows[each] & stringInvert(item 2 of sRows[each])
+   else if tColumn > 0 then
+      put rowNumbers() into sOrdered
+      sort sOrdered by item tColumn of sRows[each] & item 2 of sRows[each]
    end if
 end dataStoreSort
 
@@ -134,31 +266,6 @@ private function stringInvert pString
    end repeat
    return tString
 end stringInvert
-
-function qsGetSortKey pSortItem, pUseMap
-   # OK-2010-02-15: Bug 8583 - Add the keyword column as a secondary sort
-   local tSecondarySort
-   if pSortItem is not "Keyword" then
-      if pUseMap then
-         put sData[sDataStoreMap[pSortItem]]["Keyword"] into tSecondarySort
-      else
-         put sData[pSortItem]["Keyword"] into tSecondarySort
-      end if
-      
-      # Because we're using the built in sort command, a descending sort will result in Z-A secondary ordering of
-      # keywords, which is not what we want. To get around this, we invert the secondary keyword first, this is not
-      # perfect and will not produce the exact same order as an ascending sort, but it should do the trick for now.
-      if sSortDirection is "descending" then
-         put stringInvert(tSecondarySort) into tSecondarySort
-      end if
-   end if
-   
-   if pUseMap then
-      return sData[sDataStoreMap[pSortItem]][sSortKey] & tSecondarySort
-   else
-      return sData[pSortItem][sSortKey] & tSecondarySort
-   end if
-end qsGetSortKey
 ========================================================================
 command updateDataview
    # OXTB7: the list is emptied first, its columns are set while it has no
@@ -172,12 +279,6 @@ command updateDataview
    
    local tGrid
    put the long id of group "Grid" of me into tGrid
-   set the dgNumberOfRecords of tGrid to 0
-   dispatch "RefreshList" to tGrid
-   
-   if the dgProp["columns"] of tGrid is not revDocumentationDictionaryIndexColumns() then
-      set the dgProp["columns"] of tGrid to revDocumentationDictionaryIndexColumns()
-   end if
    
    local tVisibility
    if prefGet("mode") is "vertical" then
@@ -194,23 +295,33 @@ command updateDataview
       put "false" & comma before tVisibility
    end if
    
-   set the dgProp["column visibility"] of tGrid to tVisibility
-   
    local tWidths
    put prefGet("columnWidths") into tWidths
    if the number of items of tWidths <> the number of items of revDocumentationDefaultPref("columnWidths") then
       put revDocumentationDefaultPref("columnWidths") into tWidths
    end if
-   
    put "100," & tWidths into tWidths
-   set the dgProp["column widths"] of tGrid to tWidths
    
+   # When the Dictionary is opened again, its list is still there: it is only shown from its top
+   if sListIsOpening is true and sListHasOpened is true \
+         and the dgProps["column visibility"] of tGrid is tVisibility and the dgProps["column widths"] of tGrid is tWidths then
+      updateDataStore "'Keyword'", "'text'", "'ascending'", "'false'"
+      dispatch "ShowFromTop" to tGrid
+      exit updateDataview
+   end if
+   
+   set the dgNumberOfRecords of tGrid to 0
+   dispatch "RefreshList" to tGrid
+   
+   if the dgProp["columns"] of tGrid is not revDocumentationDictionaryIndexColumns() then
+      set the dgProp["columns"] of tGrid to revDocumentationDictionaryIndexColumns()
+   end if
+   set the dgProp["column visibility"] of tGrid to tVisibility
+   set the dgProp["column widths"] of tGrid to tWidths
    set the dgProp["default column behavior"] of tGrid to the long id of button "Custom Column Behavior" of card "Templates" of me
    
-   put revDocumentationDictionaryIndex() into sData
-   # these entries have not been sorted yet, whatever the last ones were
+   # the grid has no entries now, whatever it had
    put empty into sCombinedSortKey
-   put empty into sOrder
    if sListIsOpening is true then
       # in the order it opens in (listHasOpened)
       updateDataStore "'Keyword'", "'text'", "'ascending'", "'false'", true

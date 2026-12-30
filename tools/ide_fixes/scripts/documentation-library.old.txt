@@ -40,6 +40,76 @@ function revDocumentationDictionaryIndexColumns
    return tColumns
 end revDocumentationDictionaryIndexColumns
 ========================================================================
+   # OK-2007-12-18 : Removed the below block of code, unfortunately there seems to be
+   # no way to get pretty-printed XML to work at the moment. I think this is due to a 
+   # bug in the field where lines with styled text at the beginning don't ignore whitespace outside html tags.
+   
+   # OK-2007-12-17 : Recreate the data from a new XML tree. This must be done because
+   # if the data contains whitespace between nodes (e.g. because of pretty-printing) then
+   # this will actually appear in the fields it gets placed into, causing unwanted formatting.
+   --  local tUglyTree
+   --  put revCreateXMLTree(pData, false, true, false) into tUglyTree
+   --  put revXMLText(tUglyTree, ,false) into tData
+   --  revDeleteXMLTree tUglyTree
+
+========================================================================
+   # prefs i think.
+   --   put the cResourceLocation of prefObject() into sPrefs["resourceLocation"]
+   --   put the cResourceWidth of prefObject() into sPrefs["resourceWidth"]
+   --   put the cResourceHeight of prefObject() into sPrefs["resourceHeight"]
+   --   put the cResourceTree of prefObject() into sPrefs["resourceTree"]
+   
+   --   put the cResourceLastCard of prefObject() into sPrefs["lastCard"]
+
+========================================================================
+command revDocumentationPrefSave
+   set the cDictionaryMode of prefObject() to sPrefs["mode"]
+   
+   # OK-2009-09-14 : Renamed the internal properties storing the two column preferences
+   # to prevent backwards compatibility issues.
+   
+   -- Don't save column visiblity when in vertical mode.
+   if revDocumentationPrefGet("mode") is "horizontal" then
+      set the cDictionaryColumnVisibilityNew of prefObject() to sPrefs["columnVisibility"]
+   end if
+   
+   set the cDictionaryColumnWidthsNews of prefObject() to sPrefs["columnWidths"]
+   set the cDictionaryIndexHorizontalSplit of prefObject() to sPrefs["indexHorizontalSplit"]
+   set the cDictionaryLastEntryNew of prefObject() to sPrefs["lastEntryNew"]
+   set the cDictionaryLastEntryNewSetInBuild of prefObject() to sPrefs["lastEntryNewSetInBuild"]
+   set the cDictionaryIndexVerticalSplit of prefObject() to sPrefs["indexVerticalSplit"]
+   set the cDictionaryTreeSplit of prefObject() to sPrefs["treeSplit"]
+   
+   # TH-2008-07-22 :: only want to save the rect if it is not iconic
+   if the iconic of stack "revDictionary" is "false" then
+      --put the executioncontexts
+      set the cDictionaryLocation of prefObject() to sPrefs["location"]
+      set the cDictionaryWidth of prefObject() to sPrefs["width"]
+      set the cDictionaryHeight of prefObject() to sPrefs["height"]
+   end if
+   
+   set the cDictionaryTree of prefObject() to sPrefs["lastTree"]
+   
+   if the iconic of stack "revResourceCenter" is false then
+      set the cResourceLocation of prefObject() to sPrefs["resourceLocation"]
+      set the cResourceWidth of prefObject() to sPrefs["resourceWidth"]
+      set the cResourceHeight of prefObject() to sPrefs["resourceHeight"]
+   end if
+   set the cResourceTree of prefObject() to sPrefs["resourceTree"]
+   set the cResourceLastCard of prefObject() to sPrefs["lastCard"]
+end revDocumentationPrefSave
+
+command revResourcePrefSave
+   # OK-2009-03-03: Bug 7856 - Moved to revDocumentationPrefSave
+   --      if the iconic of stack "revResourceCenter" is false then
+   --      set the cResourceLocation of prefObject() to sPrefs["resourceLocation"]
+   --      set the cResourceWidth of prefObject() to sPrefs["resourceWidth"]
+   --      set the cResourceHeight of prefObject() to sPrefs["resourceHeight"]
+   --   end if
+   --   set the cResourceTree of prefObject() to sPrefs["resourceTree"]
+   --   set the cResourceLastCard of prefObject() to sPrefs["lastCard"]
+end revResourcePrefSave
+========================================================================
 function revDocumentationLookupKeyword pKeyword
    revDocumentationEnsureLookupIndex
    return sDictionaryLookupIndex[pKeyword]

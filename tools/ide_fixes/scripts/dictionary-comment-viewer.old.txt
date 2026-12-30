@@ -1,0 +1,49 @@
+command ensureCommentViewer
+   if there is no group "Comment Viewer" of me then
+      copy group "Comment Viewer" of card "Templates" to me
+   end if
+end ensureCommentViewer
+
+command resize
+   local tScroll
+   put the vScroll of me into tScroll
+   
+   if the vScrollbar of me then
+      set the width of field "Entry" of me to the width of me - the scrollbarWidth of me
+   else
+      set the width of field "Entry" of me to the width of me
+   end if
+   local tFormattedHeight
+   put the formattedHeight of field "Entry" of me into tFormattedHeight
+   # Guard against formattedHeight returning 0 (can happen on MacOS after
+   # setting htmlText before the field has been rendered).
+   if tFormattedHeight > 0 then
+      set the height of field "Entry" of me to tFormattedHeight
+   end if
+   set the topLeft of field "Entry" of me to the topLeft of me
+   
+   if the rightMargin of field "Entry" of me > 0 then
+      set the width of graphic "Upsell Margin" of me to the rightMargin of field "Entry" of me
+      set the topRight of graphic "Upsell Margin" of me to the topRight of field "Entry" of me
+   else
+      hide graphic "Upsell Margin" of me
+   end if
+   
+   ensureCommentViewer
+   set the width of group "Comment Viewer" of me to the width of me - the scrollbarWidth of me
+   set the topLeft of group "Comment Viewer" of me to the bottomLeft of field "Entry" of me
+   send "resize" to group "Comment Viewer" of me
+   set the vScroll of me to tScroll
+end resize
+
+command update
+   ensureCommentViewer
+   hide group "Comment Viewer" of me
+   --      
+end update
+
+command refresh
+   ensureCommentViewer
+   hide group "Comment Viewer" of me
+   --       
+end refresh

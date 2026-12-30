@@ -781,25 +781,19 @@ end oxtbDictionaryDark
 -- light bars. While it is dark the bars and the header's gradient are
 -- drawn inverted (their ink notSrcCopy), the same gradients dark; while it
 -- is light, with srcCopy, the ink they were saved with. (A column's own
--- gradient is not: see oxtbDictionarySortedHeader.)
+-- gradient is the grid's to colour, and is drawn as it is: see
+-- oxtbDictionarySortedHeader. This looked for them among the header's 129
+-- controls each time that the window opened.)
 command oxtbDictionaryBars pDark
-   local tCard, tHeader, tObjects, tObject
+   local tCard, tObjects, tObject
    put the long id of card "Index" of stack kDictionary into tCard
    if there is an image "toolbar-backing" of tCard then put the long id of image "toolbar-backing" of tCard & return after tObjects
    if there is an image "Footbar" of tCard then put the long id of image "Footbar" of tCard & return after tObjects
-   if there is a group "dgHeaderMask" of group "Grid" of tCard then
-      put the long id of group "dgHeaderMask" of group "Grid" of tCard into tHeader
-      repeat with i = 1 to the number of controls of tHeader
-         if word 1 of the name of control i of tHeader is "graphic" \
-               and the short name of control i of tHeader is among the items of "dgBackground,Background" then
-            put the long id of control i of tHeader & return after tObjects
-         end if
-      end repeat
+   if there is a graphic "dgBackground" of group "dgHeaderMask" of group "Grid" of tCard then
+      put the long id of graphic "dgBackground" of group "dgHeaderMask" of group "Grid" of tCard & return after tObjects
    end if
    repeat for each line tObject in tObjects
-      -- a column's own gradient is the grid's to colour
-      -- (oxtbDictionarySortedHeader): it is drawn as it is
-      if pDark and the short name of tObject is not "Background" then
+      if pDark then
          set the ink of tObject to "notSrcCopy"
       else
          set the ink of tObject to "srcCopy"
@@ -866,4 +860,9 @@ command oxtbDictionarySetup
          end if
       end try
    end repeat
+   -- The IDE's front script notes where the controls of a stack that opens
+   -- are, for the geometry manager (revCacheGeometry), going through all of
+   -- them. The Dictionary lays itself out (resizeStack), and has none that
+   -- the geometry manager moves; this is how that note is found up to date.
+   set the cREVGeometryCache["stackID"] of stack kDictionary to the id of stack kDictionary
 end oxtbDictionarySetup
