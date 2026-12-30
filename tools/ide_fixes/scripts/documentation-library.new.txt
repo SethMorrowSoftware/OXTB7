@@ -14,6 +14,86 @@ function revDocumentationDictionaryIndexColumns
    replace comma with return in tColumns
    return tColumns
 end revDocumentationDictionaryIndexColumns
+
+# OXTB7: the Dictionary's entries, sorted by keyword, a line for each: these columns with a tab between
+# two. They are made beforehand, as the list of its keywords is (revDocumentationEnsureLookupIndex).
+function revDocumentationDictionaryRows
+   local tRows, tIndex, tKeys, tKey, tColumns, tColumn, tValue
+   put url ("binfile:" & environmentDocumentationPath() & "/dict.rows") into tRows
+   if line 1 of tRows is dictionaryIndexSize() then
+      delete line 1 of tRows
+      return tRows
+   end if
+   
+   put empty into tRows
+   put revDocumentationDictionaryIndex() into tIndex
+   put revDocumentationDictionaryIndexColumns() into tColumns
+   put the keys of tIndex into tKeys
+   sort tKeys by tIndex[each]["Keyword"]
+   repeat for each line tKey in tKeys
+      repeat for each line tColumn in tColumns
+         put tIndex[tKey][tColumn] into tValue
+         replace return with space in tValue
+         replace tab with space in tValue
+         put tValue & tab after tRows
+      end repeat
+      put return into the last char of tRows
+   end repeat
+   return tRows
+end revDocumentationDictionaryRows
+========================================================================
+   # OK-2007-12-18 : there seems to be no way to get pretty-printed XML to work at the moment
+
+========================================================================
+   # prefs i think.
+
+========================================================================
+command revDocumentationPrefSave
+   set the cDictionaryMode of prefObject() to sPrefs["mode"]
+   
+   # OK-2009-09-14 : Renamed the internal properties storing the two column preferences
+   # to prevent backwards compatibility issues.
+   
+   -- Don't save column visiblity when in vertical mode.
+   if revDocumentationPrefGet("mode") is "horizontal" then
+      set the cDictionaryColumnVisibilityNew of prefObject() to sPrefs["columnVisibility"]
+   end if
+   
+   set the cDictionaryColumnWidthsNews of prefObject() to sPrefs["columnWidths"]
+   set the cDictionaryIndexHorizontalSplit of prefObject() to sPrefs["indexHorizontalSplit"]
+   set the cDictionaryLastEntryNew of prefObject() to sPrefs["lastEntryNew"]
+   set the cDictionaryLastEntryNewSetInBuild of prefObject() to sPrefs["lastEntryNewSetInBuild"]
+   set the cDictionaryIndexVerticalSplit of prefObject() to sPrefs["indexVerticalSplit"]
+   set the cDictionaryTreeSplit of prefObject() to sPrefs["treeSplit"]
+   
+   # TH-2008-07-22 :: only want to save the rect if it is not iconic
+   if not stackIsIconic("revDictionary") then
+      --put the executioncontexts
+      set the cDictionaryLocation of prefObject() to sPrefs["location"]
+      set the cDictionaryWidth of prefObject() to sPrefs["width"]
+      set the cDictionaryHeight of prefObject() to sPrefs["height"]
+   end if
+   
+   set the cDictionaryTree of prefObject() to sPrefs["lastTree"]
+   
+   if not stackIsIconic("revResourceCenter") then
+      set the cResourceLocation of prefObject() to sPrefs["resourceLocation"]
+      set the cResourceWidth of prefObject() to sPrefs["resourceWidth"]
+      set the cResourceHeight of prefObject() to sPrefs["resourceHeight"]
+   end if
+   set the cResourceTree of prefObject() to sPrefs["resourceTree"]
+   set the cResourceLastCard of prefObject() to sPrefs["lastCard"]
+end revDocumentationPrefSave
+
+# OXTB7: a stack that is not open is not iconic. To ask the Resource Center itself read its 8 MB from
+# the disk, the first time that the Dictionary was moved, resized or closed.
+private function stackIsIconic pStack
+   return pStack is among the lines of the openStacks and the iconic of stack pStack is true
+end stackIsIconic
+
+command revResourcePrefSave
+   # OK-2009-03-03: Bug 7856 - Moved to revDocumentationPrefSave
+end revResourcePrefSave
 ========================================================================
 function revDocumentationLookupKeyword pKeyword
    revDocumentationEnsureLookupIndex

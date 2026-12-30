@@ -460,14 +460,22 @@ class TourScriptTest(unittest.TestCase):
         look = self.handler('tourDictionaryList')
         for words in ('has"', 'is not in the order of its keywords:"', 'shows"', 'has the column"'):
             self.assertIn('then throw "the Dictionary\'s list ' + words, look)
-        # a Mac has the entries that are only a sign ([], \ and ^) after
-        # the letters, the other systems before them, and each is held to
-        # its own order
-        mac, others = look.split('if the platform is "MacOS" then\n')[1].split('end if\n')[0].split('   else\n')
-        self.assertIn('set the caseSensitive to true\n      sort lines of tSorted by toUpper(each)\n', mac)
-        self.assertIn('sort lines of tSorted\n', others)
+        # each system shows the list in the same order: the entries that are
+        # only a sign ([], \ and ^) before the letters, where a Mac's engine
+        # would sort them after
+        self.assertIn('set the caseSensitive to true\n   sort lines of tSorted by toLower(each)\n', look)
+        self.assertNotIn('the platform', look)
         # and it says which row is wrong
         self.assertIn('keywords:" && tourLineThatDiffers(tWords, tSorted)', look)
+
+    def test_the_dictionary_keeps_its_rows_and_its_tree(self):
+        # they were deleted and made again for each search and each opening
+        step = self.handler('tour_dictionary')
+        self.assertIn('put tourDictionaryParts() into tParts\n', step)
+        self.assertEqual(step.count('if tourDictionaryParts() is not tParts then throw "the Dictionary made its rows or its tree again'), 2)
+        parts = self.handler('tourDictionaryParts')
+        self.assertIn('ColumnControlOfIndex(', parts)
+        self.assertIn('if the cBranch of group id tId of tTree is true then put comma & tId after tParts', parts)
 
     def test_the_line_numbers_are_looked_at_far_down_a_script(self):
         # on Linux they were a pixel further from their line with each line

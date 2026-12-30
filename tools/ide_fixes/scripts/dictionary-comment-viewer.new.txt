@@ -1,0 +1,47 @@
+command ensureCommentViewer
+   if there is no group "Comment Viewer" of me then
+      # OXTB7: quietly
+      global gREVShowStacks
+      local tLock
+      put the lockMessages into tLock
+      if gREVShowStacks is not true then lock messages
+      copy group "Comment Viewer" of card "Templates" to me
+      set the lockMessages to tLock
+   end if
+end ensureCommentViewer
+
+command resize
+   local tScroll
+   put the vScroll of me into tScroll
+   if the vScrollbar of me then
+      set the width of field "Entry" of me to the width of me - the scrollbarWidth of me
+   else
+      set the width of field "Entry" of me to the width of me
+   end if
+   local tH
+   put the formattedHeight of field "Entry" of me into tH
+   # MacOS: 0 at first
+   if tH > 0 then set the height of field "Entry" of me to tH
+   set the topLeft of field "Entry" of me to the topLeft of me
+   if the rightMargin of field "Entry" of me > 0 then
+      set the width of graphic "Upsell Margin" of me to the rightMargin of field "Entry" of me
+      set the topRight of graphic "Upsell Margin" of me to the topRight of field "Entry" of me
+   else hide graphic "Upsell Margin" of me
+   ensureCommentViewer
+   set the width of group "Comment Viewer" of me to the width of me - the scrollbarWidth of me
+   set the topLeft of group "Comment Viewer" of me to the bottomLeft of field "Entry" of me
+   send "resize" to group "Comment Viewer" of me
+   set the vScroll of me to tScroll
+end resize
+
+command update
+   ensureCommentViewer
+   hide group "Comment Viewer" of me
+   --      
+end update
+
+command refresh
+   ensureCommentViewer
+   hide group "Comment Viewer" of me
+   --       
+end refresh

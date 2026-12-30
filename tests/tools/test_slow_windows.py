@@ -168,6 +168,44 @@ class KeywordList(unittest.TestCase):
             self.assertTrue(os.path.isfile(os.path.join(ROOT, 'tests', 'ide', name + '.livecodescript')), name)
 
 
+class DictionaryRows(unittest.TestCase):
+    """Documentation/dict.rows: the lines of the Dictionary's list, which it
+    made from the whole index each time it opened"""
+
+    @classmethod
+    def setUpClass(cls):
+        with open(os.path.join(DOCUMENTATION, 'dict.rows'), 'rb') as f:
+            cls.data = f.read()
+        cls.lines = cls.data.decode('ascii').split('\n')
+
+    def test_it_belongs_to_the_index(self):
+        # the library makes them itself when it does not: after a change of
+        # dict.index run tools/ide_fixes/dict-rows.livecodescript
+        self.assertEqual(self.lines[0], str(os.path.getsize(os.path.join(DOCUMENTATION, 'dict.index'))))
+
+    def test_each_line_is_an_entry(self):
+        rows = [line.split('\t') for line in self.lines[1:-1]]
+        self.assertEqual(self.lines[-1], '')
+        self.assertGreater(len(rows), 2000)
+        self.assertEqual({len(row) for row in rows}, {21})
+        for row in rows:
+            self.assertRegex(row[0], r'^[0-9]+$')
+            self.assertTrue(row[1] and row[2], row[:3])
+        words = [row[1].lower() for row in rows]
+        self.assertEqual(words, sorted(words))
+        self.assertIn('answer', words)
+
+    def test_it_has_the_keywords_of_the_other_list(self):
+        with open(os.path.join(DOCUMENTATION, 'dict.keywords'), 'rb') as f:
+            others = f.read().decode('ascii').splitlines()[1:]
+        self.assertEqual({line.split('\t')[1].lower() for line in self.lines[1:-1]},
+                         {line.split('\t')[0].lower() for line in others})
+
+    def test_the_tests_with_the_engine_are_there(self):
+        for name in ('dictionary-opening', 'dictionary-search'):
+            self.assertTrue(os.path.isfile(os.path.join(ROOT, 'tests', 'ide', name + '.livecodescript')), name)
+
+
 class NewScriptEditor(unittest.TestCase):
     def test_the_screen_is_locked_while_it_is_made(self):
         library = text('ide', 'Tools', 'Toolset', 'libraries', 'revbackscriptlibrary.livecodescript')
