@@ -166,7 +166,7 @@ FIT	windows	image-inspector-basic-properties	field "revlabel behavior" (31)
 FIT	windows	preferences-files-and-memory	field "Customization Path" (5)
 FIT	windows	plugins-revexample-help	field "New Field 1" (1)
 INK	windows	tools	button "scrolling list" (70)
-INK	windows	dictionary	field "Type 0012" (67)
+INK	windows	dictionary	field "Type 0012" (35)
 INK	windows	script-editor	field "Label Field" (8)
 
 # macOS (Lucida Grande, or the system font). What is found there and on
