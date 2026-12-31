@@ -237,6 +237,7 @@ class Names(unittest.TestCase):
         self.assertIn(b'if there is no folder (tPath & item 1 of tN) and there is a folder (tPath & item 2 of tN) '
                       b'then delete item 1 of tN', home)
         self.assertNotIn(b'"/My OXTL"', home)
+        # (that OXTB7's own is made: tests/ide/user-folder.livecodescript)
 
     def test_windows_associations_are_oxtb7s_own(self):
         home = read('ide', 'Tools', 'Toolset', 'home.rev')

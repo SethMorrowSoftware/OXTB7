@@ -13,7 +13,8 @@ externals the IDE loaded to a file, reports the toolbar and draws a word
 twice, then quits. The check passes when the IDE started at all (an engine
 that cannot find its Toolset stops with "Startup error"), loaded every
 external the package lists in Externals.txt, loads each of the package's
-four database drivers when a script asks for it (check_drivers), the
+four database drivers when a script asks for it (check_drivers), made the
+user's folder for plugins and externals (check_folder), the
 toolbar shows OXTB7's
 pictures with no button or menu cut or overlapping (check_toolbar), the
 About box's words have a colour in the IDE's dark look (check_about), and the
@@ -50,6 +51,8 @@ X11_PLATFORMS = ('linux', 'freebsd', 'haiku')
 #                        (smokeAbout); with OXTB7_SMOKE_DARK 1, only the
 #                        look, the toolbar library's picture folders and
 #                        the About box (smokeDark)
+#   OXTB7_SMOKE_FOLDER   the user's folder (My OXTB), and which of it, its
+#                        Plugins and its Externals is there (smokeFolder)
 #   OXTB7_SMOKE_DRIVERS  for each database driver, its name and what
 #                        revOpenDatabase answered (smokeDrivers)
 #   OXTB7_SMOKE_SHOTS    with --shots: the folder and start of the name of
@@ -85,6 +88,7 @@ on smokeReport
     smokeWindows
     quit 0
   end if
+  smokeFolder
   smokeStep "toolbar"
   try
     smokeToolbar
@@ -101,6 +105,16 @@ on smokeReport
   smokeStep "quit"
   quit 0
 end smokeReport
+
+-- the user's folder for plugins, externals and engines, and what is there
+on smokeFolder
+  local tOut
+  put revEnvironmentCustomizationPath() & cr into tOut
+  if there is a folder revEnvironmentCustomizationPath() then put "folder" & cr after tOut
+  if there is a folder revEnvironmentUserPluginsPath() then put "Plugins" & cr after tOut
+  if there is a folder revEnvironmentUserExternalsPath() then put "Externals" & cr after tOut
+  put tOut into URL ("binfile:" & $OXTB7_SMOKE_FOLDER)
+end smokeFolder
 
 -- the IDE started in a dark desktop: the look it chose, the folders the
 -- toolbar library takes its pictures from and the picture Message Box
@@ -433,6 +447,21 @@ def check_drivers(report):
         elif answer.startswith('error') or (name == 'sqlite' and not answer.isdigit()):
             problems.append('the database driver db%s answered: %s' % (name, answer or '(nothing)'))
     return problems
+
+
+def check_folder(report):
+    """Problems with the user's folder (smokeFolder): the IDE makes it as it
+    starts, with a Plugins and an Externals folder in it. Until 7.4.5 it was
+    only named, in Preferences and the log. Another folder (OXT Lite 7's, or
+    one chosen in Preferences) is used as it is found."""
+    lines = [l.strip() for l in report.replace('\r\n', '\n').replace('\r', '\n').split('\n') if l.strip()]
+    if not lines:
+        return ["the IDE did not say where the user's folder is"]
+    path, there = lines[0], lines[1:]
+    if path.replace('\\', '/').rsplit('/', 1)[-1].lower() not in ('my oxtb', 'my_oxtb'):
+        return []
+    return ["the IDE did not make the user's folder %s%s" % (path, '' if name == 'folder' else '/' + name)
+            for name in ('folder', 'Plugins', 'Externals') if name not in there]
 
 
 TOOLBAR_BUTTONS = ['Object Properties', 'Edit Script', 'Message Box', 'Group Controls', 'Edit Group',
@@ -909,6 +938,7 @@ def main(argv):
                OXTB7_SMOKE_OUT=place('report.txt'),
                OXTB7_SMOKE_TOOLBAR=place('toolbar.txt'),
                OXTB7_SMOKE_TEXT=place('text-'),
+               OXTB7_SMOKE_FOLDER=place('folder.txt'),
                OXTB7_SMOKE_DRIVERS=place('drivers.txt'),
                OXTB7_SMOKE_STEPS=place('steps.txt'))
     if shots:
@@ -945,6 +975,11 @@ def main(argv):
     with open(env['OXTB7_SMOKE_OUT'], encoding='utf-8', errors='replace') as f:
         report = f.read()
     problems = check_report(report, declared_externals(package))
+    folder_report = ''
+    if os.path.isfile(env['OXTB7_SMOKE_FOLDER']):
+        with open(env['OXTB7_SMOKE_FOLDER'], encoding='utf-8', errors='replace') as f:
+            folder_report = f.read()
+    problems += check_folder(folder_report)
     toolbar_report = '(none)'
     if os.path.isfile(env['OXTB7_SMOKE_TOOLBAR']):
         with open(env['OXTB7_SMOKE_TOOLBAR'], encoding='utf-8', errors='replace') as f:
@@ -1013,8 +1048,9 @@ def main(argv):
               '\n--- drivers report\n' + drivers_report + '\n--- log\n' + log)
         return 1
     print('IDE smoke test passed: version %s, externals %s, database drivers %s; '
-          'the toolbar, the About box and the text look right'
-          % (report.splitlines()[0].strip(), ', '.join(declared_externals(package)), ', '.join(DATABASE_DRIVERS)))
+          "the user's folder is %s; the toolbar, the About box and the text look right"
+          % (report.splitlines()[0].strip(), ', '.join(declared_externals(package)), ', '.join(DATABASE_DRIVERS),
+             folder_report.splitlines()[0].strip()))
     return 0
 
 
