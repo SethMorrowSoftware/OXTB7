@@ -369,7 +369,8 @@ you save.
 
 **Your OXTB folder** holds your plugins, externals and the extra
 standalone engines: My OXTB in Documents on Windows and macOS, and
-`~/my_oxtb` on Linux. If you used OXT Lite 7, OXTB7 keeps using its
+`~/my_oxtb` on Linux. OXTB7 makes it when it starts, with a Plugins and
+an Externals folder in it. If you used OXT Lite 7, OXTB7 keeps using its
 folder (My OXTL, `~/my_oxtl`) until there is a My OXTB. Preferences >
 Files & Memory shows the folder in use.
 

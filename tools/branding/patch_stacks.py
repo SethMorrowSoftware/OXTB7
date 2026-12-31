@@ -27,7 +27,10 @@ sets):
   - the logs and crash reports are named OXTB... (kProductName);
   - the user folder (plugins, externals) is "My OXTB" (Linux ~/my_oxtb);
     while it does not exist and OXT Lite 7's "My OXTL" (~/my_oxtl) does,
-    that one stays in use, so nothing a user put there is lost;
+    that one stays in use, so nothing a user put there is lost. The IDE
+    makes My OXTB as it starts, with a Plugins and an Externals folder in
+    it (REGIONS): it was named in Preferences and the log, but nothing
+    made it. A folder chosen in Preferences, and My OXTL, are left alone;
   - the menu bar window's _revSizeToolbarButtons hands the toolbar's
     pictures and spacing to libraries/oxtbtoolbar.livecodescript;
   - the Tools palette's preOpenStack hands the tools' pictures to the same

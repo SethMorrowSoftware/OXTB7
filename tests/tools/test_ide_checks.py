@@ -97,6 +97,25 @@ class TheStartTest(unittest.TestCase):
         self.assertEqual(sorted(waited), sorted(sent))
         self.assertLess(report.index('pendingMessages'), report.index('OXTB7_SMOKE_OUT'))
 
+    def test_the_users_folder_is_made(self):
+        import ide_smoke
+        made = '%s\nfolder\nPlugins\nExternals\n'
+        for path in ('/home/pi/my_oxtb', 'C:/Users/pi/Documents/My OXTB', '/Users/pi/Documents/My OXTB'):
+            self.assertEqual(ide_smoke.check_folder(made % path), [], path)
+            # 7.4.5: the path alone
+            self.assertEqual(ide_smoke.check_folder(path + '\n'),
+                             ["the IDE did not make the user's folder " + path + end
+                              for end in ('', '/Plugins', '/Externals')])
+        self.assertEqual(ide_smoke.check_folder('/home/pi/my_oxtb\nfolder\nExternals\n'),
+                         ["the IDE did not make the user's folder /home/pi/my_oxtb/Plugins"])
+        # OXT Lite 7's folder, or one chosen in Preferences, is used as it is
+        self.assertEqual(ide_smoke.check_folder('/home/pi/my_oxtl\nfolder\n'), [])
+        self.assertEqual(ide_smoke.check_folder(''), ["the IDE did not say where the user's folder is"])
+        # (the look round the window waits for the toolbar; this does not
+        # depend on it, but comes before what can stop the IDE)
+        report = re.search(r'\non smokeReport\n.*?\nend smokeReport\n', ide_smoke.SMOKE_SCRIPT, re.S).group(0)
+        self.assertLess(report.index('smokeFolder'), report.index('smokeToolbar'))
+
     def test_an_ide_that_ends_gives_its_log_and_code(self):
         import ide_smoke
         log, code = ide_smoke.run_ide(sys.executable, os.getcwd(), dict(os.environ, OXTB7_SMOKE_STACK='-V'))
