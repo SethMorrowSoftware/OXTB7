@@ -34,9 +34,16 @@ on startup
 end startup
 
 command checkUserFolder
+   local tFolderBefore
    put $OXTB7_TEST_OUT & "-homes" into sBase
    replace "\" with slash in sBase
    create folder sBase
+   -- its path as the engine gives it (on macOS the temporary folder's is
+   -- through a link, /var for /private/var, which Linux's branch follows)
+   put the folder into tFolderBefore
+   set the folder to sBase
+   put the folder into sBase
+   set the folder to tFolderBefore
    lock messages
    create stack "revPreferences"
    create stack "homeHandlers"
